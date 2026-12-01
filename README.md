@@ -231,6 +231,11 @@ cargo test --workspace --locked
 cargo build --locked --release --bin codebase-graph
 ```
 
+To scan for duplicated code with Node.js 18 or later, run `npm ci` and
+`npm run check:duplicates` from the repository root. jscpd scans first-party
+Rust, HTML, and CSS, including test code. It writes HTML and JSON reports to
+`.cache/jscpd/`. Matches are reported without failing the scan.
+
 See the [release process](docs/release.md) for packaging and CI policy. File
 [issues](https://github.com/rabii-chaarani/codebaseGraph/issues) or open
 [pull requests](https://github.com/rabii-chaarani/codebaseGraph/pulls).
