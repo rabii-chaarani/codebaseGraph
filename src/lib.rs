@@ -4,6 +4,7 @@ static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 pub mod adapters;
 pub mod agent_hooks;
 pub mod api;
+pub mod architecture;
 mod artifact_store;
 mod bootstrap;
 mod client_config;
