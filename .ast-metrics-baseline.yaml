@@ -4205,41 +4205,33 @@ ignored:
       file: src/profiles.rs
       message: 'LOC too high in method webassembly_mappings(): got 33 (max: 30)'
       count: 1
+    - rule: maintainability
+      file: src/protocol/maintenance.rs
+      message: 'Maintainability too low: got 83 (min: 85)'
+      count: 1
     - rule: cyclomatic_complexity
-      file: src/protocol.rs
-      message: 'Cyclomatic complexity too high: got 53 (max: 10)'
+      file: src/protocol/manifest.rs
+      message: 'Cyclomatic complexity too high: got 13 (max: 10)'
       count: 1
     - rule: maintainability
-      file: src/protocol.rs
+      file: src/protocol/manifest.rs
+      message: 'Maintainability too low: got 62 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/protocol/request.rs
+      message: 'Cyclomatic complexity too high: got 16 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/protocol/request.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/protocol/request.rs
       message: 'Maintainability too low: got 43 (min: 85)'
       count: 1
-    - rule: max_lloc
-      file: src/protocol.rs
-      message: 'Logical lines of code too high : got 183 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/protocol.rs
-      message: Too many Lines of code (1048 > 500)
-      count: 1
-    - rule: max_loc_by_method
-      file: src/protocol.rs
-      message: 'LOC too high in method compact_v5_manifest_entry_omits_artifact_local_row_identity(): got 39 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/protocol.rs
-      message: 'LOC too high in method graph_build_digest_tracks_output_shaping_inputs_but_not_atomic_rebuild(): got 61 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/protocol.rs
-      message: 'LOC too high in method optional_manifest_artifact_fields_roundtrip(): got 46 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/protocol.rs
-      message: 'LOC too high in method partial_measurements_and_deferred_outcomes_round_trip_without_zero_fill(): got 39 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/protocol.rs
-      message: 'LOC too high in method running_attempt_does_not_require_fabricated_metrics(): got 33 (max: 30)'
+    - rule: maintainability
+      file: src/protocol/response.rs
+      message: 'Maintainability too low: got 66 (min: 85)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/scan.rs
