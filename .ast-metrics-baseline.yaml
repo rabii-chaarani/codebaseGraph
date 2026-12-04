@@ -4432,39 +4432,71 @@ ignored:
       count: 1
     - rule: cyclomatic_complexity
       file: src/staging_writer/accumulator.rs
-      message: 'Cyclomatic complexity too high: got 223 (max: 10)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/staging_writer/accumulator.rs
-      message: 'LLOC too high in method final_output_limits_include_json_framing_and_csv_header(): got 26 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/staging_writer/accumulator.rs
-      message: 'LLOC too high in method oversized_rows_use_individual_chunks_without_rejection(): got 23 (max: 20)'
+      message: 'Cyclomatic complexity too high: got 26 (max: 10)'
       count: 1
     - rule: maintainability
       file: src/staging_writer/accumulator.rs
-      message: 'Maintainability too low: got 23 (min: 85)'
+      message: 'Maintainability too low: got 52 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'Cyclomatic complexity too high: got 91 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'Efferent coupling too high: got 24 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'LLOC too high in method finish(): got 61 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'LLOC too high in method merge_staged_rows(): got 39 (max: 20)'
       count: 1
     - rule: max_lloc
-      file: src/staging_writer/accumulator.rs
-      message: 'Logical lines of code too high : got 397 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/staging_writer/accumulator.rs
-      message: Too many Lines of code (1230 > 500)
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'Logical lines of code too high : got 118 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/staging_writer/accumulator.rs
-      message: 'LOC too high in method final_output_limits_include_json_framing_and_csv_header(): got 44 (max: 30)'
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'LOC too high in method finish(): got 143 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/staging_writer/accumulator.rs
-      message: 'LOC too high in method legacy_staging_gate_survives_finish_and_result_clones_until_loader_owner_drops(): got 33 (max: 30)'
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'LOC too high in method merge_staged_rows(): got 74 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/staging_writer/accumulator.rs
-      message: 'LOC too high in method oversized_rows_use_individual_chunks_without_rejection(): got 41 (max: 30)'
+      file: src/staging_writer/accumulator/finish.rs
+      message: 'LOC too high in method write_edges(): got 52 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/staging_writer/accumulator/output.rs
+      message: 'Cyclomatic complexity too high: got 64 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/staging_writer/accumulator/output.rs
+      message: 'Efferent coupling too high: got 16 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/staging_writer/accumulator/output.rs
+      message: 'Maintainability too low: got 41 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/staging_writer/accumulator/output.rs
+      message: 'Logical lines of code too high : got 98 (max: 60)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/staging_writer/accumulator/records.rs
+      message: 'Cyclomatic complexity too high: got 19 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/staging_writer/accumulator/records.rs
+      message: 'Maintainability too low: got 71 (min: 85)'
+      count: 1
+    - rule: maintainability
+      file: src/staging_writer/accumulator/schema.rs
+      message: 'Maintainability too low: got 57 (min: 85)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/staging_writer/files.rs
