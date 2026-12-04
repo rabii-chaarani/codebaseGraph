@@ -118,7 +118,7 @@ impl MaintenanceCursor {
         }
         let mut result = Self::new(installation);
         result.next_category = bytes[40];
-        for index in 0..CATEGORIES {
+        for (index, after) in result.after.iter_mut().enumerate() {
             let offset = 41 + index * (1 + ADDRESS_BYTES);
             match bytes[offset] {
                 0 if bytes[offset + 1..offset + 1 + ADDRESS_BYTES]
@@ -127,7 +127,7 @@ impl MaintenanceCursor {
                 1 => {
                     let mut address = [0u8; ADDRESS_BYTES];
                     address.copy_from_slice(&bytes[offset + 1..offset + 1 + ADDRESS_BYTES]);
-                    result.after[index] = Some(CursorAddress(address));
+                    *after = Some(CursorAddress(address));
                 }
                 _ => return Err(CursorFailure::Corrupt),
             }
