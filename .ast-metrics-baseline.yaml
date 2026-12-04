@@ -7417,69 +7417,113 @@ ignored:
       file: src/storage/maintenance_workspace_gate.rs
       message: 'LOC too high in method selector_replacement_does_not_write_through_the_detached_owner(): got 68 (max: 30)'
       count: 1
-    - rule: cyclomatic_complexity
-      file: src/storage/managed.rs
-      message: 'Cyclomatic complexity too high: got 518 (max: 10)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/managed.rs
-      message: 'LLOC too high in method managed_read_recovery_closes_registered_run_without_replaying(): got 23 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/managed.rs
-      message: 'LLOC too high in method managed_read_recovery_does_not_recreate_a_partially_retired_run_lease(): got 48 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/managed.rs
-      message: 'LLOC too high in method managed_registered_owner_finish_retains_terminal_work_for_bounded_collection(): got 21 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/managed.rs
-      message: 'LLOC too high in method managed_typed_ambiguous_pointer_error_retains_bytes_and_requires_durability_recovery(): got 26 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/managed.rs
-      message: 'LLOC too high in method managed_typed_generation_issue_never_preempts_required_replay_or_its_error(): got 25 (max: 20)'
-      count: 1
     - rule: maintainability
       file: src/storage/managed.rs
-      message: 'Maintainability too low: got 82 (min: 85)'
+      message: 'Maintainability too low: got 73 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/managed/generation.rs
+      message: 'Cyclomatic complexity too high: got 63 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/storage/managed/generation.rs
+      message: 'Efferent coupling too high: got 16 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/storage/managed/generation.rs
+      message: 'Maintainability too low: got 77 (min: 85)'
       count: 1
     - rule: max_lloc
-      file: src/storage/managed.rs
-      message: 'Logical lines of code too high : got 861 (max: 60)'
+      file: src/storage/managed/generation.rs
+      message: 'Logical lines of code too high : got 81 (max: 60)'
       count: 1
-    - rule: max_loc
-      file: src/storage/managed.rs
-      message: Too many Lines of code (2476 > 500)
+    - rule: cyclomatic_complexity
+      file: src/storage/managed/publication.rs
+      message: 'Cyclomatic complexity too high: got 66 (max: 10)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/storage/managed.rs
-      message: 'LOC too high in method managed_read_recovery_closes_registered_run_without_replaying(): got 58 (max: 30)'
+    - rule: lloc_by_method
+      file: src/storage/managed/publication.rs
+      message: 'LLOC too high in method finish_run_transaction_locked(): got 31 (max: 20)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/storage/managed.rs
-      message: 'LOC too high in method managed_read_recovery_does_not_recreate_a_partially_retired_run_lease(): got 99 (max: 30)'
+    - rule: maintainability
+      file: src/storage/managed/publication.rs
+      message: 'Maintainability too low: got 83 (min: 85)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/storage/managed.rs
-      message: 'LOC too high in method managed_registered_owner_finish_retains_terminal_work_for_bounded_collection(): got 39 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/managed.rs
-      message: 'LOC too high in method managed_typed_ambiguous_pointer_error_retains_bytes_and_requires_durability_recovery(): got 50 (max: 30)'
+    - rule: max_lloc
+      file: src/storage/managed/publication.rs
+      message: 'Logical lines of code too high : got 74 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/storage/managed.rs
-      message: 'LOC too high in method managed_typed_generation_issue_never_preempts_required_replay_or_its_error(): got 47 (max: 30)'
+      file: src/storage/managed/publication.rs
+      message: 'LOC too high in method finish_run_transaction_locked(): got 88 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/managed/read.rs
+      message: 'Cyclomatic complexity too high: got 32 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/storage/managed/read.rs
+      message: 'Efferent coupling too high: got 17 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/managed/read.rs
+      message: 'LLOC too high in method resolve_active_read(): got 21 (max: 20)'
       count: 1
     - rule: max_loc_by_method
-      file: src/storage/managed.rs
-      message: 'LOC too high in method managed_typed_recovered_publication_retains_run_until_persisted_barrier_resolves(): got 42 (max: 30)'
+      file: src/storage/managed/read.rs
+      message: 'LOC too high in method resolve_active_read(): got 54 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/managed/recovery.rs
+      message: 'Cyclomatic complexity too high: got 76 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/managed/recovery.rs
+      message: 'LLOC too high in method recover_runs_locked_typed(): got 59 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/storage/managed/recovery.rs
+      message: 'Logical lines of code too high : got 101 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/storage/managed.rs
-      message: 'LOC too high in method managed_typed_required_corrupt_or_missing_evidence_is_not_an_absent_alternative(): got 32 (max: 30)'
+      file: src/storage/managed/recovery.rs
+      message: 'LOC too high in method record_recovered_run(): got 37 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/managed/recovery.rs
+      message: 'LOC too high in method recover_required_with_owned_writer(): got 41 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/managed/recovery.rs
+      message: 'LOC too high in method recover_runs_locked_typed(): got 155 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/managed/reports.rs
+      message: 'Cyclomatic complexity too high: got 19 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/storage/managed/reports.rs
+      message: 'Maintainability too low: got 82 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/managed/write.rs
+      message: 'Cyclomatic complexity too high: got 81 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/managed/write.rs
+      message: 'LLOC too high in method begin_write(): got 21 (max: 20)'
+      count: 1
+    - rule: maintainability
+      file: src/storage/managed/write.rs
+      message: 'Maintainability too low: got 50 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/storage/managed/write.rs
+      message: 'Logical lines of code too high : got 111 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/managed/write.rs
+      message: 'LOC too high in method begin_write(): got 50 (max: 30)'
       count: 1
     - rule: efferent_coupling
       file: src/storage/mod.rs
@@ -7555,7 +7599,7 @@ ignored:
       count: 1
     - rule: max_loc
       file: src/storage/test_harness.rs
-      message: Too many Lines of code (1876 > 500)
+      message: Too many Lines of code (1875 > 500)
       count: 1
     - rule: max_loc_by_method
       file: src/storage/test_harness.rs

@@ -211,6 +211,7 @@ impl GenerationPaths {
         self.root.join("READY")
     }
 
+    #[cfg(test)]
     pub(crate) fn retired_path(&self) -> PathBuf {
         self.root.join("retired.json")
     }
