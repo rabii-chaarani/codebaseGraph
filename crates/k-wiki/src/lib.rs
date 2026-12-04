@@ -18,5 +18,6 @@ pub mod refresh;
 pub mod render;
 pub mod search;
 pub mod service;
+mod source_document;
 
 pub const WIKI_SCHEMA_VERSION: u32 = 1;
