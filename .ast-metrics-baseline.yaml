@@ -3,8 +3,8 @@
 # generated, so they are ignored until fixed. Re-run `ast-metrics baseline`
 # to refresh it after fixing some of them or accepting new ones.
 ignored:
-    - rule: no_community_cycles
-      message: 'Communities depend on each other: k_wiki::service & k_wiki::memory, k_wiki::authoring; to cut: k_wiki::service & k_wiki::memory → k_wiki::authoring (3)'
+    - rule: no_cross_community_dependencies
+      message: k_wiki depends on k_wiki::source_document, which sits in another community
       count: 1
     - rule: no_cross_community_dependencies
       message: k_wiki::authoring depends on k_wiki::authoring::bundle, which sits in another community
@@ -16,7 +16,7 @@ ignored:
       message: k_wiki::authoring depends on k_wiki::authoring::write, which sits in another community
       count: 1
     - rule: no_cross_community_dependencies
-      message: k_wiki::authoring::write depends on k_wiki::bundle, which sits in another community
+      message: k_wiki::bundle depends on k_wiki::source_document, which sits in another community
       count: 1
     - rule: cyclomatic_complexity
       file: crates/k-wiki/src/adapters/cli.rs
@@ -328,7 +328,11 @@ ignored:
       count: 1
     - rule: cyclomatic_complexity
       file: crates/k-wiki/src/bundle/mod.rs
-      message: 'Cyclomatic complexity too high: got 105 (max: 10)'
+      message: 'Cyclomatic complexity too high: got 87 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: crates/k-wiki/src/bundle/mod.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
       count: 1
     - rule: lloc_by_method
       file: crates/k-wiki/src/bundle/mod.rs
@@ -340,11 +344,11 @@ ignored:
       count: 1
     - rule: max_lloc
       file: crates/k-wiki/src/bundle/mod.rs
-      message: 'Logical lines of code too high : got 154 (max: 60)'
+      message: 'Logical lines of code too high : got 139 (max: 60)'
       count: 1
     - rule: max_loc
       file: crates/k-wiki/src/bundle/mod.rs
-      message: Too many Lines of code (715 > 500)
+      message: Too many Lines of code (624 > 500)
       count: 1
     - rule: max_loc_by_method
       file: crates/k-wiki/src/bundle/mod.rs
@@ -365,10 +369,6 @@ ignored:
     - rule: max_loc_by_method
       file: crates/k-wiki/src/bundle/mod.rs
       message: 'LOC too high in method parse_tags(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/k-wiki/src/bundle/mod.rs
-      message: 'LOC too high in method split_frontmatter(): got 50 (max: 30)'
       count: 1
     - rule: max_loc_by_method
       file: crates/k-wiki/src/bundle/mod.rs
@@ -492,7 +492,7 @@ ignored:
       count: 1
     - rule: efferent_coupling
       file: crates/k-wiki/src/lib.rs
-      message: 'Efferent coupling too high: got 15 (max: 10)'
+      message: 'Efferent coupling too high: got 16 (max: 10)'
       count: 1
     - rule: cyclomatic_complexity
       file: crates/k-wiki/src/memory.rs
@@ -641,6 +641,14 @@ ignored:
     - rule: max_loc_by_method
       file: crates/k-wiki/src/service.rs
       message: 'LOC too high in method source_bundle(): got 39 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/k-wiki/src/source_document.rs
+      message: 'Cyclomatic complexity too high: got 18 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/k-wiki/src/source_document.rs
+      message: 'LOC too high in method split_frontmatter(): got 50 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
       file: crates/xtask/src/ci.rs
