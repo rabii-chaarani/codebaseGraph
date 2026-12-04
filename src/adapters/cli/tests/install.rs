@@ -993,3 +993,52 @@ fn uninstall_removes_recorded_hooks_independent_of_mcp_client() {
     assert_eq!(value["agent_hooks"]["clients"].as_array().unwrap().len(), 3);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn install_restores_existing_files_when_mcp_registration_cannot_write() {
+    let root = unique_temp_dir("codebase-graph-install-registration-rollback");
+    let client_config = root.join("mcp.json");
+    let instructions = root.join("AGENTS.md");
+    let original_client_config = b"{ \"mcpServers\": {} }\n";
+    let original_instructions = b"# Project guidance\n";
+
+    // The configuration can be read during preflight. Its write fails when
+    // the file adapter tries to create the temporary replacement.
+    fs::create_dir_all(root.join("mcp.json.tmp")).unwrap();
+    fs::write(&client_config, original_client_config).unwrap();
+    fs::write(&instructions, original_instructions).unwrap();
+    fs::write(root.join("service.py"), "def hello():\n    return 1\n").unwrap();
+
+    let error = run(
+        [
+            "install",
+            "--repo-root",
+            root.to_str().unwrap(),
+            "--mode",
+            "full",
+            "--no-fts",
+            "--mcp-client",
+            "generic",
+            "--mcp-config-path",
+            client_config.to_str().unwrap(),
+            "--mcp-transport",
+            "stdio",
+            "--agent-hooks",
+            "none",
+            "--instructions-target",
+            "agents",
+            "--json",
+        ],
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+
+    assert!(
+        error.contains("failed to write temporary config"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&client_config).unwrap(), original_client_config);
+    assert_eq!(fs::read(&instructions).unwrap(), original_instructions);
+    assert!(!root.join(".codebaseGraph").exists());
+    let _ = fs::remove_dir_all(root);
+}
