@@ -1750,92 +1750,152 @@ ignored:
       message: 'Logical lines of code too high : got 82 (max: 60)'
       count: 1
     - rule: cyclomatic_complexity
-      file: src/adapters/mcp/daemon.rs
-      message: 'Cyclomatic complexity too high: got 394 (max: 10)'
+      file: src/adapters/mcp/daemon/config.rs
+      message: 'Cyclomatic complexity too high: got 38 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/adapters/mcp/daemon/config.rs
+      message: 'Efferent coupling too high: got 11 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/adapters/mcp/daemon/config.rs
+      message: 'Maintainability too low: got 51 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/lifecycle.rs
+      message: 'Cyclomatic complexity too high: got 72 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/adapters/mcp/daemon/lifecycle.rs
+      message: 'Efferent coupling too high: got 26 (max: 10)'
       count: 1
     - rule: lloc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LLOC too high in method launchd_status_parser_reports_running_and_failed_jobs(): got 21 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/adapters/mcp/daemon.rs
+      file: src/adapters/mcp/daemon/lifecycle.rs
       message: 'LLOC too high in method start_mcp_daemon(): got 43 (max: 20)'
       count: 1
     - rule: lloc_by_method
-      file: src/adapters/mcp/daemon.rs
+      file: src/adapters/mcp/daemon/lifecycle.rs
       message: 'LLOC too high in method stop_mcp_daemon_inner(): got 26 (max: 20)'
       count: 1
-    - rule: lloc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LLOC too high in method verify_daemon_endpoint_with_root(): got 32 (max: 20)'
-      count: 1
-    - rule: maintainability
-      file: src/adapters/mcp/daemon.rs
-      message: 'Maintainability too low: got 51 (min: 85)'
-      count: 1
     - rule: max_lloc
-      file: src/adapters/mcp/daemon.rs
-      message: 'Logical lines of code too high : got 632 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/adapters/mcp/daemon.rs
-      message: Too many Lines of code (2094 > 500)
+      file: src/adapters/mcp/daemon/lifecycle.rs
+      message: 'Logical lines of code too high : got 108 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method activate_launchd_listener(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method daemon_accept_loop(): got 56 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method http_json_response_with_timeout(): got 59 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method inspect_systemd(): got 31 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method launchd_status_parser_reports_running_and_failed_jobs(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method parse_launchd_status(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method parse_systemd_status(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
+      file: src/adapters/mcp/daemon/lifecycle.rs
       message: 'LOC too high in method reconciliation_reasons(): got 31 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method run_output_bounded(): got 35 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
-      message: 'LOC too high in method serve_mcp_daemon(): got 67 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
+      file: src/adapters/mcp/daemon/lifecycle.rs
       message: 'LOC too high in method start_mcp_daemon(): got 123 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
+      file: src/adapters/mcp/daemon/lifecycle.rs
       message: 'LOC too high in method status_mcp_daemon(): got 88 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
+      file: src/adapters/mcp/daemon/lifecycle.rs
       message: 'LOC too high in method stop_mcp_daemon_inner(): got 48 (max: 30)'
       count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/probe.rs
+      message: 'Cyclomatic complexity too high: got 51 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/adapters/mcp/daemon/probe.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/adapters/mcp/daemon/probe.rs
+      message: 'LLOC too high in method verify_daemon_endpoint_with_root(): got 32 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/adapters/mcp/daemon/probe.rs
+      message: 'Logical lines of code too high : got 65 (max: 60)'
+      count: 1
     - rule: max_loc_by_method
-      file: src/adapters/mcp/daemon.rs
+      file: src/adapters/mcp/daemon/probe.rs
+      message: 'LOC too high in method http_json_response_with_timeout(): got 59 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/probe.rs
       message: 'LOC too high in method verify_daemon_endpoint_with_root(): got 133 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/process.rs
+      message: 'Cyclomatic complexity too high: got 20 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/serve.rs
+      message: 'Cyclomatic complexity too high: got 29 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/adapters/mcp/daemon/serve.rs
+      message: 'Efferent coupling too high: got 25 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/serve.rs
+      message: 'LOC too high in method activate_launchd_listener(): got 40 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/serve.rs
+      message: 'LOC too high in method daemon_accept_loop(): got 56 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/serve.rs
+      message: 'LOC too high in method serve_mcp_daemon(): got 67 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/service.rs
+      message: 'Cyclomatic complexity too high: got 56 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/adapters/mcp/daemon/service.rs
+      message: 'Efferent coupling too high: got 21 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/adapters/mcp/daemon/service.rs
+      message: 'Maintainability too low: got 34 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/adapters/mcp/daemon/service.rs
+      message: 'Logical lines of code too high : got 64 (max: 60)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/service/commands.rs
+      message: 'Cyclomatic complexity too high: got 23 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/service/commands.rs
+      message: 'LOC too high in method run_output_bounded(): got 35 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/service/status.rs
+      message: 'Cyclomatic complexity too high: got 39 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/adapters/mcp/daemon/service/status.rs
+      message: 'Maintainability too low: got 83 (min: 85)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/service/status.rs
+      message: 'LOC too high in method inspect_systemd(): got 34 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/service/status.rs
+      message: 'LOC too high in method parse_launchd_status(): got 35 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/adapters/mcp/daemon/service/status.rs
+      message: 'LOC too high in method parse_systemd_status(): got 45 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/adapters/mcp/daemon/state.rs
+      message: 'Cyclomatic complexity too high: got 48 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/adapters/mcp/daemon/state.rs
+      message: 'Efferent coupling too high: got 17 (max: 10)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/adapters/mcp/dispatcher.rs
