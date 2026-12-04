@@ -38,7 +38,7 @@ use crate::workflows::check_workflows_command;
 use std::env;
 use std::path::Path;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 use crate::native_target::NATIVE_TARGETS;
 #[cfg(test)]
 use crate::release_metadata::cargo_version;

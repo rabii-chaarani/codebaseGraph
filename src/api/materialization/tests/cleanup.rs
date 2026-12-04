@@ -3,9 +3,7 @@ use super::super::manifest::write_manifest;
 use super::super::options::capture_materialization_identity;
 use super::super::publication::POST_DIRECT_CLEANUP_HOOK;
 use super::super::report::defer_artifact_maintenance;
-#[cfg(unix)]
-use super::super::storage::run_root_from_candidate;
-use super::super::storage::{prepare_storage_execution, StorageExecution};
+use super::super::storage::{prepare_storage_execution, run_root_from_candidate, StorageExecution};
 use super::super::{
     build_request, execute_materialization, MaterializationIntent, MaterializeOptions,
 };
