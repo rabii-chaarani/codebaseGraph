@@ -2126,96 +2126,72 @@ ignored:
       message: 'LOC too high in method schema_statements_from_copy_statements(): got 42 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
-      file: src/api/context.rs
-      message: 'Cyclomatic complexity too high: got 208 (max: 10)'
+      file: src/api/context/config.rs
+      message: 'Cyclomatic complexity too high: got 16 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/context/identity.rs
+      message: 'Cyclomatic complexity too high: got 34 (max: 10)'
       count: 1
     - rule: lloc_by_method
-      file: src/api/context.rs
-      message: 'LLOC too high in method bind_repo_selector(): got 30 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/context.rs
-      message: 'LLOC too high in method dc_epoch_optional_direct_cleanup_keeps_both_runtime_selectors_readable_and_pending(): got 31 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/context.rs
-      message: 'LLOC too high in method dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending(): got 36 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/context.rs
-      message: 'LLOC too high in method direct_recovery_restores_real_graph_and_search_after_sidecar_rename(): got 46 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/context.rs
+      file: src/api/context/identity.rs
       message: 'LLOC too high in method resolve_identity_path(): got 24 (max: 20)'
       count: 1
-    - rule: lloc_by_method
-      file: src/api/context.rs
-      message: 'LLOC too high in method resolve_runtime_reads_managed_v2_active_generation(): got 21 (max: 20)'
+    - rule: maintainability
+      file: src/api/context/identity.rs
+      message: 'Maintainability too low: got 51 (min: 85)'
       count: 1
-    - rule: lloc_by_method
-      file: src/api/context.rs
-      message: 'LLOC too high in method resolve_runtime_with_rebuild(): got 26 (max: 20)'
+    - rule: max_loc_by_method
+      file: src/api/context/identity.rs
+      message: 'LOC too high in method resolve_identity_path(): got 56 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/context/runtime.rs
+      message: 'Cyclomatic complexity too high: got 57 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/context/runtime.rs
+      message: 'Efferent coupling too high: got 19 (max: 10)'
       count: 1
     - rule: maintainability
-      file: src/api/context.rs
+      file: src/api/context/runtime.rs
       message: 'Maintainability too low: got 64 (min: 85)'
       count: 1
     - rule: max_lloc
-      file: src/api/context.rs
-      message: 'Logical lines of code too high : got 527 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/api/context.rs
-      message: Too many Lines of code (1813 > 500)
+      file: src/api/context/runtime.rs
+      message: 'Logical lines of code too high : got 71 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method bind_repo_selector(): got 79 (max: 30)'
+      file: src/api/context/runtime.rs
+      message: 'LOC too high in method resolve_direct_runtime(): got 51 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method dc_epoch_optional_direct_cleanup_keeps_both_runtime_selectors_readable_and_pending(): got 64 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending(): got 77 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method direct_recovery_restores_real_graph_and_search_after_sidecar_rename(): got 132 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method install_config_deserializes_partial_mcp_defaults(): got 47 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method repository_identity_rejects_storage_root_rebind(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method resolve_identity_path(): got 56 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
+      file: src/api/context/runtime.rs
       message: 'LOC too high in method resolve_managed_runtime(): got 62 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method resolve_runtime_reads_managed_v2_active_generation(): got 78 (max: 30)'
+      file: src/api/context/runtime.rs
+      message: 'LOC too high in method resolve_runtime_with_rebuild(): got 66 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/context/selector.rs
+      message: 'Cyclomatic complexity too high: got 66 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/context/selector.rs
+      message: 'LLOC too high in method bind_repo_selector(): got 30 (max: 20)'
+      count: 1
+    - rule: maintainability
+      file: src/api/context/selector.rs
+      message: 'Maintainability too low: got 71 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/context/selector.rs
+      message: 'Logical lines of code too high : got 85 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method resolve_runtime_recovers_direct_pair_before_returning_read_lease(): got 45 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method resolve_runtime_selects_configured_graph_and_manifest_paths(): got 33 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/context.rs
-      message: 'LOC too high in method resolve_runtime_with_rebuild(): got 134 (max: 30)'
+      file: src/api/context/selector.rs
+      message: 'LOC too high in method bind_repo_selector(): got 79 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/api/contracts.rs
