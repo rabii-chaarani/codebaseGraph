@@ -4,31 +4,7 @@
 # to refresh it after fixing some of them or accepting new ones.
 ignored:
     - rule: no_community_cycles
-      message: 'Communities depend on each other: k_wiki, k_wiki::diagnostic & k_wiki::projection, k_wiki::authoring; to cut: k_wiki::diagnostic & k_wiki::projection → k_wiki (11)'
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki depends on k_wiki::adapters, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki depends on k_wiki::api, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki depends on k_wiki::authoring, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki depends on k_wiki::compiler, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki depends on k_wiki::memory, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki depends on k_wiki::search, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki depends on k_wiki::service, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::api::contracts depends on k_wiki::diagnostic, which sits in another community
+      message: 'Communities depend on each other: k_wiki::service & k_wiki::memory, k_wiki::authoring; to cut: k_wiki::service & k_wiki::memory → k_wiki::authoring (3)'
       count: 1
     - rule: no_cross_community_dependencies
       message: k_wiki::authoring depends on k_wiki::authoring::bundle, which sits in another community
@@ -41,33 +17,6 @@ ignored:
       count: 1
     - rule: no_cross_community_dependencies
       message: k_wiki::authoring::write depends on k_wiki::bundle, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::bin::k-wiki depends on k_wiki::bundle, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::bin::k-wiki depends on k_wiki::diagnostic, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::compiler depends on k_wiki::diagnostic, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::conformance depends on k_wiki::memory, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::service depends on k_wiki, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::service depends on k_wiki::bundle, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::service depends on k_wiki::conformance, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::service depends on k_wiki::diagnostic, which sits in another community
-      count: 1
-    - rule: no_cross_community_dependencies
-      message: k_wiki::service depends on k_wiki::render, which sits in another community
       count: 1
     - rule: cyclomatic_complexity
       file: crates/k-wiki/src/adapters/cli.rs
@@ -3190,116 +3139,76 @@ ignored:
       message: 'LOC too high in method maintenance_block_preserves_nulls_and_complete_structured_summary(): got 34 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
-      file: src/artifact_store.rs
-      message: 'Cyclomatic complexity too high: got 281 (max: 10)'
+      file: src/artifact_store/envelope.rs
+      message: 'Cyclomatic complexity too high: got 32 (max: 10)'
       count: 1
-    - rule: lloc_by_method
-      file: src/artifact_store.rs
-      message: 'LLOC too high in method artifact_key_changes_when_inputs_change(): got 25 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/artifact_store.rs
-      message: 'LLOC too high in method dc_origin_actual_fresh_publication_reuse_bounded_receipt_and_old_load_no_attestation(): got 31 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/artifact_store.rs
-      message: 'LLOC too high in method dc_origin_missing_payload_is_republished_without_adopting_retained_directory(): got 31 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/artifact_store.rs
-      message: 'LLOC too high in method dc_origin_missing_payload_refuses_unstamped_or_spoofed_receipt_birth(): got 41 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/artifact_store.rs
-      message: 'LLOC too high in method dc_s3_artifact_producing_guard_covers_write_reuse_replace_and_failure(): got 39 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/artifact_store.rs
-      message: 'LLOC too high in method transient_partition_loads_only_actual_created_file_and_preserves_replacement(): got 23 (max: 20)'
+    - rule: efferent_coupling
+      file: src/artifact_store/envelope.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
       count: 1
     - rule: maintainability
-      file: src/artifact_store.rs
-      message: 'Maintainability too low: got 31 (min: 85)'
+      file: src/artifact_store/envelope.rs
+      message: 'Maintainability too low: got 75 (min: 85)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/artifact_store/envelope.rs
+      message: 'LOC too high in method load_partition_file(): got 39 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/artifact_store/keys.rs
+      message: 'Cyclomatic complexity too high: got 13 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/artifact_store/keys.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/artifact_store/lookup.rs
+      message: 'Cyclomatic complexity too high: got 34 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/artifact_store/lookup.rs
+      message: 'LLOC too high in method list_keys(): got 27 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/artifact_store/lookup.rs
+      message: 'LOC too high in method list_keys(): got 45 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/artifact_store/publication.rs
+      message: 'Cyclomatic complexity too high: got 116 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/artifact_store/publication.rs
+      message: 'LLOC too high in method store_partition(): got 104 (max: 20)'
       count: 1
     - rule: max_lloc
-      file: src/artifact_store.rs
-      message: 'Logical lines of code too high : got 742 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/artifact_store.rs
-      message: Too many Lines of code (2057 > 500)
+      file: src/artifact_store/publication.rs
+      message: 'Logical lines of code too high : got 168 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method artifact_key_changes_when_inputs_change(): got 69 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method artifact_store_commits_only_durable_artifact_directories(): got 35 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method corrupt_existing_artifact_is_preserved_on_prepublication_failure(): got 51 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_actual_fresh_publication_reuse_bounded_receipt_and_old_load_no_attestation(): got 59 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_completed_receipt_remains_origin_only_for_nonfinite_loader_failure(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_created_temp_foreign_neighbor_stays_at_original_name_on_failure(): got 33 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_missing_payload_is_republished_without_adopting_retained_directory(): got 72 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_missing_payload_refuses_unstamped_or_spoofed_receipt_birth(): got 65 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_optional_busy_publisher_still_writes_rooted_untracked_payload(): got 33 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_optional_receipt_completion_failure_preserves_actual_published_payload(): got 35 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_origin_unproven_empty_or_different_canonical_is_never_moved_or_overwritten(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method dc_s3_artifact_producing_guard_covers_write_reuse_replace_and_failure(): got 80 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
+      file: src/artifact_store/publication.rs
       message: 'LOC too high in method leave_prepared_temporary_for_test(): got 39 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method load_partition_file(): got 39 (max: 30)'
+      file: src/artifact_store/publication.rs
+      message: 'LOC too high in method store_partition(): got 284 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method sample_partition(): got 60 (max: 30)'
+      file: src/artifact_store/publication.rs
+      message: 'LOC too high in method verify_created_shape(): got 37 (max: 30)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method sample_request(): got 35 (max: 30)'
+    - rule: cyclomatic_complexity
+      file: src/artifact_store/transient.rs
+      message: 'Cyclomatic complexity too high: got 40 (max: 10)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method transient_partition_loads_only_actual_created_file_and_preserves_replacement(): got 32 (max: 30)'
+    - rule: efferent_coupling
+      file: src/artifact_store/transient.rs
+      message: 'Efferent coupling too high: got 13 (max: 10)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/artifact_store.rs
-      message: 'LOC too high in method verify_created_shape(): got 38 (max: 30)'
+    - rule: maintainability
+      file: src/artifact_store/transient.rs
+      message: 'Maintainability too low: got 49 (min: 85)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/bootstrap.rs
