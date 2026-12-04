@@ -2215,75 +2215,111 @@ ignored:
       count: 1
     - rule: cyclomatic_complexity
       file: src/api/core.rs
-      message: 'Cyclomatic complexity too high: got 223 (max: 10)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/core.rs
-      message: 'LLOC too high in method refresh_health_classification_requires_live_acknowledged_reconciliation(): got 35 (max: 20)'
+      message: 'Cyclomatic complexity too high: got 43 (max: 10)'
       count: 1
     - rule: maintainability
       file: src/api/core.rs
-      message: 'Maintainability too low: got 76 (min: 85)'
+      message: 'Maintainability too low: got 44 (min: 85)'
       count: 1
     - rule: max_lloc
       file: src/api/core.rs
-      message: 'Logical lines of code too high : got 434 (max: 60)'
+      message: 'Logical lines of code too high : got 67 (max: 60)'
       count: 1
-    - rule: max_loc
-      file: src/api/core.rs
-      message: Too many Lines of code (1811 > 500)
+    - rule: cyclomatic_complexity
+      file: src/api/core/handlers.rs
+      message: 'Cyclomatic complexity too high: got 34 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/core/handlers.rs
+      message: 'Efferent coupling too high: got 18 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/core/health.rs
+      message: 'Cyclomatic complexity too high: got 48 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/core/health.rs
+      message: 'Efferent coupling too high: got 11 (max: 10)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/core/health.rs
+      message: 'Logical lines of code too high : got 73 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method build_registry(): got 44 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method execute_context(): got 51 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
+      file: src/api/core/health.rs
       message: 'LOC too high in method execute_health(): got 73 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method execute_materialization(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method execute_query(): got 31 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method execute_search(): got 31 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method generic_mcp_server_registration_preserves_configuration_with_short_arguments(): got 50 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method legacy_materialize_rejects_but_plan_is_still_allowed(): got 57 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method legacy_setup_returns_structured_reinstall_error(): got 43 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method mcp_install_operation_preserves_unrelated_client_configuration(): got 46 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/core.rs
+      file: src/api/core/health.rs
       message: 'LOC too high in method refresh_freshness(): got 32 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method refresh_health_classification_requires_live_acknowledged_reconciliation(): got 44 (max: 30)'
+      file: src/api/core/health.rs
+      message: 'LOC too high in method refresh_health_payload(): got 87 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/core/maintenance.rs
+      message: 'Cyclomatic complexity too high: got 22 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/core/maintenance.rs
+      message: 'LLOC too high in method transient_maintenance(): got 21 (max: 20)'
+      count: 1
+    - rule: maintainability
+      file: src/api/core/maintenance.rs
+      message: 'Maintainability too low: got 76 (min: 85)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/core.rs
-      message: 'LOC too high in method refresh_health_payload(): got 87 (max: 30)'
+      file: src/api/core/maintenance.rs
+      message: 'LOC too high in method attach_maintenance_projection(): got 42 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/core/maintenance.rs
+      message: 'LOC too high in method transient_maintenance(): got 48 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/core/materialize.rs
+      message: 'Cyclomatic complexity too high: got 20 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/core/materialize.rs
+      message: 'Efferent coupling too high: got 15 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/core/materialize.rs
+      message: 'LOC too high in method execute_materialization(): got 32 (max: 30)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/core/read.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/core/read.rs
+      message: 'LOC too high in method execute_context(): got 51 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/core/read.rs
+      message: 'LOC too high in method execute_query(): got 31 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/core/read.rs
+      message: 'LOC too high in method execute_search(): got 31 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/core/registry.rs
+      message: 'Cyclomatic complexity too high: got 29 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/core/registry.rs
+      message: 'Efferent coupling too high: got 28 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/core/registry.rs
+      message: 'LOC too high in method build_registry(): got 46 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/core/registry.rs
+      message: 'LOC too high in method register_operations(): got 126 (max: 30)'
       count: 1
     - rule: maintainability
       file: src/api/execution_context.rs
