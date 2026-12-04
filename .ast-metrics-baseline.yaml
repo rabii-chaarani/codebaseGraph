@@ -2867,160 +2867,136 @@ ignored:
       message: 'LOC too high in method uninstall_payload_for_request(): got 59 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
-      file: src/api/materialization.rs
-      message: 'Cyclomatic complexity too high: got 270 (max: 10)'
+      file: src/api/materialization/execution.rs
+      message: 'Cyclomatic complexity too high: got 29 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/materialization/execution.rs
+      message: 'Efferent coupling too high: got 15 (max: 10)'
       count: 1
     - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method bounded_measurement_counts_actual_native_graph_and_active_cache_without_following_foreign_link(): got 46 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method build_request(): got 23 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method deferred_artifact_collection_preserves_unregistered_foreign_state(): got 23 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method direct_abort_retains_candidate_staging_and_phase_evidence_while_lease_is_held(): got 26 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
+      file: src/api/materialization/execution.rs
       message: 'LLOC too high in method execute_materialization_request(): got 26 (max: 20)'
       count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method finalize_materialization(): got 87 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method managed_committed_native_result_survives_real_run_disposal_failure(): got 22 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method managed_native_pointer_error_is_primary_and_retains_publishing_evidence(): got 22 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method prepare_storage_execution(): got 30 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method prepublication_failures_close_managed_runs_and_clean_legacy_direct_run_state(): got 29 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method refresh_noop_aborts_prepared_writer_when_storage_identity_rebinds(): got 33 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/materialization.rs
-      message: 'LLOC too high in method validate_candidate_bundle(): got 28 (max: 20)'
-      count: 1
-    - rule: maintainability
-      file: src/api/materialization.rs
-      message: 'Maintainability too low: got 72 (min: 85)'
-      count: 1
-    - rule: max_lloc
-      file: src/api/materialization.rs
-      message: 'Logical lines of code too high : got 747 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/api/materialization.rs
-      message: Too many Lines of code (2420 > 500)
-      count: 1
     - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method bounded_measurement_counts_actual_native_graph_and_active_cache_without_following_foreign_link(): got 89 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method build_request(): got 70 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method build_request_reads_manifest_and_merges_config_rules(): got 64 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method committed_direct_graph_survives_real_workspace_cleanup_failure(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method dc_epoch_manifest_finalization_advances_tracked_reference_domain(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method deferred_artifact_collection_preserves_unregistered_foreign_state(): got 38 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method direct_abort_retains_candidate_staging_and_phase_evidence_while_lease_is_held(): got 41 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
+      file: src/api/materialization/execution.rs
       message: 'LOC too high in method execute_materialization_request(): got 55 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method finalize_materialization(): got 265 (max: 30)'
+      file: src/api/materialization/manifest.rs
+      message: 'LOC too high in method write_manifest(): got 37 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/materialization/options.rs
+      message: 'Cyclomatic complexity too high: got 18 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/api/materialization/options.rs
+      message: 'Maintainability too low: got 72 (min: 85)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method git_candidate_paths(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method managed_committed_native_result_survives_real_run_disposal_failure(): got 44 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method managed_native_pointer_error_is_primary_and_retains_publishing_evidence(): got 45 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method managed_native_postreconcile_active_change_remains_primary(): got 38 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
+      file: src/api/materialization/options.rs
       message: 'LOC too high in method materialization_request(): got 31 (max: 30)'
       count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/materialization/publication.rs
+      message: 'Cyclomatic complexity too high: got 44 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/materialization/publication.rs
+      message: 'LLOC too high in method publish_direct(): got 29 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/materialization/publication.rs
+      message: 'LLOC too high in method publish_managed(): got 46 (max: 20)'
+      count: 1
+    - rule: maintainability
+      file: src/api/materialization/publication.rs
+      message: 'Maintainability too low: got 71 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/materialization/publication.rs
+      message: 'Logical lines of code too high : got 98 (max: 60)'
+      count: 1
     - rule: max_loc_by_method
-      file: src/api/materialization.rs
+      file: src/api/materialization/publication.rs
+      message: 'LOC too high in method finalize_materialization(): got 68 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/materialization/publication.rs
+      message: 'LOC too high in method publish_direct(): got 101 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/materialization/publication.rs
+      message: 'LOC too high in method publish_managed(): got 108 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/materialization/report.rs
+      message: 'Cyclomatic complexity too high: got 16 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/materialization/report.rs
       message: 'LOC too high in method plan_materialization_payload(): got 43 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method prepare_storage_execution(): got 87 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method prepublication_failures_close_managed_runs_and_clean_legacy_direct_run_state(): got 67 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method public_materialization_request_preserves_transport_fields_without_preparation(): got 37 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
+      file: src/api/materialization/report.rs
       message: 'LOC too high in method record_managed_janitor_report(): got 47 (max: 30)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method refresh_noop_aborts_prepared_writer_when_storage_identity_rebinds(): got 94 (max: 30)'
+    - rule: cyclomatic_complexity
+      file: src/api/materialization/request.rs
+      message: 'Cyclomatic complexity too high: got 38 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/materialization/request.rs
+      message: 'LLOC too high in method build_request(): got 23 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/materialization/request.rs
+      message: 'Logical lines of code too high : got 66 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/materialization.rs
+      file: src/api/materialization/request.rs
+      message: 'LOC too high in method build_request(): got 70 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/materialization/request.rs
+      message: 'LOC too high in method git_candidate_paths(): got 32 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/materialization/storage.rs
+      message: 'Cyclomatic complexity too high: got 69 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/materialization/storage.rs
+      message: 'Efferent coupling too high: got 21 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/materialization/storage.rs
+      message: 'LLOC too high in method prepare_storage_execution(): got 30 (max: 20)'
+      count: 1
+    - rule: maintainability
+      file: src/api/materialization/storage.rs
+      message: 'Maintainability too low: got 50 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/materialization/storage.rs
+      message: 'Logical lines of code too high : got 74 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/materialization/storage.rs
+      message: 'LOC too high in method prepare_storage_execution(): got 89 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/materialization/validation.rs
+      message: 'Cyclomatic complexity too high: got 16 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/materialization/validation.rs
+      message: 'LLOC too high in method validate_candidate_bundle(): got 28 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/materialization/validation.rs
       message: 'LOC too high in method validate_candidate_bundle(): got 86 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method verify_committed_artifact_deferral(): got 43 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/materialization.rs
-      message: 'LOC too high in method write_manifest(): got 37 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/api/normalization.rs
