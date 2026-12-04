@@ -339,7 +339,7 @@ impl RootedDirectory {
             dwSize: std::mem::size_of::<FILE_ID_DESCRIPTOR>() as u32,
             Type: FileIdType,
             Anonymous: FILE_ID_DESCRIPTOR_0 {
-                FileId: self.identity.index as i64,
+                FileId: self.identity.fixed_words().1 as i64,
             },
         };
         // SAFETY: the live pin prevents ID reuse; its own volume supplies
