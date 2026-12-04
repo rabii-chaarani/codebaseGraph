@@ -1,4 +1,38 @@
-use super::*;
+use super::client::{monitor_route_with_probe, ClientInner, CoordinatorRoute, MonitorPhase};
+use super::connections::ConnectionRegistry;
+use super::dispatch::{ExecutionJob, MaintenanceExecutionPermit};
+use super::join::{JoinState, JoinedThread};
+use super::owner::{start_owner_with_probe, CoordinatorOwner, OwnerStartup};
+use super::server::{
+    handle_connection_dispatch, serve_owner_with_executor, INJECT_EXECUTOR_SPAWN_FAILURE,
+};
+use super::state::{
+    coordinator_control_paths, coordinator_token, CoordinatorControlPaths, CoordinatorState,
+};
+use super::transport::{
+    coordinator_request_receive_failure, read_frame, read_frame_until, receive_request,
+    reply_is_safe_to_retry, reply_requires_route_refresh, write_frame, CoordinatorCommand,
+    CoordinatorReply, CoordinatorRequest,
+};
+use super::{
+    CoordinatorApiConfig, CoordinatorClient, ExecutionDispatcher, COORDINATOR_POLL_INTERVAL,
+    COORDINATOR_PROTOCOL_VERSION, COORDINATOR_REQUEST_RECEIVE_FAILED, ELECTION_TIMEOUT,
+};
+use crate::api::context::RepositoryIdentity;
+use crate::api::{
+    ApiError, ExecutionContext, OperationInvocation, OperationResponse, RefreshCancellation,
+    RefreshServiceConfig, RepoSelector,
+};
+use crate::storage::layout::ManagedLayout;
+use crate::storage::locks::{try_open_locked, LockMode};
+use std::fs;
+use std::io::Write;
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[test]
 fn managed_coordinator_acquisition_preserves_real_fresh_root_enrollment() {
