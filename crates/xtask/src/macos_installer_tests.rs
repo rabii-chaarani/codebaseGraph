@@ -1,9 +1,8 @@
 #![cfg(unix)]
 
-use super::{
-    expected_package_files, set_executable, sha256_file, unique_temp_dir, write_internal_checksums,
-    NativeTarget,
-};
+use crate::native_package::{expected_package_files, set_executable, write_internal_checksums};
+use crate::native_target::NativeTarget;
+use crate::support::{sha256_file, unique_temp_dir};
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
