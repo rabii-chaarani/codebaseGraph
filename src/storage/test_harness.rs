@@ -25,7 +25,6 @@ mod storage {
     pub(crate) mod inventory;
     #[path = "layout.rs"]
     pub(crate) mod layout;
-    #[path = "locks.rs"]
     pub(crate) mod locks;
     #[path = "maintenance_admission.rs"]
     pub(crate) mod maintenance_admission;
@@ -49,7 +48,6 @@ mod storage {
     pub(crate) mod maintenance_retirement;
     #[path = "maintenance_workspace_gate.rs"]
     pub(crate) mod maintenance_workspace_gate;
-    #[path = "managed.rs"]
     pub(crate) mod managed;
     #[path = "run_workspace.rs"]
     pub(crate) mod run_workspace;

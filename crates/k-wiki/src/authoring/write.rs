@@ -11,7 +11,7 @@ use std::{
 use sha2::{Digest, Sha256};
 use yaml_serde::Value as YamlValue;
 
-use crate::bundle::{io_error_category, split_frontmatter, yaml_error_message};
+use crate::source_document::{io_error_category, split_frontmatter, yaml_error_message};
 
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
