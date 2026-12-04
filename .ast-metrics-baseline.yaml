@@ -866,6 +866,46 @@ ignored:
       message: 'LOC too high in method verify_index_entry(): got 85 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'Cyclomatic complexity too high: got 78 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'Efferent coupling too high: got 11 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'LLOC too high in method smoke_artifact(): got 21 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'LLOC too high in method validate_mcp_smoke_output(): got 49 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'LLOC too high in method verify_bundled_extension_smoke(): got 31 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'Logical lines of code too high : got 116 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'LOC too high in method smoke_artifact(): got 75 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'LOC too high in method smoke_mcp_stdio(): got 39 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'LOC too high in method validate_mcp_smoke_output(): got 144 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/graph_smoke.rs
+      message: 'LOC too high in method verify_bundled_extension_smoke(): got 92 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
       file: crates/xtask/src/macos.rs
       message: 'Cyclomatic complexity too high: got 226 (max: 10)'
       count: 1
@@ -971,363 +1011,95 @@ ignored:
       count: 1
     - rule: cyclomatic_complexity
       file: crates/xtask/src/main.rs
-      message: 'Cyclomatic complexity too high: got 1085 (max: 10)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method assert_wiki_codex_project_install(): got 60 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method build_and_smoke_native_archive(): got 37 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method capture_native_test_cli(): got 22 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method check_workflow_policy(): got 126 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method ci_decision_body_executes_protected_classifier_and_falls_back_full(): got 43 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method ci_identity_body_executes_trusted_release_pr_and_fails_closed(): got 41 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method ci_mode_policy_valid(): got 42 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method crate_preflight_policy_valid(): got 34 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method docs_python_exception_rejects_component_aliases_and_symlinks(): got 55 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method docs_python_gate_rejects_neighbors_root_tooling_and_workflow_python(): got 23 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method extract_and_validate_native_archive(): got 21 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method is_docs_helper_path(): got 38 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method native_capture_requires_unique_source_bound_normal_cli_artifact(): got 28 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method native_retention_actual_body_is_cod107_only(): got 61 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method native_retention_policy_valid(): got 23 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method release_gate(): got 44 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method repository_policy_executes_actual_purpose_and_tested_source_bodies(): got 45 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method required_accepts_main_push_only_in_full_mode_and_rejects_stale_full_pr(): got 23 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method required_executes_current_full_and_lightweight_bodies_with_eight_exact_results(): got 27 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method required_rejects_missing_malformed_or_wrong_mode_results_and_stale_identity(): got 36 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method run_ci_step(): got 46 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method run_native_retention_script(): got 32 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method run_repository_policy_body(): got 33 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method smoke_artifact(): got 21 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method smoke_wiki_artifact(): got 27 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method validate_mcp_smoke_output(): got 49 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method validate_native_artifact_set(): got 45 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method verify_bundled_extension_smoke(): got 31 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LLOC too high in method workflow_policy_retention_wiring_is_closed(): got 31 (max: 20)'
-      count: 1
-    - rule: maintainability
-      file: crates/xtask/src/main.rs
-      message: 'Maintainability too low: got 56 (min: 85)'
-      count: 1
-    - rule: max_lloc
-      file: crates/xtask/src/main.rs
-      message: 'Logical lines of code too high : got 2044 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: crates/xtask/src/main.rs
-      message: Too many Lines of code (7165 > 500)
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method assert_retention_result(): got 33 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method assert_wiki_codex_project_install(): got 181 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method build_and_smoke_native_archive(): got 73 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method capture_native_test_cli(): got 47 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method check_cargo_metadata(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method check_no_legacy_surfaces(): got 41 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method check_release_please_config(): got 47 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method check_release_version_sync(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method check_rust_only_files(): got 35 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method check_workflow_policy(): got 494 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method check_workflows(): got 45 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method ci_decision_body_executes_protected_classifier_and_falls_back_full(): got 203 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method ci_identity_body_executes_trusted_release_pr_and_fails_closed(): got 156 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method ci_mode_policy_rejects_missing_selector_wiring_and_repository_gate_ownership(): got 100 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method ci_mode_policy_valid(): got 198 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method ci_repository_policy_valid(): got 88 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method crate_preflight_policy_valid(): got 178 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method docs_python_exception_rejects_component_aliases_and_symlinks(): got 111 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method docs_python_gate_rejects_neighbors_root_tooling_and_workflow_python(): got 63 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method execute_gate_fixture_child(): got 36 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method extract_and_validate_native_archive(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method installer_rejects_removed_hosts_before_reading_archives_or_writing_destinations(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method is_docs_helper_path(): got 92 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method native_artifact(): got 36 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method native_capture_requires_unique_source_bound_normal_cli_artifact(): got 39 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method native_retention_actual_body_is_cod107_only(): got 383 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method native_retention_policy_valid(): got 159 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method release_gate(): got 74 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method release_gate_source_sha_binding_uses_current_process_checkout(): got 46 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method release_gate_source_sha_fixture(): got 48 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method repository_policy_executes_actual_purpose_and_tested_source_bodies(): got 195 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method required_accepts_main_push_only_in_full_mode_and_rejects_stale_full_pr(): got 70 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method required_executes_current_full_and_lightweight_bodies_with_eight_exact_results(): got 109 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method required_rejects_malformed_decision_schema_and_selector_output(): got 54 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method required_rejects_missing_malformed_or_wrong_mode_results_and_stale_identity(): got 171 (max: 30)'
+      message: 'Cyclomatic complexity too high: got 21 (max: 10)'
       count: 1
     - rule: max_loc_by_method
       file: crates/xtask/src/main.rs
       message: 'LOC too high in method run(): got 42 (max: 30)'
       count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method run_capture_in_with_env(): got 31 (max: 30)'
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/native_artifacts.rs
+      message: 'Cyclomatic complexity too high: got 76 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: crates/xtask/src/native_artifacts.rs
+      message: 'Efferent coupling too high: got 31 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/native_artifacts.rs
+      message: 'LLOC too high in method build_and_smoke_native_archive(): got 37 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/native_artifacts.rs
+      message: 'LLOC too high in method validate_native_artifact_set(): got 45 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/native_artifacts.rs
+      message: 'Logical lines of code too high : got 123 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method run_ci_step(): got 121 (max: 30)'
+      file: crates/xtask/src/native_artifacts.rs
+      message: 'LOC too high in method build_and_smoke_native_archive(): got 73 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method run_gate_fixture_route(): got 46 (max: 30)'
+      file: crates/xtask/src/native_artifacts.rs
+      message: 'LOC too high in method native_artifact(): got 36 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method run_native_retention_script(): got 66 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method run_repository_policy_body(): got 103 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method run_required_result(): got 68 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method smoke_artifact(): got 75 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method smoke_mcp_stdio(): got 39 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method smoke_wiki_artifact(): got 52 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method smoke_wiki_http(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method smoke_wiki_mcp_stdio(): got 57 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method validate_internal_checksums(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method validate_mcp_smoke_output(): got 144 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
+      file: crates/xtask/src/native_artifacts.rs
       message: 'LOC too high in method validate_native_artifact_set(): got 97 (max: 30)'
       count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method verify_bundled_extension_smoke(): got 92 (max: 30)'
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/native_capture.rs
+      message: 'Cyclomatic complexity too high: got 29 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: crates/xtask/src/native_capture.rs
+      message: 'Efferent coupling too high: got 11 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/native_capture.rs
+      message: 'LLOC too high in method capture_native_test_cli(): got 22 (max: 20)'
       count: 1
     - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
+      file: crates/xtask/src/native_capture.rs
+      message: 'LOC too high in method capture_native_test_cli(): got 47 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/native_package.rs
+      message: 'Cyclomatic complexity too high: got 63 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: crates/xtask/src/native_package.rs
+      message: 'Efferent coupling too high: got 15 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/native_package.rs
+      message: 'LLOC too high in method extract_and_validate_native_archive(): got 21 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/native_package.rs
+      message: 'Logical lines of code too high : got 96 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/native_package.rs
+      message: 'LOC too high in method extract_and_validate_native_archive(): got 42 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/native_package.rs
+      message: 'LOC too high in method validate_internal_checksums(): got 37 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/native_package.rs
       message: 'LOC too high in method verify_macos_install_rejects_bad_runtime(): got 40 (max: 30)'
       count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method workflow_policy_rejects_missing_crate_publish_retry(): got 31 (max: 30)'
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/native_target.rs
+      message: 'Cyclomatic complexity too high: got 21 (max: 10)'
       count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method workflow_policy_rejects_missing_crate_size_gates(): got 48 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method workflow_policy_rejects_mutated_purpose_and_preflight_consumers(): got 60 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method workflow_policy_retention_wiring_is_closed(): got 226 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: crates/xtask/src/main.rs
-      message: 'LOC too high in method write_test_artifact(): got 39 (max: 30)'
+    - rule: maintainability
+      file: crates/xtask/src/native_target.rs
+      message: 'Maintainability too low: got 56 (min: 85)'
       count: 1
     - rule: cyclomatic_complexity
       file: crates/xtask/src/native_tests.rs
@@ -1528,6 +1300,198 @@ ignored:
     - rule: max_loc_by_method
       file: crates/xtask/src/release/workflow_tests.rs
       message: 'LOC too high in method staged_assets_match_the_supported_native_targets(): got 33 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/release_metadata.rs
+      message: 'Cyclomatic complexity too high: got 26 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/repo_checks.rs
+      message: 'Cyclomatic complexity too high: got 89 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LLOC too high in method is_docs_helper_path(): got 38 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LLOC too high in method release_gate(): got 44 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/repo_checks.rs
+      message: 'Logical lines of code too high : got 160 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LOC too high in method check_cargo_metadata(): got 42 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LOC too high in method check_no_legacy_surfaces(): got 41 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LOC too high in method check_release_please_config(): got 47 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LOC too high in method check_release_version_sync(): got 34 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LOC too high in method check_rust_only_files(): got 35 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LOC too high in method is_docs_helper_path(): got 92 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/repo_checks.rs
+      message: 'LOC too high in method release_gate(): got 74 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/support.rs
+      message: 'Cyclomatic complexity too high: got 38 (max: 10)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/support.rs
+      message: 'Logical lines of code too high : got 65 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/support.rs
+      message: 'LOC too high in method run_capture_in_with_env(): got 31 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'Cyclomatic complexity too high: got 95 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'Efferent coupling too high: got 17 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'LLOC too high in method assert_wiki_codex_project_install(): got 60 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'LLOC too high in method smoke_wiki_artifact(): got 27 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'Logical lines of code too high : got 129 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'LOC too high in method assert_wiki_codex_project_install(): got 181 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'LOC too high in method smoke_wiki_artifact(): got 52 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'LOC too high in method smoke_wiki_http(): got 40 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/wiki_smoke.rs
+      message: 'LOC too high in method smoke_wiki_mcp_stdio(): got 57 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/workflows.rs
+      message: 'Cyclomatic complexity too high: got 62 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/workflows.rs
+      message: 'LLOC too high in method check_ci_workflow(): got 34 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/workflows.rs
+      message: 'Logical lines of code too high : got 85 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows.rs
+      message: 'LOC too high in method check_ci_workflow(): got 145 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows.rs
+      message: 'LOC too high in method check_native_workflow(): got 35 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows.rs
+      message: 'LOC too high in method check_workflows(): got 45 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/workflows/ci_mode.rs
+      message: 'Cyclomatic complexity too high: got 55 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/workflows/ci_mode.rs
+      message: 'LLOC too high in method ci_mode_policy_valid(): got 42 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows/ci_mode.rs
+      message: 'LOC too high in method ci_mode_policy_valid(): got 198 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/workflows/native_retention.rs
+      message: 'Cyclomatic complexity too high: got 56 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/workflows/native_retention.rs
+      message: 'LLOC too high in method native_retention_policy_valid(): got 23 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows/native_retention.rs
+      message: 'LOC too high in method native_retention_policy_valid(): got 159 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/workflows/package_policy.rs
+      message: 'Cyclomatic complexity too high: got 71 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/workflows/package_policy.rs
+      message: 'LLOC too high in method crate_preflight_policy_valid(): got 34 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows/package_policy.rs
+      message: 'LOC too high in method crate_preflight_policy_valid(): got 178 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/workflows/release_policy.rs
+      message: 'Cyclomatic complexity too high: got 52 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/workflows/release_policy.rs
+      message: 'LLOC too high in method check_release_identity(): got 38 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: crates/xtask/src/workflows/release_policy.rs
+      message: 'LLOC too high in method check_release_publication(): got 32 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: crates/xtask/src/workflows/release_policy.rs
+      message: 'Logical lines of code too high : got 83 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows/release_policy.rs
+      message: 'LOC too high in method check_release_identity(): got 138 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows/release_policy.rs
+      message: 'LOC too high in method check_release_publication(): got 134 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows/release_policy.rs
+      message: 'LOC too high in method check_release_trigger(): got 39 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: crates/xtask/src/workflows/repository_policy.rs
+      message: 'Cyclomatic complexity too high: got 52 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: crates/xtask/src/workflows/repository_policy.rs
+      message: 'LOC too high in method ci_repository_policy_valid(): got 88 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
       file: docs/specs/CBG-PLAT-01/execution/cod53-windows-qualification-evidence/native-probe.rs
