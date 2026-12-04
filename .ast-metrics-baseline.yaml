@@ -4810,104 +4810,164 @@ ignored:
       message: 'Logical lines of code too high : got 96 (max: 60)'
       count: 1
     - rule: cyclomatic_complexity
-      file: src/storage/locks.rs
-      message: 'Cyclomatic complexity too high: got 569 (max: 10)'
+      file: src/storage/locks/fixed.rs
+      message: 'Cyclomatic complexity too high: got 66 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/storage/locks/fixed.rs
+      message: 'Maintainability too low: got 68 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/storage/locks/fixed.rs
+      message: 'Logical lines of code too high : got 98 (max: 60)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/fixed/open.rs
+      message: 'Cyclomatic complexity too high: got 40 (max: 10)'
       count: 1
     - rule: lloc_by_method
-      file: src/storage/locks.rs
+      file: src/storage/locks/fixed/open.rs
+      message: 'LLOC too high in method open_fixed_control(): got 61 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/storage/locks/fixed/open.rs
+      message: 'Logical lines of code too high : got 72 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/fixed/open.rs
+      message: 'LOC too high in method open_fixed_control(): got 139 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/identity.rs
+      message: 'Cyclomatic complexity too high: got 23 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/storage/locks/identity.rs
+      message: 'Maintainability too low: got 83 (min: 85)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/identity.rs
+      message: 'LOC too high in method path_identity(): got 31 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/lease.rs
+      message: 'Cyclomatic complexity too high: got 95 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/locks/lease.rs
+      message: 'LLOC too high in method open_locked_inner(): got 30 (max: 20)'
+      count: 1
+    - rule: maintainability
+      file: src/storage/locks/lease.rs
+      message: 'Maintainability too low: got 48 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/storage/locks/lease.rs
+      message: 'Logical lines of code too high : got 83 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/lease.rs
+      message: 'LOC too high in method open_locked_inner(): got 73 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/lease/coordination.rs
+      message: 'Cyclomatic complexity too high: got 43 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/native_file.rs
+      message: 'Cyclomatic complexity too high: got 40 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/locks/native_file.rs
       message: 'LLOC too high in method created_file_nonce(): got 42 (max: 20)'
       count: 1
     - rule: lloc_by_method
-      file: src/storage/locks.rs
-      message: 'LLOC too high in method dc_fifo_creation_pin_blocks_inode_aba_and_rejects_aliases(): got 25 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/locks.rs
-      message: 'LLOC too high in method dc_rooted_namespace_no_replace_and_exact_empty_removal_preserve_foreign_entries(): got 41 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/locks.rs
-      message: 'LLOC too high in method interrupted_directory_scan_restarts_on_the_pinned_root_after_name_replacement(): got 26 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/locks.rs
-      message: 'LLOC too high in method nested_directory_scans_do_not_consume_the_outer_cursor(): got 35 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/locks.rs
-      message: 'LLOC too high in method open_fixed_control(): got 61 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/locks.rs
-      message: 'LLOC too high in method open_locked_inner(): got 29 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/storage/locks.rs
+      file: src/storage/locks/native_file.rs
       message: 'LLOC too high in method set_created_file_nonce(): got 31 (max: 20)'
       count: 1
-    - rule: maintainability
-      file: src/storage/locks.rs
-      message: 'Maintainability too low: got 39 (min: 85)'
-      count: 1
     - rule: max_lloc
-      file: src/storage/locks.rs
-      message: 'Logical lines of code too high : got 1250 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/storage/locks.rs
-      message: Too many Lines of code (3338 > 500)
+      file: src/storage/locks/native_file.rs
+      message: 'Logical lines of code too high : got 117 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/storage/locks.rs
+      file: src/storage/locks/native_file.rs
       message: 'LOC too high in method created_file_nonce(): got 107 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method dc_directory_hints_keep_verified_directories_and_reject_file_aliases(): got 37 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method dc_fifo_creation_pin_blocks_inode_aba_and_rejects_aliases(): got 41 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method dc_rooted_namespace_no_replace_and_exact_empty_removal_preserve_foreign_entries(): got 67 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method dc_rooted_readonly_payload_access_needs_no_payload_write_permission(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method interrupted_directory_scan_restarts_on_the_pinned_root_after_name_replacement(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method nested_directory_scans_do_not_consume_the_outer_cursor(): got 56 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method open_fixed_control(): got 139 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method open_locked_inner(): got 74 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
-      message: 'LOC too high in method path_identity(): got 31 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/storage/locks.rs
+      file: src/storage/locks/native_file.rs
       message: 'LOC too high in method replace_created_file_nonce(): got 50 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/storage/locks.rs
+      file: src/storage/locks/native_file.rs
       message: 'LOC too high in method set_created_file_nonce(): got 72 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/storage/locks.rs
+      file: src/storage/locks/native_file.rs
       message: 'LOC too high in method write_fixed_range(): got 33 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/rooted.rs
+      message: 'Cyclomatic complexity too high: got 81 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/storage/locks/rooted.rs
+      message: 'Maintainability too low: got 39 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/storage/locks/rooted.rs
+      message: 'Logical lines of code too high : got 134 (max: 60)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/rooted/fifo.rs
+      message: 'Cyclomatic complexity too high: got 38 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/rooted/fifo.rs
+      message: 'LOC too high in method open_pinned_fifo(): got 37 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/rooted/fifo.rs
+      message: 'LOC too high in method pin_created_containment_fifo(): got 34 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/rooted/mutation.rs
+      message: 'Cyclomatic complexity too high: got 24 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/locks/rooted/mutation.rs
+      message: 'LLOC too high in method remove_entry(): got 22 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/locks/rooted/mutation.rs
+      message: 'LLOC too high in method rename_no_replace(): got 31 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/rooted/mutation.rs
+      message: 'LOC too high in method remove_entry(): got 71 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/rooted/mutation.rs
+      message: 'LOC too high in method rename_no_replace(): got 106 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/storage/locks/rooted/traversal.rs
+      message: 'Cyclomatic complexity too high: got 64 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/storage/locks/rooted/traversal.rs
+      message: 'LLOC too high in method visit_entries_filtered(): got 104 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/storage/locks/rooted/traversal.rs
+      message: 'Logical lines of code too high : got 124 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/rooted/traversal.rs
+      message: 'LOC too high in method contains_only(): got 31 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/storage/locks/rooted/traversal.rs
+      message: 'LOC too high in method visit_entries_filtered(): got 241 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/storage/maintenance.rs
@@ -7599,7 +7659,7 @@ ignored:
       count: 1
     - rule: max_loc
       file: src/storage/test_harness.rs
-      message: Too many Lines of code (1875 > 500)
+      message: Too many Lines of code (1874 > 500)
       count: 1
     - rule: max_loc_by_method
       file: src/storage/test_harness.rs
