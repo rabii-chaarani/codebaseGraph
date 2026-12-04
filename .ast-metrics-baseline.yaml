@@ -3279,72 +3279,104 @@ ignored:
       message: 'LOC too high in method unix_path_skips_non_executable_candidates_and_runs_selected_script_with_exact_arguments(): got 32 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
-      file: src/coordinator.rs
-      message: 'Cyclomatic complexity too high: got 272 (max: 10)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/coordinator.rs
-      message: 'LLOC too high in method handle_connection_dispatch(): got 34 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/coordinator.rs
-      message: 'LLOC too high in method read_frame_with_policy(): got 26 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/coordinator.rs
-      message: 'LLOC too high in method send_to_state_with_context(): got 31 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/coordinator.rs
-      message: 'LLOC too high in method serve_owner_with_executor(): got 53 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/coordinator.rs
-      message: 'LLOC too high in method start_owner_with_probe(): got 36 (max: 20)'
+      file: src/coordinator/client.rs
+      message: 'Cyclomatic complexity too high: got 86 (max: 10)'
       count: 1
     - rule: maintainability
-      file: src/coordinator.rs
+      file: src/coordinator/client.rs
       message: 'Maintainability too low: got 79 (min: 85)'
       count: 1
     - rule: max_lloc
-      file: src/coordinator.rs
-      message: 'Logical lines of code too high : got 484 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/coordinator.rs
-      message: Too many Lines of code (1679 > 500)
+      file: src/coordinator/client.rs
+      message: 'Logical lines of code too high : got 120 (max: 60)'
       count: 1
     - rule: max_loc_by_method
-      file: src/coordinator.rs
+      file: src/coordinator/client.rs
+      message: 'LOC too high in method monitor_route_with_probe(): got 45 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/coordinator/connections.rs
+      message: 'Cyclomatic complexity too high: got 12 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/coordinator/connections.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/coordinator/connections.rs
+      message: 'Maintainability too low: got 50 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/coordinator/dispatch.rs
+      message: 'Cyclomatic complexity too high: got 20 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/coordinator/dispatch.rs
+      message: 'Maintainability too low: got 49 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/coordinator/join.rs
+      message: 'Cyclomatic complexity too high: got 13 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/coordinator/join.rs
+      message: 'Maintainability too low: got 65 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/coordinator/owner.rs
+      message: 'Cyclomatic complexity too high: got 19 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/coordinator/owner.rs
+      message: 'Efferent coupling too high: got 20 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/coordinator/owner.rs
+      message: 'LLOC too high in method start_owner_with_probe(): got 36 (max: 20)'
+      count: 1
+    - rule: maintainability
+      file: src/coordinator/owner.rs
+      message: 'Maintainability too low: got 69 (min: 85)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/coordinator/owner.rs
+      message: 'LOC too high in method start_owner_with_probe(): got 107 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/coordinator/server.rs
+      message: 'Cyclomatic complexity too high: got 46 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/coordinator/server.rs
+      message: 'LLOC too high in method handle_connection_dispatch(): got 34 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/coordinator/server.rs
+      message: 'LLOC too high in method serve_owner_with_executor(): got 53 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/coordinator/server.rs
+      message: 'Logical lines of code too high : got 117 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/coordinator/server.rs
       message: 'LOC too high in method handle_connection_dispatch(): got 108 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/coordinator.rs
-      message: 'LOC too high in method monitor_route_with_probe(): got 45 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/coordinator.rs
-      message: 'LOC too high in method read_frame_with_policy(): got 61 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/coordinator.rs
-      message: 'LOC too high in method send_to_state_with_context(): got 84 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/coordinator.rs
+      file: src/coordinator/server.rs
       message: 'LOC too high in method serve_owner(): got 37 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/coordinator.rs
+      file: src/coordinator/server.rs
       message: 'LOC too high in method serve_owner_with_executor(): got 123 (max: 30)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/coordinator.rs
-      message: 'LOC too high in method start_owner_with_probe(): got 107 (max: 30)'
+    - rule: cyclomatic_complexity
+      file: src/coordinator/state.rs
+      message: 'Cyclomatic complexity too high: got 20 (max: 10)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/coordinator.rs
-      message: 'LOC too high in method write_frame_until(): got 44 (max: 30)'
+    - rule: efferent_coupling
+      file: src/coordinator/state.rs
+      message: 'Efferent coupling too high: got 18 (max: 10)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/coordinator/tests.rs
@@ -3416,7 +3448,7 @@ ignored:
       count: 1
     - rule: max_loc
       file: src/coordinator/tests.rs
-      message: Too many Lines of code (1578 > 500)
+      message: Too many Lines of code (1612 > 500)
       count: 1
     - rule: max_loc_by_method
       file: src/coordinator/tests.rs
@@ -3485,6 +3517,34 @@ ignored:
     - rule: max_loc_by_method
       file: src/coordinator/tests.rs
       message: 'LOC too high in method retryable_receive_failure_retries_the_same_owner(): got 48 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/coordinator/transport.rs
+      message: 'Cyclomatic complexity too high: got 56 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/coordinator/transport.rs
+      message: 'LLOC too high in method read_frame_with_policy(): got 26 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/coordinator/transport.rs
+      message: 'LLOC too high in method send_to_state_with_context(): got 31 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/coordinator/transport.rs
+      message: 'Logical lines of code too high : got 85 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/coordinator/transport.rs
+      message: 'LOC too high in method read_frame_with_policy(): got 61 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/coordinator/transport.rs
+      message: 'LOC too high in method send_to_state_with_context(): got 84 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/coordinator/transport.rs
+      message: 'LOC too high in method write_frame_until(): got 44 (max: 30)'
       count: 1
     - rule: efferent_coupling
       file: src/daemon_service.rs
