@@ -2427,335 +2427,459 @@ ignored:
       count: 1
     - rule: cyclomatic_complexity
       file: src/api/lifecycle.rs
-      message: 'Cyclomatic complexity too high: got 984 (max: 10)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method build_mcp_descriptor(): got 21 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method install_mcp_client(): got 89 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method install_mcp_client_configuration(): got 39 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method install_mcp_http_endpoint(): got 35 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method parse_hermes_endpoint_entries(): got 46 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method parse_hermes_managed_entries(): got 43 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method reinstall_payload_for_request(): got 43 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method rename_http_client_registration(): got 36 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method render_hermes_config(): got 21 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method render_json_config(): got 22 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method resolve_mcp_target_uses_expected_default_locality_and_paths(): got 21 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method setup_mcp_config(): got 25 (max: 20)'
-      count: 1
-    - rule: lloc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LLOC too high in method setup_payload_for_root(): got 61 (max: 20)'
+      message: 'Cyclomatic complexity too high: got 16 (max: 10)'
       count: 1
     - rule: maintainability
       file: src/api/lifecycle.rs
       message: 'Maintainability too low: got 81 (min: 85)'
       count: 1
-    - rule: max_lloc
-      file: src/api/lifecycle.rs
-      message: 'Logical lines of code too high : got 1815 (max: 60)'
-      count: 1
-    - rule: max_loc
-      file: src/api/lifecycle.rs
-      message: Too many Lines of code (6160 > 500)
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method build_mcp_descriptor(): got 101 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method ensure_http_config(): got 46 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method ensure_managed_daemon(): got 54 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method file_adapter_result(): got 47 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method hermes_install_migrates_singular_marker_blocks_without_dropping_existing_entries(): got 36 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method http_registration_can_be_inspected_renamed_and_removed(): got 53 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method http_registration_shapes_match_every_loopback_harness(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method inspect_client_endpoint_registration(): got 48 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method install_mcp_client(): got 237 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method install_mcp_client_configuration(): got 147 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method install_mcp_http_client_configuration(): got 89 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method install_mcp_http_endpoint(): got 66 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method install_mcp_server(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method install_removes_legacy_k_wiki_entry_in_the_same_file_update(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method managed_instruction_block_replaces_stale_guidance_and_preserves_surrounding_text(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method matching_entries_remain_idempotent_across_json_codex_and_hermes_configs(): got 52 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method materialization_payload(): got 48 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method native_client_command(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method parse_hermes_endpoint_entries(): got 98 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method parse_hermes_managed_entries(): got 93 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method persist_agent_hooks_config(): got 51 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method reconcile_agent_hooks_for_lifecycle(): got 64 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method reconcile_agent_hooks_for_mcp_install(): got 69 (max: 30)'
-      count: 1
     - rule: max_loc_by_method
       file: src/api/lifecycle.rs
       message: 'LOC too high in method refresh_repository(): got 33 (max: 30)'
       count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method registration_rename_deduplicates_matching_json_destination_atomically(): got 40 (max: 30)'
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/config.rs
+      message: 'Cyclomatic complexity too high: got 26 (max: 10)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method registration_rename_preserves_codex_entry_and_rejects_conflicting_destination(): got 48 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method reinstall_activation_boundary_keeps_new_state_on_post_activation_failure(): got 39 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method reinstall_payload_for_request(): got 97 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method reinstall_state(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method remove_all_agent_hooks_for_uninstall(): got 34 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method remove_hermes_config(): got 47 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method remove_json_config(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method remove_mcp_server(): got 48 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method remove_mcp_server_dry_run_reports_previous_without_writing_and_write_removes_entry(): got 56 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method remove_toml_block(): got 33 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method rename_codex_registration(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method rename_hermes_registration(): got 41 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method rename_http_client_registration(): got 94 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method rename_json_registration(): got 41 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method rename_mcp_server(): got 43 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_client_config(): got 39 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_client_http_config(): got 42 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_codex_config(): got 61 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_codex_http_config(): got 61 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_hermes_config(): got 57 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_hermes_http_config(): got 51 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_json_config(): got 67 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method render_json_http_config(): got 58 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method resolve_mcp_target(): got 40 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method resolve_mcp_target_uses_expected_default_locality_and_paths(): got 146 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method resolve_target_locality(): got 50 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method restore_backup(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/config.rs
       message: 'LOC too high in method selected_daemon_port(): got 38 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/config.rs
       message: 'LOC too high in method setup_config_payload(): got 41 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/config.rs
+      message: 'LOC too high in method write_setup_config(): got 36 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/daemon.rs
+      message: 'Cyclomatic complexity too high: got 18 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/daemon.rs
+      message: 'LOC too high in method ensure_http_config(): got 46 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/daemon.rs
+      message: 'LOC too high in method ensure_managed_daemon(): got 54 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/daemon.rs
+      message: 'LOC too high in method stop_managed_daemon(): got 32 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/files.rs
+      message: 'Cyclomatic complexity too high: got 17 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/hooks.rs
+      message: 'Cyclomatic complexity too high: got 71 (max: 10)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/hooks.rs
+      message: 'Logical lines of code too high : got 95 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/hooks.rs
+      message: 'LOC too high in method persist_agent_hooks_config(): got 51 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/hooks.rs
+      message: 'LOC too high in method reconcile_agent_hooks_for_lifecycle(): got 64 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/hooks.rs
+      message: 'LOC too high in method reconcile_agent_hooks_for_mcp_install(): got 69 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/hooks.rs
+      message: 'LOC too high in method remove_all_agent_hooks_for_uninstall(): got 34 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/instructions.rs
+      message: 'Cyclomatic complexity too high: got 32 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/instructions.rs
+      message: 'LOC too high in method upsert_instruction_text(): got 42 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/materialization.rs
+      message: 'Cyclomatic complexity too high: got 24 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/materialization.rs
+      message: 'LOC too high in method materialization_payload(): got 48 (max: 30)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/mcp/descriptor.rs
+      message: 'Efferent coupling too high: got 12 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/descriptor.rs
+      message: 'LLOC too high in method build_mcp_descriptor(): got 21 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/descriptor.rs
+      message: 'LOC too high in method build_mcp_descriptor(): got 101 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'Cyclomatic complexity too high: got 77 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'Efferent coupling too high: got 41 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'LLOC too high in method rename_http_client_registration(): got 36 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'Logical lines of code too high : got 91 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'LOC too high in method inspect_client_endpoint_registration(): got 48 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'LOC too high in method rename_http_client_registration(): got 94 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'LOC too high in method render_client_config(): got 39 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats.rs
+      message: 'LOC too high in method render_client_http_config(): got 42 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/formats/codex.rs
+      message: 'Cyclomatic complexity too high: got 54 (max: 10)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp/formats/codex.rs
+      message: 'Logical lines of code too high : got 114 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/codex.rs
+      message: 'LOC too high in method remove_toml_block(): got 33 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/codex.rs
+      message: 'LOC too high in method rename_codex_registration(): got 42 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/codex.rs
+      message: 'LOC too high in method render_codex_config(): got 61 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/codex.rs
+      message: 'LOC too high in method render_codex_http_config(): got 61 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/codex.rs
+      message: 'LOC too high in method upsert_toml_block(): got 37 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'Cyclomatic complexity too high: got 39 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'Efferent coupling too high: got 13 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'LLOC too high in method render_hermes_config(): got 21 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'Logical lines of code too high : got 93 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'LOC too high in method remove_hermes_config(): got 47 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'LOC too high in method rename_hermes_registration(): got 41 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'LOC too high in method render_hermes_config(): got 57 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes.rs
+      message: 'LOC too high in method render_hermes_http_config(): got 51 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/formats/hermes_syntax.rs
+      message: 'Cyclomatic complexity too high: got 60 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes_syntax.rs
+      message: 'LLOC too high in method parse_hermes_endpoint_entries(): got 46 (max: 20)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes_syntax.rs
+      message: 'LLOC too high in method parse_hermes_managed_entries(): got 43 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp/formats/hermes_syntax.rs
+      message: 'Logical lines of code too high : got 122 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes_syntax.rs
+      message: 'LOC too high in method parse_hermes_endpoint_entries(): got 98 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/hermes_syntax.rs
+      message: 'LOC too high in method parse_hermes_managed_entries(): got 93 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/formats/json_config.rs
+      message: 'Cyclomatic complexity too high: got 68 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/formats/json_config.rs
+      message: 'LLOC too high in method render_json_config(): got 22 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp/formats/json_config.rs
+      message: 'Logical lines of code too high : got 104 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/json_config.rs
+      message: 'LOC too high in method remove_json_config(): got 42 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/json_config.rs
+      message: 'LOC too high in method rename_json_registration(): got 41 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/json_config.rs
+      message: 'LOC too high in method render_json_config(): got 67 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/formats/json_config.rs
+      message: 'LOC too high in method render_json_http_config(): got 58 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/http_install.rs
+      message: 'Cyclomatic complexity too high: got 31 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/mcp/http_install.rs
+      message: 'Efferent coupling too high: got 16 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/http_install.rs
+      message: 'LLOC too high in method install_mcp_http_endpoint(): got 35 (max: 20)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/http_install.rs
+      message: 'LOC too high in method install_mcp_http_client_configuration(): got 89 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/http_install.rs
+      message: 'LOC too high in method install_mcp_http_endpoint(): got 66 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'Cyclomatic complexity too high: got 49 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'Efferent coupling too high: got 18 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'LLOC too high in method install_mcp_client_configuration(): got 39 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'Logical lines of code too high : got 76 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'LOC too high in method file_adapter_result(): got 47 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'LOC too high in method install_mcp_client_configuration(): got 147 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'LOC too high in method install_mcp_server(): got 40 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/install.rs
+      message: 'LOC too high in method native_client_command(): got 40 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/registry.rs
+      message: 'Cyclomatic complexity too high: got 25 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/mcp/registry.rs
+      message: 'Efferent coupling too high: got 13 (max: 10)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/registry.rs
+      message: 'LOC too high in method remove_mcp_server(): got 48 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/registry.rs
+      message: 'LOC too high in method rename_mcp_server(): got 43 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/target.rs
+      message: 'Cyclomatic complexity too high: got 48 (max: 10)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp/target.rs
+      message: 'Logical lines of code too high : got 73 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/target.rs
+      message: 'LOC too high in method resolve_mcp_target(): got 40 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/mcp/target.rs
+      message: 'LOC too high in method resolve_target_locality(): got 50 (max: 30)'
+      count: 1
+    - rule: afferent_coupling
+      file: src/api/lifecycle/mcp/types.rs
+      message: 'Afferent coupling too high: got 14 (max: 10)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp/types.rs
+      message: 'Cyclomatic complexity too high: got 13 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/api/lifecycle/mcp/types.rs
+      message: 'Maintainability too low: got 55 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/mcp_install.rs
+      message: 'Cyclomatic complexity too high: got 48 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/mcp_install.rs
+      message: 'Efferent coupling too high: got 25 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/api/lifecycle/mcp_install.rs
+      message: 'Maintainability too low: got 40 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/mcp_install.rs
+      message: 'Logical lines of code too high : got 64 (max: 60)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/reinstall.rs
+      message: 'Cyclomatic complexity too high: got 60 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/reinstall.rs
+      message: 'Efferent coupling too high: got 22 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/reinstall.rs
+      message: 'LLOC too high in method reinstall_payload_for_request(): got 43 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/reinstall.rs
+      message: 'Logical lines of code too high : got 105 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/reinstall.rs
+      message: 'LOC too high in method reinstall_payload_for_request(): got 97 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/reinstall.rs
+      message: 'LOC too high in method reinstall_state(): got 42 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/reinstall.rs
+      message: 'LOC too high in method restore_backup(): got 32 (max: 30)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/reinstall.rs
+      message: 'LOC too high in method validate_reinstall_backup_path(): got 52 (max: 30)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/repository_mcp.rs
+      message: 'Cyclomatic complexity too high: got 48 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/repository_mcp.rs
+      message: 'Efferent coupling too high: got 23 (max: 10)'
+      count: 1
+    - rule: lloc_by_method
+      file: src/api/lifecycle/repository_mcp.rs
+      message: 'LLOC too high in method setup_mcp_config(): got 25 (max: 20)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/repository_mcp.rs
+      message: 'Logical lines of code too high : got 74 (max: 60)'
+      count: 1
+    - rule: max_loc_by_method
+      file: src/api/lifecycle/repository_mcp.rs
       message: 'LOC too high in method setup_mcp_config(): got 81 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method setup_payload_for_root(): got 196 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/repository_mcp.rs
       message: 'LOC too high in method snapshot_mcp_registration_files(): got 37 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/repository_mcp.rs
       message: 'LOC too high in method snapshot_mcp_registration_files_for_request(): got 31 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method stop_managed_daemon(): got 32 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/repository_mcp.rs
       message: 'LOC too high in method uninstall_mcp_client(): got 35 (max: 30)'
       count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/repository_mcp.rs
       message: 'LOC too high in method uninstall_mcp_clients(): got 32 (max: 30)'
       count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/setup.rs
+      message: 'Cyclomatic complexity too high: got 57 (max: 10)'
+      count: 1
+    - rule: efferent_coupling
+      file: src/api/lifecycle/setup.rs
+      message: 'Efferent coupling too high: got 38 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/api/lifecycle/setup.rs
+      message: 'Maintainability too low: got 32 (min: 85)'
+      count: 1
+    - rule: max_lloc
+      file: src/api/lifecycle/setup.rs
+      message: 'Logical lines of code too high : got 71 (max: 60)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/state.rs
+      message: 'Cyclomatic complexity too high: got 34 (max: 10)'
+      count: 1
+    - rule: maintainability
+      file: src/api/lifecycle/state.rs
+      message: 'Maintainability too low: got 72 (min: 85)'
+      count: 1
+    - rule: cyclomatic_complexity
+      file: src/api/lifecycle/uninstall.rs
+      message: 'Cyclomatic complexity too high: got 13 (max: 10)'
+      count: 1
     - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
+      file: src/api/lifecycle/uninstall.rs
       message: 'LOC too high in method uninstall_payload_for_request(): got 59 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method upsert_instruction_text(): got 38 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method upsert_toml_block(): got 33 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method validate_reinstall_backup_path(): got 52 (max: 30)'
-      count: 1
-    - rule: max_loc_by_method
-      file: src/api/lifecycle.rs
-      message: 'LOC too high in method write_setup_config(): got 36 (max: 30)'
       count: 1
     - rule: cyclomatic_complexity
       file: src/api/materialization.rs
