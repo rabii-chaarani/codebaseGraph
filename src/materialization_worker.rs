@@ -12,7 +12,7 @@ use crate::protocol::{
 };
 #[cfg(any(debug_assertions, test))]
 use crate::storage::atomic::write_json_atomically;
-use crate::storage::layout::{managed_generation_id, DirectLayout, ManagedLayout};
+use crate::storage::layout::{direct::DirectLayout, managed::ManagedLayout, managed_generation_id};
 use crate::storage::locks::{try_open_locked, LockMode, WorkerLease};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -534,7 +534,7 @@ fn initialize_fresh_worker_domain(options: &MaterializeOptions) -> Result<(), St
     let Some(storage) = options.storage_root.as_ref() else {
         if let (Some(database), Some(manifest)) = (&options.db, &options.manifest) {
             crate::storage::maintenance_ownership::initialize_fresh_direct_domain(
-                &crate::storage::layout::DirectLayout::new(database, manifest),
+                &DirectLayout::new(database, manifest),
             )
             .map_err(|error| error.to_string())?;
         }
@@ -613,7 +613,7 @@ fn create_worker_workspace(
         "worker-{build_id}-{}-{sequence}",
         std::process::id()
     ));
-    let fresh = crate::storage::layout::create_fresh_reference_root(&workspace)
+    let fresh = crate::storage::layout::root::create_fresh_reference_root(&workspace)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "worker workspace already exists".to_string())?;
     let worker_owner = match (domain.as_ref(), mutation, _startup.as_ref()) {

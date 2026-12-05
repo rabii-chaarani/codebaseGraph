@@ -3,7 +3,7 @@ use super::generation::{
 };
 use super::ManagedStore;
 use crate::error::NativeError;
-use crate::storage::layout::validate_generation_id;
+use crate::storage::layout::generation::validate_generation_id;
 use crate::storage::locks::{open_shared_coordination, LockMode, LockedFile};
 use crate::storage::maintenance_budget::CleanupMemory;
 use crate::storage::maintenance_generation_gate::{

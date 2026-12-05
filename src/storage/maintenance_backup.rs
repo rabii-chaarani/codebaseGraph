@@ -211,33 +211,7 @@ pub(crate) fn prepare_backup(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn historical_backup_address_is_exact_and_lossless() {
-        let name = format!(".replaced-{}-{}", "ab".repeat(32), u128::MAX);
-        let address = BackupAddress::parse(name.as_bytes()).unwrap();
-        assert_eq!(address.key(), [0xab; 32]);
-        assert_eq!(address.name(), name.as_bytes());
-        assert_eq!(address.canonical(), b"ab".repeat(32).as_slice());
-    }
-    #[test]
-    fn backup_names_do_not_supply_origin_or_guess_other_formats() {
-        let key = "ab".repeat(32);
-        for name in [
-            format!(".replaced-{key}-"),
-            format!(".replaced-{key}-01"),
-            format!(".replaced-{key}-+1"),
-            format!(".replaced-{key}-{}0", u128::MAX),
-            format!(".replaced-{key}-1/child"),
-            format!(".replaced-{}-1", key.to_uppercase()),
-            format!("{key}.bak"),
-            format!(".replaced-{key}-1\0"),
-        ] {
-            assert!(BackupAddress::parse(name.as_bytes()).is_none(), "{name}");
-        }
-    }
-}
+mod tests;
 
 /// Resolve the selected CURRENT source without invoking repair, snapshots or
 /// loader admission. The caller has already captured the exact target binding.
@@ -312,9 +286,9 @@ pub(crate) fn open_current_source(
         if active.schema_version != 2 {
             return Err(BackupIssue::Unknown);
         }
-        super::layout::validate_generation_id(&active.generation_id)
+        super::layout::generation::validate_generation_id(&active.generation_id)
             .map_err(|_| BackupIssue::Unknown)?;
-        let generation = super::layout::ManagedLayout::new(storage)
+        let generation = super::layout::managed::ManagedLayout::new(storage)
             .generation(&active.generation_id)
             .map_err(|_| BackupIssue::Unknown)?;
         (generation.db_path(), generation.manifest_path())
@@ -1754,61 +1728,8 @@ pub(crate) enum BackupFault {
 #[cfg(all(test, debug_assertions))]
 pub(crate) use fault::arm_backup_fault;
 #[cfg(all(test, debug_assertions))]
-mod fault {
-    use super::*;
-    use std::sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex,
-    };
-    type FaultCut = (FileIdentity, BackupFault, u64, bool);
-    static CUTS: Mutex<[Option<FaultCut>; 8]> = Mutex::new([None; 8]);
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    pub(crate) struct BackupFaultGuard {
-        slot: usize,
-        nonce: u64,
-    }
-    impl Drop for BackupFaultGuard {
-        fn drop(&mut self) {
-            let mut cuts = CUTS.lock().unwrap();
-            if cuts[self.slot].is_some_and(|(_, _, nonce, _)| nonce == self.nonce) {
-                cuts[self.slot] = None;
-            }
-        }
-    }
-    impl BackupFaultGuard {
-        pub(crate) fn reached(&self) -> bool {
-            CUTS.lock().unwrap()[self.slot]
-                .is_some_and(|(_, _, nonce, hit)| nonce == self.nonce && hit)
-        }
-    }
-    pub(crate) fn arm_backup_fault(root: FileIdentity, point: BackupFault) -> BackupFaultGuard {
-        let nonce = NEXT.fetch_add(1, Ordering::Relaxed);
-        let mut cuts = CUTS.lock().unwrap();
-        let slot = cuts
-            .iter()
-            .position(Option::is_none)
-            .expect("backup fixture fault slots");
-        cuts[slot] = Some((root, point, nonce, false));
-        BackupFaultGuard { slot, nonce }
-    }
-    pub(super) fn cut(root: FileIdentity, point: BackupFault) {
-        let hit = {
-            let mut cuts = CUTS.lock().unwrap();
-            if let Some(slot) = cuts
-                .iter()
-                .position(|cut| cut.is_some_and(|(r, p, _, hit)| r == root && p == point && !hit))
-            {
-                cuts[slot].as_mut().unwrap().3 = true;
-                true
-            } else {
-                false
-            }
-        };
-        if hit {
-            panic!("fixture backup restore cut: {point:?}");
-        }
-    }
-}
+#[path = "maintenance_backup/tests/fault.rs"]
+mod fault;
 
 /// Noncreating qualification observation of the actual durable role control.
 /// A released cursor is distinguishable from an uninitialized installation.
@@ -1818,12 +1739,12 @@ pub(crate) fn backup_control_stage_for_test(
     memory: &CleanupMemory,
 ) -> Result<Option<u8>, FixedControlError> {
     let domain = if let Some(pair) = &target.direct_pair {
-        ReferenceDomain::direct(&super::layout::DirectLayout::new(
+        ReferenceDomain::direct(&super::layout::direct::DirectLayout::new(
             &pair.database,
             &pair.manifest,
         ))
     } else {
-        ReferenceDomain::managed(&super::layout::ManagedLayout::new(
+        ReferenceDomain::managed(&super::layout::managed::ManagedLayout::new(
             target.storage_root.as_ref().ok_or_else(changed)?,
         ))
     }
@@ -1917,98 +1838,5 @@ pub(crate) fn select_missing_backup(
 }
 
 #[cfg(test)]
-mod retained_prefix_tests {
-    use super::*;
-    #[test]
-    fn dc_backup_restore_prefix_rejects_foreign_tail_and_only_stage4_recovers_truncation() {
-        let prefix = Some(RetainedAssociationPrefix {
-            len: 4096,
-            digest: [7; 32],
-        });
-        assert_eq!(retained_prefix_len(None, 1, 0).unwrap(), None);
-        assert!(retained_prefix_len(None, 4, 1).is_err());
-        for stage in 1..=4 {
-            assert_eq!(
-                retained_prefix_len(prefix, stage, 4096).unwrap(),
-                Some(4096)
-            );
-            assert!(retained_prefix_len(prefix, stage, 4097).is_err());
-            assert!(retained_prefix_len(prefix, stage, 4095).is_err());
-            if stage < 4 {
-                assert!(retained_prefix_len(prefix, stage, 0).is_err());
-            }
-        }
-        assert_eq!(retained_prefix_len(prefix, 4, 0).unwrap(), None);
-    }
-    #[test]
-    fn dc_backup_restore_control_preserves_sealed_prefix_and_legacy_zero_fields() {
-        let mut nonce = [0; 16];
-        getrandom::fill(&mut nonce).unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "dc-backup-prefix-{:032x}",
-            u128::from_le_bytes(nonce)
-        ));
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .unwrap();
-        let stamp = FixedFileStamp::capture(&file, FixedControlKind::File).unwrap();
-        let id = stamp.identity();
-        let address = format!(".replaced-{}-1", "a".repeat(64));
-        let mut name = [0; 128];
-        name[..address.len()].copy_from_slice(address.as_bytes());
-        let mut control = RestoreControl {
-            cursor: [0; SAVED_CURSOR_BYTES],
-            record: BackupRestoreRecord {
-                stage: 1,
-                source_epoch: 7,
-                root: id,
-                shard: id,
-                source: id,
-                payload: stamp,
-                digest: [3; 32],
-                destination: id,
-                operation: [4; 32],
-                name,
-                name_len: address.len() as u8,
-            },
-            database: stamp,
-            manifest: stamp,
-            association: [5; 32],
-            epoch: 7,
-            source_receipt: None,
-            prefix: None,
-        };
-        assert_eq!(
-            RestoreControl::decode(&control.encode()).unwrap().prefix,
-            None
-        );
-        control.prefix = Some(RetainedAssociationPrefix {
-            len: 6144,
-            digest: [6; 32],
-        });
-        let encoded = control.encode();
-        assert_eq!(
-            RestoreControl::decode(&encoded).unwrap().prefix,
-            control.prefix
-        );
-        assert!(encoded[1960..2016].iter().all(|byte| *byte == 0));
-        let mut zero_len = encoded;
-        zero_len[1920..1928].fill(0);
-        let digest = Sha256::digest(&zero_len[..2016]);
-        zero_len[2016..].copy_from_slice(&digest);
-        assert!(RestoreControl::decode(&zero_len).is_err());
-        let mut foreign_reserved = encoded;
-        foreign_reserved[1960] = 1;
-        let digest = Sha256::digest(&foreign_reserved[..2016]);
-        foreign_reserved[2016..].copy_from_slice(&digest);
-        assert!(RestoreControl::decode(&foreign_reserved).is_err());
-        let mut corrupt = encoded;
-        corrupt[1928] ^= 1;
-        assert!(RestoreControl::decode(&corrupt).is_err());
-        drop(file);
-        std::fs::remove_file(path).unwrap();
-    }
-}
+#[path = "maintenance_backup/tests/retained_prefix_tests.rs"]
+mod retained_prefix_tests;

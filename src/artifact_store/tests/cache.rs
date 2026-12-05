@@ -310,7 +310,7 @@ fn artifact_cleanup_rejects_symlinked_entries() {
 
 #[test]
 fn dc_s3_artifact_producing_guard_covers_write_reuse_replace_and_failure() {
-    use crate::storage::layout::{create_fresh_reference_root, ManagedLayout};
+    use crate::storage::layout::{managed::ManagedLayout, root::create_fresh_reference_root};
     use crate::storage::locks::{open_locked, LockMode};
     use crate::storage::maintenance_ownership::{
         initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation,

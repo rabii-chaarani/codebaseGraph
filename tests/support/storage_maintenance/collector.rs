@@ -8,7 +8,7 @@ use crate::api::{
 };
 use crate::coordinator::ExecutionDispatcher;
 use crate::protocol::{MaintenanceSummary, NativeManifest, NativeSyntaxMaterializationResponse};
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::maintenance::{start_controller, MAINTENANCE_MEMORY_BYTES};
 use crate::storage::maintenance_budget::CleanupMemory;
 use crate::storage::managed::ManagedStore;
@@ -1096,7 +1096,7 @@ fn dc_s5_genuine_multileaf_staging_without_terminal_authority_is_preserved() {
 
 #[test]
 fn dc_s5_former_default_direct_is_retired_and_explicit_rebuild_creates_fresh_incarnation() {
-    use crate::storage::layout::{DirectLayout, DIRECT_DB_SIDECAR_SUFFIXES};
+    use crate::storage::layout::{direct::DirectLayout, sidecars::DIRECT_DB_SIDECAR_SUFFIXES};
     use crate::storage::maintenance_retirement::{observe_direct, DirectDisposition};
     let root = FixtureRoot::new();
     root.write_revision(0);

@@ -210,10 +210,11 @@ fn active_generation(
     if active.schema_version != 2 {
         return Err(invalid());
     }
-    super::layout::validate_generation_id(&active.generation_id).map_err(|_| invalid())?;
+    super::layout::generation::validate_generation_id(&active.generation_id)
+        .map_err(|_| invalid())?;
     stamp.recheck(&pointer)?;
     stamp.recheck(&root.open_readonly_file(b"active.json")?)?;
-    let generation = super::layout::ManagedLayout::new(&storage)
+    let generation = super::layout::managed::ManagedLayout::new(&storage)
         .generation(&active.generation_id)
         .map_err(|_| invalid())?
         .root()
@@ -270,7 +271,8 @@ pub(crate) fn prepare_bootstrap_work(
     if !state.interest && !accepted {
         return Ok(None);
     }
-    let domain = ReferenceDomain::managed(&super::layout::ManagedLayout::new(&storage)).ok();
+    let domain =
+        ReferenceDomain::managed(&super::layout::managed::ManagedLayout::new(&storage)).ok();
     let root_use = std::fs::File::open(storage.join("artifacts/.use.lock"));
     let has_header = match root_use {
         Ok(file) => locks::read_coordination_incarnation(&file)
@@ -435,8 +437,8 @@ fn prepare_default_enrollment(
         return Ok(None);
     }
     let conventional = target.state_root.join("artifacts");
-    let keyed =
-        super::layout::DirectLayout::new(&pair.database, &pair.manifest).artifact_root_path();
+    let keyed = super::layout::direct::DirectLayout::new(&pair.database, &pair.manifest)
+        .artifact_root_path();
     let artifact = if conventional.is_dir() {
         conventional
     } else {
@@ -1477,7 +1479,7 @@ fn discover_operator_interest(
     }
     let pair = super::inventory::default_direct(target);
     if pair.database.is_file() && pair.manifest.is_file() {
-        let layout = super::layout::DirectLayout::new(&pair.database, &pair.manifest);
+        let layout = super::layout::direct::DirectLayout::new(&pair.database, &pair.manifest);
         if super::maintenance_ownership::prepare_automatic_direct(&layout, memory)?.is_none() {
             return Ok(true);
         }
@@ -1496,7 +1498,7 @@ fn discover_operator_interest(
         let Ok(text) = std::str::from_utf8(&name[4..]) else {
             return Ok(());
         };
-        if super::layout::validate_generation_id(text).is_err() {
+        if super::layout::generation::validate_generation_id(text).is_err() {
             return Ok(());
         }
         let Ok(member) = root.open_directory_readonly(name) else {

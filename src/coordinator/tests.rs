@@ -23,7 +23,7 @@ use crate::api::{
     ApiError, ExecutionContext, OperationInvocation, OperationResponse, RefreshCancellation,
     RefreshServiceConfig, RepoSelector,
 };
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use std::fs;
 use std::io::Write;

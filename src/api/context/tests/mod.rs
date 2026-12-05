@@ -6,7 +6,7 @@ use super::{
 use crate::api::contracts::RepoSelector;
 use crate::storage::atomic::write_json_atomically;
 use crate::storage::direct::{DirectPublishJournal, DirectPublishPhase};
-use crate::storage::layout::DirectLayout;
+use crate::storage::layout::direct::DirectLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -357,7 +357,7 @@ fn explicit_direct_path_uses_the_configured_other_path() {
 
 #[test]
 fn dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending() {
-    use crate::storage::layout::ManagedLayout;
+    use crate::storage::layout::managed::ManagedLayout;
     use crate::storage::locks::path_identity;
     use crate::storage::maintenance_ownership::{
         tests::{break_epoch_control, EpochControlFault},
@@ -558,7 +558,7 @@ fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
         faults::{arm, Point},
         DirectStore,
     };
-    use crate::storage::layout::DIRECT_DB_SIDECAR_SUFFIXES;
+    use crate::storage::layout::sidecars::DIRECT_DB_SIDECAR_SUFFIXES;
 
     let root = unique_temp_dir("drreal");
     fs::create_dir_all(root.join("src")).unwrap();

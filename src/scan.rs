@@ -424,7 +424,7 @@ mod tests {
     fn snapshot_hashing_keeps_the_exclusive_creator_open_until_publication() {
         let root = std::env::temp_dir().join(format!(
             "snapshot-private-{}",
-            crate::storage::layout::managed_generation_id()
+            crate::storage::layout::generation::managed_generation_id()
         ));
         fs::create_dir(&root).unwrap();
         let source = root.join("source.rs");

@@ -1,7 +1,7 @@
 use super::{COORDINATOR_PROTOCOL_VERSION, MAX_FRAME_BYTES};
 use crate::api::context::resolve_runtime;
 use crate::api::RepoSelector;
-use crate::storage::layout::{DirectLayout, ManagedLayout};
+use crate::storage::layout::{direct::DirectLayout, managed::ManagedLayout};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;

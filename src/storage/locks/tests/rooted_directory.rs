@@ -203,7 +203,7 @@ impl Fixture {
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!(
             "cleanup-rooted-{}",
-            crate::storage::layout::managed_generation_id()
+            crate::storage::layout::generation::managed_generation_id()
         ));
         fs::create_dir(&root).unwrap();
         Self { root }

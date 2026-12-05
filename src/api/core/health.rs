@@ -1,7 +1,7 @@
 use crate::api::context::RepoRuntime;
 use crate::api::contracts::{ApiError, HealthRequest, OperationResponse};
 use crate::api::graph_read::count_graph_nodes;
-use crate::storage::layout::direct_bundle_paths;
+use crate::storage::layout::sidecars::direct_bundle_paths;
 use serde_json::json;
 use std::fs;
 use std::path::Path;

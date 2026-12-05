@@ -2,7 +2,7 @@ use super::config::{read_install_config, GraphInstallConfig, INSTALL_CONFIG_SCHE
 use super::selector::{bind_repo_selector, resolve_config_path, RepoPaths};
 use crate::api::contracts::RepoSelector;
 use crate::storage::direct::DirectStore;
-use crate::storage::layout::{DirectLayout, ManagedLayout, RepositoryLayout};
+use crate::storage::layout::{direct::DirectLayout, managed::ManagedLayout, RepositoryLayout};
 use crate::storage::locks::WriterLease;
 use crate::storage::managed::{GraphStorage, ManagedReadSnapshot, StorageMode};
 use std::fs;

@@ -1,10 +1,10 @@
-#[path = "../error.rs"]
+#[path = "../src/error.rs"]
 #[allow(dead_code)]
 mod error;
-#[path = "../process_lifecycle/mod.rs"]
+#[path = "../src/process_lifecycle/mod.rs"]
 #[allow(dead_code)]
 mod process_lifecycle;
-#[path = "../db_writer/rss.rs"]
+#[path = "../src/db_writer/rss.rs"]
 #[allow(dead_code)]
 mod process_rss;
 mod db_writer {
@@ -12,44 +12,27 @@ mod db_writer {
 }
 // This deliberately small protocol-only crate exercises storage foundations.
 // Higher-layer maintenance tests run in the full library with ArtifactStore.
-#[path = "."]
+#[path = "../src/storage"]
 #[allow(dead_code, unused_imports)]
 mod storage {
-    #[path = "atomic.rs"]
     pub(crate) mod atomic;
-    #[path = "containment.rs"]
     pub(crate) mod containment;
-    #[path = "direct.rs"]
     pub(crate) mod direct;
-    #[path = "inventory.rs"]
     pub(crate) mod inventory;
-    #[path = "layout.rs"]
     pub(crate) mod layout;
     pub(crate) mod locks;
-    #[path = "maintenance_admission.rs"]
     pub(crate) mod maintenance_admission;
-    #[path = "maintenance_budget.rs"]
     pub(crate) mod maintenance_budget;
-    #[path = "maintenance_controls.rs"]
     pub(crate) mod maintenance_controls;
-    #[path = "maintenance_generation_gate.rs"]
     pub(crate) mod maintenance_generation_gate;
-    #[path = "maintenance_json.rs"]
     pub(crate) mod maintenance_json;
-    #[path = "maintenance_legacy_guard.rs"]
     pub(crate) mod maintenance_legacy_guard;
-    #[path = "maintenance_origin.rs"]
     pub(crate) mod maintenance_origin;
-    #[path = "maintenance_ownership.rs"]
     pub(crate) mod maintenance_ownership;
-    #[path = "maintenance_projection.rs"]
     pub(crate) mod maintenance_projection;
-    #[path = "maintenance_retirement.rs"]
     pub(crate) mod maintenance_retirement;
-    #[path = "maintenance_workspace_gate.rs"]
     pub(crate) mod maintenance_workspace_gate;
     pub(crate) mod managed;
-    #[path = "run_workspace.rs"]
     pub(crate) mod run_workspace;
 }
 
@@ -71,7 +54,10 @@ use storage::atomic::{
     write_json_atomically, write_json_atomically_with_fault, AtomicWriteFailure,
 };
 use storage::direct::{DirectPublishJournal, DirectPublishPhase, DirectStore};
-use storage::layout::{managed_generation_id, DirectLayout, GenerationPaths, ManagedLayout};
+use storage::layout::{
+    direct::DirectLayout, generation::managed_generation_id, generation::GenerationPaths,
+    managed::ManagedLayout,
+};
 use storage::locks::{
     try_open_locked, try_open_locked_in_existing_parent, CoordinatorLease, LockMode, RefreshLease,
     WorkerLease,
@@ -264,6 +250,44 @@ fn atomic_write_failure_preserves_existing_file_and_cleans_temp() {
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
         "{\"generation_id\":\"old\"}\n"
+    );
+    assert!(dir_entries_named(&root, ".active.json.tmp").is_empty());
+}
+
+#[test]
+fn atomic_rename_failure_cleans_the_unpublished_file() {
+    let root = temp_dir("atomic_rename_failure_cleans_the_unpublished_file");
+    let destination = root.join("active.json");
+    fs::create_dir(&destination).unwrap();
+    let original = destination.join("original");
+    fs::write(&original, b"original contents").unwrap();
+
+    write_json_atomically(&destination, &json!({"generation_id": "new"})).unwrap_err();
+
+    assert_eq!(fs::read(original).unwrap(), b"original contents");
+    assert!(dir_entries_named(&root, ".active.json.tmp").is_empty());
+}
+
+#[test]
+fn atomic_failure_after_rename_keeps_the_replacement() {
+    let root = temp_dir("atomic_failure_after_rename_keeps_the_replacement");
+    let destination = root.join("active.json");
+    fs::write(&destination, b"old").unwrap();
+    let replacement = json!({"generation_id": "new"});
+
+    let error = write_json_atomically_with_fault(
+        &destination,
+        &replacement,
+        AtomicWriteFailure::AfterRename,
+    )
+    .unwrap_err();
+
+    assert!(error
+        .to_string()
+        .contains("injected atomic write failure after rename"));
+    assert_eq!(
+        fs::read_to_string(destination).unwrap(),
+        "{\n  \"generation_id\": \"new\"\n}\n"
     );
     assert!(dir_entries_named(&root, ".active.json.tmp").is_empty());
 }
@@ -834,7 +858,7 @@ fn direct_sidecar(path: &std::path::Path, suffix: &str) -> PathBuf {
 #[test]
 fn direct_recovery_replays_every_rename_and_checkpoint() {
     use storage::direct::faults::{arm, Point};
-    use storage::layout::DIRECT_DB_SIDECAR_SUFFIXES;
+    use storage::layout::sidecars::DIRECT_DB_SIDECAR_SUFFIXES;
 
     for replacement in [false, true] {
         // All sidecars exercise each rename; a sparse bundle also removes obsolete ones.

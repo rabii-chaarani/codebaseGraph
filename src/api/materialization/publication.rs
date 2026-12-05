@@ -8,7 +8,7 @@ use super::validation::validate_candidate_bundle;
 use crate::api::context::RepositoryIdentity;
 use crate::protocol::{NativeSyntaxMaterializationRequest, NativeSyntaxMaterializationResponse};
 use crate::storage::direct::DirectWriteSession;
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::managed::{ManagedReadSnapshot, ManagedStore, ManagedWriteSession};
 use crate::storage::run_workspace::{RunPhase, RunWorkspace};
 #[cfg(test)]

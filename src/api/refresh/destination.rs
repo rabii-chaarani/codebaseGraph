@@ -5,8 +5,8 @@ pub(super) use leases::{acquire_refresh_lease, watch_destination};
 use crate::api::context::resolve_runtime;
 use crate::api::context::RepoRuntime;
 use crate::api::contracts::RepoSelector;
-use crate::storage::layout::DirectLayout;
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::direct::DirectLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use std::path::PathBuf;
 
 pub(super) fn resolve_refresh_runtime(selector: &RepoSelector) -> Result<RepoRuntime, String> {
