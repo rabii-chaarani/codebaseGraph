@@ -2,10 +2,12 @@ use std::fs::File;
 
 use crate::storage::locks::{FixedControlError as Error, FixedControlProblem as Problem};
 
+use super::super::super::super::REFERENCE_EPOCH_SIZE;
+use super::super::super::io::persist;
+
 use super::{CanonicalEpochAdvance, CanonicalEpochFrame, EpochIo};
 
 mod read;
-mod write;
 
 pub(super) use read::read_expected;
 
@@ -23,7 +25,12 @@ pub(super) fn commit(
     effect_entries: usize,
     io: &mut EpochIo<'_>,
 ) -> Result<(CanonicalEpochAdvance, File), Error> {
-    write::write_next(frame, file, effect_entries, io.grant)?;
+    persist::image(
+        &frame.bytes[REFERENCE_EPOCH_SIZE..],
+        file,
+        effect_entries,
+        io.grant,
+    )?;
     let written = read::read_written(frame, io)?;
     Ok((advance(frame)?, written))
 }

@@ -4,11 +4,8 @@ use std::io::{Seek, SeekFrom, Write};
 use crate::storage::locks::FixedControlError as Error;
 use crate::storage::maintenance_budget::{MutationGrant, ResourceLimit};
 
-use super::super::super::super::super::REFERENCE_EPOCH_SIZE;
-use super::CanonicalEpochFrame;
-
-pub(in crate::storage::maintenance_ownership::canonical_epoch::advance::execute) fn write_next(
-    frame: &CanonicalEpochFrame<'_>,
+pub(in crate::storage::maintenance_ownership) fn image(
+    bytes: &[u8],
     file: &mut File,
     effect_entries: usize,
     grant: &mut MutationGrant,
@@ -21,7 +18,7 @@ pub(in crate::storage::maintenance_ownership::canonical_epoch::advance::execute)
     grant.take_entries(entries)?;
     grant.check_time()?;
     file.seek(SeekFrom::Start(0))?;
-    file.write_all(&frame.bytes[REFERENCE_EPOCH_SIZE..])?;
+    file.write_all(bytes)?;
     grant.check_time()?;
     file.sync_all()?;
     grant.check_time()?;
