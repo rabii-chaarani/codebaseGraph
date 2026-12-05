@@ -55,11 +55,18 @@ impl ManagedStore {
     }
 
     fn open_state_lock(&self, mode: LockMode) -> Result<StateLease, NativeError> {
+        // The state lease covers pointer resolution through acquisition of the
+        // generation lease. It is separate from the long-lived writer lease.
         open_locked(self.layout.state_lock_path(), mode)
     }
 
     fn open_writer_lock(&self) -> Result<WriterLease, NativeError> {
         open_locked(self.layout.writer_lock_path(), LockMode::Exclusive)
+    }
+
+    fn read_active_with_shared_lock(&self) -> Result<Option<ActiveGeneration>, NativeError> {
+        let _lease = self.open_state_lock(LockMode::Shared)?;
+        self.read_active_generation()
     }
 }
 
