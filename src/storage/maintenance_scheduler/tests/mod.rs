@@ -1,4 +1,7 @@
+use super::coalescing::{MaintenanceScheduler, DEFAULT_INTERVAL};
 use super::*;
+use crate::storage::maintenance_budget::{CleanupMemory, MemoryReservation, MutationGrant};
+use std::{sync::Arc, thread, time::Duration};
 
 #[test]
 fn queued_confirmation_keeps_request_time_source_after_pair_replacement() {

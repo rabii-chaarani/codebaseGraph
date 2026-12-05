@@ -1,4 +1,9 @@
 use super::*;
+use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 struct Admission;
 impl MaintenanceAdmission for Admission {
     type Permit = ();
@@ -44,7 +49,7 @@ fn independent_panicking_factory_payload_publishes_terminal_failure() {
     .unwrap();
     let handle = runtime.handle();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !runtime.thread.as_ref().unwrap().is_finished() {
+    while !runtime.worker_is_finished() {
         assert!(Instant::now() < deadline);
         thread::yield_now();
     }
