@@ -73,7 +73,7 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
     assert!(!paths.root().join(".generation-final").exists());
     let memory = CleanupMemory::new(128 * 1024).unwrap();
     assert_eq!(
-        observe_generation_disposition(&layout, &paths, &memory).unwrap(),
+        observe_generation_disposition(layout.storage_root(), &paths, &memory).unwrap(),
         GenerationDisposition::Final
     );
     assert!(

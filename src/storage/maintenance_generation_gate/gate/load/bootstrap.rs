@@ -2,7 +2,6 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use crate::error::NativeError;
-use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::RootedDirectory;
 use crate::storage::maintenance_ownership::ReferenceDomain;
 
@@ -14,7 +13,7 @@ pub(super) fn documented(root: &RootedDirectory, path: Option<&Path>) -> Result<
     let Some(path) = path else {
         return Ok(false);
     };
-    let domain = ReferenceDomain::managed(&ManagedLayout::new(path))?;
+    let domain = ReferenceDomain::for_managed_root(path)?;
     domain
         .staged_generation_gate(root)
         .map_err(|_| NativeError::InvalidInput("generation_gate_bootstrap_unverified".into()))

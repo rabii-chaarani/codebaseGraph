@@ -1,7 +1,11 @@
 use super::reference_adapter::{claim_maintenance_with_owned, resources_overlap, MaintenanceLease};
 use super::*;
+use crate::storage::atomic::write_json_atomically;
 use crate::storage::inventory::{default_direct, DirectPair, MaintenanceTarget};
 use crate::storage::locks::try_open_existing_locked;
+use crate::storage::locks::{open_locked, path_identity, LockMode, WriterLease};
+use std::fs;
+use std::path::{Path, PathBuf};
 
 mod canonical_epoch;
 
@@ -718,27 +722,35 @@ fn dc_epoch_automatic_direct_requires_fresh_idle_coverage() {
     let memory = crate::storage::maintenance_budget::CleanupMemory::new(128 * 1024).unwrap();
     let (_, existing) = fixture.direct();
     drop(open_locked(existing.writer_lock_path(), LockMode::Exclusive).unwrap());
-    assert!(prepare_automatic_direct(&existing, &memory)
-        .unwrap()
-        .is_none());
+    assert!(
+        prepare_automatic_direct(existing.db_path(), existing.manifest_path(), &memory)
+            .unwrap()
+            .is_none()
+    );
 
     let fresh = fixture.root.join("automatic-direct-domain");
     let layout = DirectLayout::new(fresh.join("graph.ldb"), fresh.join("manifest.json"));
     let store = DirectStore::new(layout.clone()).unwrap();
     drop(store.begin_write().unwrap());
-    assert!(prepare_automatic_direct(&layout, &memory)
-        .unwrap()
-        .is_some());
+    assert!(
+        prepare_automatic_direct(layout.db_path(), layout.manifest_path(), &memory)
+            .unwrap()
+            .is_some()
+    );
 
     let domain = ReferenceDomain::direct(&layout).unwrap();
     let active = ReferenceMutation::begin_in_domain(&domain).unwrap();
-    assert!(prepare_automatic_direct(&layout, &memory)
-        .unwrap()
-        .is_none());
+    assert!(
+        prepare_automatic_direct(layout.db_path(), layout.manifest_path(), &memory)
+            .unwrap()
+            .is_none()
+    );
     drop(active);
-    assert!(prepare_automatic_direct(&layout, &memory)
-        .unwrap()
-        .is_some());
+    assert!(
+        prepare_automatic_direct(layout.db_path(), layout.manifest_path(), &memory)
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]

@@ -1479,11 +1479,16 @@ fn discover_operator_interest(
         return Ok(false);
     }
     let pair = super::inventory::default_direct(target);
-    if pair.database.is_file() && pair.manifest.is_file() {
-        let layout = super::layout::direct::DirectLayout::new(&pair.database, &pair.manifest);
-        if super::maintenance_ownership::prepare_automatic_direct(&layout, memory)?.is_none() {
-            return Ok(true);
-        }
+    if pair.database.is_file()
+        && pair.manifest.is_file()
+        && super::maintenance_ownership::prepare_automatic_direct(
+            &pair.database,
+            &pair.manifest,
+            memory,
+        )?
+        .is_none()
+    {
+        return Ok(true);
     }
     let generations = configured.storage.join("generations");
     let Some(identity) = locks::path_identity(&generations).ok() else {

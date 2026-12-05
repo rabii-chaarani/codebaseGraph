@@ -14,7 +14,7 @@ impl ManagedStore {
         // be absent or unreadable in an older installation.
         if let Ok(memory) = CleanupMemory::new(64 * 1024) {
             if matches!(
-                observe_generation_disposition(&self.layout, generation, &memory),
+                observe_generation_disposition(self.layout.storage_root(), generation, &memory),
                 Ok(GenerationDisposition::Final)
             ) {
                 return Err(NativeError::InvalidInput(

@@ -1,6 +1,10 @@
 use super::DirectLayout;
 use std::path::PathBuf;
 
+mod workspace;
+
+pub(crate) use workspace::DirectWorkerPaths;
+
 // All coordination paths share the same fingerprint but identify distinct roles.
 impl DirectLayout {
     pub(crate) fn writer_lock_path(&self) -> PathBuf {
@@ -12,12 +16,11 @@ impl DirectLayout {
     }
 
     pub(crate) fn worker_lock_path(&self) -> PathBuf {
-        self.destination_lock_path("worker")
+        DirectWorkerPaths::new(self.db_path(), self.manifest_path()).lock_path()
     }
 
     pub(crate) fn worker_workspace_root_path(&self) -> PathBuf {
-        self.db_parent()
-            .join(format!(".direct-workers-{}", self.destination_key()))
+        DirectWorkerPaths::new(self.db_path(), self.manifest_path()).worker_root()
     }
 
     pub(crate) fn phase_workspace_root(&self) -> PathBuf {

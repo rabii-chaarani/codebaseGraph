@@ -1,6 +1,6 @@
 mod producer;
 
-use super::{residue::cleanup_candidate_set, DirectStore, DirectWriteSession};
+use super::{DirectStore, DirectWriteSession};
 use crate::error::NativeError;
 
 impl DirectStore {
@@ -18,7 +18,7 @@ impl DirectStore {
     ) -> Result<DirectWriteSession, NativeError> {
         let writer = self.prepare_producer(explicit_rebuild)?;
         self.recover_with_lock()?;
-        cleanup_candidate_set(&self.layout)?;
+        self.cleanup_candidate_set()?;
         Ok(DirectWriteSession::new(self.clone(), writer))
     }
 }

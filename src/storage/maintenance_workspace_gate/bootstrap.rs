@@ -17,7 +17,7 @@ pub(crate) fn initialize_fresh_workspace_gate(
     writer: &WriterLease,
     creation: &RootCreationAuthority<'_>,
 ) -> Result<(), NativeError> {
-    let destination = destination::open(fresh, writer)?;
+    let destination = destination::open(fresh.path(), fresh.identity(), writer)?;
     let gate_path = fresh.path().join(".workspace-startup.lock");
     let gate = create_new_coordination_in(&destination, STARTUP, &gate_path)?;
     let nonce = creation.incarnation()?;
