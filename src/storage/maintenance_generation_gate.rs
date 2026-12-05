@@ -1,6 +1,6 @@
 //! Generation lifecycle controls shared by native startup and managed reads.
 //! This module imports no API/native-verified token or legacy association job.
-use super::layout::{GenerationPaths, ManagedLayout};
+use super::layout::{generation::GenerationPaths, managed::ManagedLayout};
 use super::locks::{
     self, FileIdentity, FixedControlKind, FixedFileStamp, FixedLockedFile, LockMode,
     RootedDirectory,
@@ -663,7 +663,7 @@ pub(super) fn legacy_bootstrap_idle_image() -> [u8; 256] {
 /// Sole genuine fresh-reference-root factory. No ordinary acquisition, old
 /// directory, serialized IDs or read-only observation can enroll this protocol.
 pub(crate) fn initialize_fresh_generation_gate(
-    fresh: &super::layout::FreshReferenceRoot,
+    fresh: &super::layout::root::FreshReferenceRoot,
     writer: &locks::WriterLease,
     creation: &super::maintenance_ownership::RootCreationAuthority<'_>,
 ) -> Result<(), NativeError> {

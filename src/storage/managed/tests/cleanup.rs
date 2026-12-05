@@ -15,7 +15,7 @@ use super::ManagedStore;
 use crate::error::NativeError;
 use crate::storage::atomic::{sync_dir, write_json_atomically};
 use crate::storage::containment::probe_registry;
-use crate::storage::layout::GenerationPaths;
+use crate::storage::layout::generation::GenerationPaths;
 use crate::storage::locks::{try_open_locked, LockMode, WriterLease};
 use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
 use crate::storage::run_workspace::{ensure_persisted_cleanup_allowed, remove_run_root_confined};

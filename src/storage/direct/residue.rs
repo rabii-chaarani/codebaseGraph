@@ -1,0 +1,35 @@
+mod committed;
+
+use super::{filesystem::remove_if_safe_if_present, DirectStore};
+use crate::error::NativeError;
+use crate::storage::containment::ensure_registry_empty;
+use crate::storage::layout::direct::DirectLayout;
+use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
+use std::fs;
+
+impl DirectStore {
+    /// Noncreating residue diagnostic; uncertainty keeps optional cleanup pending.
+    pub(crate) fn candidate_cleanup_pending(&self) -> bool {
+        self.layout.candidate_paths().iter().any(|path| {
+            !matches!(fs::symlink_metadata(path),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+        })
+    }
+}
+
+pub(super) fn cleanup_candidate_set(layout: &DirectLayout) -> Result<(), NativeError> {
+    let candidates = layout.candidate_paths();
+    if !candidates
+        .iter()
+        .any(|path| fs::symlink_metadata(path).is_ok())
+    {
+        return Ok(());
+    }
+    let domain = ReferenceDomain::direct(layout)?;
+    let _mutation = ReferenceMutation::begin_in_domain(&domain)?;
+    ensure_registry_empty(&layout.phase_workspace_root()).map_err(NativeError::InvalidInput)?;
+    for path in candidates {
+        remove_if_safe_if_present(&path)?;
+    }
+    Ok(())
+}

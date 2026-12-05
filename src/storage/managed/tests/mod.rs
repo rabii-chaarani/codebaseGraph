@@ -7,7 +7,7 @@ use super::{
 use crate::error::NativeError;
 use crate::protocol::GraphSummary;
 use crate::storage::atomic::write_json_atomically;
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use crate::storage::run_workspace::{RunJournal, RunPhase, RunWorkspace};
 use crate::storage::{maintenance_budget, maintenance_controls, maintenance_ownership};

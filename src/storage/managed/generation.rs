@@ -1,6 +1,6 @@
 use crate::error::NativeError;
 use crate::storage::atomic::{sync_dir, write_json_atomically};
-use crate::storage::layout::{direct_bundle_paths, GenerationPaths};
+use crate::storage::layout::{generation::GenerationPaths, sidecars::direct_bundle_paths};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -146,7 +146,7 @@ fn validate_search_sidecar_checksums(
     db_path: &Path,
     expected: &BTreeMap<String, String>,
 ) -> Result<(), NativeError> {
-    let search_suffixes = crate::storage::layout::DIRECT_DB_SIDECAR_SUFFIXES
+    let search_suffixes = crate::storage::layout::sidecars::DIRECT_DB_SIDECAR_SUFFIXES
         .iter()
         .copied()
         .filter(|suffix| suffix.starts_with("search."))

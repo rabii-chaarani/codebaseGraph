@@ -4,7 +4,9 @@ use super::report::{append_cleanup_error, append_cleanup_errors};
 use crate::api::contracts::RepoSelector;
 use crate::protocol::NativeManifest;
 use crate::storage::direct::{DirectStore, DirectWriteSession};
-use crate::storage::layout::{DirectLayout, RepositoryLayout, DIRECT_DB_SIDECAR_SUFFIXES};
+use crate::storage::layout::{
+    direct::DirectLayout, sidecars::DIRECT_DB_SIDECAR_SUFFIXES, RepositoryLayout,
+};
 use crate::storage::managed::{GraphStorage, ManagedStore, ManagedWriteSession, StorageMode};
 use crate::storage::run_workspace::{RunPhase, RunWorkspace};
 use std::fs;

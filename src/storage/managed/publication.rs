@@ -7,7 +7,10 @@ use super::ManagedStore;
 use crate::error::NativeError;
 use crate::storage::atomic::{sync_dir, write_json_atomically};
 use crate::storage::containment::ensure_registry_empty;
-use crate::storage::layout::{validate_generation_id, CandidateGenerationLayout, GenerationPaths};
+use crate::storage::layout::{
+    generation::validate_generation_id, generation::CandidateGenerationLayout,
+    generation::GenerationPaths,
+};
 use crate::storage::locks::LockMode;
 use crate::storage::run_workspace::{RunJournal, RunWorkspace};
 use std::fs;

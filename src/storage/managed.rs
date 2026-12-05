@@ -25,7 +25,7 @@ pub(crate) use reports::ManagedJanitorReport;
 pub(crate) use write::ManagedWriteSession;
 
 use crate::error::NativeError;
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{open_locked, LockMode, StateLease, WriterLease};
 use std::path::PathBuf;
 

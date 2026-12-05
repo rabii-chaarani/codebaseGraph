@@ -10,7 +10,8 @@ use crate::error::NativeError;
 use crate::storage::atomic::{create_new_file, sync_dir};
 use crate::storage::containment::{collect_registry, ensure_registry_empty};
 use crate::storage::layout::{
-    create_fresh_reference_root, managed_generation_id, CandidateGenerationLayout, GenerationPaths,
+    generation::managed_generation_id, generation::CandidateGenerationLayout,
+    generation::GenerationPaths, root::create_fresh_reference_root,
 };
 use crate::storage::locks::WriterLease;
 use crate::storage::maintenance_ownership::{

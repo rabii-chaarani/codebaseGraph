@@ -33,7 +33,7 @@ use std::{
 };
 
 use crate::protocol::ManifestDiff;
-use crate::storage::layout::DirectLayout;
+use crate::storage::layout::direct::DirectLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use std::{
     sync::atomic::{AtomicUsize, Ordering},

@@ -77,4 +77,4 @@ path = "src/bin/codebase-graph.rs"
 
 [[test]]
 name = "storage_foundation"
-path = "src/storage/test_harness.rs"
+path = "tests/storage_foundation.rs"

@@ -11,7 +11,7 @@ use crate::api::materialization::read_codebase_graph_ignore;
 use crate::api::materialization::read_materialization_config_rules;
 use crate::api::materialization::MaterializeOptions;
 use crate::profiles::ProfileSet;
-use crate::storage::layout::DirectLayout;
+use crate::storage::layout::direct::DirectLayout;
 use std::env;
 use std::path::Path;
 use std::path::PathBuf;
