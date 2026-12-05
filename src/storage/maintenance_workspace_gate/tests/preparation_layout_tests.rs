@@ -1,4 +1,19 @@
-use super::*;
+#[cfg(unix)]
+use super::transport::queue::WriteQueue;
+use super::transport::Transport;
+use super::PreparedWorkspaceRemoval;
+use crate::storage::locks;
+use crate::storage::maintenance_budget::MemoryBox;
+
+#[cfg(unix)]
+use super::{record::RemovalState, transport::names::SELECTOR, transport::step::WriteStep};
+#[cfg(unix)]
+use crate::storage::{
+    locks::{LockMode, RootedDirectory},
+    maintenance_controls as c,
+};
+#[cfg(unix)]
+use std::io::Write;
 #[cfg(unix)]
 #[test]
 fn selector_replacement_does_not_write_through_the_detached_owner() {
@@ -42,18 +57,20 @@ fn selector_replacement_does_not_write_through_the_detached_owner() {
             slot_digest: [0; 32],
         },
         state: RemovalState::Idle,
-        steps: std::array::from_fn(|i| {
-            (i == 0).then_some(WriteStep {
-                file: 0,
-                offset: 0,
-                start: 0,
-                len: 1,
-            })
-        }),
-        count: 1,
+        writes: WriteQueue {
+            steps: std::array::from_fn(|i| {
+                (i == 0).then_some(WriteStep {
+                    file: 0,
+                    offset: 0,
+                    start: 0,
+                    len: 1,
+                })
+            }),
+            count: 1,
+            bytes,
+        },
         recovery_end: 0,
         remove_end: 0,
-        bytes,
     };
     let mut grant = MutationGrant::for_test(100, std::time::Duration::from_secs(2));
     assert!(transport
