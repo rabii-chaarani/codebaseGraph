@@ -12,13 +12,10 @@ pub(in crate::storage::direct) fn replace_with_shadow(
     to: &Path,
 ) -> Result<(), NativeError> {
     if !from.exists() {
-        if to.exists() {
-            return Ok(());
-        }
-        return Err(NativeError::InvalidInput(format!(
-            "publish source does not exist: {}",
-            from.display()
-        )));
+        // Replay may reach a member whose candidate was already promoted.
+        return to.exists().then_some(()).ok_or_else(|| {
+            NativeError::InvalidInput(format!("publish source does not exist: {}", from.display()))
+        });
     }
     ensure_regular_file(from)?;
     if let Some(parent) = to.parent() {

@@ -20,7 +20,8 @@ impl ManagedLayout {
 
 fn ensure_real_directory(root: &Path) -> Result<(), NativeError> {
     fs::create_dir_all(root)?;
-    if !fs::symlink_metadata(root)?.is_dir() {
+    let metadata = fs::symlink_metadata(root)?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err(NativeError::InvalidInput(format!(
             "managed storage path must be a real directory: {}",
             root.display()
