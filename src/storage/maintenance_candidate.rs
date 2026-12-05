@@ -1,7 +1,6 @@
 //! Candidate preparation owns advisory data only. Publication of journal
 //! metadata and mutation of payloads require distinct retained admission guards.
 use super::inventory::MaintenanceTarget;
-use super::layout::{direct::DirectLayout, managed::ManagedLayout};
 use super::locks::{self, FixedControlKind, FixedFileStamp, RootedDirectory};
 use super::maintenance_admission::PreparedTargetBinding;
 use super::maintenance_budget::{CleanupMemory, MemoryBox, MemoryReservation, MutationGrant};
@@ -615,9 +614,9 @@ pub(crate) fn prepare_candidate_with_state(
         deferred(report, 3);
     }
     let domain = if let Some(pair) = &target.direct_pair {
-        ReferenceDomain::direct(&DirectLayout::new(&pair.database, &pair.manifest))
+        ReferenceDomain::for_direct_paths(&pair.database, &pair.manifest)
     } else if let Some(storage) = &target.storage_root {
-        ReferenceDomain::managed(&ManagedLayout::new(storage))
+        ReferenceDomain::for_managed_root(storage)
     } else {
         report.unknown = true;
         report.reasons |= 1 << 9;

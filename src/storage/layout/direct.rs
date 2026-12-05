@@ -1,8 +1,9 @@
 pub(crate) mod bundle;
 mod candidates;
-mod controls;
+pub(crate) mod controls;
 mod identity;
 
+use crate::error::NativeError;
 use std::path::{Path, PathBuf};
 
 /// The database and manifest spelling define the Direct destination identity,
@@ -32,5 +33,21 @@ impl DirectLayout {
 
     fn db_parent(&self) -> &Path {
         self.db_path.parent().unwrap_or_else(|| Path::new("."))
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), NativeError> {
+        // Both addresses need a containing directory before a destination
+        // can be registered or acquire coordination for publication.
+        self.db_path.parent().ok_or_else(|| {
+            NativeError::InvalidInput("direct database path must have a parent".into())
+        })?;
+        self.manifest_path.parent().ok_or_else(|| {
+            NativeError::InvalidInput("direct manifest path must have a parent".into())
+        })?;
+        Ok(())
+    }
+
+    pub(super) fn destination_key(&self) -> String {
+        identity::key(&self.db_path, &self.manifest_path)
     }
 }

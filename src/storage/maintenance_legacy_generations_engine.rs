@@ -565,8 +565,11 @@ fn select_job(
             if artifact != layout.artifact_root_path() {
                 return Ok(None);
             }
-            let Some(cap) =
-                super::maintenance_ownership::prepare_automatic_direct(&layout, memory)?
+            let Some(cap) = super::maintenance_ownership::prepare_automatic_direct(
+                &pair.database,
+                &pair.manifest,
+                memory,
+            )?
             else {
                 return Ok(None);
             };

@@ -1,7 +1,7 @@
 mod paths;
 mod publish;
 
-use super::{residue::cleanup_candidate_set, DirectStore};
+use super::DirectStore;
 use crate::error::NativeError;
 use crate::storage::locks::WriterLease;
 
@@ -43,7 +43,7 @@ impl Drop for DirectWriteSession {
             return;
         }
         // Clean unpublished files while still holding the actual writer lease.
-        let _ = cleanup_candidate_set(&self.store.layout);
+        let _ = self.store.cleanup_candidate_set();
         drop(self.writer_lease.take());
     }
 }

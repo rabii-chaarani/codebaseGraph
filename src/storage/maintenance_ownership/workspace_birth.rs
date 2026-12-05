@@ -1,9 +1,11 @@
 use crate::error::NativeError;
 use crate::storage::locks::{FileIdentity, RootedDirectory};
 
-use super::{ReferenceMutation, WorkspaceBirth};
+use super::ReferenceMutation;
+use entry::WorkspaceBirth;
 
 mod controls;
+pub(super) mod entry;
 mod owner;
 mod parent;
 mod registry;
@@ -20,7 +22,7 @@ pub(in crate::storage) struct FreshWorkspacePublisher {
     pub(in crate::storage) registry: FileIdentity,
 }
 
-pub(super) fn initialize(
+fn initialize(
     birth: WorkspaceBirth<'_>,
     mutation: &ReferenceMutation<'_>,
 ) -> Result<Option<FreshWorkspacePublisher>, NativeError> {

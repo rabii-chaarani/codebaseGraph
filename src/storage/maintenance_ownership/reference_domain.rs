@@ -10,6 +10,7 @@ use crate::storage::locks::FileIdentity;
 mod address;
 mod observe;
 mod revalidate;
+pub(super) mod workspace;
 
 pub(super) use address::record_direct_address;
 

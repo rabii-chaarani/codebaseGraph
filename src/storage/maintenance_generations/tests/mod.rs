@@ -81,7 +81,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     let memory = CleanupMemory::new(16 * 1024 * 1024).unwrap();
     let first_paths = layout.generation(&first_id).unwrap();
     assert_eq!(
-        observe_generation_disposition(&layout, &first_paths, &memory).unwrap(),
+        observe_generation_disposition(layout.storage_root(), &first_paths, &memory).unwrap(),
         GenerationDisposition::Published
     );
     std::fs::write(
@@ -94,7 +94,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     let second_id = second.active_generation.unwrap();
     assert_ne!(first_id, second_id);
     assert_eq!(
-        observe_generation_disposition(&layout, &first_paths, &memory).unwrap(),
+        observe_generation_disposition(layout.storage_root(), &first_paths, &memory).unwrap(),
         GenerationDisposition::Final
     );
     std::fs::write(

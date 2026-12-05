@@ -17,7 +17,7 @@ pub(crate) fn initialize_fresh_generation_gate(
     writer: &WriterLease,
     creation: &RootCreationAuthority<'_>,
 ) -> Result<(), NativeError> {
-    let (root, generations) = destination::open(fresh, writer)?;
+    let (root, generations) = destination::open(fresh.path(), fresh.identity(), writer)?;
     let mut nonce = [0; 32];
     getrandom::fill(&mut nonce)
         .map_err(|_| NativeError::InvalidInput("generation_gate_entropy_unavailable".into()))?;
