@@ -27,15 +27,17 @@ mod completion;
 mod source_observation;
 mod source_owner;
 mod source_preparation;
+mod staging_scope;
 
 pub(crate) use closed_effect::{with_closed_source, with_closed_staging_source};
 pub(crate) use cohort::{observe_accepted_root_cohort_boxed, AcceptedLegacyRootCohort};
 use cohort_scope::digest as legacy_cohort_scope;
 
 pub(crate) use completion::{publish::finish_legacy_retirement, with_legacy_root_completion};
-use source_observation::{accepted_source_observation, source_observation_scratch_boxed};
+use source_observation::accepted_source_observation;
 pub(crate) use source_owner::{reopen_legacy_source_owner, reopen_legacy_staging_owner};
 use source_preparation::prepare_legacy_scope_source;
+pub(crate) use staging_scope::prepare_legacy_staging_scope_boxed;
 #[derive(Clone, Copy)]
 struct Entry {
     stamp: Option<FixedFileStamp>,
@@ -1307,114 +1309,6 @@ pub(crate) fn prepare_legacy_staging_scope(
         .map(super::maintenance_budget::MemoryBox::into_inner)
 }
 
-#[inline(never)]
-fn staging_binding_boxed(
-    binding: &PreparedTargetBinding,
-    memory: &CleanupMemory,
-) -> Result<super::maintenance_budget::MemoryBox<PreparedTargetBinding>, FixedControlError> {
-    let binding = binding.duplicate(memory)?;
-    super::maintenance_budget::MemoryBox::new(binding, memory).map_err(FixedControlError::Resource)
-}
-
-/// Identical independent staging-source preparation behind its charged owner;
-/// parent/admin observations supply no origin or payload deletion authority.
-#[inline(never)]
-pub(crate) fn prepare_legacy_staging_scope_boxed(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    staging_root: &Path,
-    memory: &CleanupMemory,
-) -> Result<super::maintenance_budget::MemoryBox<PreparedLegacyStagingScope>, FixedControlError> {
-    let charge = std::mem::size_of::<PreparedLegacyStagingScope>()
-        .checked_add(32768)
-        .and_then(|v| {
-            v.checked_add(
-                target
-                    .state_root
-                    .as_os_str()
-                    .as_encoded_bytes()
-                    .len()
-                    .checked_mul(8)?,
-            )
-        })
-        .ok_or(FixedControlError::Resource(
-            super::maintenance_budget::ResourceLimit::ArithmeticOverflow,
-        ))?;
-    let floor = memory
-        .reserve(charge)
-        .map_err(FixedControlError::Resource)?;
-    if target.state_root != target.repository_root.join(".codebaseGraph")
-        || staging_root != target.state_root.join("native-staging")
-    {
-        return Err(invalid(Problem::InvalidRecord));
-    }
-    let mut scratch = source_observation_scratch_boxed(memory)?;
-    let root = locks::open_fixed_control(&target.state_root, Kind::Directory, false, &mut scratch)?;
-    let staging = locks::open_fixed_control(staging_root, Kind::Directory, false, &mut scratch)?;
-    let repository = locks::open_fixed_control(
-        &target.repository_root,
-        Kind::Directory,
-        false,
-        &mut scratch,
-    )?;
-    let mut nonce = [0; 32];
-    let mut owner_nonce = [0; 32];
-    let mut job = [0; 32];
-    for bytes in [&mut nonce, &mut owner_nonce, &mut job] {
-        getrandom::fill(bytes).map_err(|_| invalid(Problem::InvalidRecord))?;
-    }
-    let configured = super::maintenance_projection::project_binding(target, memory)
-        .map_err(|_| invalid(Problem::InvalidRecord))?;
-    let cohort_scope = legacy_cohort_scope(
-        target,
-        &configured.storage,
-        &configured.storage.join("artifacts"),
-        memory,
-    )?;
-    let paths = [
-        target
-            .state_root
-            .join(std::str::from_utf8(STAGING_GATE).unwrap()),
-        target
-            .state_root
-            .join(std::str::from_utf8(STAGING_STATE).unwrap()),
-        target
-            .state_root
-            .join(std::str::from_utf8(STAGING_OWNER).unwrap()),
-    ];
-    nonce = existing_coordination_nonce(&paths[0])?.unwrap_or(nonce);
-    owner_nonce = existing_coordination_nonce(&paths[2])?.unwrap_or(owner_nonce);
-    let coordination = [
-        locks::encode_coordination_incarnation(nonce),
-        locks::encode_coordination_incarnation(owner_nonce),
-        locks::encode_coordination_incarnation(job),
-    ];
-    let observation = PreparedSourceObservation::read(&target.state_root, &paths, None, memory)?;
-    super::maintenance_budget::MemoryBox::new(
-        PreparedLegacyStagingScope {
-            coordination,
-            publication: None,
-            cohort_scope,
-            root: target.state_root.clone(),
-            staging: staging_root.to_owned(),
-            enrollment_waiting: false,
-            birth: None,
-            observation,
-            paths,
-            root_stamp: FixedFileStamp::capture(&root, Kind::Directory)?,
-            staging_stamp: FixedFileStamp::capture(&staging, Kind::Directory)?,
-            repository: FixedFileStamp::capture(&repository, Kind::Directory)?.identity(),
-            binding: staging_binding_boxed(binding, memory)?,
-            nonce,
-            owner_nonce,
-            job,
-            scratch,
-            _floor: floor,
-        },
-        memory,
-    )
-    .map_err(FixedControlError::Resource)
-}
 fn with_legacy_staging_enrollment_inner<R>(
     prepared: &mut PreparedLegacyStagingScope,
     confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
