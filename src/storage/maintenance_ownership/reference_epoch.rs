@@ -1,6 +1,7 @@
 //! Fixed-size epoch record framing and read-only validation of its root.
 
 mod birth;
+mod checkpoint;
 mod codec;
 mod observe;
 mod root;

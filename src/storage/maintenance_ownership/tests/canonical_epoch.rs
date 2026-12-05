@@ -1,4 +1,5 @@
 use super::*;
+use crate::storage::maintenance_ownership::canonical_epoch::CanonicalEpochFrame;
 
 /// Exact private canonical E -> E+1 step, retaining owned exclusive activity
 /// and serial handles through a BORROWED callback. No full Work/closure owner

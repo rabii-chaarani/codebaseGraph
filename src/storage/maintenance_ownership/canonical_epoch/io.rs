@@ -6,6 +6,8 @@ use crate::storage::locks::{
 };
 use crate::storage::maintenance_budget::MutationGrant;
 
+pub(in crate::storage::maintenance_ownership) mod persist;
+
 pub(in crate::storage::maintenance_ownership) fn fixed_epoch_open(
     path: &Path,
     kind: FixedControlKind,
