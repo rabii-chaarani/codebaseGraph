@@ -9,8 +9,10 @@ use crate::storage::containment::BuildDescriptorV2;
 use crate::storage::direct::DirectStore;
 use crate::storage::managed::ManagedStore;
 use canonical_epoch::with_canonical_epoch_advance;
+use sha2::{Digest, Sha256};
 use std::fs::OpenOptions;
 use std::io::Write;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 struct Fixture {

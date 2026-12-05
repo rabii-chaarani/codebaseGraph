@@ -6,7 +6,7 @@ use crate::storage::inventory::{
     bound_roles_overlap, default_direct, observe_binding, real_path, same_physical_path,
     DirectPair, MaintenanceTarget, ObservedBinding,
 };
-use crate::storage::locks::try_open_existing_locked;
+use crate::storage::locks::{try_open_existing_locked, try_open_locked_in_existing_parent};
 
 #[derive(Debug)]
 // Fixed inline protocol/lease state: boxing would add a separately accounted allocation.
