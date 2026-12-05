@@ -1,4 +1,15 @@
-use super::*;
+use super::super::{
+    codec::{decode, encode},
+    files::hash::hash_payload,
+    observe::observe_artifact_origin,
+    OriginFacts, OriginObservation, OriginPhase, OriginScope, FRAME, PAYLOAD_NAME,
+};
+use super::OriginWriter;
+use crate::storage::{
+    locks::FileIdentity, maintenance_budget::CleanupMemory, maintenance_controls,
+};
+use std::fs::File;
+use std::io::{Seek, SeekFrom, Write};
 #[test]
 fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
     let path = std::env::temp_dir().join(format!(
@@ -9,10 +20,12 @@ fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
             .unwrap()
             .as_nanos()
     ));
-    use super::super::{
+    use crate::storage::{
         layout::{managed::ManagedLayout, root::create_fresh_reference_root},
         locks::{open_locked, LockMode},
-        maintenance_ownership::{initialize_fresh_reference_domain, ReferenceDomain},
+        maintenance_ownership::{
+            initialize_fresh_reference_domain, ReferenceDomain, ReferenceMutation,
+        },
     };
     std::fs::create_dir_all(&path).unwrap();
     let path = std::fs::canonicalize(path).unwrap();
@@ -27,10 +40,7 @@ fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
     // Consume this non-owning proof before releasing or checking its lender.
     #[allow(clippy::drop_non_drop)]
     drop(writer);
-    let mutation = super::super::maintenance_ownership::ReferenceMutation::begin_producing(
-        &layout.artifacts_root(),
-    )
-    .unwrap();
+    let mutation = ReferenceMutation::begin_producing(&layout.artifacts_root()).unwrap();
     let mut capability = mutation
         .artifact_root_producer_capability()
         .unwrap()
