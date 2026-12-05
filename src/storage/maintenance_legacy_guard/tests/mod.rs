@@ -1,4 +1,8 @@
 use super::*;
+use crate::storage::locks::{self, FileIdentity, LockMode};
+use crate::storage::maintenance_controls as codec;
+use sha2::{Digest, Sha256};
+use std::path::PathBuf;
 use std::sync::Arc;
 fn fixture() -> PathBuf {
     let mut nonce = [0; 16];
@@ -117,4 +121,63 @@ fn dc_legacy_staging_closed_record_refuses_new_actual_producer() {
     drop((gate, owner));
     assert!(before_staging_producer(&staging).is_err());
     std::fs::remove_dir_all(repo).unwrap();
+}
+
+#[test]
+fn legacy_binding_and_record_preserve_persisted_bytes() {
+    let mut database = [0; 256];
+    database[..9].copy_from_slice(b"graph.ldb");
+    let mut cache = [0; 256];
+    cache[..5].copy_from_slice(b"cache");
+    let binding = Binding {
+        kind: LegacyScopeKind::DefaultDirect,
+        root: FileIdentity::from_fixed_words(1, 2),
+        gate: FileIdentity::from_fixed_words(3, 4),
+        state: FileIdentity::from_fixed_words(5, 6),
+        owner: FileIdentity::from_fixed_words(7, 8),
+        nonce: [11; 32],
+        owner_nonce: [12; 32],
+        key: [b'a'; 64],
+        database,
+        database_len: 9,
+        cache,
+        cache_len: 5,
+        repository: FileIdentity::from_fixed_words(9, 10),
+    };
+    let image = binding.encode();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(image)),
+        "c50b8ce23eb28e002322da59daaec233a5758a56a6d27963b96c8ba64b8e662f"
+    );
+    assert!(super::binding::read::decode(&image).unwrap() == binding);
+
+    let mut member_name = [0; 128];
+    member_name[..10].copy_from_slice(b"generation");
+    let record = Record {
+        phase: LegacyPhase::Retiring,
+        version: 7,
+        member: FileIdentity::from_fixed_words(13, 14),
+        database: None,
+        manifest: None,
+        cache: FileIdentity::from_fixed_words(15, 16),
+        root_use: FileIdentity::from_fixed_words(17, 18),
+        confirmation: [19; 32],
+        job: [20; 32],
+        member_name,
+        member_len: 10,
+        freeze_cache: true,
+        operator_generation: 21,
+        operator_pending: true,
+        pending_source_stamp: None,
+        root_default_source: None,
+    };
+    let mut image = record.encode();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(image)),
+        "772187dbf5dd6b53aca797b6b55698fcaa9b238bb94c1c53b4b49f3b88503dd9"
+    );
+    assert!(super::record::read::decode(&image, 7).unwrap() == record);
+    assert!(super::record::read::decode(&image, 8).is_err());
+    image[40] = 1;
+    assert!(super::record::read::decode(&image, 7).is_err());
 }
