@@ -1,0 +1,26 @@
+mod prefix;
+mod verified;
+
+use crate::storage::locks::FixedControlError;
+use crate::storage::maintenance_admission::PreparedPrivateMetadata;
+use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance_legacy_stream::protocol::frame::{
+    geometry::FRAME_PREFIX, record::LegacyStreamFrame, storage::reserve,
+};
+
+impl LegacyStreamFrame {
+    pub(in crate::storage::maintenance_legacy_stream) fn read(
+        metadata: &PreparedPrivateMetadata,
+        offset: u64,
+        end: u64,
+        memory: &CleanupMemory,
+    ) -> Result<Self, FixedControlError> {
+        let _floor = memory.reserve(256).map_err(FixedControlError::Resource)?;
+        let mut prefix = [0; FRAME_PREFIX];
+        metadata.read_stream_exact(offset, &mut prefix)?;
+        let len = prefix::length(&prefix, offset, end)?;
+        let mut bytes = reserve(memory, len)?;
+        metadata.read_stream_exact(offset, bytes.as_mut_slice())?;
+        verified::read(bytes, &prefix)
+    }
+}

@@ -1,0 +1,42 @@
+use crate::storage::locks::{FixedControlError, FixedControlProblem};
+use crate::storage::maintenance_legacy_stream::protocol::frame::view::link::FrameLink;
+use crate::storage::maintenance_legacy_stream::protocol::position::StreamPosition;
+
+impl StreamPosition {
+    pub(in crate::storage::maintenance_legacy_stream) fn verify(
+        &self,
+        context: [u8; 32],
+        frame: FrameLink,
+    ) -> Result<(), FixedControlError> {
+        if (self.sequence, self.digest, context) != (frame.sequence, frame.previous, frame.context)
+        {
+            return Err(FixedControlError::Invalid(
+                FixedControlProblem::InvalidRecord,
+            ));
+        }
+        Ok(())
+    }
+
+    pub(in crate::storage::maintenance_legacy_stream) fn advance(
+        &mut self,
+        frame: FrameLink,
+    ) -> Result<(), FixedControlError> {
+        let invalid = || FixedControlError::Invalid(FixedControlProblem::InvalidRecord);
+        self.sequence = self.sequence.checked_add(1).ok_or_else(invalid)?;
+        self.offset = self.offset.checked_add(frame.length).ok_or_else(invalid)?;
+        self.digest = frame.digest;
+        Ok(())
+    }
+
+    pub(in crate::storage::maintenance_legacy_stream) fn require_complete(
+        &self,
+        boundary: StreamPosition,
+    ) -> Result<(), FixedControlError> {
+        if *self != boundary {
+            return Err(FixedControlError::Invalid(
+                FixedControlProblem::InvalidRecord,
+            ));
+        }
+        Ok(())
+    }
+}
