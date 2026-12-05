@@ -1,4 +1,9 @@
 use super::*;
+use crate::storage::{
+    locks::{FixedControlKind, FixedFileStamp},
+    maintenance_budget::{CleanupMemory, ResourceLimit},
+};
+use std::fs::File;
 use std::fs::{self, OpenOptions};
 use std::path::PathBuf;
 
