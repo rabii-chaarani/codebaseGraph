@@ -1652,7 +1652,7 @@ fn missing_lease_with_any_launch_evidence_remains_unknown() {
         let lifecycle = root.join(format!("phase-{name}/.lifecycle-proof"));
         fs::create_dir_all(&lifecycle).unwrap();
         fs::write(lifecycle.join(name), b"{}").unwrap();
-        assert!(!storage::containment::probe_lifecycle(&lifecycle).unwrap());
+        assert!(!storage::containment::probe_registry(&lifecycle).unwrap());
         assert!(!lifecycle.join("lease").exists());
         assert!(!lifecycle.join("retired").exists());
     }
@@ -1842,7 +1842,7 @@ fn relative_barrier_subprocess_fixture() {
 #[test]
 fn private_lifecycle_receipt_accepts_ancestor_alias_but_rejects_foreign_or_symlink_roots() {
     use std::os::unix::fs::symlink;
-    use storage::containment::{probe_lifecycle, BuildDescriptorV2};
+    use storage::containment::{probe_registry, BuildDescriptorV2};
     let root = temp_dir("lifecycle_alias");
     let physical = root.join("physical");
     let lifecycle = unknown_phase_registry(&physical);
@@ -1854,23 +1854,23 @@ fn private_lifecycle_receipt_accepts_ancestor_alias_but_rejects_foreign_or_symli
         .unwrap()
         .file_type()
         .is_symlink());
-    assert!(probe_lifecycle(&alias_lifecycle).unwrap());
+    assert!(probe_registry(&alias_lifecycle).unwrap());
     assert!(lifecycle.join("retired").is_file());
     let foreign = unknown_phase_registry(&root.join("foreign"));
     prove_phase_empty(&foreign);
     let mut descriptor: BuildDescriptorV2 =
         serde_json::from_slice(&fs::read(lifecycle.join("proof.json")).unwrap()).unwrap();
     write_json_atomically(&foreign.join("proof.json"), &descriptor).unwrap();
-    assert!(!probe_lifecycle(&foreign).unwrap());
+    assert!(!probe_registry(&foreign).unwrap());
     let leaf_alias = root.join(".lifecycle-symlink");
     symlink(&lifecycle, &leaf_alias).unwrap();
-    assert!(!probe_lifecycle(&leaf_alias).unwrap());
+    assert!(!probe_registry(&leaf_alias).unwrap());
     descriptor.lifecycle_dir = leaf_alias;
     write_json_atomically(&lifecycle.join("proof.json"), &descriptor).unwrap();
-    assert!(!probe_lifecycle(&lifecycle).unwrap());
+    assert!(!probe_registry(&lifecycle).unwrap());
     descriptor.lifecycle_dir = root.join("missing");
     write_json_atomically(&lifecycle.join("proof.json"), &descriptor).unwrap();
-    assert!(!probe_lifecycle(&lifecycle).unwrap());
+    assert!(!probe_registry(&lifecycle).unwrap());
 }
 
 #[test]
