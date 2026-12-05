@@ -45,7 +45,9 @@ fn dc_driver_real_requested_allocations_fit_tight_ceiling_and_aligned_factory() 
     );
     println!("allocation probe: {}\n{stdout}", output.display());
 }
+use super::runtime::StartError;
 use super::*;
+use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
 use std::alloc::{GlobalAlloc, Layout};
 use std::cell::UnsafeCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
