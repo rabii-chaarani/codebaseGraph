@@ -11,7 +11,7 @@ use super::maintenance_budget::{CleanupMemory, MemoryReservation, MutationGrant}
 use super::maintenance_controls as codec;
 use super::maintenance_legacy_guard::*;
 use super::maintenance_legacy_guard::{
-    component, invalid, Binding, Record, BINDING_BYTES, SELECTOR, SLOT0, SLOT1, STATE, STATE_BYTES,
+    invalid, Binding, Record, BINDING_BYTES, SELECTOR, SLOT0, SLOT1, STATE, STATE_BYTES,
 };
 use super::maintenance_scheduler::LegacyQuiescenceConfirmation;
 use sha2::{Digest, Sha256};
@@ -22,6 +22,7 @@ mod closed_effect;
 mod cohort;
 mod cohort_scope;
 mod completion;
+mod enrollment;
 mod entry;
 mod scope_layout;
 mod source_observation;
@@ -305,671 +306,6 @@ impl PreparedLegacyScope {
         &self.location.manifest
     }
 }
-/// Administrative enrollment and source closure. The returned owner retains
-/// only the dedicated janitor lifecycle lease; all reader-facing exclusives
-/// are dropped before the caller performs association or any payload scan.
-fn with_legacy_enrollment_inner<R>(
-    prepared: &mut PreparedLegacyScope,
-    confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
-    cohort: Option<&AcceptedLegacyRootCohort>,
-    mut automatic: Option<&mut super::maintenance_ownership::PreparedAutomaticDirect>,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyEnrollmentAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
-) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    let administrative = prepared.location.kind == LegacyScopeKind::ManagedAdministration;
-    if automatic.is_some() && prepared.location.kind != LegacyScopeKind::DefaultDirect {
-        return Err(invalid(Problem::Changed));
-    }
-    if prepared.publication_recovery_pending() {
-        prepared.recover_publication(None, grant, memory)?;
-        prepared.enrollment_waiting = true;
-        return Err(invalid(Problem::Busy));
-    }
-    if let Some(cohort) = cohort {
-        let allowed = match prepared.location.kind {
-            LegacyScopeKind::ManagedGeneration => cohort.matches(prepared, memory)?,
-            LegacyScopeKind::DefaultDirect => {
-                cohort.current(memory)?
-                    && cohort.default_source.is_some()
-                    && (cohort.default_source == prepared.confirmation_source
-                        || prepared.observation.as_ref().is_some_and(|o| {
-                            o.observed.record.phase == LegacyPhase::Active
-                                && o.observed.record.operator_pending
-                                && o.observed.record.root_default_source == cohort.default_source
-                                && o.observed.record.operator_generation
-                                    == cohort.operator_generation
-                        }))
-            }
-            _ => false,
-        };
-        if !allowed {
-            return Err(invalid(Problem::Changed));
-        }
-    }
-    grant.check()?;
-    if grant.remaining_entries() < 48 {
-        return Err(FixedControlError::Grant(
-            super::maintenance_budget::GrantExhausted::Entries,
-        ));
-    }
-    if !prepared.binding.is_current()? {
-        return Err(invalid(Problem::Changed));
-    }
-    if confirmation.is_some_and(|c| c.binding_digest() != prepared.binding.digest()) {
-        return Err(invalid(Problem::Changed));
-    }
-    if prepared.location.kind == LegacyScopeKind::DefaultDirect
-        && confirmation.is_some_and(|c| c.source() != prepared.confirmation_source.as_ref())
-    {
-        return Err(invalid(Problem::Changed));
-    }
-
-    let floor = memory
-        .reserve(
-            std::mem::size_of::<LegacySourceOwner>()
-                + 24576
-                + prepared.location.root.as_os_str().as_encoded_bytes().len() * 4,
-        )
-        .map_err(FixedControlError::Resource)?;
-    let scratch = &mut prepared.captured.scratch;
-    let root_file = checked_entry(
-        &prepared.location.root,
-        prepared.captured.entries[0],
-        scratch,
-        grant,
-    )?;
-    let repository_file = checked_entry(
-        &prepared.captured.repository,
-        prepared.captured.entries[1],
-        scratch,
-        grant,
-    )?;
-    let artifact_file = checked_entry(
-        &prepared.location.artifact,
-        prepared.captured.entries[2],
-        scratch,
-        grant,
-    )?;
-    let member_file = checked_entry(
-        &prepared.location.member,
-        prepared.captured.entries[3],
-        scratch,
-        grant,
-    )?;
-    let root = RootedDirectory::open_fixed(
-        &prepared.location.root,
-        FixedFileStamp::capture(&root_file, Kind::Directory)?.identity(),
-        true,
-        scratch,
-    )?;
-    let artifact = RootedDirectory::open_fixed(
-        &prepared.location.artifact,
-        FixedFileStamp::capture(&artifact_file, Kind::Directory)?.identity(),
-        true,
-        scratch,
-    )?;
-    let member = RootedDirectory::open_fixed(
-        &prepared.location.member,
-        FixedFileStamp::capture(&member_file, Kind::Directory)?.identity(),
-        true,
-        scratch,
-    )?;
-    // Missing administrative controls require the actual captured human request.
-    let gate_entry = capture_entry(&prepared.paths.controls[0], Kind::File, true, scratch)?;
-    let state_entry = capture_entry(&prepared.paths.controls[1], Kind::File, true, scratch)?;
-    let owner_entry = capture_entry(&prepared.paths.controls[2], Kind::File, true, scratch)?;
-    if (gate_entry.stamp.is_none() || state_entry.stamp.is_none() || owner_entry.stamp.is_none())
-        && confirmation.is_none()
-        && cohort.is_none()
-        && automatic.is_none()
-    {
-        return Err(invalid(Problem::InvalidRecord));
-    }
-    let (writer, _) = lock_entry(
-        &prepared.location.writer,
-        prepared.captured.entries[6],
-        &root,
-        scratch,
-        grant,
-    )?;
-    // The actual writer excludes pointer publication. Compare the prepared
-    // noncurrent selection before accepting even a pending source enrollment.
-    if let Some((path, entry)) = &prepared.captured.controls.administration_selector {
-        drop(checked_entry(path, *entry, scratch, grant)?);
-    }
-    if let Some((path, entry)) = &prepared.captured.controls.enrollment_runs {
-        grant.take_entry()?;
-        match (
-            locks::open_fixed_control(path, Kind::Directory, false, scratch),
-            entry.stamp,
-        ) {
-            (Ok(file), Some(stamp)) => stamp.recheck(&file)?,
-            (Err(FixedControlError::Io(e)), None) if e.kind() == std::io::ErrorKind::NotFound => {}
-            (Err(error), _) => return Err(error),
-            _ => return Err(invalid(Problem::Changed)),
-        }
-    }
-    let (gate, new_gate) = lock_entry(
-        &prepared.paths.controls[0],
-        gate_entry,
-        &root,
-        scratch,
-        grant,
-    )?;
-    if new_gate {
-        init_coordination(gate.file(), &prepared.coordination[0], grant)?;
-    }
-    let (owner, new_owner) = lock_entry(
-        &prepared.paths.controls[2],
-        owner_entry,
-        &root,
-        scratch,
-        grant,
-    )?;
-    if new_owner {
-        init_owner_coordination(owner.file(), &prepared.coordination[1], grant)?;
-    }
-    if raw_coordination(gate.file())? != prepared.coordination[0]
-        || raw_coordination(owner.file())? != prepared.coordination[1]
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    let gate_nonce = prepared.captured.nonce;
-    let owner_nonce = prepared.captured.owner_nonce;
-    let mut early_guards = if let Some(capability) = automatic.as_mut() {
-        let (family, _) = lock_entry(
-            &prepared.paths.family,
-            prepared.captured.entries[7],
-            &member,
-            scratch,
-            grant,
-        )?;
-        let (native, _) = lock_entry(
-            &prepared.paths.native,
-            prepared.captured.entries[8],
-            &member,
-            scratch,
-            grant,
-        )?;
-        let (root_use, _) = lock_entry(
-            &prepared.paths.root_use,
-            prepared.captured.entries[9],
-            &artifact,
-            scratch,
-            grant,
-        )?;
-        capability.verify(&root, &artifact, &writer, &root_use, grant)?;
-        Some((family, native, root_use))
-    } else {
-        None
-    };
-    grant.take_entry()?;
-    let (state, new_state) = if let Some(stamp) = state_entry.stamp {
-        let file =
-            locks::open_fixed_control(&prepared.paths.controls[1], Kind::File, true, scratch)?;
-        stamp.recheck(&file)?;
-        (file, false)
-    } else {
-        (
-            root.create_new(if administrative { ADMIN_STATE } else { STATE })?,
-            true,
-        )
-    };
-    let mut binding = Binding {
-        kind: prepared.location.kind,
-        root: root.identity(),
-        gate: FixedFileStamp::capture(gate.file(), Kind::File)?.identity(),
-        state: FixedFileStamp::capture(&state, Kind::File)?.identity(),
-        owner: FixedFileStamp::capture(owner.file(), Kind::File)?.identity(),
-        nonce: gate_nonce,
-        owner_nonce,
-        key: prepared.location.key,
-        database: [0; 256],
-        database_len: 0,
-        cache: [0; 256],
-        cache_len: 0,
-        repository: FixedFileStamp::capture(&repository_file, Kind::Directory)?.identity(),
-    };
-    let database_name = prepared
-        .location
-        .database
-        .file_name()
-        .ok_or_else(|| invalid(Problem::InvalidRecord))?
-        .as_encoded_bytes();
-    let cache_name = prepared
-        .location
-        .artifact
-        .file_name()
-        .ok_or_else(|| invalid(Problem::InvalidRecord))?
-        .as_encoded_bytes();
-    if !component(database_name) || !component(cache_name) {
-        return Err(invalid(Problem::InvalidRecord));
-    }
-    binding.database[..database_name.len()].copy_from_slice(database_name);
-    binding.database_len = database_name.len();
-    binding.cache[..cache_name.len()].copy_from_slice(cache_name);
-    binding.cache_len = cache_name.len();
-    let mut record = Record {
-        phase: LegacyPhase::Active,
-        version: 1,
-        member: member.identity(),
-        database: prepared.captured.entries[4].stamp,
-        manifest: prepared.captured.entries[5].stamp,
-        cache: artifact.identity(),
-        root_use: prepared.captured.entries[9]
-            .stamp
-            .map(|s| s.identity())
-            .unwrap_or(FileIdentity::from_fixed_words(0, 0)),
-        confirmation: if administrative {
-            prepared.captured.controls.cohort_scope
-        } else {
-            prepared.binding.digest()
-        },
-        job: prepared.captured.job,
-        member_name: prepared.location.member_name,
-        member_len: prepared.location.member_len,
-        freeze_cache: prepared.freeze_cache
-            && prepared.location.kind == LegacyScopeKind::DefaultDirect,
-        operator_generation: confirmation
-            .map(|c| c.generation())
-            .unwrap_or_else(|| cohort.map(|c| c.operator_generation).unwrap_or(0)),
-        operator_pending: true,
-        pending_source_stamp: prepared.captured.entries[2].stamp,
-        root_default_source: if administrative
-            || prepared.location.kind == LegacyScopeKind::DefaultDirect
-        {
-            confirmation
-                .and_then(|c| c.source().copied())
-                .or_else(|| cohort.and_then(|c| c.default_source))
-        } else {
-            None
-        },
-    };
-    // A rejected queued request must never leave an accepted permission for a
-    // substituted source. Repeat all request-time source facts before birth;
-    // the initial Active record claims permission, never quiescence.
-    if prepared.location.kind == LegacyScopeKind::DefaultDirect && confirmation.is_some() {
-        let file = checked_entry(
-            &prepared.location.database,
-            prepared.captured.entries[4],
-            scratch,
-            grant,
-        )?;
-        drop(file);
-        let file = checked_entry(
-            &prepared.location.manifest,
-            prepared.captured.entries[5],
-            scratch,
-            grant,
-        )?;
-        drop(file);
-        for (path, entry) in &prepared.captured.controls.confirmation_caches {
-            grant.take_entry()?;
-            match (
-                locks::open_fixed_control(path, Kind::Directory, false, scratch),
-                entry.stamp,
-            ) {
-                (Ok(file), Some(stamp))
-                    if FixedFileStamp::capture(&file, Kind::Directory)?.identity()
-                        == stamp.identity() => {}
-                (Err(FixedControlError::Io(e)), None)
-                    if e.kind() == std::io::ErrorKind::NotFound => {}
-                _ => return Err(invalid(Problem::Changed)),
-            }
-        }
-    }
-    if new_state
-        && prepared.location.kind == LegacyScopeKind::DefaultDirect
-        && confirmation.is_some()
-        && prepared
-            .confirmation_source
-            .as_ref()
-            .is_none_or(|source| source.version.is_some())
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    let mut commit = if new_state {
-        if prepared.captured.entries[4].stamp.is_none()
-            || prepared.captured.entries[5].stamp.is_none()
-        {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        if confirmation.is_none() && cohort.is_none() && automatic.is_none() {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        let birth = prepared
-            .birth
-            .as_mut()
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-        if let Some(confirmation) = confirmation {
-            if birth.capsule.mode != 1
-                || birth.capsule.permission.operator_generation != confirmation.generation()
-                || birth.capsule.permission.root_default_source != confirmation.source().copied()
-                    && matches!(
-                        prepared.location.kind,
-                        LegacyScopeKind::ManagedAdministration | LegacyScopeKind::DefaultDirect
-                    )
-            {
-                return Err(invalid(Problem::Changed));
-            }
-        } else if automatic.is_some() {
-            if birth.capsule.mode != 3 {
-                return Err(invalid(Problem::Changed));
-            }
-        } else if cohort.is_some() {
-            if birth.capsule.mode != 2 {
-                return Err(invalid(Problem::Changed));
-            }
-        } else {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        birth.publish_created(&root, &state, binding, record, grant)?;
-        return Err(invalid(Problem::Busy));
-    } else if prepared.observation.is_none() {
-        let birth = prepared
-            .birth
-            .as_mut()
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-        match birth.capsule.mode {
-            1 => {
-                if birth.capsule.permission.confirmation
-                    != if administrative {
-                        prepared.captured.controls.cohort_scope
-                    } else {
-                        prepared.binding.digest()
-                    }
-                {
-                    return Err(invalid(Problem::Changed));
-                }
-            }
-            2 => {
-                if cohort.is_none() {
-                    return Err(invalid(Problem::InvalidRecord));
-                }
-            }
-            3 => {
-                if automatic.is_none() {
-                    return Err(invalid(Problem::InvalidRecord));
-                }
-            }
-            _ => return Err(invalid(Problem::InvalidRecord)),
-        }
-        birth.promote(&root, &state, gate.file(), owner.file(), grant)?;
-        return Err(invalid(Problem::Busy));
-    } else {
-        let observed = prepared
-            .observation
-            .as_ref()
-            .ok_or_else(|| invalid(Problem::Changed))?
-            .verify(&root, gate.file(), owner.file(), &state)?;
-        if observed.binding != binding {
-            return Err(invalid(Problem::Changed));
-        }
-        if prepared.location.kind == LegacyScopeKind::DefaultDirect && confirmation.is_some() {
-            let actual = super::maintenance_admission::legacy_confirmation_version_from_records(
-                &observed.binding,
-                &observed.record,
-            );
-            if prepared
-                .confirmation_source
-                .as_ref()
-                .and_then(|source| source.version)
-                != Some(actual)
-            {
-                return Err(invalid(Problem::Changed));
-            }
-        }
-        if prepared.location.kind == LegacyScopeKind::DefaultDirect
-            && cohort.is_some()
-            && observed.record.phase == LegacyPhase::Active
-            && !observed.record.operator_pending
-        {
-            return Err(invalid(Problem::Changed));
-        }
-        if automatic.is_some()
-            && observed.record.phase == LegacyPhase::Active
-            && !observed.record.operator_pending
-        {
-            return Err(invalid(Problem::Changed));
-        }
-        binding = observed.binding;
-        record = observed.record;
-        // Active permits upgraded producers. Reclosure captures their current
-        // source under all real exclusions; a closed version remains immutable.
-        if !(administrative || cohort.is_some() && record.phase == LegacyPhase::Removed)
-            && record.phase != LegacyPhase::Active
-            && (record.cache != artifact.identity() || record.member != member.identity())
-        {
-            return Err(invalid(Problem::Changed));
-        }
-        if !(administrative || cohort.is_some() && record.phase == LegacyPhase::Removed)
-            && record.phase != LegacyPhase::Active
-            && record.phase != LegacyPhase::Retiring
-            && (record.cache != artifact.identity()
-                || record.member != member.identity()
-                || record.database.map(|s| s.identity())
-                    != prepared.captured.entries[4].stamp.map(|s| s.identity())
-                || record.manifest.map(|s| s.identity())
-                    != prepared.captured.entries[5].stamp.map(|s| s.identity()))
-        {
-            return Err(invalid(Problem::Changed));
-        }
-        observed.commit
-    };
-    if !administrative
-        && cohort.is_none()
-        && record.phase == LegacyPhase::Active
-        && record.operator_pending
-        && confirmation.is_none()
-        && (record.database != prepared.captured.entries[4].stamp
-            || record.manifest != prepared.captured.entries[5].stamp
-            || record.cache != artifact.identity()
-            || record.member != member.identity()
-            || record.pending_source_stamp != prepared.captured.entries[2].stamp)
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    let (family, native, root_use) = if let Some(guards) = early_guards.take() {
-        guards
-    } else {
-        let (family, _) = lock_entry(
-            &prepared.paths.family,
-            prepared.captured.entries[7],
-            &member,
-            scratch,
-            grant,
-        )?;
-        let (native, _) = lock_entry(
-            &prepared.paths.native,
-            prepared.captured.entries[8],
-            &member,
-            scratch,
-            grant,
-        )?;
-        let (root_use, _) = lock_entry(
-            &prepared.paths.root_use,
-            prepared.captured.entries[9],
-            &artifact,
-            scratch,
-            grant,
-        )?;
-        (family, native, root_use)
-    };
-    if let Some((path, entry)) = &prepared.captured.controls.administration_selector {
-        let file = checked_entry(path, *entry, scratch, grant)?;
-        drop(file);
-    }
-    let observe_payload = |path: &Path,
-                           entry: Entry,
-                           scratch: &mut FixedControlScratch,
-                           grant: &mut MutationGrant|
-     -> Result<Option<FixedFileStamp>, FixedControlError> {
-        if record.phase == LegacyPhase::Retiring {
-            return Ok(None);
-        }
-        let file = checked_entry(path, entry, scratch, grant)?;
-        Ok(Some(FixedFileStamp::capture(&file, Kind::File)?))
-    };
-    let database_stamp = observe_payload(
-        &prepared.location.database,
-        prepared.captured.entries[4],
-        scratch,
-        grant,
-    )?;
-    let manifest_stamp = observe_payload(
-        &prepared.location.manifest,
-        prepared.captured.entries[5],
-        scratch,
-        grant,
-    )?;
-    if prepared.location.kind == LegacyScopeKind::DefaultDirect
-        && record.phase == LegacyPhase::Active
-    {
-        if let Some(confirmation) = confirmation {
-            if confirmation.source() != prepared.confirmation_source.as_ref() {
-                return Err(invalid(Problem::Changed));
-            }
-            for (path, entry) in &prepared.captured.controls.confirmation_caches {
-                grant.take_entry()?;
-                match (
-                    locks::open_fixed_control(path, Kind::Directory, false, scratch),
-                    entry.stamp,
-                ) {
-                    (Ok(file), Some(stamp))
-                        if FixedFileStamp::capture(&file, Kind::Directory)?.identity()
-                            == stamp.identity() => {}
-                    (Err(FixedControlError::Io(e)), None)
-                        if e.kind() == std::io::ErrorKind::NotFound => {}
-                    _ => return Err(invalid(Problem::Changed)),
-                }
-            }
-        }
-    }
-    if administrative && record.confirmation != prepared.captured.controls.cohort_scope {
-        return Err(invalid(Problem::Changed));
-    }
-    if record.phase == LegacyPhase::Active
-        || (cohort.is_some() && record.phase == LegacyPhase::Removed)
-    {
-        if confirmation.is_none()
-            && cohort.is_none()
-            && automatic.is_none()
-            && (!record.operator_pending
-                || record.confirmation
-                    != if administrative {
-                        prepared.captured.controls.cohort_scope
-                    } else {
-                        prepared.binding.digest()
-                    })
-        {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        if let Some(confirmation) = confirmation {
-            record.operator_generation = confirmation.generation();
-            record.confirmation = if administrative {
-                prepared.captured.controls.cohort_scope
-            } else {
-                prepared.binding.digest()
-            };
-        }
-        record.operator_pending = false;
-        record.pending_source_stamp = None;
-        record.phase = LegacyPhase::Preparing;
-        record.version = commit
-            .generation
-            .checked_add(1)
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-        record.member = member.identity();
-        record.member_name = prepared.location.member_name;
-        record.member_len = prepared.location.member_len;
-        record.cache = artifact.identity();
-        record.database = database_stamp;
-        record.manifest = manifest_stamp;
-        record.root_use = FixedFileStamp::capture(root_use.file(), Kind::File)?.identity();
-        record.job = prepared.captured.job;
-        let Some(publication) = prepared.publication.as_ref() else {
-            prepared.enrollment_waiting = true;
-            return Err(invalid(Problem::Busy));
-        };
-        commit = publication.publish(&state, binding, commit, record, grant)?;
-    } else if !matches!(record.phase, LegacyPhase::Preparing | LegacyPhase::Retiring) {
-        return Err(invalid(Problem::Busy));
-    }
-    if root_use.file().metadata()?.len() == 0 {
-        init_coordination(root_use.file(), &prepared.coordination[2], grant)?;
-    }
-    if raw_coordination(root_use.file())? != prepared.coordination[2] {
-        return Err(invalid(Problem::Changed));
-    }
-    let incarnation = prepared.coordination[2][8..40].try_into().unwrap();
-    let authority = LegacyEnrollmentAuthority {
-        kind: prepared.location.kind,
-        directory: &root,
-        artifact: &artifact,
-        member: &member,
-        writer: &writer,
-        root_use: &root_use,
-        _family: &family,
-        _native: &native,
-        _gate: &gate,
-        _confirmation: confirmation,
-        incarnation,
-    };
-    let result = apply(&authority, grant)?;
-    // The callback can initialize own control headers, never change source bytes.
-    if !administrative && record.phase == LegacyPhase::Preparing {
-        let file = checked_entry(
-            &prepared.location.database,
-            prepared.captured.entries[4],
-            scratch,
-            grant,
-        )?;
-        record.database.unwrap().recheck(&file)?;
-        drop(file);
-        let file = checked_entry(
-            &prepared.location.manifest,
-            prepared.captured.entries[5],
-            scratch,
-            grant,
-        )?;
-        record.manifest.unwrap().recheck(&file)?;
-    }
-    // Remember only coordination files genuinely created/held by this admitted
-    // enrollment, including controlled header initialization by the callback.
-    for (index, file) in [
-        (6, writer.file()),
-        (7, family.file()),
-        (8, native.file()),
-        (9, root_use.file()),
-    ] {
-        prepared.captured.entries[index].stamp = Some(FixedFileStamp::capture(file, Kind::File)?);
-    }
-    let _ = commit;
-    let owner = LegacySourceOwner {
-        state_stamp: FixedFileStamp::capture(&state, Kind::File)?,
-        state_pin: state.try_clone()?,
-        gate_pin: gate.file().try_clone()?,
-        gate_header: raw_coordination(gate.file())?,
-        artifact_header: prepared.coordination[2],
-        owner_header: raw_coordination(owner.file())?,
-        commit,
-        owner,
-        staging: false,
-        pending_publication: false,
-        _root_pin: root.pin_handle()?,
-        binding,
-        record,
-        state_path: prepared.paths.controls[1].clone(),
-        gate_path: prepared.paths.controls[0].clone(),
-        _floor: floor,
-    };
-    Ok((result, owner))
-}
-
 /// Abort is explicit, fallible and admitted. No filesystem mutation occurs in
 /// Drop, and a stale worker cannot reopen a newer source version.
 fn transition_source(
@@ -1377,7 +713,17 @@ pub(crate) fn with_legacy_enrollment<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    with_legacy_enrollment_inner(prepared, confirmation, None, None, grant, memory, apply)
+    enrollment::enroll(
+        prepared,
+        enrollment::Request {
+            confirmation,
+            cohort: None,
+            automatic: None,
+        },
+        grant,
+        memory,
+        apply,
+    )
 }
 pub(crate) fn with_legacy_enrollment_in_cohort<R>(
     prepared: &mut PreparedLegacyScope,
@@ -1389,7 +735,17 @@ pub(crate) fn with_legacy_enrollment_in_cohort<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    with_legacy_enrollment_inner(prepared, None, Some(cohort), None, grant, memory, apply)
+    enrollment::enroll(
+        prepared,
+        enrollment::Request {
+            confirmation: None,
+            cohort: Some(cohort),
+            automatic: None,
+        },
+        grant,
+        memory,
+        apply,
+    )
 }
 impl LegacySourceOwner {
     pub(crate) fn is_administrative(&self) -> bool {
@@ -1714,7 +1070,17 @@ pub(crate) fn with_legacy_enrollment_automatic<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    with_legacy_enrollment_inner(prepared, None, None, Some(automatic), grant, memory, apply)
+    enrollment::enroll(
+        prepared,
+        enrollment::Request {
+            confirmation: None,
+            cohort: None,
+            automatic: Some(automatic),
+        },
+        grant,
+        memory,
+        apply,
+    )
 }
 
 struct PreparedSourceBirth {
