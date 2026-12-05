@@ -1,4 +1,11 @@
 use super::*;
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance_budget::CleanupMemory,
+    maintenance_ownership::{ReferenceDomain, ReferenceEpoch},
+};
+use std::fs::File;
+
 use crate::protocol::{ManifestEntry, NativeManifest};
 use std::collections::BTreeMap;
 struct TestRoot(std::path::PathBuf);
@@ -402,4 +409,13 @@ fn dc_references_direct_current_and_recovery_manifest_preservation() {
             .unwrap()
             .complete
     );
+}
+
+fn manifest(
+    file: &File,
+    key: [u8; 32],
+    memory: &CleanupMemory,
+    cancel: &dyn Fn() -> bool,
+) -> Result<bool, ReferenceIssue> {
+    Ok(manifest_reference_context(file, key, memory, cancel)?.is_some())
 }
