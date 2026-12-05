@@ -19,6 +19,10 @@ use super::maintenance_scheduler::LegacyQuiescenceConfirmation;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::path::{Path, PathBuf};
+
+mod completion;
+
+pub(crate) use completion::{publish::finish_legacy_retirement, with_legacy_root_completion};
 #[derive(Clone, Copy)]
 struct Entry {
     stamp: Option<FixedFileStamp>,
@@ -2315,146 +2319,6 @@ impl PreparedLegacyStagingScope {}
 
 /// Completion authority deliberately has no fabricated member/native guard when
 /// a previous admitted removal already made that member or its locks absent.
-pub(crate) struct LegacyCompletionAuthority<'a> {
-    root: &'a RootedDirectory,
-    parent: &'a RootedDirectory,
-    member_name: &'a [u8],
-    _writer: &'a FixedLockedFile,
-    _gate: &'a FixedLockedFile,
-    artifact_use: Option<&'a FixedLockedFile>,
-}
-impl LegacyCompletionAuthority<'_> {
-    pub(crate) fn directory(&self) -> &RootedDirectory {
-        self.root
-    }
-    pub(crate) fn member_parent(&self) -> &RootedDirectory {
-        self.parent
-    }
-    pub(crate) fn member_name(&self) -> &[u8] {
-        self.member_name
-    }
-    pub(crate) fn artifact_use_guard(&self) -> Option<&FixedLockedFile> {
-        self.artifact_use
-    }
-}
-pub(crate) fn with_legacy_root_completion<R>(
-    prepared: &mut PreparedLegacyScope,
-    owner: &LegacySourceOwner,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyCompletionAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
-) -> Result<R, FixedControlError> {
-    let _floor = memory.reserve(32768).map_err(FixedControlError::Resource)?;
-    if !prepared.binding.is_current()?
-        || !owner.is_current(memory)?
-        || owner.pending_publication
-        || owner.record.phase != LegacyPhase::Retiring
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    let scratch = &mut prepared.scratch;
-    let root = RootedDirectory::open_fixed(&prepared.root, owner.binding.root, true, scratch)?;
-    let (writer, _) = lock_entry(&prepared.writer, prepared.entries[6], &root, scratch, grant)?;
-    let gate = FixedLockedFile::try_lock(root.open_existing(GATE)?, LockMode::Exclusive)?
-        .ok_or_else(|| invalid(Problem::Busy))?;
-    let state = root.open_existing(STATE)?;
-    owner.matches_current_files(&root, gate.file(), &state)?;
-    let artifact =
-        match RootedDirectory::open_fixed(&prepared.artifact, owner.record.cache, true, scratch) {
-            Ok(d) => Some(d),
-            Err(FixedControlError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e),
-        };
-    let artifact_use = if let Some(artifact) = artifact.as_ref() {
-        let guard =
-            FixedLockedFile::try_lock(artifact.open_existing(b".use.lock")?, LockMode::Exclusive)?
-                .ok_or_else(|| invalid(Problem::Busy))?;
-        if FixedFileStamp::capture(guard.file(), Kind::File)?.identity() != owner.record.root_use {
-            return Err(invalid(Problem::Changed));
-        }
-        Some(guard)
-    } else {
-        None
-    };
-    let parent = if prepared.kind == LegacyScopeKind::ManagedGeneration {
-        root.open_directory(b"generations")?
-    } else {
-        RootedDirectory::open_fixed(&prepared.root, owner.binding.root, true, scratch)?
-    };
-    let name = if prepared.kind == LegacyScopeKind::ManagedGeneration {
-        &owner.record.member_name[..owner.record.member_len]
-    } else {
-        &owner.binding.database[..owner.binding.database_len]
-    };
-    apply(
-        &LegacyCompletionAuthority {
-            root: &root,
-            parent: &parent,
-            member_name: name,
-            _writer: &writer,
-            _gate: &gate,
-            artifact_use: artifact_use.as_ref(),
-        },
-        grant,
-    )
-}
-/// Operational completion only: no data is removed here. The role's opaque
-/// cohort/journal proof authorizes its own callback; this final publication
-/// checks actual named absence again under the retained exclusion kernel.
-pub(crate) fn finish_legacy_retirement(
-    prepared: &mut PreparedLegacyScope,
-    owner: &mut LegacySourceOwner,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-) -> Result<(), FixedControlError> {
-    let mut next = owner.record;
-    next.phase = LegacyPhase::Removed;
-    next.version = next
-        .version
-        .checked_add(1)
-        .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-    let publication = prepared
-        .publication
-        .take()
-        .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-    let result =
-        with_legacy_root_completion(prepared, owner, grant, memory, &mut |authority, grant| {
-            let absent = |result: std::io::Result<File>| -> Result<(), FixedControlError> {
-                match result {
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    Err(e) => Err(e.into()),
-                    Ok(_) => Err(invalid(Problem::Changed)),
-                }
-            };
-            if owner.binding.kind == LegacyScopeKind::ManagedGeneration {
-                match authority
-                    .parent
-                    .open_directory_readonly(authority.member_name)
-                {
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(e.into()),
-                    Ok(_) => return Err(invalid(Problem::Changed)),
-                }
-            } else {
-                absent(
-                    authority
-                        .root
-                        .open_readonly_file(&owner.binding.database[..owner.binding.database_len]),
-                )?;
-                absent(authority.root.open_readonly_file(b"manifest.json"))?;
-            }
-            let state = authority.root.open_existing(STATE)?;
-            publication.publish(&state, owner.binding, owner.commit, next, grant)
-        });
-    prepared.publication = Some(publication);
-    owner.commit = result?;
-    owner.record = next;
-    owner.state_stamp = FixedFileStamp::capture(&owner.state_pin, Kind::File)?;
-    Ok(())
-}
 fn observed_version(binding: Binding, record: Record) -> LegacyClosedVersion {
     LegacyClosedVersion {
         root: binding.root,
