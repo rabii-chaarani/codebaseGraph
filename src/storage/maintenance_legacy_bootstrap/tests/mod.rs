@@ -1,3 +1,5 @@
+use super::super::inventory::default_direct;
+use super::super::layout::direct::DirectLayout;
 use super::super::maintenance_budget::MemoryBox;
 use super::*;
 use std::cell::RefCell;

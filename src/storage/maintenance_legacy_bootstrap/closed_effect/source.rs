@@ -24,7 +24,10 @@ pub(crate) fn with_closed_source<R>(
     let directories = directories::open(prepared, grant)?;
     let guards = boundary::lock(prepared, owner, &directories, grant)?;
     payload::require_current(prepared, owner, grant)?;
-    let result = apply(&guards.authority(&directories, prepared.kind, owner), grant)?;
+    let result = apply(
+        &guards.authority(&directories, prepared.location.kind, owner),
+        grant,
+    )?;
     grant.check()?;
     Ok(result)
 }

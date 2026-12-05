@@ -7,15 +7,15 @@ pub(super) fn open<'a>(
     owner: &'a LegacySourceOwner,
     root: &RootedDirectory,
 ) -> Result<(RootedDirectory, &'a [u8]), FixedControlError> {
-    if prepared.kind == LegacyScopeKind::ManagedGeneration {
+    if prepared.location.kind == LegacyScopeKind::ManagedGeneration {
         let parent = root.open_directory(b"generations")?;
         return Ok((parent, &owner.record.member_name[..owner.record.member_len]));
     }
     let parent = RootedDirectory::open_fixed(
-        &prepared.root,
+        &prepared.location.root,
         owner.binding.root,
         true,
-        &mut prepared.scratch,
+        &mut prepared.captured.scratch,
     )?;
     Ok((
         parent,

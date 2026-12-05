@@ -13,10 +13,16 @@ pub(super) fn lock(
     root: &RootedDirectory,
     grant: &mut MutationGrant,
 ) -> Result<RootGuards, FixedControlError> {
-    let scratch = &mut prepared.scratch;
-    let (writer, _) = lock_entry(&prepared.writer, prepared.entries[6], root, scratch, grant)?;
-    let gate = gate::exclusive(&prepared.paths[0], scratch)?;
-    let state = open_fixed_control(&prepared.paths[1], Kind::File, true, scratch)?;
+    let scratch = &mut prepared.captured.scratch;
+    let (writer, _) = lock_entry(
+        &prepared.location.writer,
+        prepared.captured.entries[6],
+        root,
+        scratch,
+        grant,
+    )?;
+    let gate = gate::exclusive(&prepared.paths.controls[0], scratch)?;
+    let state = open_fixed_control(&prepared.paths.controls[1], Kind::File, true, scratch)?;
     owner.matches_current_files(root, gate.file(), &state)?;
     Ok(RootGuards {
         _state: state,

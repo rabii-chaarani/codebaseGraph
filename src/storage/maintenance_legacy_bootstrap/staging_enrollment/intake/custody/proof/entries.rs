@@ -2,7 +2,7 @@ use super::super::{Permission, PreparedLegacyStagingScope};
 use crate::storage::locks::{
     FixedControlError, FixedControlKind as Kind, FixedControlProblem as Problem,
 };
-use crate::storage::maintenance_legacy_bootstrap::Entry;
+use crate::storage::maintenance_legacy_bootstrap::entry::{capture as capture_entry, Entry};
 use crate::storage::maintenance_legacy_guard::invalid;
 
 pub(in crate::storage::maintenance_legacy_bootstrap::staging_enrollment::intake::custody) struct Entries
@@ -20,9 +20,9 @@ pub(in crate::storage::maintenance_legacy_bootstrap::staging_enrollment::intake:
     permission: &Permission,
 ) -> Result<Entries, FixedControlError> {
     let scratch = &mut prepared.scratch;
-    let gate = Entry::capture(&prepared.paths[0], Kind::File, true, scratch)?;
-    let state = Entry::capture(&prepared.paths[1], Kind::File, true, scratch)?;
-    let owner = Entry::capture(&prepared.paths[2], Kind::File, true, scratch)?;
+    let gate = capture_entry(&prepared.paths[0], Kind::File, true, scratch)?;
+    let state = capture_entry(&prepared.paths[1], Kind::File, true, scratch)?;
+    let owner = capture_entry(&prepared.paths[2], Kind::File, true, scratch)?;
     if (state.stamp.is_none() || owner.stamp.is_none()) && !permission.permits_creation() {
         return Err(invalid(Problem::InvalidRecord));
     }

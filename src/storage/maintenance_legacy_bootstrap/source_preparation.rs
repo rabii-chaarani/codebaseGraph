@@ -17,7 +17,7 @@ pub(in crate::storage::maintenance_legacy_bootstrap) fn prepare_legacy_scope_sou
     prepared.confirmation_source =
         confirmation::source(prepared, target, capsule.as_deref(), memory)?;
     if let Some(capsule) = capsule.as_ref() {
-        prepared.job = capsule.permission.job;
+        prepared.captured.job = capsule.permission.job;
     }
     coordination::refresh(prepared, memory)
 }

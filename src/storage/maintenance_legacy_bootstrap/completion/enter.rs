@@ -12,11 +12,19 @@ pub(super) fn open<'a>(
     owner: &'a LegacySourceOwner,
     grant: &mut MutationGrant,
 ) -> Result<Custody<'a>, FixedControlError> {
-    let scratch = &mut prepared.scratch;
-    let root = RootedDirectory::open_fixed(&prepared.root, owner.binding.root, true, scratch)?;
-    let (writer, _) = lock_entry(&prepared.writer, prepared.entries[6], &root, scratch, grant)?;
+    let scratch = &mut prepared.captured.scratch;
+    let root =
+        RootedDirectory::open_fixed(&prepared.location.root, owner.binding.root, true, scratch)?;
+    let (writer, _) = lock_entry(
+        &prepared.location.writer,
+        prepared.captured.entries[6],
+        &root,
+        scratch,
+        grant,
+    )?;
     let (gate, state) = gate::checked(&root, owner)?;
-    let (artifact, artifact_use) = artifact::lock(&prepared.artifact, &owner.record, scratch)?;
+    let (artifact, artifact_use) =
+        artifact::lock(&prepared.location.artifact, &owner.record, scratch)?;
     let (parent, member_name) = member::open(prepared, owner, &root)?;
     Ok(Custody {
         parent,

@@ -16,13 +16,14 @@ pub(super) fn source(
     pending: Option<&SourceCreationCapsule>,
     memory: &CleanupMemory,
 ) -> Result<Option<LegacyConfirmationSource>, FixedControlError> {
-    if prepared.kind != LegacyScopeKind::DefaultDirect {
+    if prepared.location.kind != LegacyScopeKind::DefaultDirect {
         return Ok(None);
     }
     if let Some(capsule) = pending {
         return Ok(capsule.permission.root_default_source);
     }
-    let accepted = accepted_source_observation(&prepared.root, &prepared.paths, memory)?;
+    let accepted =
+        accepted_source_observation(&prepared.location.root, &prepared.paths.controls, memory)?;
     if let Some(accepted) =
         accepted.filter(|entry| entry.1.phase != LegacyPhase::Active || entry.1.operator_pending)
     {

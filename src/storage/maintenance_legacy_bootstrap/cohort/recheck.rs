@@ -9,8 +9,9 @@ impl AcceptedLegacyRootCohort {
         prepared: &PreparedLegacyScope,
         memory: &CleanupMemory,
     ) -> Result<bool, FixedControlError> {
-        if prepared.cohort_scope != self.scope
-            || prepared.entries[0].stamp.map(|s| s.identity()) != Some(self.controls.binding.root)
+        if prepared.captured.controls.cohort_scope != self.scope
+            || prepared.captured.entries[0].stamp.map(|s| s.identity())
+                != Some(self.controls.binding.root)
         {
             return Ok(false);
         }

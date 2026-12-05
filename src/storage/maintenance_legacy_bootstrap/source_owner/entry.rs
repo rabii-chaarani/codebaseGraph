@@ -13,7 +13,13 @@ pub(crate) fn reopen_legacy_source_owner(
     if !prepared.binding.is_current()? {
         return Err(invalid(Problem::Changed));
     }
-    super::reopen::owner(&prepared.root, &prepared.paths, expected, false, memory)
+    super::reopen::owner(
+        &prepared.location.root,
+        &prepared.paths.controls,
+        expected,
+        false,
+        memory,
+    )
 }
 
 pub(crate) fn reopen_legacy_staging_owner(

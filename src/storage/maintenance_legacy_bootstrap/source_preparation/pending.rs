@@ -17,10 +17,13 @@ fn read(
     prepared: &PreparedLegacyScope,
 ) -> Result<Option<SourceCreationCapsule>, FixedControlError> {
     let directory = RootedDirectory::open_readonly_root(
-        &prepared.root,
-        prepared.entries[0].stamp.unwrap().identity(),
+        &prepared.location.root,
+        prepared.captured.entries[0].stamp.unwrap().identity(),
     )?;
-    let name = prepared.paths[1].file_name().unwrap().as_encoded_bytes();
+    let name = prepared.paths.controls[1]
+        .file_name()
+        .unwrap()
+        .as_encoded_bytes();
     match directory.open_readonly_file(name) {
         Ok(file) => Ok(read_creation_capsule(&directory, &file)?.filter(|capsule| {
             created_file_nonce(&file).ok().flatten() == Some(capsule.permission.job)

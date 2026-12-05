@@ -1,7 +1,6 @@
 //! Actual legacy enrollment and scoped mutation. The lower guard module alone
 //! supplies noncreating ordinary native/producer use checks.
-use super::inventory::{default_direct, DirectPair, MaintenanceTarget};
-use super::layout::direct::DirectLayout;
+use super::inventory::{DirectPair, MaintenanceTarget};
 use super::locks::{
     self, FileIdentity, FixedControlError, FixedControlKind as Kind,
     FixedControlProblem as Problem, FixedControlScratch, FixedFileStamp, FixedLockedFile, LockMode,
@@ -12,8 +11,7 @@ use super::maintenance_budget::{CleanupMemory, MemoryReservation, MutationGrant}
 use super::maintenance_controls as codec;
 use super::maintenance_legacy_guard::*;
 use super::maintenance_legacy_guard::{
-    component, invalid, Binding, Record, BINDING_BYTES, GATE, OWNER, SELECTOR, SLOT0, SLOT1, STATE,
-    STATE_BYTES,
+    component, invalid, Binding, Record, BINDING_BYTES, SELECTOR, SLOT0, SLOT1, STATE, STATE_BYTES,
 };
 use super::maintenance_scheduler::LegacyQuiescenceConfirmation;
 use sha2::{Digest, Sha256};
@@ -24,6 +22,8 @@ mod closed_effect;
 mod cohort;
 mod cohort_scope;
 mod completion;
+mod entry;
+mod scope_layout;
 mod source_observation;
 mod source_owner;
 mod source_preparation;
@@ -35,34 +35,13 @@ pub(crate) use cohort::{observe_accepted_root_cohort_boxed, AcceptedLegacyRootCo
 use cohort_scope::digest as legacy_cohort_scope;
 
 pub(crate) use completion::{publish::finish_legacy_retirement, with_legacy_root_completion};
+use entry::{capture as capture_entry, Entry};
+use scope_layout::prepare_empty_runs;
 use source_observation::accepted_source_observation;
 pub(crate) use source_owner::{reopen_legacy_source_owner, reopen_legacy_staging_owner};
 use source_preparation::prepare_legacy_scope_source;
 pub(crate) use staging_scope::prepare_legacy_staging_scope_boxed;
-#[derive(Clone, Copy)]
-struct Entry {
-    stamp: Option<FixedFileStamp>,
-    kind: Kind,
-}
-impl Entry {
-    fn capture(
-        path: &Path,
-        kind: Kind,
-        optional: bool,
-        scratch: &mut FixedControlScratch,
-    ) -> Result<Self, FixedControlError> {
-        let stamp = match locks::open_fixed_control(path, kind, false, scratch) {
-            Ok(file) => Some(FixedFileStamp::capture(&file, kind)?),
-            Err(FixedControlError::Io(e))
-                if optional && e.kind() == std::io::ErrorKind::NotFound =>
-            {
-                None
-            }
-            Err(e) => return Err(e),
-        };
-        Ok(Self { stamp, kind })
-    }
-}
+
 pub(crate) enum LegacyScope<'a> {
     DefaultDirect {
         pair: &'a DirectPair,
@@ -78,23 +57,9 @@ pub(crate) enum LegacyScope<'a> {
     },
 }
 pub(crate) struct PreparedLegacyScope {
-    kind: LegacyScopeKind,
-    cohort_scope: [u8; 32],
-    root: PathBuf,
-    repository: PathBuf,
-    artifact: PathBuf,
-    member: PathBuf,
-    database: PathBuf,
-    manifest: PathBuf,
-    writer: PathBuf,
-    family: PathBuf,
-    native: PathBuf,
-    root_use: PathBuf,
-    paths: [PathBuf; 3],
-    entries: [Entry; 10],
+    location: scope_layout::location::Location,
+    paths: scope_layout::paths::Paths,
     binding: PreparedTargetBinding,
-    nonce: [u8; 32],
-    owner_nonce: [u8; 32],
     coordination: [[u8; locks::COORDINATION_HEADER_BYTES]; 3],
     enrollment_waiting: bool,
     birth: Option<super::maintenance_budget::MemoryBox<PreparedSourceBirth>>,
@@ -104,16 +69,9 @@ pub(crate) struct PreparedLegacyScope {
             super::maintenance_legacy_guard::PreparedSourcePublication,
         >,
     >,
-    job: [u8; 32],
-    key: [u8; 64],
-    member_name: [u8; 128],
-    member_len: usize,
     freeze_cache: bool,
-    scratch: FixedControlScratch,
     confirmation_source: Option<super::maintenance_admission::LegacyConfirmationSource>,
-    confirmation_caches: [(PathBuf, Entry); 2],
-    administration_selector: Option<(PathBuf, Entry)>,
-    enrollment_runs: Option<(PathBuf, Entry)>,
+    captured: scope_layout::captures::Captured,
     _floor: MemoryReservation,
 }
 
@@ -124,289 +82,17 @@ pub(crate) fn prepare_legacy_scope(
     freeze_cache: bool,
     memory: &CleanupMemory,
 ) -> Result<super::maintenance_budget::MemoryBox<PreparedLegacyScope>, FixedControlError> {
-    let mut prepared = prepare_legacy_scope_layout(target, binding, scope, freeze_cache, memory)?;
+    let mut prepared = scope_layout::prepare(target, binding, scope, freeze_cache, memory)?;
     prepare_legacy_scope_source(&mut prepared, target, memory)?;
-    prepared.observation =
-        PreparedSourceObservation::read(&prepared.root, &prepared.paths, None, memory)?;
+    prepared.observation = PreparedSourceObservation::read(
+        &prepared.location.root,
+        &prepared.paths.controls,
+        None,
+        memory,
+    )?;
     Ok(prepared)
 }
 
-// Layout construction and source observation use distinct stack frames. The
-// returned charged allocation owns every field before any source is observed.
-#[inline(never)]
-fn prepare_legacy_scope_layout(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    scope: LegacyScope<'_>,
-    freeze_cache: bool,
-    memory: &CleanupMemory,
-) -> Result<super::maintenance_budget::MemoryBox<PreparedLegacyScope>, FixedControlError> {
-    let mut charge = std::mem::size_of::<PreparedLegacyScope>() + 65536;
-    for p in [
-        target.repository_root.as_path(),
-        target.state_root.as_path(),
-    ] {
-        charge = charge
-            .checked_add(
-                p.as_os_str()
-                    .as_encoded_bytes()
-                    .len()
-                    .checked_mul(32)
-                    .ok_or(FixedControlError::Resource(
-                        super::maintenance_budget::ResourceLimit::ArithmeticOverflow,
-                    ))?,
-            )
-            .ok_or(FixedControlError::Resource(
-                super::maintenance_budget::ResourceLimit::ArithmeticOverflow,
-            ))?;
-    }
-    let floor = memory
-        .reserve(charge)
-        .map_err(FixedControlError::Resource)?;
-    let administrative = matches!(&scope, LegacyScope::ManagedAdministration { .. });
-    // Fixed branch layout keeps every intended path and physical binding explicit without a dynamic container.
-    #[allow(clippy::type_complexity)]
-    let (kind, root, artifact, member, database, manifest, writer, key, member_name, member_len): (
-        LegacyScopeKind,
-        PathBuf,
-        PathBuf,
-        PathBuf,
-        PathBuf,
-        PathBuf,
-        PathBuf,
-        [u8; 64],
-        [u8; 128],
-        usize,
-    ) = match scope {
-        LegacyScope::DefaultDirect {
-            pair,
-            artifact_root,
-        } => {
-            if *pair != default_direct(target)
-                || pair.database.parent() != Some(target.state_root.as_path())
-                || pair.manifest != target.state_root.join("manifest.json")
-                || artifact_root.parent() != Some(target.state_root.as_path())
-            {
-                return Err(invalid(Problem::InvalidRecord));
-            }
-            let layout = DirectLayout::new(&pair.database, &pair.manifest);
-            let conventional = target.state_root.join("artifacts");
-            if artifact_root != conventional && artifact_root != layout.artifact_root_path() {
-                return Err(invalid(Problem::InvalidRecord));
-            }
-            if pair.database.to_str().is_none() || pair.manifest.to_str().is_none() {
-                return Err(invalid(Problem::InvalidRecord));
-            }
-            let mut hash = Sha256::new();
-            hash.update(pair.database.as_os_str().as_encoded_bytes());
-            hash.update([0]);
-            hash.update(pair.manifest.as_os_str().as_encoded_bytes());
-            let digest = hash.finalize();
-            let mut key = [0; 64];
-            let digits = b"0123456789abcdef";
-            for (i, b) in digest.iter().enumerate() {
-                key[2 * i] = digits[(b >> 4) as usize];
-                key[2 * i + 1] = digits[(b & 15) as usize];
-            }
-            (
-                LegacyScopeKind::DefaultDirect,
-                target.state_root.clone(),
-                artifact_root.to_owned(),
-                target.state_root.clone(),
-                pair.database.clone(),
-                pair.manifest.clone(),
-                layout.writer_lock_path(),
-                key,
-                [0; 128],
-                0,
-            )
-        }
-        LegacyScope::ManagedGeneration {
-            storage_root,
-            generation_root,
-        }
-        | LegacyScope::ManagedAdministration {
-            storage_root,
-            generation_root,
-        } => {
-            if super::maintenance_projection::project_binding(target, memory)
-                .map_err(|_| invalid(Problem::InvalidRecord))?
-                .storage
-                != storage_root
-                || generation_root.parent() != Some(storage_root.join("generations").as_path())
-            {
-                return Err(invalid(Problem::InvalidRecord));
-            }
-            let name = generation_root
-                .file_name()
-                .ok_or_else(|| invalid(Problem::InvalidRecord))?
-                .as_encoded_bytes();
-            if !name.starts_with(b"gen-") || name.len() > 128 || !component(name) {
-                return Err(invalid(Problem::InvalidRecord));
-            }
-            let mut member_name = [0; 128];
-            member_name[..name.len()].copy_from_slice(name);
-            (
-                if administrative {
-                    LegacyScopeKind::ManagedAdministration
-                } else {
-                    LegacyScopeKind::ManagedGeneration
-                },
-                storage_root.to_owned(),
-                storage_root.join("artifacts"),
-                generation_root.to_owned(),
-                generation_root.join("graph.ldb"),
-                generation_root.join("manifest.json"),
-                storage_root.join("writer.lock"),
-                [0; 64],
-                member_name,
-                name.len(),
-            )
-        }
-    };
-    let (_, native) = super::maintenance_ownership::database_lock_path(&database, false)
-        .map_err(|_| invalid(Problem::InvalidRecord))?;
-    let family = database
-        .parent()
-        .ok_or_else(|| invalid(Problem::InvalidRecord))?
-        .join(".database-use-family.lock");
-    let root_use = artifact.join(".use.lock");
-    let paths = [
-        root.join(std::str::from_utf8(if administrative { ADMIN_GATE } else { GATE }).unwrap()),
-        root.join(std::str::from_utf8(if administrative { ADMIN_STATE } else { STATE }).unwrap()),
-        root.join(std::str::from_utf8(if administrative { ADMIN_OWNER } else { OWNER }).unwrap()),
-    ];
-    let mut scratch = FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(FixedControlError::Resource)?,
-    )?;
-    let entries = [
-        Entry::capture(&root, Kind::Directory, false, &mut scratch)?,
-        Entry::capture(
-            &target.repository_root,
-            Kind::Directory,
-            false,
-            &mut scratch,
-        )?,
-        Entry::capture(&artifact, Kind::Directory, false, &mut scratch)?,
-        Entry::capture(
-            &member,
-            Kind::Directory,
-            matches!(
-                kind,
-                LegacyScopeKind::ManagedGeneration | LegacyScopeKind::ManagedAdministration
-            ),
-            &mut scratch,
-        )?,
-        Entry::capture(&database, Kind::File, true, &mut scratch)?,
-        Entry::capture(&manifest, Kind::File, true, &mut scratch)?,
-        Entry::capture(&writer, Kind::File, true, &mut scratch)?,
-        Entry::capture(&family, Kind::File, true, &mut scratch)?,
-        Entry::capture(&native, Kind::File, true, &mut scratch)?,
-        Entry::capture(&root_use, Kind::File, true, &mut scratch)?,
-    ];
-    let mut nonce = [0; 32];
-    let mut owner_nonce = [0; 32];
-    let mut job = [0; 32];
-    for out in [&mut nonce, &mut owner_nonce, &mut job] {
-        getrandom::fill(out).map_err(|_| invalid(Problem::InvalidRecord))?;
-    }
-    let default_pair = default_direct(target);
-    let conventional = target.state_root.join("artifacts");
-    let keyed =
-        DirectLayout::new(&default_pair.database, &default_pair.manifest).artifact_root_path();
-    let confirmation_caches = [
-        (
-            conventional.clone(),
-            Entry::capture(&conventional, Kind::Directory, true, &mut scratch)?,
-        ),
-        (
-            keyed.clone(),
-            Entry::capture(&keyed, Kind::Directory, true, &mut scratch)?,
-        ),
-    ];
-    let cohort_scope = legacy_cohort_scope(target, &root, &artifact, memory)?;
-    let administration_selector = if matches!(
-        kind,
-        LegacyScopeKind::ManagedAdministration | LegacyScopeKind::ManagedGeneration
-    ) {
-        let path = root.join("active.json");
-        let entry = Entry::capture(&path, Kind::File, false, &mut scratch)?;
-        if kind == LegacyScopeKind::ManagedGeneration {
-            use std::io::Read;
-            let mut pointer = locks::open_fixed_control(&path, Kind::File, false, &mut scratch)?;
-            let stamp = entry.stamp.ok_or_else(|| invalid(Problem::Changed))?;
-            if stamp.len() > 1024 {
-                return Err(invalid(Problem::InvalidRecord));
-            }
-            let mut bytes = [0; 1024];
-            pointer.read_exact(&mut bytes[..stamp.len() as usize])?;
-            let active: super::managed::ActiveGeneration =
-                serde_json::from_slice(&bytes[..stamp.len() as usize])
-                    .map_err(|_| invalid(Problem::InvalidRecord))?;
-            super::layout::generation::validate_generation_id(&active.generation_id)
-                .map_err(|_| invalid(Problem::InvalidRecord))?;
-            if active.schema_version != 2
-                || super::layout::managed::ManagedLayout::new(&root)
-                    .generation(&active.generation_id)
-                    .map_err(|_| invalid(Problem::InvalidRecord))?
-                    .root()
-                    == member
-            {
-                return Err(invalid(Problem::Busy));
-            }
-            stamp.recheck(&pointer)?;
-        }
-        Some((path, entry))
-    } else {
-        None
-    };
-    let enrollment_runs = if kind == LegacyScopeKind::ManagedGeneration {
-        Some(prepare_empty_runs(&root, memory)?)
-    } else {
-        None
-    };
-    super::maintenance_budget::MemoryBox::new(
-        PreparedLegacyScope {
-            enrollment_waiting: false,
-            birth: None,
-            observation: None,
-            coordination: [[0; locks::COORDINATION_HEADER_BYTES]; 3],
-            publication: None,
-            kind,
-            cohort_scope,
-            root,
-            repository: target.repository_root.clone(),
-            artifact,
-            member,
-            database,
-            manifest,
-            writer,
-            family,
-            native,
-            root_use,
-            paths,
-            entries,
-            binding: binding.duplicate(memory)?,
-            nonce,
-            owner_nonce,
-            job,
-            key,
-            member_name,
-            member_len,
-            freeze_cache: freeze_cache && kind == LegacyScopeKind::DefaultDirect,
-            scratch,
-            confirmation_source: None,
-            confirmation_caches,
-            administration_selector,
-            enrollment_runs,
-            _floor: floor,
-        },
-        memory,
-    )
-    .map_err(FixedControlError::Resource)
-}
 /// This value can only borrow actual held exclusive guards inside enrollment.
 /// It is neither serialized nor constructible from names, IDs or a bool.
 pub(crate) struct LegacyEnrollmentAuthority<'a> {
@@ -610,13 +296,13 @@ impl LegacySourceOwner {
 
 impl PreparedLegacyScope {
     pub(crate) fn artifact_root(&self) -> &Path {
-        &self.artifact
+        &self.location.artifact
     }
     pub(crate) fn database_path(&self) -> &Path {
-        &self.database
+        &self.location.database
     }
     pub(crate) fn manifest_path(&self) -> &Path {
-        &self.manifest
+        &self.location.manifest
     }
 }
 /// Administrative enrollment and source closure. The returned owner retains
@@ -634,8 +320,8 @@ fn with_legacy_enrollment_inner<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    let administrative = prepared.kind == LegacyScopeKind::ManagedAdministration;
-    if automatic.is_some() && prepared.kind != LegacyScopeKind::DefaultDirect {
+    let administrative = prepared.location.kind == LegacyScopeKind::ManagedAdministration;
+    if automatic.is_some() && prepared.location.kind != LegacyScopeKind::DefaultDirect {
         return Err(invalid(Problem::Changed));
     }
     if prepared.publication_recovery_pending() {
@@ -644,7 +330,7 @@ fn with_legacy_enrollment_inner<R>(
         return Err(invalid(Problem::Busy));
     }
     if let Some(cohort) = cohort {
-        let allowed = match prepared.kind {
+        let allowed = match prepared.location.kind {
             LegacyScopeKind::ManagedGeneration => cohort.matches(prepared, memory)?,
             LegacyScopeKind::DefaultDirect => {
                 cohort.current(memory)?
@@ -676,7 +362,7 @@ fn with_legacy_enrollment_inner<R>(
     if confirmation.is_some_and(|c| c.binding_digest() != prepared.binding.digest()) {
         return Err(invalid(Problem::Changed));
     }
-    if prepared.kind == LegacyScopeKind::DefaultDirect
+    if prepared.location.kind == LegacyScopeKind::DefaultDirect
         && confirmation.is_some_and(|c| c.source() != prepared.confirmation_source.as_ref())
     {
         return Err(invalid(Problem::Changed));
@@ -686,36 +372,56 @@ fn with_legacy_enrollment_inner<R>(
         .reserve(
             std::mem::size_of::<LegacySourceOwner>()
                 + 24576
-                + prepared.root.as_os_str().as_encoded_bytes().len() * 4,
+                + prepared.location.root.as_os_str().as_encoded_bytes().len() * 4,
         )
         .map_err(FixedControlError::Resource)?;
-    let scratch = &mut prepared.scratch;
-    let root_file = checked_entry(&prepared.root, prepared.entries[0], scratch, grant)?;
-    let repository_file = checked_entry(&prepared.repository, prepared.entries[1], scratch, grant)?;
-    let artifact_file = checked_entry(&prepared.artifact, prepared.entries[2], scratch, grant)?;
-    let member_file = checked_entry(&prepared.member, prepared.entries[3], scratch, grant)?;
+    let scratch = &mut prepared.captured.scratch;
+    let root_file = checked_entry(
+        &prepared.location.root,
+        prepared.captured.entries[0],
+        scratch,
+        grant,
+    )?;
+    let repository_file = checked_entry(
+        &prepared.captured.repository,
+        prepared.captured.entries[1],
+        scratch,
+        grant,
+    )?;
+    let artifact_file = checked_entry(
+        &prepared.location.artifact,
+        prepared.captured.entries[2],
+        scratch,
+        grant,
+    )?;
+    let member_file = checked_entry(
+        &prepared.location.member,
+        prepared.captured.entries[3],
+        scratch,
+        grant,
+    )?;
     let root = RootedDirectory::open_fixed(
-        &prepared.root,
+        &prepared.location.root,
         FixedFileStamp::capture(&root_file, Kind::Directory)?.identity(),
         true,
         scratch,
     )?;
     let artifact = RootedDirectory::open_fixed(
-        &prepared.artifact,
+        &prepared.location.artifact,
         FixedFileStamp::capture(&artifact_file, Kind::Directory)?.identity(),
         true,
         scratch,
     )?;
     let member = RootedDirectory::open_fixed(
-        &prepared.member,
+        &prepared.location.member,
         FixedFileStamp::capture(&member_file, Kind::Directory)?.identity(),
         true,
         scratch,
     )?;
     // Missing administrative controls require the actual captured human request.
-    let gate_entry = Entry::capture(&prepared.paths[0], Kind::File, true, scratch)?;
-    let state_entry = Entry::capture(&prepared.paths[1], Kind::File, true, scratch)?;
-    let owner_entry = Entry::capture(&prepared.paths[2], Kind::File, true, scratch)?;
+    let gate_entry = capture_entry(&prepared.paths.controls[0], Kind::File, true, scratch)?;
+    let state_entry = capture_entry(&prepared.paths.controls[1], Kind::File, true, scratch)?;
+    let owner_entry = capture_entry(&prepared.paths.controls[2], Kind::File, true, scratch)?;
     if (gate_entry.stamp.is_none() || state_entry.stamp.is_none() || owner_entry.stamp.is_none())
         && confirmation.is_none()
         && cohort.is_none()
@@ -723,13 +429,19 @@ fn with_legacy_enrollment_inner<R>(
     {
         return Err(invalid(Problem::InvalidRecord));
     }
-    let (writer, _) = lock_entry(&prepared.writer, prepared.entries[6], &root, scratch, grant)?;
+    let (writer, _) = lock_entry(
+        &prepared.location.writer,
+        prepared.captured.entries[6],
+        &root,
+        scratch,
+        grant,
+    )?;
     // The actual writer excludes pointer publication. Compare the prepared
     // noncurrent selection before accepting even a pending source enrollment.
-    if let Some((path, entry)) = &prepared.administration_selector {
+    if let Some((path, entry)) = &prepared.captured.controls.administration_selector {
         drop(checked_entry(path, *entry, scratch, grant)?);
     }
-    if let Some((path, entry)) = &prepared.enrollment_runs {
+    if let Some((path, entry)) = &prepared.captured.controls.enrollment_runs {
         grant.take_entry()?;
         match (
             locks::open_fixed_control(path, Kind::Directory, false, scratch),
@@ -741,11 +453,23 @@ fn with_legacy_enrollment_inner<R>(
             _ => return Err(invalid(Problem::Changed)),
         }
     }
-    let (gate, new_gate) = lock_entry(&prepared.paths[0], gate_entry, &root, scratch, grant)?;
+    let (gate, new_gate) = lock_entry(
+        &prepared.paths.controls[0],
+        gate_entry,
+        &root,
+        scratch,
+        grant,
+    )?;
     if new_gate {
         init_coordination(gate.file(), &prepared.coordination[0], grant)?;
     }
-    let (owner, new_owner) = lock_entry(&prepared.paths[2], owner_entry, &root, scratch, grant)?;
+    let (owner, new_owner) = lock_entry(
+        &prepared.paths.controls[2],
+        owner_entry,
+        &root,
+        scratch,
+        grant,
+    )?;
     if new_owner {
         init_owner_coordination(owner.file(), &prepared.coordination[1], grant)?;
     }
@@ -754,26 +478,26 @@ fn with_legacy_enrollment_inner<R>(
     {
         return Err(invalid(Problem::Changed));
     }
-    let gate_nonce = prepared.nonce;
-    let owner_nonce = prepared.owner_nonce;
+    let gate_nonce = prepared.captured.nonce;
+    let owner_nonce = prepared.captured.owner_nonce;
     let mut early_guards = if let Some(capability) = automatic.as_mut() {
         let (family, _) = lock_entry(
-            &prepared.family,
-            prepared.entries[7],
+            &prepared.paths.family,
+            prepared.captured.entries[7],
             &member,
             scratch,
             grant,
         )?;
         let (native, _) = lock_entry(
-            &prepared.native,
-            prepared.entries[8],
+            &prepared.paths.native,
+            prepared.captured.entries[8],
             &member,
             scratch,
             grant,
         )?;
         let (root_use, _) = lock_entry(
-            &prepared.root_use,
-            prepared.entries[9],
+            &prepared.paths.root_use,
+            prepared.captured.entries[9],
             &artifact,
             scratch,
             grant,
@@ -785,7 +509,8 @@ fn with_legacy_enrollment_inner<R>(
     };
     grant.take_entry()?;
     let (state, new_state) = if let Some(stamp) = state_entry.stamp {
-        let file = locks::open_fixed_control(&prepared.paths[1], Kind::File, true, scratch)?;
+        let file =
+            locks::open_fixed_control(&prepared.paths.controls[1], Kind::File, true, scratch)?;
         stamp.recheck(&file)?;
         (file, false)
     } else {
@@ -795,14 +520,14 @@ fn with_legacy_enrollment_inner<R>(
         )
     };
     let mut binding = Binding {
-        kind: prepared.kind,
+        kind: prepared.location.kind,
         root: root.identity(),
         gate: FixedFileStamp::capture(gate.file(), Kind::File)?.identity(),
         state: FixedFileStamp::capture(&state, Kind::File)?.identity(),
         owner: FixedFileStamp::capture(owner.file(), Kind::File)?.identity(),
         nonce: gate_nonce,
         owner_nonce,
-        key: prepared.key,
+        key: prepared.location.key,
         database: [0; 256],
         database_len: 0,
         cache: [0; 256],
@@ -810,11 +535,13 @@ fn with_legacy_enrollment_inner<R>(
         repository: FixedFileStamp::capture(&repository_file, Kind::Directory)?.identity(),
     };
     let database_name = prepared
+        .location
         .database
         .file_name()
         .ok_or_else(|| invalid(Problem::InvalidRecord))?
         .as_encoded_bytes();
     let cache_name = prepared
+        .location
         .artifact
         .file_name()
         .ok_or_else(|| invalid(Problem::InvalidRecord))?
@@ -830,28 +557,31 @@ fn with_legacy_enrollment_inner<R>(
         phase: LegacyPhase::Active,
         version: 1,
         member: member.identity(),
-        database: prepared.entries[4].stamp,
-        manifest: prepared.entries[5].stamp,
+        database: prepared.captured.entries[4].stamp,
+        manifest: prepared.captured.entries[5].stamp,
         cache: artifact.identity(),
-        root_use: prepared.entries[9]
+        root_use: prepared.captured.entries[9]
             .stamp
             .map(|s| s.identity())
             .unwrap_or(FileIdentity::from_fixed_words(0, 0)),
         confirmation: if administrative {
-            prepared.cohort_scope
+            prepared.captured.controls.cohort_scope
         } else {
             prepared.binding.digest()
         },
-        job: prepared.job,
-        member_name: prepared.member_name,
-        member_len: prepared.member_len,
-        freeze_cache: prepared.freeze_cache && prepared.kind == LegacyScopeKind::DefaultDirect,
+        job: prepared.captured.job,
+        member_name: prepared.location.member_name,
+        member_len: prepared.location.member_len,
+        freeze_cache: prepared.freeze_cache
+            && prepared.location.kind == LegacyScopeKind::DefaultDirect,
         operator_generation: confirmation
             .map(|c| c.generation())
             .unwrap_or_else(|| cohort.map(|c| c.operator_generation).unwrap_or(0)),
         operator_pending: true,
-        pending_source_stamp: prepared.entries[2].stamp,
-        root_default_source: if administrative || prepared.kind == LegacyScopeKind::DefaultDirect {
+        pending_source_stamp: prepared.captured.entries[2].stamp,
+        root_default_source: if administrative
+            || prepared.location.kind == LegacyScopeKind::DefaultDirect
+        {
             confirmation
                 .and_then(|c| c.source().copied())
                 .or_else(|| cohort.and_then(|c| c.default_source))
@@ -862,12 +592,22 @@ fn with_legacy_enrollment_inner<R>(
     // A rejected queued request must never leave an accepted permission for a
     // substituted source. Repeat all request-time source facts before birth;
     // the initial Active record claims permission, never quiescence.
-    if prepared.kind == LegacyScopeKind::DefaultDirect && confirmation.is_some() {
-        let file = checked_entry(&prepared.database, prepared.entries[4], scratch, grant)?;
+    if prepared.location.kind == LegacyScopeKind::DefaultDirect && confirmation.is_some() {
+        let file = checked_entry(
+            &prepared.location.database,
+            prepared.captured.entries[4],
+            scratch,
+            grant,
+        )?;
         drop(file);
-        let file = checked_entry(&prepared.manifest, prepared.entries[5], scratch, grant)?;
+        let file = checked_entry(
+            &prepared.location.manifest,
+            prepared.captured.entries[5],
+            scratch,
+            grant,
+        )?;
         drop(file);
-        for (path, entry) in &prepared.confirmation_caches {
+        for (path, entry) in &prepared.captured.controls.confirmation_caches {
             grant.take_entry()?;
             match (
                 locks::open_fixed_control(path, Kind::Directory, false, scratch),
@@ -883,7 +623,7 @@ fn with_legacy_enrollment_inner<R>(
         }
     }
     if new_state
-        && prepared.kind == LegacyScopeKind::DefaultDirect
+        && prepared.location.kind == LegacyScopeKind::DefaultDirect
         && confirmation.is_some()
         && prepared
             .confirmation_source
@@ -893,7 +633,9 @@ fn with_legacy_enrollment_inner<R>(
         return Err(invalid(Problem::Changed));
     }
     let mut commit = if new_state {
-        if prepared.entries[4].stamp.is_none() || prepared.entries[5].stamp.is_none() {
+        if prepared.captured.entries[4].stamp.is_none()
+            || prepared.captured.entries[5].stamp.is_none()
+        {
             return Err(invalid(Problem::InvalidRecord));
         }
         if confirmation.is_none() && cohort.is_none() && automatic.is_none() {
@@ -908,7 +650,7 @@ fn with_legacy_enrollment_inner<R>(
                 || birth.capsule.permission.operator_generation != confirmation.generation()
                 || birth.capsule.permission.root_default_source != confirmation.source().copied()
                     && matches!(
-                        prepared.kind,
+                        prepared.location.kind,
                         LegacyScopeKind::ManagedAdministration | LegacyScopeKind::DefaultDirect
                     )
             {
@@ -936,7 +678,7 @@ fn with_legacy_enrollment_inner<R>(
             1 => {
                 if birth.capsule.permission.confirmation
                     != if administrative {
-                        prepared.cohort_scope
+                        prepared.captured.controls.cohort_scope
                     } else {
                         prepared.binding.digest()
                     }
@@ -967,7 +709,7 @@ fn with_legacy_enrollment_inner<R>(
         if observed.binding != binding {
             return Err(invalid(Problem::Changed));
         }
-        if prepared.kind == LegacyScopeKind::DefaultDirect && confirmation.is_some() {
+        if prepared.location.kind == LegacyScopeKind::DefaultDirect && confirmation.is_some() {
             let actual = super::maintenance_admission::legacy_confirmation_version_from_records(
                 &observed.binding,
                 &observed.record,
@@ -981,7 +723,7 @@ fn with_legacy_enrollment_inner<R>(
                 return Err(invalid(Problem::Changed));
             }
         }
-        if prepared.kind == LegacyScopeKind::DefaultDirect
+        if prepared.location.kind == LegacyScopeKind::DefaultDirect
             && cohort.is_some()
             && observed.record.phase == LegacyPhase::Active
             && !observed.record.operator_pending
@@ -1010,9 +752,9 @@ fn with_legacy_enrollment_inner<R>(
             && (record.cache != artifact.identity()
                 || record.member != member.identity()
                 || record.database.map(|s| s.identity())
-                    != prepared.entries[4].stamp.map(|s| s.identity())
+                    != prepared.captured.entries[4].stamp.map(|s| s.identity())
                 || record.manifest.map(|s| s.identity())
-                    != prepared.entries[5].stamp.map(|s| s.identity()))
+                    != prepared.captured.entries[5].stamp.map(|s| s.identity()))
         {
             return Err(invalid(Problem::Changed));
         }
@@ -1023,11 +765,11 @@ fn with_legacy_enrollment_inner<R>(
         && record.phase == LegacyPhase::Active
         && record.operator_pending
         && confirmation.is_none()
-        && (record.database != prepared.entries[4].stamp
-            || record.manifest != prepared.entries[5].stamp
+        && (record.database != prepared.captured.entries[4].stamp
+            || record.manifest != prepared.captured.entries[5].stamp
             || record.cache != artifact.identity()
             || record.member != member.identity()
-            || record.pending_source_stamp != prepared.entries[2].stamp)
+            || record.pending_source_stamp != prepared.captured.entries[2].stamp)
     {
         return Err(invalid(Problem::Changed));
     }
@@ -1035,29 +777,29 @@ fn with_legacy_enrollment_inner<R>(
         guards
     } else {
         let (family, _) = lock_entry(
-            &prepared.family,
-            prepared.entries[7],
+            &prepared.paths.family,
+            prepared.captured.entries[7],
             &member,
             scratch,
             grant,
         )?;
         let (native, _) = lock_entry(
-            &prepared.native,
-            prepared.entries[8],
+            &prepared.paths.native,
+            prepared.captured.entries[8],
             &member,
             scratch,
             grant,
         )?;
         let (root_use, _) = lock_entry(
-            &prepared.root_use,
-            prepared.entries[9],
+            &prepared.paths.root_use,
+            prepared.captured.entries[9],
             &artifact,
             scratch,
             grant,
         )?;
         (family, native, root_use)
     };
-    if let Some((path, entry)) = &prepared.administration_selector {
+    if let Some((path, entry)) = &prepared.captured.controls.administration_selector {
         let file = checked_entry(path, *entry, scratch, grant)?;
         drop(file);
     }
@@ -1072,14 +814,26 @@ fn with_legacy_enrollment_inner<R>(
         let file = checked_entry(path, entry, scratch, grant)?;
         Ok(Some(FixedFileStamp::capture(&file, Kind::File)?))
     };
-    let database_stamp = observe_payload(&prepared.database, prepared.entries[4], scratch, grant)?;
-    let manifest_stamp = observe_payload(&prepared.manifest, prepared.entries[5], scratch, grant)?;
-    if prepared.kind == LegacyScopeKind::DefaultDirect && record.phase == LegacyPhase::Active {
+    let database_stamp = observe_payload(
+        &prepared.location.database,
+        prepared.captured.entries[4],
+        scratch,
+        grant,
+    )?;
+    let manifest_stamp = observe_payload(
+        &prepared.location.manifest,
+        prepared.captured.entries[5],
+        scratch,
+        grant,
+    )?;
+    if prepared.location.kind == LegacyScopeKind::DefaultDirect
+        && record.phase == LegacyPhase::Active
+    {
         if let Some(confirmation) = confirmation {
             if confirmation.source() != prepared.confirmation_source.as_ref() {
                 return Err(invalid(Problem::Changed));
             }
-            for (path, entry) in &prepared.confirmation_caches {
+            for (path, entry) in &prepared.captured.controls.confirmation_caches {
                 grant.take_entry()?;
                 match (
                     locks::open_fixed_control(path, Kind::Directory, false, scratch),
@@ -1095,7 +849,7 @@ fn with_legacy_enrollment_inner<R>(
             }
         }
     }
-    if administrative && record.confirmation != prepared.cohort_scope {
+    if administrative && record.confirmation != prepared.captured.controls.cohort_scope {
         return Err(invalid(Problem::Changed));
     }
     if record.phase == LegacyPhase::Active
@@ -1107,7 +861,7 @@ fn with_legacy_enrollment_inner<R>(
             && (!record.operator_pending
                 || record.confirmation
                     != if administrative {
-                        prepared.cohort_scope
+                        prepared.captured.controls.cohort_scope
                     } else {
                         prepared.binding.digest()
                     })
@@ -1117,7 +871,7 @@ fn with_legacy_enrollment_inner<R>(
         if let Some(confirmation) = confirmation {
             record.operator_generation = confirmation.generation();
             record.confirmation = if administrative {
-                prepared.cohort_scope
+                prepared.captured.controls.cohort_scope
             } else {
                 prepared.binding.digest()
             };
@@ -1130,13 +884,13 @@ fn with_legacy_enrollment_inner<R>(
             .checked_add(1)
             .ok_or_else(|| invalid(Problem::InvalidRecord))?;
         record.member = member.identity();
-        record.member_name = prepared.member_name;
-        record.member_len = prepared.member_len;
+        record.member_name = prepared.location.member_name;
+        record.member_len = prepared.location.member_len;
         record.cache = artifact.identity();
         record.database = database_stamp;
         record.manifest = manifest_stamp;
         record.root_use = FixedFileStamp::capture(root_use.file(), Kind::File)?.identity();
-        record.job = prepared.job;
+        record.job = prepared.captured.job;
         let Some(publication) = prepared.publication.as_ref() else {
             prepared.enrollment_waiting = true;
             return Err(invalid(Problem::Busy));
@@ -1153,7 +907,7 @@ fn with_legacy_enrollment_inner<R>(
     }
     let incarnation = prepared.coordination[2][8..40].try_into().unwrap();
     let authority = LegacyEnrollmentAuthority {
-        kind: prepared.kind,
+        kind: prepared.location.kind,
         directory: &root,
         artifact: &artifact,
         member: &member,
@@ -1168,10 +922,20 @@ fn with_legacy_enrollment_inner<R>(
     let result = apply(&authority, grant)?;
     // The callback can initialize own control headers, never change source bytes.
     if !administrative && record.phase == LegacyPhase::Preparing {
-        let file = checked_entry(&prepared.database, prepared.entries[4], scratch, grant)?;
+        let file = checked_entry(
+            &prepared.location.database,
+            prepared.captured.entries[4],
+            scratch,
+            grant,
+        )?;
         record.database.unwrap().recheck(&file)?;
         drop(file);
-        let file = checked_entry(&prepared.manifest, prepared.entries[5], scratch, grant)?;
+        let file = checked_entry(
+            &prepared.location.manifest,
+            prepared.captured.entries[5],
+            scratch,
+            grant,
+        )?;
         record.manifest.unwrap().recheck(&file)?;
     }
     // Remember only coordination files genuinely created/held by this admitted
@@ -1182,7 +946,7 @@ fn with_legacy_enrollment_inner<R>(
         (8, native.file()),
         (9, root_use.file()),
     ] {
-        prepared.entries[index].stamp = Some(FixedFileStamp::capture(file, Kind::File)?);
+        prepared.captured.entries[index].stamp = Some(FixedFileStamp::capture(file, Kind::File)?);
     }
     let _ = commit;
     let owner = LegacySourceOwner {
@@ -1199,8 +963,8 @@ fn with_legacy_enrollment_inner<R>(
         _root_pin: root.pin_handle()?,
         binding,
         record,
-        state_path: prepared.paths[1].clone(),
-        gate_path: prepared.paths[0].clone(),
+        state_path: prepared.paths.controls[1].clone(),
+        gate_path: prepared.paths.controls[0].clone(),
         _floor: floor,
     };
     Ok((result, owner))
@@ -1481,39 +1245,42 @@ impl PreparedLegacyScope {
         if !self.binding.is_current()? {
             return Ok(false);
         }
-        let Some(accepted) = accepted_source_observation(&self.root, &self.paths, memory)? else {
+        let Some(accepted) =
+            accepted_source_observation(&self.location.root, &self.paths.controls, memory)?
+        else {
             return Ok(false);
         };
         let (binding, record) = *accepted;
-        if self.kind == LegacyScopeKind::ManagedAdministration {
-            return Ok(binding.kind == self.kind
-                && binding.root == self.entries[0].stamp.unwrap().identity()
-                && record.cache == self.entries[2].stamp.unwrap().identity()
-                && record.confirmation == self.cohort_scope
+        if self.location.kind == LegacyScopeKind::ManagedAdministration {
+            return Ok(binding.kind == self.location.kind
+                && binding.root == self.captured.entries[0].stamp.unwrap().identity()
+                && record.cache == self.captured.entries[2].stamp.unwrap().identity()
+                && record.confirmation == self.captured.controls.cohort_scope
                 && matches!(record.phase, LegacyPhase::Preparing | LegacyPhase::Active));
         }
-        if binding.kind != self.kind
-            || binding.key != self.key
-            || binding.root != self.entries[0].stamp.unwrap().identity()
-            || self.entries[3]
+        if binding.kind != self.location.kind
+            || binding.key != self.location.key
+            || binding.root != self.captured.entries[0].stamp.unwrap().identity()
+            || self.captured.entries[3]
                 .stamp
                 .is_some_and(|s| record.member != s.identity())
-            || (self.entries[3].stamp.is_none() && record.phase != LegacyPhase::Retiring)
-            || (self.kind == LegacyScopeKind::ManagedGeneration
-                && record.member_name[..record.member_len] != self.member_name[..self.member_len])
-            || record.cache != self.entries[2].stamp.unwrap().identity()
+            || (self.captured.entries[3].stamp.is_none() && record.phase != LegacyPhase::Retiring)
+            || (self.location.kind == LegacyScopeKind::ManagedGeneration
+                && record.member_name[..record.member_len]
+                    != self.location.member_name[..self.location.member_len])
+            || record.cache != self.captured.entries[2].stamp.unwrap().identity()
         {
             return Ok(false);
         }
-        let same =
-            record.database == self.entries[4].stamp && record.manifest == self.entries[5].stamp;
+        let same = record.database == self.captured.entries[4].stamp
+            && record.manifest == self.captured.entries[5].stamp;
         Ok(match record.phase {
             LegacyPhase::Preparing => same,
             LegacyPhase::Retiring => true,
             LegacyPhase::Active => {
                 same && record.operator_pending
                     && record.confirmation == self.binding.digest()
-                    && record.pending_source_stamp == self.entries[2].stamp
+                    && record.pending_source_stamp == self.captured.entries[2].stamp
             }
             LegacyPhase::Removed => false,
         })
@@ -1545,14 +1312,15 @@ pub(crate) fn observe_legacy_source_version(
     if !prepared.binding.is_current()? {
         return Ok(None);
     }
-    let Some(accepted) = accepted_source_observation(&prepared.root, &prepared.paths, memory)?
+    let Some(accepted) =
+        accepted_source_observation(&prepared.location.root, &prepared.paths.controls, memory)?
     else {
         return Ok(None);
     };
     let (binding, record) = *accepted;
-    if binding.kind != prepared.kind
-        || binding.root != prepared.entries[0].stamp.unwrap().identity()
-        || binding.key != prepared.key
+    if binding.kind != prepared.location.kind
+        || binding.root != prepared.captured.entries[0].stamp.unwrap().identity()
+        || binding.key != prepared.location.key
         || !matches!(
             record.phase,
             LegacyPhase::Preparing | LegacyPhase::Retiring | LegacyPhase::Removed
@@ -1788,16 +1556,19 @@ pub(crate) fn observe_legacy_member_name(
     prepared: &mut PreparedLegacyScope,
     memory: &CleanupMemory,
 ) -> Result<Option<([u8; 128], u8)>, FixedControlError> {
-    if prepared.kind != LegacyScopeKind::ManagedGeneration || !prepared.binding.is_current()? {
+    if prepared.location.kind != LegacyScopeKind::ManagedGeneration
+        || !prepared.binding.is_current()?
+    {
         return Ok(None);
     }
-    let Some(accepted) = accepted_source_observation(&prepared.root, &prepared.paths, memory)?
+    let Some(accepted) =
+        accepted_source_observation(&prepared.location.root, &prepared.paths.controls, memory)?
     else {
         return Ok(None);
     };
     let (binding, record) = *accepted;
-    if binding.kind != prepared.kind
-        || binding.root != prepared.entries[0].stamp.unwrap().identity()
+    if binding.kind != prepared.location.kind
+        || binding.root != prepared.captured.entries[0].stamp.unwrap().identity()
         || record.member_len == 0
         || record.member_len > 128
     {
@@ -2179,7 +1950,7 @@ impl PreparedLegacyScope {
             Some((
                 2,
                 cap.operator_generation,
-                if self.kind == LegacyScopeKind::DefaultDirect {
+                if self.location.kind == LegacyScopeKind::DefaultDirect {
                     cap.default_source
                 } else {
                     None
@@ -2212,23 +1983,35 @@ impl PreparedLegacyScope {
         )>,
         memory: &CleanupMemory,
     ) -> Result<(), FixedControlError> {
-        if self.kind == LegacyScopeKind::ManagedGeneration {
-            self.enrollment_runs = Some(prepare_empty_runs(&self.root, memory)?);
+        if self.location.kind == LegacyScopeKind::ManagedGeneration {
+            self.captured.controls.enrollment_runs =
+                Some(prepare_empty_runs(&self.location.root, memory)?);
         }
-        self.observation = PreparedSourceObservation::read(&self.root, &self.paths, None, memory)?;
+        self.observation = PreparedSourceObservation::read(
+            &self.location.root,
+            &self.paths.controls,
+            None,
+            memory,
+        )?;
         for (i, path) in [
-            (6, &self.writer),
-            (7, &self.family),
-            (8, &self.native),
-            (9, &self.root_use),
+            (6, &self.location.writer),
+            (7, &self.paths.family),
+            (8, &self.paths.native),
+            (9, &self.paths.root_use),
         ] {
-            self.entries[i] = Entry::capture(path, Kind::File, true, &mut self.scratch)?;
+            self.captured.entries[i] =
+                capture_entry(path, Kind::File, true, &mut self.captured.scratch)?;
         }
         let root = RootedDirectory::open_readonly_root(
-            &self.root,
-            self.entries[0].stamp.unwrap().identity(),
+            &self.location.root,
+            self.captured.entries[0].stamp.unwrap().identity(),
         )?;
-        let state = root.open_readonly_file(self.paths[1].file_name().unwrap().as_encoded_bytes());
+        let state = root.open_readonly_file(
+            self.paths.controls[1]
+                .file_name()
+                .unwrap()
+                .as_encoded_bytes(),
+        );
         if self.observation.is_none() {
             let saved = match state {
                 Ok(file) => super::maintenance_legacy_guard::read_creation_capsule(&root, &file)?,
@@ -2236,16 +2019,17 @@ impl PreparedLegacyScope {
                 Err(e) => return Err(e.into()),
             };
             let capsule = if let Some(saved) = saved {
-                self.job = saved.permission.job;
-                if saved.template.kind != self.kind
-                    || saved.template.key != self.key
-                    || saved.template.repository != self.entries[1].stamp.unwrap().identity()
-                    || saved.permission.cache != self.entries[2].stamp.unwrap().identity()
-                    || self.kind != LegacyScopeKind::ManagedAdministration
-                        && (saved.permission.database != self.entries[4].stamp
-                            || saved.permission.manifest != self.entries[5].stamp
+                self.captured.job = saved.permission.job;
+                if saved.template.kind != self.location.kind
+                    || saved.template.key != self.location.key
+                    || saved.template.repository
+                        != self.captured.entries[1].stamp.unwrap().identity()
+                    || saved.permission.cache != self.captured.entries[2].stamp.unwrap().identity()
+                    || self.location.kind != LegacyScopeKind::ManagedAdministration
+                        && (saved.permission.database != self.captured.entries[4].stamp
+                            || saved.permission.manifest != self.captured.entries[5].stamp
                             || saved.permission.member
-                                != self.entries[3]
+                                != self.captured.entries[3]
                                     .stamp
                                     .ok_or_else(|| invalid(Problem::Changed))?
                                     .identity())
@@ -2258,55 +2042,67 @@ impl PreparedLegacyScope {
                     return Ok(());
                 };
                 let mut database = [0; 256];
-                let name = self.database.file_name().unwrap().as_encoded_bytes();
+                let name = self
+                    .location
+                    .database
+                    .file_name()
+                    .unwrap()
+                    .as_encoded_bytes();
                 database[..name.len()].copy_from_slice(name);
                 let mut cache = [0; 256];
-                let cache_name = self.artifact.file_name().unwrap().as_encoded_bytes();
+                let cache_name = self
+                    .location
+                    .artifact
+                    .file_name()
+                    .unwrap()
+                    .as_encoded_bytes();
                 cache[..cache_name.len()].copy_from_slice(cache_name);
                 let zero = FileIdentity::from_fixed_words(0, 0);
                 super::maintenance_legacy_guard::SourceCreationCapsule {
                     mode,
                     template: Binding {
-                        kind: self.kind,
+                        kind: self.location.kind,
                         root: root.identity(),
                         gate: zero,
                         state: zero,
                         owner: zero,
-                        nonce: self.job,
+                        nonce: self.captured.job,
                         owner_nonce: [0; 32],
-                        key: self.key,
+                        key: self.location.key,
                         database,
                         database_len: name.len(),
                         cache,
                         cache_len: cache_name.len(),
-                        repository: self.entries[1].stamp.unwrap().identity(),
+                        repository: self.captured.entries[1].stamp.unwrap().identity(),
                     },
                     permission: Record {
                         phase: LegacyPhase::Active,
                         version: 1,
-                        member: self.entries[3]
+                        member: self.captured.entries[3]
                             .stamp
                             .ok_or_else(|| invalid(Problem::Changed))?
                             .identity(),
-                        database: self.entries[4].stamp,
-                        manifest: self.entries[5].stamp,
-                        cache: self.entries[2].stamp.unwrap().identity(),
+                        database: self.captured.entries[4].stamp,
+                        manifest: self.captured.entries[5].stamp,
+                        cache: self.captured.entries[2].stamp.unwrap().identity(),
                         root_use: zero,
-                        confirmation: if self.kind == LegacyScopeKind::ManagedAdministration {
-                            self.cohort_scope
+                        confirmation: if self.location.kind
+                            == LegacyScopeKind::ManagedAdministration
+                        {
+                            self.captured.controls.cohort_scope
                         } else {
                             self.binding.digest()
                         },
-                        job: self.job,
-                        member_name: self.member_name,
-                        member_len: self.member_len,
+                        job: self.captured.job,
+                        member_name: self.location.member_name,
+                        member_len: self.location.member_len,
                         freeze_cache: self.freeze_cache
-                            && self.kind == LegacyScopeKind::DefaultDirect,
+                            && self.location.kind == LegacyScopeKind::DefaultDirect,
                         operator_generation: generation,
                         operator_pending: true,
-                        pending_source_stamp: self.entries[2].stamp,
+                        pending_source_stamp: self.captured.entries[2].stamp,
                         root_default_source: if matches!(
-                            self.kind,
+                            self.location.kind,
                             LegacyScopeKind::ManagedAdministration | LegacyScopeKind::DefaultDirect
                         ) {
                             source
@@ -2317,8 +2113,8 @@ impl PreparedLegacyScope {
                 }
             };
             self.birth = Some(PreparedSourceBirth::prepare(
-                &self.root,
-                &self.paths,
+                &self.location.root,
+                &self.paths.controls,
                 capsule,
                 memory,
             )?);
@@ -2331,7 +2127,7 @@ impl PreparedLegacyScope {
         ) {
             return Ok(());
         }
-        let Some(root_use) = self.entries[9].stamp else {
+        let Some(root_use) = self.captured.entries[9].stamp else {
             return Ok(());
         };
         let mut after = observed.record;
@@ -2345,23 +2141,23 @@ impl PreparedLegacyScope {
             .ok_or_else(|| invalid(Problem::InvalidRecord))?;
         if let Some((_, generation, _)) = request {
             after.operator_generation = generation;
-            after.confirmation = if self.kind == LegacyScopeKind::ManagedAdministration {
-                self.cohort_scope
+            after.confirmation = if self.location.kind == LegacyScopeKind::ManagedAdministration {
+                self.captured.controls.cohort_scope
             } else {
                 self.binding.digest()
             };
         }
-        after.member = self.entries[3]
+        after.member = self.captured.entries[3]
             .stamp
             .ok_or_else(|| invalid(Problem::Changed))?
             .identity();
-        after.member_name = self.member_name;
-        after.member_len = self.member_len;
-        after.cache = self.entries[2].stamp.unwrap().identity();
-        after.database = self.entries[4].stamp;
-        after.manifest = self.entries[5].stamp;
+        after.member_name = self.location.member_name;
+        after.member_len = self.location.member_len;
+        after.cache = self.captured.entries[2].stamp.unwrap().identity();
+        after.database = self.captured.entries[4].stamp;
+        after.manifest = self.captured.entries[5].stamp;
         after.root_use = root_use.identity();
-        after.job = self.job;
+        after.job = self.captured.job;
         self.publication = Some(
             super::maintenance_legacy_guard::PreparedSourcePublication::prepare(
                 observed.binding,
@@ -2530,36 +2326,6 @@ impl PreparedLegacyStagingScope {
     }
 }
 
-fn prepare_empty_runs(
-    root: &Path,
-    memory: &CleanupMemory,
-) -> Result<(PathBuf, Entry), FixedControlError> {
-    let _floor = memory
-        .reserve(16384 + root.as_os_str().as_encoded_bytes().len() * 2)
-        .map_err(FixedControlError::Resource)?;
-    let path = root.join("runs");
-    let mut scratch = FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(FixedControlError::Resource)?,
-    )?;
-    let entry = Entry::capture(&path, Kind::Directory, true, &mut scratch)?;
-    if let Some(stamp) = entry.stamp {
-        let directory = RootedDirectory::open_readonly_root(&path, stamp.identity())?;
-        let mut bytes = [0; 4096];
-        let mut nonempty = false;
-        directory.visit_entries(&mut bytes, &mut |_| {
-            nonempty = true;
-            Ok(())
-        })?;
-        stamp.recheck(&directory.pin_handle()?)?;
-        if nonempty {
-            return Err(invalid(Problem::Busy));
-        }
-    }
-    Ok((path, entry))
-}
-
 impl PreparedLegacyScope {
     pub(crate) fn publication_recovery_pending(&self) -> bool {
         self.observation
@@ -2572,8 +2338,8 @@ impl PreparedLegacyScope {
         owner: Option<&LegacySourceOwner>,
     ) -> Result<bool, FixedControlError> {
         self.observation = PreparedSourceObservation::read(
-            &self.root,
-            &self.paths,
+            &self.location.root,
+            &self.paths.controls,
             owner.map(|o| o.owner.file()),
             memory,
         )?;
@@ -2594,25 +2360,34 @@ impl PreparedLegacyScope {
         let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
         grant.take_entries(12)?;
         let root = RootedDirectory::open_fixed(
-            &self.root,
+            &self.location.root,
             plan.before.binding.root,
             true,
-            &mut self.scratch,
+            &mut self.captured.scratch,
         )?;
-        let writer_file = checked_entry(&self.writer, self.entries[6], &mut self.scratch, grant)?;
+        let writer_file = checked_entry(
+            &self.location.writer,
+            self.captured.entries[6],
+            &mut self.captured.scratch,
+            grant,
+        )?;
         let _writer = FixedLockedFile::try_lock(writer_file, LockMode::Exclusive)?
             .ok_or_else(|| invalid(Problem::Busy))?;
-        let gate_file =
-            locks::open_fixed_control(&self.paths[0], Kind::File, true, &mut self.scratch)?;
+        let gate_file = locks::open_fixed_control(
+            &self.paths.controls[0],
+            Kind::File,
+            true,
+            &mut self.captured.scratch,
+        )?;
         let gate = FixedLockedFile::try_lock(gate_file, LockMode::Exclusive)?
             .ok_or_else(|| invalid(Problem::Busy))?;
         // Existing pair/cache locks only: recovery cannot create/adopt a missing namespace.
         let mut held = [None, None, None];
-        for (slot, path) in held
-            .iter_mut()
-            .zip([&self.family, &self.native, &self.root_use])
+        for (slot, path) in
+            held.iter_mut()
+                .zip([&self.paths.family, &self.paths.native, &self.paths.root_use])
         {
-            match locks::open_fixed_control(path, Kind::File, true, &mut self.scratch) {
+            match locks::open_fixed_control(path, Kind::File, true, &mut self.captured.scratch) {
                 Ok(file) => {
                     *slot = Some(
                         FixedLockedFile::try_lock(file, LockMode::Exclusive)?
@@ -2628,10 +2403,10 @@ impl PreparedLegacyScope {
         recover_with_owner(
             &root,
             &gate,
-            &self.paths,
+            &self.paths.controls,
             plan,
             owner,
-            &mut self.scratch,
+            &mut self.captured.scratch,
             grant,
         )
     }
