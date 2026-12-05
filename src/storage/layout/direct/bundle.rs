@@ -3,6 +3,10 @@ use crate::error::NativeError;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub(crate) fn artifact_root_for(database: &Path, manifest: &Path) -> PathBuf {
+    DirectLayout::new(database, manifest).artifact_root_path()
+}
+
 impl DirectLayout {
     pub(crate) fn ensure_parents(&self) -> Result<(), NativeError> {
         for parent in [self.db_path(), self.manifest_path()]

@@ -1,4 +1,12 @@
+use super::detailed::*;
+#[cfg(windows)]
+use super::paths::real_path_with_metadata;
+use super::roles::repository_name;
 use super::*;
+use fs2::FileExt;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 struct Fixture {
@@ -594,9 +602,7 @@ fn direct_fixture(fixture: &Fixture) -> DirectPair {
         .unwrap()
         .as_bytes(),
     );
-    let layout = DirectLayout::new(&pair.database, &pair.manifest);
-    let artifact = layout
-        .artifact_root_path()
+    let artifact = direct_geometry::artifact_root(&pair)
         .join("bb")
         .join("b".repeat(64))
         .join("partition.json");
@@ -604,6 +610,44 @@ fn direct_fixture(fixture: &Fixture) -> DirectPair {
     fs::write(artifact, b"current cache").unwrap();
     pair
 }
+
+#[test]
+fn measurement_manifest_witness_controls_active_cache_classification() {
+    let fixture = Fixture::new();
+    let pair = direct_fixture(&fixture);
+    let mut target = fixture.target.clone();
+    target.direct_pair = Some(pair.clone());
+    let memory = crate::storage::maintenance_budget::CleanupMemory::new(2 * 1024 * 1024).unwrap();
+    let key = "b".repeat(64);
+    let escaped = format!(r"\u0062{}", "b".repeat(63));
+    let manifests = [
+        (
+            format!(r#"{{"schema_version":5,"files":{{"a":{{"artifact_key":"{key}"}}}}}}"#),
+            true,
+        ),
+        (
+            format!(r#"{{"schema_version":4,"files":{{"a":{{"artifact_key":"{key}"}}}}}}"#),
+            false,
+        ),
+        (
+            format!(
+                r#"{{"schema_version":5,"files":{{"a":{{"artifact_key":"{key}","artifact_key":null}}}}}}"#
+            ),
+            false,
+        ),
+        (
+            format!(r#"{{"schema_version":5,"files":{{"a":{{"artifact_key":"{escaped}"}}}}}}"#),
+            false,
+        ),
+    ];
+    for (manifest, verified) in manifests {
+        fs::write(&pair.manifest, manifest).unwrap();
+        let observation = measurement::observe(&target, &memory, &|| false).unwrap();
+        assert_eq!(observation.references_complete, verified);
+        assert_eq!(observation.categories[1].logical.is_some(), verified);
+    }
+}
+
 fn assert_current_direct(observation: &StorageInventory, pair: &DirectPair) {
     assert!(observation.entries.iter().any(|e| e.path == pair.database
         && e.category == InventoryCategory::ActiveGraph
@@ -788,22 +832,18 @@ fn review_raw_config_direct_spelling_selects_matching_cache() {
                 .unwrap(),
         )
         .unwrap();
-        let raw_layout = DirectLayout::new(&pair.database, &pair.manifest);
-        let artifact = raw_layout
-            .artifact_root_path()
+        let raw_artifacts = direct_geometry::artifact_root(&pair);
+        let artifact = raw_artifacts
             .join("cc")
             .join("c".repeat(64))
             .join("partition.json");
         fs::create_dir_all(artifact.parent().unwrap()).unwrap();
         fs::write(&artifact, b"raw-key cache").unwrap();
-        let normalized_layout = DirectLayout::new(
-            fs::canonicalize(&pair.database).unwrap(),
-            fs::canonicalize(&pair.manifest).unwrap(),
-        );
-        assert_ne!(
-            raw_layout.artifact_root_path(),
-            normalized_layout.artifact_root_path()
-        );
+        let normalized = DirectPair {
+            database: fs::canonicalize(&pair.database).unwrap(),
+            manifest: fs::canonicalize(&pair.manifest).unwrap(),
+        };
+        assert_ne!(raw_artifacts, direct_geometry::artifact_root(&normalized));
         let config = config_parent.join("config.json");
         fs::write(&config,serde_json::to_vec(&serde_json::json!({"repo_root":owner.root,"database_path":raw_db,"manifest_path":raw_manifest})).unwrap()).unwrap();
         let mut target = owner.target.clone();
@@ -845,7 +885,7 @@ fn overlapping_role_fixture(managed_inside_direct: bool) {
     };
     fs::write(&pair.database, b"graph").unwrap();
     fs::write(&pair.manifest, br#"{"files":{}}"#).unwrap();
-    let artifacts = DirectLayout::new(&pair.database, &pair.manifest).artifact_root_path();
+    let artifacts = direct_geometry::artifact_root(&pair);
     fs::create_dir_all(&artifacts).unwrap();
     let managed = if managed_inside_direct {
         artifacts.join("managed")
