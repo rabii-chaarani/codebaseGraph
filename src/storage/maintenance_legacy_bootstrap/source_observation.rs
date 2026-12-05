@@ -1,0 +1,24 @@
+mod admitted;
+mod controls;
+mod scratch;
+
+pub(super) use scratch::boxed as source_observation_scratch_boxed;
+
+use crate::storage::locks::FixedControlError;
+use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
+use admitted::Accepted;
+use std::path::{Path, PathBuf};
+
+#[inline(never)]
+pub(super) fn accepted_source_observation(
+    root_path: &Path,
+    paths: &[PathBuf; 3],
+    memory: &CleanupMemory,
+) -> Result<Option<MemoryBox<Accepted>>, FixedControlError> {
+    let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
+    let mut scratch = scratch::boxed(memory)?;
+    let Some(controls) = controls::open(root_path, paths, &mut scratch)? else {
+        return Ok(None);
+    };
+    admitted::facts(&controls, memory)
+}
