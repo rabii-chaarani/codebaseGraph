@@ -10,7 +10,7 @@ use crate::storage::maintenance_legacy_stream::{
 impl Input<'_> {
     pub(super) fn read_or_start(
         &self,
-        initial: Option<InitialStream>,
+        initial: Option<&InitialStream>,
     ) -> Result<LegacyStreamHeader, FixedControlError> {
         let payload = self.metadata.payload();
         let Some(initial) = initial else {

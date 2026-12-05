@@ -22,9 +22,16 @@ pub(super) fn next(
         None => LegacyStreamAction::start(
             start::cursor(&observed.metadata, &observed.scope)?.encode(),
             identity::association(observed.source, transport.context),
-        ),
+            memory,
+        )?,
         Some(state) if transport.has_completed() => {
-            cleanup(state.intent.resetting(), state.intent.done())
+            if state.intent.resetting() {
+                LegacyStreamAction::FinishReset
+            } else if state.intent.done() {
+                LegacyStreamAction::BeginReset
+            } else {
+                LegacyStreamAction::Done
+            }
         }
         Some(state) if transport.pending.is_some() => frame::prepare(state, transport, memory)?,
         _ => return Ok(None),
@@ -32,14 +39,4 @@ pub(super) fn next(
     MemoryBox::new(action, memory)
         .map(Some)
         .map_err(FixedControlError::Resource)
-}
-
-fn cleanup(resetting: bool, done: bool) -> LegacyStreamAction {
-    if resetting {
-        LegacyStreamAction::FinishReset
-    } else if done {
-        LegacyStreamAction::BeginReset
-    } else {
-        LegacyStreamAction::Done
-    }
 }
