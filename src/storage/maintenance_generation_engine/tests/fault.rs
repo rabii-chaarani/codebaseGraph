@@ -1,4 +1,4 @@
-use super::locks::FileIdentity;
+use crate::storage::locks::FileIdentity;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 // Fault names identify exact post-effect interruption boundaries.
 #[allow(clippy::enum_variant_names)]
