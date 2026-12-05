@@ -3262,6 +3262,5 @@ pub(crate) trait AdministrativeCoverageAuthority:
 mod legacy_coverage;
 pub(crate) use legacy_coverage::{prepare_legacy_coverage, PreparedLegacyCoverage};
 
-#[path = "maintenance_automatic_direct.rs"]
 mod automatic_direct;
 pub(crate) use automatic_direct::{prepare_automatic_direct, PreparedAutomaticDirect};

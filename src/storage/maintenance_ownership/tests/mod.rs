@@ -701,6 +701,35 @@ fn dc_epoch_new_cache_cannot_initialize_old_reference_domain() {
 }
 
 #[test]
+fn dc_epoch_automatic_direct_requires_fresh_idle_coverage() {
+    let fixture = Fixture::new();
+    let memory = crate::storage::maintenance_budget::CleanupMemory::new(128 * 1024).unwrap();
+    let (_, existing) = fixture.direct();
+    drop(open_locked(existing.writer_lock_path(), LockMode::Exclusive).unwrap());
+    assert!(prepare_automatic_direct(&existing, &memory)
+        .unwrap()
+        .is_none());
+
+    let fresh = fixture.root.join("automatic-direct-domain");
+    let layout = DirectLayout::new(fresh.join("graph.ldb"), fresh.join("manifest.json"));
+    let store = DirectStore::new(layout.clone()).unwrap();
+    drop(store.begin_write().unwrap());
+    assert!(prepare_automatic_direct(&layout, &memory)
+        .unwrap()
+        .is_some());
+
+    let domain = ReferenceDomain::direct(&layout).unwrap();
+    let active = ReferenceMutation::begin_in_domain(&domain).unwrap();
+    assert!(prepare_automatic_direct(&layout, &memory)
+        .unwrap()
+        .is_none());
+    drop(active);
+    assert!(prepare_automatic_direct(&layout, &memory)
+        .unwrap()
+        .is_some());
+}
+
+#[test]
 fn dc_epoch_direct_recovery_invalidates_and_idle_read_does_not() {
     use crate::storage::direct::{DirectPublishJournal, DirectPublishPhase};
     let fixture = Fixture::new();
