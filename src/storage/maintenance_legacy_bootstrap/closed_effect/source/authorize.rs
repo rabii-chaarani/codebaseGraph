@@ -8,10 +8,10 @@ pub(super) fn current(
     owner: &LegacySourceOwner,
     memory: &CleanupMemory,
 ) -> Result<(), FixedControlError> {
-    if prepared.kind == LegacyScopeKind::ManagedAdministration
+    if prepared.location.kind == LegacyScopeKind::ManagedAdministration
         || !prepared.binding.is_current()?
         || !owner.is_current(memory)?
-        || owner.binding.root != prepared.entries[0].stamp.unwrap().identity()
+        || owner.binding.root != prepared.captured.entries[0].stamp.unwrap().identity()
         || owner.pending_publication
         || owner.record.phase == LegacyPhase::Active
     {

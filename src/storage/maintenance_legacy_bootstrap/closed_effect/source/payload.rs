@@ -11,15 +11,17 @@ pub(super) fn require_current(
     if owner.record.phase != LegacyPhase::Preparing {
         return Ok(());
     }
-    let scratch = &mut prepared.scratch;
-    let db = checked_entry(&prepared.database, prepared.entries[4], scratch, grant)?;
+    let location = &prepared.location;
+    let entries = &prepared.captured.entries;
+    let scratch = &mut prepared.captured.scratch;
+    let db = checked_entry(&location.database, entries[4], scratch, grant)?;
     owner
         .record
         .database
         .ok_or_else(|| invalid(Problem::Changed))?
         .recheck(&db)?;
     drop(db);
-    let manifest = checked_entry(&prepared.manifest, prepared.entries[5], scratch, grant)?;
+    let manifest = checked_entry(&location.manifest, entries[5], scratch, grant)?;
     owner
         .record
         .manifest

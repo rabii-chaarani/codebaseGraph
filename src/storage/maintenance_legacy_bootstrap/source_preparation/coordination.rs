@@ -8,16 +8,18 @@ pub(super) fn refresh(
     prepared: &mut PreparedLegacyScope,
     memory: &CleanupMemory,
 ) -> Result<(), FixedControlError> {
-    let observed_job = accepted_source_observation(&prepared.root, &prepared.paths, memory)?
-        .map(|accepted| accepted.1.job)
-        .unwrap_or(prepared.job);
-    prepared.nonce = existing_coordination_nonce(&prepared.paths[0])?.unwrap_or(prepared.nonce);
-    prepared.owner_nonce =
-        existing_coordination_nonce(&prepared.paths[2])?.unwrap_or(prepared.owner_nonce);
-    let use_nonce = existing_coordination_nonce(&prepared.root_use)?.unwrap_or(observed_job);
+    let observed_job =
+        accepted_source_observation(&prepared.location.root, &prepared.paths.controls, memory)?
+            .map(|accepted| accepted.1.job)
+            .unwrap_or(prepared.captured.job);
+    prepared.captured.nonce = existing_coordination_nonce(&prepared.paths.controls[0])?
+        .unwrap_or(prepared.captured.nonce);
+    prepared.captured.owner_nonce = existing_coordination_nonce(&prepared.paths.controls[2])?
+        .unwrap_or(prepared.captured.owner_nonce);
+    let use_nonce = existing_coordination_nonce(&prepared.paths.root_use)?.unwrap_or(observed_job);
     prepared.coordination = [
-        encode_coordination_incarnation(prepared.nonce),
-        encode_coordination_incarnation(prepared.owner_nonce),
+        encode_coordination_incarnation(prepared.captured.nonce),
+        encode_coordination_incarnation(prepared.captured.owner_nonce),
         encode_coordination_incarnation(use_nonce),
     ];
     Ok(())

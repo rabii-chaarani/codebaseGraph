@@ -2,7 +2,7 @@ mod controls;
 pub(crate) mod paths;
 mod provision;
 
-use super::generation::{validate_generation_id, GenerationPaths};
+use super::generation::GenerationPaths;
 use crate::error::NativeError;
 use std::path::{Path, PathBuf};
 
@@ -34,7 +34,7 @@ impl ManagedLayout {
     }
 
     pub(crate) fn generations_root(&self) -> PathBuf {
-        self.storage_root.join("generations")
+        paths::generations_root(&self.storage_root)
     }
 
     pub(crate) fn phase_workspace_root(&self) -> PathBuf {
@@ -57,9 +57,8 @@ impl ManagedLayout {
         // The identifier can come from a persisted pointer or recovery journal.
         // Check it before joining it to the owned generations directory.
         let generation_id = generation_id.as_ref().to_owned();
-        validate_generation_id(&generation_id)?;
         Ok(GenerationPaths::new(
-            self.generations_root().join(format!("gen-{generation_id}")),
+            paths::generation_root(&self.storage_root, &generation_id)?,
             generation_id,
         ))
     }

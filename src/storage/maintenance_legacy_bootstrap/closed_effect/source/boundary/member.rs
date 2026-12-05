@@ -20,10 +20,10 @@ pub(super) fn lock(
     grant: &mut MutationGrant,
 ) -> Result<MemberGuards, FixedControlError> {
     let (family, native) = member_locks(prepared, &dirs.member, grant)?;
-    let scratch = &mut prepared.scratch;
+    let scratch = &mut prepared.captured.scratch;
     let (root_use, _) = lock_entry(
-        &prepared.root_use,
-        prepared.entries[9],
+        &prepared.paths.root_use,
+        prepared.captured.entries[9],
         &dirs.artifact,
         scratch,
         grant,
@@ -41,17 +41,17 @@ fn member_locks(
     member: &RootedDirectory,
     grant: &mut MutationGrant,
 ) -> Result<(FixedLockedFile, FixedLockedFile), FixedControlError> {
-    let scratch = &mut prepared.scratch;
+    let scratch = &mut prepared.captured.scratch;
     let (family, _) = lock_entry(
-        &prepared.family,
-        prepared.entries[7],
+        &prepared.paths.family,
+        prepared.captured.entries[7],
         member,
         scratch,
         grant,
     )?;
     let (native, _) = lock_entry(
-        &prepared.native,
-        prepared.entries[8],
+        &prepared.paths.native,
+        prepared.captured.entries[8],
         member,
         scratch,
         grant,
