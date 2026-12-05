@@ -9,7 +9,7 @@ use crate::storage::maintenance_legacy_stream::step::{
     owned::effect::StreamEffect, result::Outcome,
 };
 use crate::storage::maintenance_legacy_stream::{
-    protocol::header::record::LegacyStreamHeader, step::action::LegacyStreamAction,
+    protocol::state::StreamState, step::action::LegacyStreamAction,
 };
 
 pub(super) struct PlannedEffect {
@@ -18,32 +18,30 @@ pub(super) struct PlannedEffect {
 }
 
 pub(super) fn for_action(
-    header: &mut LegacyStreamHeader,
+    state: &mut StreamState,
     metadata: &PreparedPrivateMetadata,
     action: LegacyStreamAction,
     memory: &CleanupMemory,
 ) -> Result<PlannedEffect, FixedControlError> {
-    let extent = header.extent;
-    let context = header.identity.context;
+    let extent = state.extent;
+    let context = state.identity.context;
     match action {
-        LegacyStreamAction::Start { .. } | LegacyStreamAction::StartActive { .. } => {
-            Ok(PlannedEffect {
-                effect: StreamEffect::None,
-                outcome: Outcome::Data,
-            })
-        }
+        LegacyStreamAction::Start(_) => Ok(PlannedEffect {
+            effect: StreamEffect::None,
+            outcome: Outcome::Data,
+        }),
         LegacyStreamAction::BeginAppend(frame) => {
-            append::begin(header, frame.link(), frame.content())
+            append::begin(state, frame.link(), frame.content())
         }
         LegacyStreamAction::FinishAppend(frame) => {
-            append::finish(header, metadata.stream_len(), frame)
+            append::finish(state, metadata.stream_len(), frame)
         }
-        LegacyStreamAction::Done => finish::mark_done(&mut header.intent, extent.fully_committed()),
+        LegacyStreamAction::Done => finish::mark_done(&mut state.intent, extent.fully_committed()),
         LegacyStreamAction::BeginReset => {
-            reset::begin(&mut header.intent, context, extent, metadata, memory)
+            reset::begin(&mut state.intent, context, extent, metadata, memory)
         }
         LegacyStreamAction::FinishReset => {
-            reset::finish(&header.intent, context, extent, metadata, memory)
+            reset::finish(&state.intent, context, extent, metadata, memory)
         }
     }
 }

@@ -2,6 +2,14 @@ use crate::storage::locks::{FixedControlError, FixedControlProblem};
 
 use crate::storage::maintenance_legacy_stream::protocol::frame::kind::LegacyFrameKind;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::storage::maintenance_legacy_stream) enum AppendRole {
+    Staging,
+    Cache,
+    Checkpoint,
+    Cohort,
+}
+
 impl LegacyFrameKind {
     pub(in crate::storage::maintenance_legacy_stream) fn byte(self) -> u8 {
         self as u8
@@ -34,5 +42,17 @@ impl LegacyFrameKind {
                 | Self::StagingSeal
                 | Self::NativeCohort
         )
+    }
+
+    pub(in crate::storage::maintenance_legacy_stream) fn append_role(self) -> AppendRole {
+        match self {
+            Self::CacheCertificate => AppendRole::Cache,
+            Self::AssociationCheckpoint => AppendRole::Checkpoint,
+            Self::NativeCohort => AppendRole::Cohort,
+            Self::StagingRows
+            | Self::StagingPayload
+            | Self::StagingCheckpoint
+            | Self::StagingSeal => AppendRole::Staging,
+        }
     }
 }

@@ -12,15 +12,16 @@ impl<'a> LegacyStreamReplay<'a> {
         original: LegacyStreamHeader,
         memory: &'a CleanupMemory,
     ) -> Result<Self, FixedControlError> {
-        if !original.done() || metadata.stream_len() < original.extent.committed.offset {
+        let state = original.state;
+        if !state.intent.done() || metadata.stream_len() < state.extent.committed.offset {
             return Err(FixedControlError::Invalid(
                 FixedControlProblem::InvalidRecord,
             ));
         }
-        validate_prefix(metadata, original.identity.context, original.extent, memory)?;
+        validate_prefix(metadata, state.identity.context, state.extent, memory)?;
         Ok(Self {
             metadata,
-            header: original,
+            state,
             memory,
             _floor: memory
                 .reserve(std::mem::size_of::<Self>() + 8192)

@@ -30,7 +30,12 @@ pub(super) fn advance(
             .job
             .as_mut()
             .ok_or_else(invalid)?
-            .advance_with_certificates(request.domain, request.memory, request.cancel, &replay)
+            .advance_with_certificates(
+                request.scope.domain,
+                request.memory,
+                request.cancel,
+                &replay,
+            )
             .map_err(association_error)?;
         request.require_current_owner()?;
         if progress::retain(result, &mut state.job, transport, request.memory)? {

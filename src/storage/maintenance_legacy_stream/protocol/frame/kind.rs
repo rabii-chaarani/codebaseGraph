@@ -1,5 +1,5 @@
 mod categories;
-mod codec;
+pub(in crate::storage::maintenance_legacy_stream) mod codec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]

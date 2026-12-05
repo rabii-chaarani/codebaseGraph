@@ -1,8 +1,13 @@
-use super::{Phase, StreamIntent};
+use super::{FrameFingerprint, Phase, StreamIntent};
 
 impl StreamIntent {
     pub(in crate::storage::maintenance_legacy_stream) fn pending(&self) -> bool {
         self.phase == Phase::AppendIntent
+    }
+    pub(in crate::storage::maintenance_legacy_stream) fn pending_frame(
+        &self,
+    ) -> Option<FrameFingerprint> {
+        self.pending().then_some(self.frame)
     }
     pub(in crate::storage::maintenance_legacy_stream) fn done(&self) -> bool {
         self.phase == Phase::Done

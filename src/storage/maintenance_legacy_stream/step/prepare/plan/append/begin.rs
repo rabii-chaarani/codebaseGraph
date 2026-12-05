@@ -6,34 +6,33 @@ use crate::storage::maintenance_legacy_stream::step::prepare::plan::{
     Outcome, PlannedEffect, StreamEffect,
 };
 use crate::storage::maintenance_legacy_stream::{
-    header::record::LegacyStreamHeader,
     protocol::frame::view::{link::FrameLink, payload::FramePayload},
+    protocol::state::StreamState,
 };
 
 pub(in crate::storage::maintenance_legacy_stream::step::prepare::plan) fn begin(
-    header: &mut LegacyStreamHeader,
+    state: &mut StreamState,
     link: FrameLink,
     frame: FramePayload<'_>,
 ) -> Result<PlannedEffect, FixedControlError> {
-    if !(header.intent.running()
-        || header.intent.awaiting()
-        || header.intent.done() && frame.kind.is_native_cohort())
+    if !(state.intent.running()
+        || state.intent.awaiting()
+        || state.intent.done() && frame.kind.is_native_cohort())
     {
         return Err(FixedControlError::Invalid(
             FixedControlProblem::InvalidRecord,
         ));
     }
-    header
-        .extent
-        .physical
-        .verify(header.identity.context, link)?;
-    evidence::check(&header.identity, frame)?;
+    state.extent.physical.verify(state.identity.context, link)?;
+    evidence::check(&state.identity, frame)?;
     admissible::check(
-        header.intent.phase,
-        header.identity.is_staging(),
-        frame.kind,
+        state.intent.phase,
+        state.identity.is_staging(),
+        frame.kind.append_role(),
     )?;
-    header.intent.begin(frame.kind, link);
+    state
+        .intent
+        .begin(frame.fingerprint(link.length, link.digest));
     Ok(PlannedEffect {
         effect: StreamEffect::None,
         outcome: Outcome::Intent,

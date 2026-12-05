@@ -1,25 +1,19 @@
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_legacy_stream::{
-    protocol::frame::kind::LegacyFrameKind, protocol::header::phase::Phase,
+    protocol::frame::kind::codec::AppendRole, protocol::header::phase::Phase,
 };
 
 pub(super) fn check(
     phase: Phase,
     staging: bool,
-    kind: LegacyFrameKind,
+    role: AppendRole,
 ) -> Result<(), FixedControlError> {
-    let association = matches!(
-        kind,
-        LegacyFrameKind::CacheCertificate
-            | LegacyFrameKind::AssociationCheckpoint
-            | LegacyFrameKind::NativeCohort
-    );
-    let type_matches = association != staging;
+    let type_matches = (role == AppendRole::Staging) == staging;
     let phase_matches = staging
-        || kind == LegacyFrameKind::NativeCohort
+        || role == AppendRole::Cohort
         || match phase {
-            Phase::Running => kind == LegacyFrameKind::CacheCertificate,
-            Phase::AwaitCheckpoint => kind == LegacyFrameKind::AssociationCheckpoint,
+            Phase::Running => role == AppendRole::Cache,
+            Phase::AwaitCheckpoint => role == AppendRole::Checkpoint,
             _ => true,
         };
     if type_matches && phase_matches {

@@ -13,13 +13,8 @@ pub(super) fn replay(
     let end = boundary.offset;
     let mut cursor = visits.start;
     while cursor.offset < end {
-        let frame = LegacyStreamFrame::read(
-            visits.replay.metadata,
-            cursor.offset,
-            end,
-            visits.replay.memory,
-        )?;
-        cursor.verify(visits.replay.header.identity.context, frame.link())?;
+        let frame = LegacyStreamFrame::read(visits.metadata, cursor.offset, end, visits.memory)?;
+        cursor.verify(visits.context, frame.link())?;
         emit::rows(visits, frame.content())?;
         cursor.advance(frame.link())?;
     }

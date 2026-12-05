@@ -1,22 +1,23 @@
 mod new;
 
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance_budget::MemoryBox;
+use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
 use crate::storage::maintenance_legacy_association::{
     LegacyAssociationPreparation, LegacyCheckpoint,
 };
 use crate::storage::maintenance_legacy_stream::association::{
-    context::AssociationRequest, producer::association_error, source::files::SourceFiles,
+    context::scope::AssociationScope, producer::association_error, source::files::SourceFiles,
 };
 
 #[inline(never)]
 pub(super) fn box_job(
-    request: &AssociationRequest<'_>,
+    scope: &AssociationScope<'_>,
     files: SourceFiles,
     checkpoint: Option<&[u8]>,
+    memory: &CleanupMemory,
 ) -> Result<MemoryBox<LegacyAssociationPreparation>, FixedControlError> {
     let Some(bytes) = checkpoint else {
-        return new::box_job(request, files);
+        return new::box_job(scope, files, memory);
     };
     let invalid = || FixedControlError::Invalid(FixedControlProblem::InvalidRecord);
     let (database, manifest, artifact_root) = files;
@@ -26,13 +27,13 @@ pub(super) fn box_job(
         database,
         manifest,
         artifact_root,
-        request.artifact_root_path,
-        request.repository_root,
+        scope.artifact_root_path,
+        scope.repository_root,
         checkpoint,
-        request.memory,
+        memory,
     )
     .map_err(association_error)?;
-    MemoryBox::new(job, request.memory).map_err(FixedControlError::Resource)
+    MemoryBox::new(job, memory).map_err(FixedControlError::Resource)
 }
 
 pub(super) fn require_context(

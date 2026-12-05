@@ -28,7 +28,7 @@ pub(crate) fn prepare_association_source(
         metadata,
         scope,
         source,
-        request.backup.is_some(),
+        request.scope.backup.is_some(),
         request.memory,
     )?;
     if resume::reset_complete(state, observed.source.digest())? {

@@ -1,18 +1,19 @@
-mod match_source;
 mod replay;
+mod vacant;
 
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance_admission::{PreparedPrivateMetadata, RootOriginBinding};
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
 use crate::storage::maintenance_legacy_stream::{
-    protocol::header::record::LegacyStreamHeader, source::StreamSource,
+    protocol::{header::wire::read, state::StreamState},
+    source::StreamSource,
 };
 
 pub(in crate::storage::maintenance_legacy_stream::association) struct Observed {
     pub(super) metadata: MemoryBox<PreparedPrivateMetadata>,
     pub(super) scope: RootOriginBinding,
-    pub(super) source: StreamSource,
-    pub(super) header: Option<MemoryBox<LegacyStreamHeader>>,
+    pub(in crate::storage::maintenance_legacy_stream::association) source: StreamSource,
+    pub(super) state: Option<MemoryBox<StreamState>>,
 }
 
 pub(super) fn read(
@@ -22,31 +23,36 @@ pub(super) fn read(
     backup: bool,
     memory: &CleanupMemory,
 ) -> Result<Observed, FixedControlError> {
-    let header = box_header(&metadata, memory)?;
-    let source = match_source::current(&metadata, &scope, source, header.as_deref(), backup)?;
+    let state = box_state(&metadata, memory)?;
+    let source = if let Some(state) = &state {
+        source.confirm(&state.identity.source, backup == state.identity.is_backup())?
+    } else {
+        vacant::check(&metadata, scope)?;
+        source
+    };
     Ok(Observed {
         metadata,
         scope,
         source,
-        header,
+        state,
     })
 }
 
-// Keep the authenticated cursor image charged on the heap across source setup.
+// Keep the authenticated stream state charged on the heap across source setup.
 #[inline(never)]
-fn box_header(
+fn box_state(
     metadata: &PreparedPrivateMetadata,
     memory: &CleanupMemory,
-) -> Result<Option<MemoryBox<LegacyStreamHeader>>, FixedControlError> {
+) -> Result<Option<MemoryBox<StreamState>>, FixedControlError> {
     metadata
         .payload()
-        .and_then(|bytes| LegacyStreamHeader::decode(bytes).ok())
-        .map(|header| MemoryBox::new(header, memory).map_err(FixedControlError::Resource))
+        .and_then(|bytes| read::state(bytes).ok())
+        .map(|state| MemoryBox::new(state, memory).map_err(FixedControlError::Resource))
         .transpose()
 }
 
 impl Observed {
     pub(super) fn context(&self) -> Option<[u8; 32]> {
-        self.header.as_ref().map(|header| header.identity.context)
+        self.state.as_ref().map(|state| state.identity.context)
     }
 }

@@ -13,7 +13,10 @@ pub(super) fn ready(
         .as_ref()
         .is_some_and(|transport| transport.has_completed())
         && (observed.source.is_closed() || backup)
-        && observed.header.as_ref().is_some_and(|header| header.done())
+        && observed
+            .state
+            .as_ref()
+            .is_some_and(|state| state.intent.done())
 }
 
 #[inline(never)]

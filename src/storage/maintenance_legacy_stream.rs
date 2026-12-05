@@ -1,6 +1,6 @@
 //! Bounded transport over the prebound maintenance stream. The admission
 //! facade supplies the write authority used to publish prepared steps.
-mod association;
+pub(super) mod association;
 mod protocol;
 mod replay;
 mod source;

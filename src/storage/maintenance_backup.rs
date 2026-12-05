@@ -928,12 +928,14 @@ fn advance_backup_association(
 ) -> Result<super::maintenance_legacy_stream::AssociationSourceProgress, FixedControlError> {
     let request = super::maintenance_legacy_stream::AssociationRequest {
         target,
-        domain,
-        expected,
-        artifact_root_path: domain.artifact_root(),
-        repository_root: &target.repository_root,
-        owner: None,
-        backup: Some(address),
+        scope: super::maintenance_legacy_stream::association::context::AssociationScope {
+            domain,
+            expected,
+            artifact_root_path: domain.artifact_root(),
+            repository_root: &target.repository_root,
+            owner: None,
+            backup: Some(address),
+        },
         memory,
         cancel,
     };

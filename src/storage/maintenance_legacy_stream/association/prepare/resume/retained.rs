@@ -1,11 +1,11 @@
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_legacy_association::SelectedBackupAssociationState;
 use crate::storage::maintenance_legacy_stream::association::{
-    context::AssociationRequest, source::files::SourceFiles,
+    context::scope::AssociationScope, source::files::SourceFiles,
 };
 
 pub(super) fn check(
-    request: &AssociationRequest<'_>,
+    scope: &AssociationScope<'_>,
     input: Option<SourceFiles>,
     state: &SelectedBackupAssociationState,
 ) -> Result<(), FixedControlError> {
@@ -19,9 +19,9 @@ pub(super) fn check(
         &database,
         &manifest,
         &artifact,
-        request.artifact_root_path,
-        request.repository_root,
-        request.expected,
+        scope.artifact_root_path,
+        scope.repository_root,
+        scope.expected,
     ) {
         return Err(FixedControlError::Invalid(
             FixedControlProblem::InvalidRecord,

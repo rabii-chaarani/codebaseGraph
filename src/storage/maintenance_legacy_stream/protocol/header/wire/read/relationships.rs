@@ -16,9 +16,9 @@ pub(super) fn check(
 ) -> Result<(), FixedControlError> {
     if extent.committed.offset > extent.physical.offset
         || extent.committed.sequence > extent.physical.sequence
-        || intent.len > FRAME_LIMIT as u64
+        || intent.frame.len > FRAME_LIMIT as u64
         || checkpoint.offset > extent.committed.offset
-        || !pending::valid(intent, checkpoint.len)
+        || !pending::valid(intent.pending(), intent.frame, checkpoint.len)
     {
         return Err(FixedControlError::Invalid(
             FixedControlProblem::InvalidRecord,

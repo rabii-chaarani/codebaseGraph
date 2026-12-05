@@ -1,7 +1,7 @@
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_admission::PreparedPrivateMetadata;
 use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_legacy_stream::protocol::header::record::LegacyStreamHeader;
+use crate::storage::maintenance_legacy_stream::protocol::header::wire::read;
 use crate::storage::maintenance_legacy_stream::replay::LegacyStreamReplay;
 
 pub(super) fn read<'a>(
@@ -15,17 +15,17 @@ pub(super) fn read<'a>(
         .reserve(std::mem::size_of::<LegacyStreamReplay<'_>>() + 8192)
         .map_err(FixedControlError::Resource)?;
     let invalid = || FixedControlError::Invalid(FixedControlProblem::InvalidRecord);
-    let header = LegacyStreamHeader::decode(metadata.payload().ok_or_else(invalid)?)?;
-    if (require_backup && !header.identity.is_backup())
-        || header.identity.source.digest() != expected()
-        || header.identity.context != context
-        || metadata.stream_len() < header.extent.committed.offset
+    let state = read::state(metadata.payload().ok_or_else(invalid)?)?;
+    if (require_backup && !state.identity.is_backup())
+        || state.identity.source.digest() != expected()
+        || state.identity.context != context
+        || metadata.stream_len() < state.extent.committed.offset
     {
         return Err(invalid());
     }
     Ok(LegacyStreamReplay {
         metadata,
-        header,
+        state,
         memory,
         _floor: floor,
     })

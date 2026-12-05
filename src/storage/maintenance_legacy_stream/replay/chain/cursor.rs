@@ -2,6 +2,19 @@ use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_legacy_stream::protocol::frame::view::link::FrameLink;
 use crate::storage::maintenance_legacy_stream::protocol::position::StreamPosition;
 
+impl FrameLink {
+    pub(in crate::storage::maintenance_legacy_stream) fn boundary_at(
+        self,
+        offset: u64,
+    ) -> StreamPosition {
+        StreamPosition {
+            offset,
+            sequence: self.sequence,
+            digest: self.previous,
+        }
+    }
+}
+
 impl StreamPosition {
     pub(in crate::storage::maintenance_legacy_stream) fn verify(
         &self,

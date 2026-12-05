@@ -7,4 +7,4 @@ pub(in crate::storage::maintenance_legacy_stream) mod intent;
 pub(in crate::storage::maintenance_legacy_stream) mod kind;
 pub(in crate::storage::maintenance_legacy_stream) mod phase;
 pub(in crate::storage::maintenance_legacy_stream) mod record;
-mod wire;
+pub(in crate::storage::maintenance_legacy_stream) mod wire;

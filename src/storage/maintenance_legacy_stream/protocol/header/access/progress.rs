@@ -3,22 +3,18 @@ use crate::storage::maintenance_legacy_stream::protocol::header::record::LegacyS
 
 impl LegacyStreamHeader {
     pub(crate) fn awaits_checkpoint(&self) -> bool {
-        self.intent.awaiting()
+        self.state.intent.awaiting()
     }
     pub(crate) fn done(&self) -> bool {
-        self.intent.done()
+        self.state.intent.done()
     }
     pub(crate) fn resetting(&self) -> bool {
-        self.intent.resetting()
+        self.state.intent.resetting()
     }
     pub(crate) fn pending_kind(&self) -> Option<LegacyFrameKind> {
-        if self.pending() {
-            Some(self.intent.kind)
-        } else {
-            None
-        }
+        self.state.intent.pending_frame().map(|frame| frame.kind)
     }
     pub(crate) fn pending(&self) -> bool {
-        self.intent.pending()
+        self.state.intent.pending()
     }
 }

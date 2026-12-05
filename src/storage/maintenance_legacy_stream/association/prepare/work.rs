@@ -19,7 +19,7 @@ pub(super) fn run(
 ) -> Result<AssociationSourceProgress, FixedControlError> {
     let mut advanced = false;
     loop {
-        if completion::ready(&observed, state, request.backup.is_some()) {
+        if completion::ready(&observed, state, request.scope.backup.is_some()) {
             return take_completed(state);
         }
         if let Some(action) = action::next(&observed, state.transport.as_ref(), request.memory)? {

@@ -1,16 +1,16 @@
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_legacy_stream::protocol::{
-    frame::view::link::FrameLink, position::StreamPosition,
+    frame::fingerprint::FrameFingerprint, position::StreamPosition,
 };
 
 pub(super) fn advance(
     position: &mut StreamPosition,
     length: u64,
-    frame: FrameLink,
+    frame: FrameFingerprint,
 ) -> Result<u64, FixedControlError> {
     let invalid = || FixedControlError::Invalid(FixedControlProblem::InvalidRecord);
     let offset = position.offset;
-    let end = offset.checked_add(frame.length).ok_or_else(invalid)?;
+    let end = offset.checked_add(frame.len).ok_or_else(invalid)?;
     if !(offset..=end).contains(&length) {
         return Err(invalid());
     }
