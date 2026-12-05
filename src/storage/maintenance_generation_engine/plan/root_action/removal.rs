@@ -1,9 +1,9 @@
 use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_generations::{
-    prepare_generation_root_removal, PreparedGenerationRootRemoval, GENERATION_PROOF_BYTES,
-};
+use crate::storage::maintenance_generations::removal::prepare::prepare_generation_root_removal;
+use crate::storage::maintenance_generations::removal::PreparedGenerationRootRemoval;
+use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 use crate::storage::maintenance_ownership::ReferenceDomain;
 
 use super::super::super::errors::generation::generation_error;

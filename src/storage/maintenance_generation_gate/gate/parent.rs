@@ -3,16 +3,16 @@ use crate::storage::locks::RootedDirectory;
 use crate::storage::maintenance_budget::CleanupMemory;
 use crate::storage::maintenance_origin::observe_artifact_root_scope;
 
-use crate::storage::maintenance_generation_gate::receipts::origin::scope::GenerationOriginScope;
+use crate::storage::maintenance_admission::RootOriginBinding;
 
 pub(in crate::storage::maintenance_generation_gate) fn current_parent_scope(
     root: &RootedDirectory,
     memory: &CleanupMemory,
-) -> Result<GenerationOriginScope, NativeError> {
+) -> Result<RootOriginBinding, NativeError> {
     let artifacts = root.open_directory_readonly(b"artifacts")?;
     let scope = observe_artifact_root_scope(&artifacts, memory)?
         .ok_or_else(|| NativeError::InvalidInput("generation_gate_parent_unverified".into()))?;
-    Ok(GenerationOriginScope {
+    Ok(RootOriginBinding {
         root: scope.root,
         coordination: scope.coordination,
         cohort: scope.cohort,

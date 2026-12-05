@@ -14,7 +14,7 @@ impl RemovalScratch {
         memory: &CleanupMemory,
     ) -> Result<MemoryBox<Self>, NativeError> {
         let _temporary = budget::reserve(memory)?;
-        let mut source = Source::read(root, evidence.origin.owner())?;
+        let mut source = Source::read(root, evidence.records.origin.owner())?;
         let recovery = source.recovery_step();
         let mut prepared = allocation::allocate(&source, evidence, memory)?;
         sequence::prepare(&mut prepared, &mut source, recovery)?;

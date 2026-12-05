@@ -1,6 +1,6 @@
 use crate::storage::maintenance::WorkCategory;
 use crate::storage::maintenance_candidate::CandidateReport;
-use crate::storage::maintenance_generations::GenerationReport;
+use crate::storage::maintenance_generations::discovery::report::GenerationReport;
 
 pub(super) fn generations(observed: &GenerationReport) -> CandidateReport {
     CandidateReport {

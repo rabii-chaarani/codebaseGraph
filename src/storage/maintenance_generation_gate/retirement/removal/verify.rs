@@ -1,7 +1,6 @@
 use crate::error::NativeError;
 use crate::storage::locks::{FileIdentity, RootedDirectory};
 use crate::storage::maintenance_budget::MutationGrant;
-use crate::storage::maintenance_generation_gate::receipts::evidence::RemovalEvidence;
 use crate::storage::maintenance_generation_gate::retirement::grant::grant_error;
 use crate::storage::maintenance_generation_gate::scratch::RemovalScratch;
 
@@ -11,16 +10,17 @@ pub(super) fn scope(
     managed: FileIdentity,
     root: &RootedDirectory,
     directory: &RootedDirectory,
-    evidence: RemovalEvidence<'_>,
+    closed_directory: (FileIdentity, FileIdentity),
     scratch: &RemovalScratch,
     grant: &mut MutationGrant,
+    matches_proof: impl FnOnce() -> bool,
 ) -> Result<(), NativeError> {
     grant.check_time().map_err(grant_error)?;
-    let origin_directory = evidence.origin.directory;
+    let (origin_directory, final_directory) = closed_directory;
     if root.identity() != managed
         || directory.identity() != origin_directory
-        || evidence.final_record.directory != origin_directory
-        || !scratch.matches_removal(evidence)
+        || final_directory != origin_directory
+        || !matches_proof()
     {
         return Err(NativeError::InvalidInput(
             "generation_removal_scope_changed".into(),

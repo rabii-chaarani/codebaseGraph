@@ -1,5 +1,5 @@
 use crate::storage::locks::{FixedControlError, FixedFileStamp};
-use crate::storage::maintenance_generations::GenerationMutation;
+use crate::storage::maintenance_generations::leaf::mutation::GenerationMutation;
 
 pub(super) fn unlink(
     mutation: &GenerationMutation<'_>,

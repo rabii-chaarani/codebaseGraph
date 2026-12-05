@@ -3,7 +3,7 @@ use std::io::Read;
 use crate::error::NativeError;
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
 
-use crate::storage::maintenance_generation_gate::files::stamp::{recheck, stamp};
+use crate::storage::maintenance_generation_gate::files::{recheck::recheck, stamp::stamp};
 use crate::storage::maintenance_generation_gate::names::component::component;
 
 mod schema;

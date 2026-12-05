@@ -1,13 +1,12 @@
-use super::leaf::{BoundLeaf, PAYLOADS};
-use super::owner::OriginOwner;
-use super::scope::GenerationOriginScope;
+use super::{count::PAYLOADS, leaf::BoundLeaf};
 use crate::storage::locks::FileIdentity;
+use crate::storage::maintenance_admission::RootOriginBinding;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Origin {
     pub(crate) generation: [u8; 128],
     pub(crate) generation_len: u8,
-    pub(crate) scope: GenerationOriginScope,
+    pub(crate) scope: RootOriginBinding,
     pub(crate) managed: FileIdentity,
     pub(crate) writer: FileIdentity,
     pub(crate) directory: FileIdentity,
@@ -21,12 +20,4 @@ pub(crate) struct Origin {
     pub(crate) leaves: [Option<BoundLeaf>; PAYLOADS],
 }
 
-impl Origin {
-    pub(crate) fn owner(&self) -> OriginOwner {
-        OriginOwner {
-            managed: self.managed,
-            scope: self.scope,
-            writer: self.writer,
-        }
-    }
-}
+mod binding;

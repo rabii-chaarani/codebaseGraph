@@ -1,18 +1,20 @@
 use crate::error::NativeError;
 use crate::storage::locks::{FileIdentity, RootedDirectory};
 
+use crate::storage::maintenance_admission::RootOriginBinding;
 use crate::storage::maintenance_generation_gate::receipts::final_record::read::read_final;
 use crate::storage::maintenance_generation_gate::receipts::legacy::read_legacy_final;
 use crate::storage::maintenance_generation_gate::receipts::origin::read::read_origin;
-use crate::storage::maintenance_generation_gate::receipts::origin::scope::GenerationOriginScope;
 
 pub(super) fn require_open(
     directory: &RootedDirectory,
     managed: FileIdentity,
-    matches_scope: impl Fn(GenerationOriginScope) -> bool,
+    matches_scope: impl Fn(RootOriginBinding) -> bool,
 ) -> Result<(), NativeError> {
     if let Ok((origin, image, _)) = read_origin(directory, managed) {
-        if matches_scope(origin.scope) && read_final(directory, origin, &image).is_ok() {
+        if matches_scope(origin.scope)
+            && read_final(directory, origin.final_source(), &image).is_ok()
+        {
             return Err(NativeError::InvalidInput(
                 "managed_generation_retired_rebuild_required".into(),
             ));

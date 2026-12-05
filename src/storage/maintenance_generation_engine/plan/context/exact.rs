@@ -1,24 +1,21 @@
+use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance_budget::MemoryBox;
-use crate::storage::maintenance_generations::{prepare_exact_generation, PreparedGeneration};
+use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance_generations::leaf::exact::prepare_exact_generation;
+use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceEpoch};
 
 use super::super::super::errors::generation::generation_error;
-use super::Planner;
+use super::super::super::proof::advisory::ExactProof;
 
-impl Planner<'_> {
-    pub(in crate::storage::maintenance_generation_engine::plan) fn prepare_exact(
-        &self,
-        generation: &[u8],
-    ) -> Result<MemoryBox<PreparedGeneration>, FixedControlError> {
-        prepare_exact_generation(
-            self.target,
-            self.domain,
-            self.expected,
-            generation,
-            0,
-            self.memory,
-            self.cancel,
-        )
+pub(super) fn prepare(
+    target: &MaintenanceTarget,
+    domain: &ReferenceDomain,
+    epoch: &ReferenceEpoch,
+    generation: &[u8],
+    memory: &CleanupMemory,
+    cancel: &dyn Fn() -> bool,
+) -> Result<ExactProof, FixedControlError> {
+    prepare_exact_generation(target, domain, epoch, generation, 0, memory, cancel)
+        .map(ExactProof::new)
         .map_err(generation_error)
-    }
 }

@@ -1,8 +1,7 @@
 use std::io::ErrorKind;
 
-use crate::storage::locks::{FixedControlError, RootedDirectory};
+use crate::storage::locks::{FileIdentity, FixedControlError, RootedDirectory};
 use crate::storage::maintenance_generation_gate::files::generation::open_generation;
-use crate::storage::maintenance_generation_gate::receipts::origin::model::Origin;
 use crate::storage::maintenance_projection::BoundConfiguration;
 
 use super::super::super::super::errors::changed;
@@ -33,9 +32,29 @@ pub(super) fn exists(
     }
 }
 
+pub(in crate::storage::maintenance_generation_engine::plan::retained) struct SourceGeneration {
+    pub(in crate::storage::maintenance_generation_engine::plan::retained) managed: FileIdentity,
+    pub(in crate::storage::maintenance_generation_engine::plan::retained) generation: [u8; 128],
+    pub(in crate::storage::maintenance_generation_engine::plan::retained) generation_len: u8,
+    pub(in crate::storage::maintenance_generation_engine::plan::retained) directory: FileIdentity,
+}
+
+impl SourceGeneration {
+    pub(in crate::storage::maintenance_generation_engine::plan::retained) fn from_final_source(
+        source: crate::storage::maintenance_generation_gate::receipts::final_record::source::FinalSource,
+    ) -> Self {
+        Self {
+            managed: source.managed,
+            generation: source.generation,
+            generation_len: source.generation_len,
+            directory: source.directory,
+        }
+    }
+}
+
 pub(super) fn verify_unlinked(
     managed: &RootedDirectory,
-    origin: &Origin,
+    origin: &SourceGeneration,
     selected: u8,
 ) -> Result<RootedDirectory, FixedControlError> {
     // A durable observation of our exact detached incarnation precedes

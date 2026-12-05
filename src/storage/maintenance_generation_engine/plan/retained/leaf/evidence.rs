@@ -1,9 +1,10 @@
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance_budget::MemoryBox;
-use crate::storage::maintenance_generations::{
-    prepare_generation_detached, prepare_generation_resume, PreparedGeneration,
-    GENERATION_PROOF_BYTES,
+use crate::storage::maintenance_generations::leaf::resume::{
+    prepare_generation_detached, prepare_generation_resume,
 };
+use crate::storage::maintenance_generations::leaf::PreparedGeneration;
+use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
 use super::super::super::super::errors::generation::generation_error;
 use super::super::super::context::Planner;
@@ -20,7 +21,6 @@ impl Planner<'_> {
             None => prepare_generation_resume(
                 self.target,
                 self.domain,
-                self.expected,
                 proof,
                 selected,
                 self.memory,
@@ -39,7 +39,6 @@ impl Planner<'_> {
         prepare_generation_detached(
             self.target,
             self.domain,
-            self.expected,
             proof,
             selected,
             tombstone,

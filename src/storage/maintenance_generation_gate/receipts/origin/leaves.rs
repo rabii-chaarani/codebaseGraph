@@ -1,5 +1,6 @@
-use crate::storage::maintenance_generation_gate::receipts::origin::format::ORIGIN_BYTES;
-use crate::storage::maintenance_generation_gate::receipts::origin::leaf::{BoundLeaf, PAYLOADS};
+use crate::storage::maintenance_generation_gate::receipts::origin::{
+    count::PAYLOADS, leaf::BoundLeaf,
+};
 
 mod decode;
 mod encode;

@@ -1,5 +1,16 @@
-use super::*;
 use crate::api::{execute_materialization, MaterializeOptions};
+use crate::storage::layout::managed::ManagedLayout;
+use crate::storage::locks::{self, RootedDirectory};
+use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance_generation_gate::{
+    files::{generation::open_generation, stamp::stamp},
+    names::component::fixed_id,
+    receipts::{
+        disposition::{observe_generation_disposition, GenerationDisposition},
+        legacy::{read_legacy_final, LegacyFinal},
+        origin::name::ORIGIN_NAME,
+    },
+};
 #[test]
 fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_without_minting_origin() {
     let base = std::env::temp_dir().join(format!(
@@ -49,8 +60,7 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
         fixed_id(&first).unwrap().1,
     )
     .unwrap();
-    let (closed, bytes, _) =
-        gate::receipts::legacy::read_legacy_final(&directory, root.identity()).unwrap();
+    let (closed, bytes, _) = read_legacy_final(&directory, root.identity()).unwrap();
     assert_eq!(closed.generation, fixed_id(&first).unwrap().0);
     assert_eq!(
         closed.database.stamp_digest,
@@ -58,7 +68,7 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
             .unwrap()
             .binding_digest()
     );
-    assert!(gate::receipts::legacy::LegacyFinal::decode(&bytes).is_some());
+    assert!(LegacyFinal::decode(&bytes).is_some());
     assert!(!paths.root().join(".generation-origin").exists());
     assert!(!paths.root().join(".generation-final").exists());
     let memory = CleanupMemory::new(128 * 1024).unwrap();

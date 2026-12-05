@@ -3,7 +3,9 @@ use crate::storage::locks::FileIdentity;
 mod decode;
 mod encode;
 pub(crate) mod format;
+pub(crate) mod name;
 pub(crate) mod read;
+pub(crate) mod source;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Final {

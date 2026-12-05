@@ -1,5 +1,5 @@
 use crate::storage::maintenance_generation_gate::gate::binding::GateBinding;
-use crate::storage::maintenance_generation_gate::receipts::origin::scope::decode::from_image;
+use crate::storage::maintenance_generation_gate::receipts::origin::scope_codec::from_image;
 use crate::storage::maintenance_generation_gate::wire::field::field;
 use crate::storage::maintenance_generation_gate::wire::identity::decode::id_get;
 use crate::storage::maintenance_generation_gate::wire::seal::verify::matches as seal_matches;

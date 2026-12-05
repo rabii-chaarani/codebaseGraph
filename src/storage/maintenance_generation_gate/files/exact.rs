@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom};
 
 use crate::error::NativeError;
 
-use crate::storage::maintenance_generation_gate::files::stamp::{recheck, stamp};
+use crate::storage::maintenance_generation_gate::files::{recheck::recheck, stamp::stamp};
 
 pub(crate) fn exact<const N: usize>(file: &File) -> Result<[u8; N], NativeError> {
     let before = stamp(file)?;

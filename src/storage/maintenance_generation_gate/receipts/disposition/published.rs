@@ -29,7 +29,7 @@ pub(super) fn observe(
     {
         return GenerationDisposition::Unknown;
     }
-    match read_final(directory, origin, &bytes) {
+    match read_final(directory, origin.final_source(), &bytes) {
         Ok(_) => GenerationDisposition::Final,
         Err(NativeError::Io(error)) if error.kind() == ErrorKind::NotFound => {
             GenerationDisposition::Published

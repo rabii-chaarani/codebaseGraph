@@ -1,7 +1,5 @@
 use crate::storage::locks::FileIdentity;
 
-pub(crate) const PAYLOADS: usize = 12;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BoundLeaf {
     pub(crate) id: FileIdentity,
