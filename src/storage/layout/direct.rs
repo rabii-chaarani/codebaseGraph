@@ -1,4 +1,4 @@
-mod bundle;
+pub(crate) mod bundle;
 mod candidates;
 mod controls;
 mod identity;

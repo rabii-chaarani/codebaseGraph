@@ -54,6 +54,14 @@ pub(crate) struct ReferenceDomain {
     scope: ReferenceScopeRecord,
 }
 impl ReferenceDomain {
+    pub(crate) fn for_managed_root(root: &Path) -> Result<Self, NativeError> {
+        Self::managed(&ManagedLayout::new(root))
+    }
+
+    pub(crate) fn for_direct_paths(database: &Path, manifest: &Path) -> Result<Self, NativeError> {
+        Self::direct(&DirectLayout::new(database, manifest))
+    }
+
     pub(crate) fn managed(layout: &ManagedLayout) -> Result<Self, NativeError> {
         Self::observe(
             layout.artifacts_root(),
