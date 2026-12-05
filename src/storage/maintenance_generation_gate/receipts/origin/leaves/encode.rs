@@ -1,10 +1,10 @@
 use crate::storage::maintenance_generation_gate::receipts::origin::leaves::{
-    BoundLeaf, ORIGIN_BYTES, PAYLOADS, SIZE, START,
+    BoundLeaf, PAYLOADS, SIZE, START,
 };
 use crate::storage::maintenance_generation_gate::wire::identity::encode::id_put;
 
 pub(in crate::storage::maintenance_generation_gate::receipts::origin) fn encode(
-    bytes: &mut [u8; ORIGIN_BYTES],
+    bytes: &mut [u8],
     leaves: &[Option<BoundLeaf>; PAYLOADS],
 ) {
     for (index, leaf) in leaves.iter().enumerate() {

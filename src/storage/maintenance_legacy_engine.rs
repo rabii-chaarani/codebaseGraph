@@ -7,7 +7,7 @@ use super::locks::{
 use super::maintenance_admission::{prepare_canonical, PreparedTargetBinding};
 use super::maintenance_budget::{CleanupMemory, MemoryBox, MemoryReservation, MutationGrant};
 use super::maintenance_candidate::CandidateReport;
-use super::maintenance_generation_gate::receipts::origin::format::ORIGIN_NAME;
+use super::maintenance_generation_gate::receipts::origin::name::ORIGIN_NAME;
 use super::maintenance_legacy_bootstrap::{
     self as source, LegacyClosedVersion, LegacyScope, LegacySourceOwner, PreparedLegacyScope,
 };

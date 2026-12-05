@@ -2,6 +2,7 @@ use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_generation_gate::receipts::origin::model::Origin;
 use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
+pub(super) mod advisory;
 mod image;
 
 pub(super) use image::read_proof;

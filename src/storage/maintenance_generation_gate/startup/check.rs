@@ -3,8 +3,8 @@ use std::path::Path;
 use crate::error::NativeError;
 use crate::storage::locks::{path_identity, FileIdentity, RootedDirectory};
 
+use crate::storage::maintenance_admission::RootOriginBinding;
 use crate::storage::maintenance_generation_gate::gate::view::read_gate_state;
-use crate::storage::maintenance_generation_gate::receipts::origin::scope::GenerationOriginScope;
 use crate::storage::maintenance_generation_gate::startup::receipts;
 
 mod removing;
@@ -14,7 +14,7 @@ pub(super) fn check(
     selector: FileIdentity,
     slots: [FileIdentity; 2],
     nonce: &[u8; 32],
-    expected_scope: GenerationOriginScope,
+    expected_scope: RootOriginBinding,
     parent_path: &Path,
     parent: FileIdentity,
 ) -> Result<(), NativeError> {

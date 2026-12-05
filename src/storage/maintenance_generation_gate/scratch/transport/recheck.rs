@@ -1,7 +1,7 @@
 use crate::error::NativeError;
 use crate::storage::locks::RootedDirectory;
 
-use crate::storage::maintenance_generation_gate::files::stamp::recheck;
+use crate::storage::maintenance_generation_gate::files::recheck::recheck;
 use crate::storage::maintenance_generation_gate::gate::names::binding::START_BINDING;
 use crate::storage::maintenance_generation_gate::gate::names::images::{
     START_DATA, START_SELECTOR,

@@ -1,6 +1,6 @@
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_budget::ResourceLimit;
-use crate::storage::maintenance_generations::GenerationError;
+use crate::storage::maintenance_generations::error::GenerationError;
 
 pub(in crate::storage::maintenance_generation_engine) fn generation_error(
     error: GenerationError,

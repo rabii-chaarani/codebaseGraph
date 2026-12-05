@@ -1,6 +1,6 @@
 use crate::storage::maintenance_admission::PreparedPrivateMetadata;
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_generations::PreparedGeneration;
+use crate::storage::maintenance_generations::leaf::PreparedGeneration;
 
 use super::action::{Action, LeafAction};
 use super::ready::{pending_work, PlannedWork};

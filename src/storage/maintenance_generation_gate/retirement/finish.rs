@@ -27,8 +27,8 @@ impl GenerationRetirementGate {
         absence::verify(
             root,
             self.binding.generations,
-            &evidence.origin.generation,
-            evidence.origin.generation_len,
+            &evidence.records.origin.generation,
+            evidence.records.origin.generation_len,
         )
     }
 

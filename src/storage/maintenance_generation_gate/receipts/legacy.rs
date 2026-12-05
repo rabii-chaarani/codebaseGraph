@@ -1,6 +1,6 @@
 use crate::storage::locks::FileIdentity;
 
-use crate::storage::maintenance_generation_gate::receipts::origin::scope::GenerationOriginScope;
+use crate::storage::maintenance_admission::RootOriginBinding;
 
 mod decode;
 mod encode;
@@ -20,7 +20,7 @@ pub(crate) struct LegacyFinal {
     pub(crate) generation_len: u8,
     pub(crate) successor_id: [u8; 128],
     pub(crate) successor_len: u8,
-    pub(crate) scope: GenerationOriginScope,
+    pub(crate) scope: RootOriginBinding,
     pub(crate) managed: FileIdentity,
     pub(crate) writer: FileIdentity,
     pub(crate) directory: FileIdentity,

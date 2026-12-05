@@ -2,7 +2,9 @@ use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance::{CursorAddress, MaintenanceCursor, WorkCategory};
 use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_generations::{discover_generations, GenerationReport};
+use crate::storage::maintenance_generations::discovery::{
+    discover_generations, report::GenerationReport,
+};
 
 use super::super::super::errors::generation::generation_error;
 use super::GenerationPreparationState;

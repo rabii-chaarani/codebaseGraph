@@ -1,4 +1,5 @@
 mod controls;
+pub(crate) mod paths;
 mod provision;
 
 use super::generation::{validate_generation_id, GenerationPaths};
@@ -24,6 +25,10 @@ impl ManagedLayout {
         &self.storage_root
     }
 
+    pub(crate) fn into_storage_root(self) -> PathBuf {
+        self.storage_root
+    }
+
     pub(crate) fn active_pointer_path(&self) -> PathBuf {
         self.storage_root.join("active.json")
     }
@@ -42,7 +47,7 @@ impl ManagedLayout {
     }
 
     pub(crate) fn artifacts_root(&self) -> PathBuf {
-        self.storage_root.join("artifacts")
+        paths::artifacts_root(&self.storage_root)
     }
 
     pub(crate) fn generation(

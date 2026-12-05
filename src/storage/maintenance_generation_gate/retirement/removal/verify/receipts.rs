@@ -1,12 +1,10 @@
 use crate::error::NativeError;
 use crate::storage::locks::RootedDirectory;
 use crate::storage::maintenance_generation_gate::files::exact::exact;
-use crate::storage::maintenance_generation_gate::receipts::final_record::format::{
-    FINAL_BYTES, FINAL_NAME,
-};
-use crate::storage::maintenance_generation_gate::receipts::origin::format::{
-    ORIGIN_BYTES, ORIGIN_NAME,
-};
+use crate::storage::maintenance_generation_gate::receipts::final_record::format::FINAL_BYTES;
+use crate::storage::maintenance_generation_gate::receipts::final_record::name::FINAL_NAME;
+use crate::storage::maintenance_generation_gate::receipts::origin::format::ORIGIN_BYTES;
+use crate::storage::maintenance_generation_gate::receipts::origin::name::ORIGIN_NAME;
 use crate::storage::maintenance_generation_gate::scratch::RemovalScratch;
 
 pub(super) fn verify(

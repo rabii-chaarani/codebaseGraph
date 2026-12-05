@@ -1,6 +1,6 @@
 use crate::storage::maintenance_admission::{PreparedPrivateMetadata, RootOriginBinding};
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_generations::PreparedGenerationRootRemoval;
+use crate::storage::maintenance_generations::removal::PreparedGenerationRootRemoval;
 
 use super::super::super::work::action::RootAction;
 use super::super::super::work::ready::pending_work;

@@ -1,11 +1,13 @@
 use crate::storage::locks::FileIdentity;
 
-use super::scope::GenerationOriginScope;
+use crate::storage::maintenance_admission::RootOriginBinding;
+
+mod access;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct OriginOwner {
     pub(super) managed: FileIdentity,
-    pub(super) scope: GenerationOriginScope,
+    pub(super) scope: RootOriginBinding,
     pub(super) writer: FileIdentity,
 }
 
@@ -13,7 +15,7 @@ impl OriginOwner {
     pub(in crate::storage::maintenance_generation_gate) fn matches(
         self,
         managed: FileIdentity,
-        scope: GenerationOriginScope,
+        scope: RootOriginBinding,
         writer: FileIdentity,
     ) -> bool {
         self == Self {

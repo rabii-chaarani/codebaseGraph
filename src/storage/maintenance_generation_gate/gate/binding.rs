@@ -1,6 +1,6 @@
 use crate::storage::locks::FileIdentity;
 
-use crate::storage::maintenance_generation_gate::receipts::origin::scope::GenerationOriginScope;
+use crate::storage::maintenance_admission::RootOriginBinding;
 
 mod decode;
 mod encode;
@@ -14,6 +14,6 @@ pub(in crate::storage) struct GateBinding {
     pub(in crate::storage) binding: FileIdentity,
     pub(in crate::storage) data: [FileIdentity; 2],
     pub(in crate::storage) selector: FileIdentity,
-    pub(in crate::storage) parent: GenerationOriginScope,
+    pub(in crate::storage) parent: RootOriginBinding,
     pub(in crate::storage) nonce: [u8; 32],
 }

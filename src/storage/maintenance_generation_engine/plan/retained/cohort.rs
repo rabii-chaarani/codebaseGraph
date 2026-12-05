@@ -5,7 +5,7 @@ use super::super::super::control::Control;
 use super::super::super::plan::result::WorkResult;
 use super::super::super::proof::{decode_bound_origin, read_proof};
 use super::super::context::Planner;
-use super::super::root_action::{self, CompletionEvidence};
+mod root;
 
 impl Planner<'_> {
     #[inline(never)]
@@ -26,17 +26,16 @@ impl Planner<'_> {
             control.selected += 1;
         }
         if control.selected == 12 {
-            let evidence = CompletionEvidence {
-                managed: origin.managed,
-                removed: origin.directory,
-                proof_digest: control.proof_digest,
-                cursor: &control.cursor,
-            };
-
-            let prepared =
-                root_action::observe(self.target, self.domain, &proof, self.memory, self.cancel)?;
-            return root_action::build(prepared, metadata, &scope, evidence, self.memory).map(Some);
+            return root::prepare(
+                self,
+                metadata,
+                scope,
+                (&control.cursor, control.proof_digest),
+                &proof,
+                (origin.managed, origin.directory),
+            );
         }
-        self.prepare_leaf(metadata, control, &proof, &origin)
+        let source = super::leaf::SourceGeneration::from_final_source(origin.final_source());
+        self.prepare_leaf(metadata, control, &proof, &source)
     }
 }

@@ -2,10 +2,9 @@ use crate::error::NativeError;
 use crate::storage::locks::{FileIdentity, FixedFileStamp, RootedDirectory};
 
 use crate::storage::maintenance_generation_gate::files::record::read;
-use crate::storage::maintenance_generation_gate::receipts::origin::format::{
-    ORIGIN_BYTES, ORIGIN_NAME,
-};
+use crate::storage::maintenance_generation_gate::receipts::origin::format::ORIGIN_BYTES;
 use crate::storage::maintenance_generation_gate::receipts::origin::model::Origin;
+use crate::storage::maintenance_generation_gate::receipts::origin::name::ORIGIN_NAME;
 
 pub(crate) fn read_origin(
     directory: &RootedDirectory,

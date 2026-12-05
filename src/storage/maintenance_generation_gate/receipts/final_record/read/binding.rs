@@ -2,14 +2,14 @@ use crate::error::NativeError;
 use crate::storage::locks::FileIdentity;
 
 use crate::storage::maintenance_generation_gate::receipts::final_record::read::{
-    Final, Origin, ORIGIN_BYTES,
+    Final, FinalSource,
 };
 use crate::storage::maintenance_generation_gate::wire::fingerprint::digest;
 
 pub(super) fn verify(
     final_record: &Final,
-    origin: &Origin,
-    origin_bytes: &[u8; ORIGIN_BYTES],
+    origin: &FinalSource,
+    origin_bytes: &[u8],
     receipt: FileIdentity,
 ) -> Result<(), NativeError> {
     if final_record.directory != origin.directory

@@ -1,11 +1,11 @@
 use crate::storage::maintenance_generation_gate::receipts::origin::leaves::{
-    BoundLeaf, ORIGIN_BYTES, PAYLOADS, SIZE, START,
+    BoundLeaf, PAYLOADS, SIZE, START,
 };
 
 mod entry;
 
 pub(in crate::storage::maintenance_generation_gate::receipts::origin) fn decode(
-    bytes: &[u8; ORIGIN_BYTES],
+    bytes: &[u8],
 ) -> Option<[Option<BoundLeaf>; PAYLOADS]> {
     let mut leaves = [None; PAYLOADS];
     for (index, leaf) in leaves.iter_mut().enumerate() {

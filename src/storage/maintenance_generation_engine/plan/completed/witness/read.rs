@@ -20,7 +20,7 @@ pub(in crate::storage::maintenance_generation_engine::plan::completed) fn observ
         &record,
         origin.managed,
         origin.directory,
-        origin.scope.into(),
+        origin.scope,
         scope,
     )?;
     Ok(VerifiedCompletion {

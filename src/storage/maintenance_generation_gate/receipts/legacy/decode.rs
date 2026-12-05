@@ -1,7 +1,7 @@
 use crate::storage::maintenance_generation_gate::receipts::legacy::{
     LegacyClosedFile, LegacyFinal,
 };
-use crate::storage::maintenance_generation_gate::receipts::origin::scope::decode::from_image;
+use crate::storage::maintenance_generation_gate::receipts::origin::scope_codec::from_image;
 use crate::storage::maintenance_generation_gate::wire::field::field;
 use crate::storage::maintenance_generation_gate::wire::identity::decode::id_get;
 

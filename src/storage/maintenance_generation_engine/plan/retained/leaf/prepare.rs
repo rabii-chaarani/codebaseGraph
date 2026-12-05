@@ -1,13 +1,15 @@
 use crate::storage::maintenance_admission::PreparedPrivateMetadata;
 use crate::storage::maintenance_budget::MemoryBox;
-use crate::storage::maintenance_generation_gate::receipts::origin::model::Origin;
 use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
 use super::super::super::super::control::Control;
 use super::super::super::super::control::DETACHED;
 use super::super::super::context::Planner;
 use super::super::super::result::WorkResult;
-use super::{disposition, presence};
+use super::{
+    disposition,
+    presence::{self, SourceGeneration},
+};
 
 impl Planner<'_> {
     #[inline(never)]
@@ -16,7 +18,7 @@ impl Planner<'_> {
         metadata: MemoryBox<PreparedPrivateMetadata>,
         control: Control,
         proof: &[u8; GENERATION_PROOF_BYTES],
-        origin: &Origin,
+        origin: &SourceGeneration,
     ) -> WorkResult {
         let tombstone = control.tombstone();
 

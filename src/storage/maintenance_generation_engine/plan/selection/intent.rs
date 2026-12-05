@@ -1,7 +1,8 @@
+use super::super::super::proof::advisory::ExactProof;
 use crate::storage::maintenance::{CursorAddress, MaintenanceCursor};
 use crate::storage::maintenance_admission::PreparedPrivateMetadata;
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_generations::{GenerationReport, PreparedGeneration};
+use crate::storage::maintenance_generations::discovery::report::GenerationReport;
 
 use super::super::super::work::metadata::prepare_work;
 use super::super::super::work::ready::PlannedWork;
@@ -18,13 +19,13 @@ pub(super) fn prepare(
     cursor: MaintenanceCursor,
     address: CursorAddress,
     observed: GenerationReport,
-    prepared: &PreparedGeneration,
+    prepared: &ExactProof,
     source_epoch: u64,
     memory: &CleanupMemory,
 ) -> PlannedWork {
     let control = publish::control(
         cursor,
-        prepared,
+        &prepared.encode(),
         address,
         generation_len(&address),
         source_epoch,

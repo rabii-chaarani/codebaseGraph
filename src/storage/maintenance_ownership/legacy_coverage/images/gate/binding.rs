@@ -8,8 +8,8 @@ pub(super) fn image(
     own: FileIdentity,
     out: &mut [u8],
 ) -> Result<usize, Error> {
+    use crate::storage::maintenance_admission::RootOriginBinding;
     use crate::storage::maintenance_generation_gate::gate::binding::GateBinding;
-    use crate::storage::maintenance_generation_gate::receipts::origin::scope::GenerationOriginScope;
     let generations =
         path_identity(&domain.destination_root.join("generations")).map_err(native)?;
     let bytes = GateBinding {
@@ -20,7 +20,7 @@ pub(super) fn image(
         binding: own,
         data: [ledger.ids[12], ledger.ids[13]],
         selector: ledger.ids[14],
-        parent: GenerationOriginScope {
+        parent: RootOriginBinding {
             root: ledger.binding.artifact,
             coordination: ledger.binding.coordination,
             cohort: ledger.ids[5],

@@ -19,22 +19,24 @@ impl GenerationRetirementGate {
         scratch: &mut RemovalScratch,
         grant: &mut MutationGrant,
     ) -> Result<RemovedGeneration, NativeError> {
+        let records = evidence.records;
         verify::scope(
             self.binding.managed,
             root,
             directory,
-            evidence,
+            (records.origin.directory, records.final_record.directory),
             scratch,
             grant,
+            || scratch.matches_removal(evidence),
         )?;
-        controls::remove(root, directory, evidence, scratch, grant)?;
+        controls::remove(root, directory, records, scratch, grant)?;
         directory::remove(
             self.binding.generations,
             root,
             directory,
-            &evidence.origin.generation,
-            evidence.origin.generation_len,
-            evidence.origin.directory,
+            &evidence.records.origin.generation,
+            evidence.records.origin.generation_len,
+            evidence.records.origin.directory,
             grant,
         )
     }

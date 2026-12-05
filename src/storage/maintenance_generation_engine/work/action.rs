@@ -1,9 +1,9 @@
 use crate::storage::maintenance_admission::{PreparedControlUpdate, PreparedPrivateMetadata};
 use crate::storage::maintenance_budget::MemoryBox;
 use crate::storage::maintenance_candidate::PreparedGenerationCompletion;
-use crate::storage::maintenance_generations::{
-    PreparedGeneration, PreparedGenerationRootRemoval, GENERATION_PROOF_BYTES,
-};
+use crate::storage::maintenance_generations::leaf::PreparedGeneration;
+use crate::storage::maintenance_generations::removal::PreparedGenerationRootRemoval;
+use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
 pub(in crate::storage::maintenance_generation_engine) enum Action {
     Metadata(MetadataAction),

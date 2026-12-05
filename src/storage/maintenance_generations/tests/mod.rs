@@ -1,5 +1,32 @@
-use super::*;
+use crate::storage::inventory::MaintenanceTarget;
+use crate::storage::layout::managed::ManagedLayout;
+use crate::storage::locks::{self, FileIdentity, RootedDirectory};
+use crate::storage::maintenance_admission::RootOriginBinding;
+use crate::storage::maintenance_admission::{PreparedScopedInvalidation, PreparedTargetBinding};
+use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
+use crate::storage::maintenance_generation_gate::names::{
+    component::fixed_id, directory::gen_name,
+};
+use crate::storage::maintenance_generation_gate::receipts::disposition::{
+    observe_generation_disposition, GenerationDisposition,
+};
+use crate::storage::maintenance_generation_gate::receipts::origin::{
+    count::PAYLOADS, leaf::BoundLeaf, model::Origin,
+};
+use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceEpoch};
+
+use super::admission_fault::admission_invalid;
+use super::discovery::discover_generations;
+use super::error::GenerationError;
+use super::leaf::{
+    exact::prepare_exact_generation, resume::prepare_generation_resume, PreparedGeneration,
+};
+use super::names::NAMES;
+use super::removal::{
+    prepare::prepare_generation_root_removal, GenerationRootOutcome, PreparedGenerationRootRemoval,
+};
 use crate::api::{execute_materialization, MaterializeOptions};
+use crate::storage::maintenance_admission::AdmissionError;
 fn epoch(domain: &ReferenceDomain) -> ReferenceEpoch {
     match super::super::maintenance_ownership::observe_reference_epoch(domain).unwrap() {
         super::super::maintenance_ownership::EpochObservation::Verified(epoch) => epoch,
@@ -92,6 +119,8 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     })
     .unwrap();
     assert_eq!(report.final_generations, 1);
+    assert_eq!(report.active, 1);
+    assert_eq!(report.category_complete, report.unknown == 0);
     assert_eq!(discovered, vec![first_id.as_bytes().to_vec()]);
     let mut prepared = prepare_exact_generation(
         &target,
@@ -206,16 +235,9 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     );
     drop(prepared);
     let current_epoch = epoch(&domain);
-    let resumed = prepare_generation_resume(
-        &target,
-        &domain,
-        &current_epoch,
-        &proof,
-        1,
-        &memory,
-        &|| false,
-    )
-    .expect("full recorded cohort resumes without reopening missing native DB");
+    assert_ne!(current_epoch.counter(), original.counter());
+    let resumed = prepare_generation_resume(&target, &domain, &proof, 1, &memory, &|| false)
+        .expect("full recorded cohort resumes without reopening missing native DB");
     assert_eq!(resumed.source_epoch_counter(), original.counter());
     assert_eq!(resumed.leaf().name(), b"manifest.json");
     drop(resumed);
@@ -249,10 +271,8 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         if old_dir.open_readonly_file(control_name).is_err() {
             continue;
         }
-        let e = epoch(&domain);
         let mut leaf =
-            prepare_generation_resume(&target, &domain, &e, &proof, index, &memory, &|| false)
-                .unwrap();
+            prepare_generation_resume(&target, &domain, &proof, index, &memory, &|| false).unwrap();
         let mut grant = MutationGrant::for_test(100, std::time::Duration::from_secs(2));
         leaf.with_admitted(&mut grant, 2, &mut |m, g| {
             g.check_time()?;
@@ -281,7 +301,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     drop(old_dir);
     let mut interrupted =
         prepare_generation_root_removal(&target, &domain, &proof, &memory, &|| false).unwrap();
-    interrupted.scratch.fail_after_transport_step(1);
+    interrupted.fail_after_transport_step(1);
     let mut grant = MutationGrant::for_test(100, std::time::Duration::from_secs(2));
     assert!(interrupted
         .advance(&mut grant, 0, &mut |_, _| panic!(
@@ -344,7 +364,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
 #[test]
 fn dc_generation_fixed_records_reject_corruption_and_invalid_ids_without_authority() {
     let id = FileIdentity::from_fixed_words(1, 2);
-    let scope = GenerationOriginScope {
+    let scope = RootOriginBinding {
         root: id,
         coordination: id,
         cohort: id,

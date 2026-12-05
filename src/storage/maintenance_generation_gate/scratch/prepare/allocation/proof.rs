@@ -24,8 +24,8 @@ pub(super) unsafe fn initialize(
         );
         field!(pointer, source, source.stamps());
         field!(pointer, initial, GateState::Idle);
-        field!(pointer, origin_image, evidence.origin.encode());
-        field!(pointer, final_image, evidence.final_record.encode());
+        field!(pointer, origin_image, evidence.records.origin.encode());
+        field!(pointer, final_image, evidence.records.final_record.encode());
         field!(pointer, resource, resource_name());
         field!(pointer, manifest, resource_name_for(b"manifest.json"));
         field!(pointer, removing, GateState::removing(evidence));

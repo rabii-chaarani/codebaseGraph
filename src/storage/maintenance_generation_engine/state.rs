@@ -1,5 +1,5 @@
 use crate::storage::maintenance_candidate::CandidateReport;
-use crate::storage::maintenance_generations::GenerationReport;
+use crate::storage::maintenance_generations::discovery::report::GenerationReport;
 
 mod access;
 mod report;
