@@ -13,7 +13,6 @@ use super::locks::{
     open_locked, open_shared_coordination, path_identity, try_open_existing_locked,
     try_open_locked_in_existing_parent, FileIdentity, LockMode, LockedFile, WriterLease,
 };
-use super::maintenance_generation_gate::gate::bootstrap::initialize_fresh_generation_gate;
 use super::maintenance_generation_gate::startup::before_native_open;
 use super::maintenance_generation_gate::startup::recheck_before_native;
 use crate::error::NativeError;
@@ -32,27 +31,14 @@ const REFERENCE_EPOCH_FILE: &str = ".reference-epoch";
 const REFERENCE_ACTIVITY_FILE: &str = ".reference-activity.lock";
 const REFERENCE_SERIAL_FILE: &str = ".reference-epoch.lock";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-struct ReferenceScopeRecord {
-    kind: u8,
-    destination: FileIdentity,
-    writer: FileIdentity,
-    address: [u8; 32],
-    reference_roots: [Option<FileIdentity>; 2],
-}
+mod reference_domain;
+mod reference_epoch;
 
-/// Observational scope, not authority or a coverage-creation permit.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct ReferenceDomain {
-    artifact_root: PathBuf,
-    artifact_identity: Option<FileIdentity>,
-    use_identity: Option<FileIdentity>,
-    destination_root: PathBuf,
-    writer_path: PathBuf,
-    raw_address: Option<[PathBuf; 2]>,
-    reference_roots: [Option<PathBuf>; 2],
-    scope: ReferenceScopeRecord,
-}
+pub(crate) use reference_domain::ReferenceDomain;
+use reference_domain::ReferenceScopeRecord;
+pub(crate) use reference_epoch::observe_reference_epoch;
+use reference_epoch::{encode_reference_epoch, epoch_root_matches, read_reference_epoch};
+
 impl ReferenceDomain {
     pub(crate) fn for_managed_root(root: &Path) -> Result<Self, NativeError> {
         Self::managed(&ManagedLayout::new(root))
@@ -87,104 +73,8 @@ impl ReferenceDomain {
             layout.db_path().to_owned(),
             layout.manifest_path().to_owned(),
         ];
-        let mut hash = Sha256::new();
-        hash.update(addresses[0].as_os_str().as_encoded_bytes());
-        hash.update([0]);
-        hash.update(addresses[1].as_os_str().as_encoded_bytes());
-        domain.scope.address = hash.finalize().into();
-        domain.raw_address = Some(addresses);
+        reference_domain::record_direct_address(&mut domain, addresses);
         Ok(domain)
-    }
-    fn observe(
-        artifact_root: PathBuf,
-        destination_root: PathBuf,
-        writer_path: PathBuf,
-        reference_roots: [Option<PathBuf>; 2],
-        kind: u8,
-    ) -> Result<Self, NativeError> {
-        let artifact_root = absolute(&artifact_root)?;
-        let destination_root = absolute(&destination_root)?;
-        let writer_path = absolute(&writer_path)?;
-        let reference_roots = [
-            reference_roots[0].as_deref().map(absolute).transpose()?,
-            reference_roots[1].as_deref().map(absolute).transpose()?,
-        ];
-        let scope = ReferenceScopeRecord {
-            kind,
-            destination: directory_identity(&destination_root)?,
-            writer: path_identity(&writer_path)?,
-            address: Sha256::digest(writer_path.as_os_str().as_encoded_bytes()).into(),
-            reference_roots: [
-                reference_roots[0]
-                    .as_deref()
-                    .map(directory_identity)
-                    .transpose()?,
-                reference_roots[1]
-                    .as_deref()
-                    .map(directory_identity)
-                    .transpose()?,
-            ],
-        };
-        let artifact_identity = match fs::symlink_metadata(&artifact_root) {
-            Ok(_) => Some(directory_identity(&artifact_root)?),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error.into()),
-        };
-        let use_identity = optional_resource_identity(&artifact_root.join(".use.lock"))?;
-        Ok(Self {
-            artifact_root,
-            artifact_identity,
-            use_identity,
-            destination_root,
-            writer_path,
-            raw_address: None,
-            reference_roots,
-            scope,
-        })
-    }
-    pub(crate) fn revalidate(&self) -> Result<bool, NativeError> {
-        let current_root = match fs::symlink_metadata(&self.artifact_root) {
-            Ok(_) => Some(directory_identity(&self.artifact_root)?),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error.into()),
-        };
-        let address = if let Some(paths) = &self.raw_address {
-            let mut hash = Sha256::new();
-            hash.update(paths[0].as_os_str().as_encoded_bytes());
-            hash.update([0]);
-            hash.update(paths[1].as_os_str().as_encoded_bytes());
-            <[u8; 32]>::from(hash.finalize())
-        } else {
-            Sha256::digest(self.writer_path.as_os_str().as_encoded_bytes()).into()
-        };
-        Ok(address == self.scope.address
-            && current_root == self.artifact_identity
-            && optional_resource_identity(&self.artifact_root.join(".use.lock"))?
-                == self.use_identity
-            && directory_identity(&self.destination_root)? == self.scope.destination
-            && path_identity(&self.writer_path)? == self.scope.writer
-            && self.reference_roots[0]
-                .as_deref()
-                .map(directory_identity)
-                .transpose()?
-                == self.scope.reference_roots[0]
-            && self.reference_roots[1]
-                .as_deref()
-                .map(directory_identity)
-                .transpose()?
-                == self.scope.reference_roots[1])
-    }
-    pub(crate) fn allows_runs_root(&self, runs_root: &Path) -> Result<bool, NativeError> {
-        Ok(self.scope.kind != 1
-            || self.scope.reference_roots[1] == Some(directory_identity(runs_root)?))
-    }
-    pub(crate) fn same_scope(&self, other: &Self) -> bool {
-        self.scope == other.scope
-            && self.artifact_identity == other.artifact_identity
-            && self.use_identity == other.use_identity
-    }
-    pub(crate) fn artifact_root(&self) -> &Path {
-        &self.artifact_root
     }
 }
 
@@ -233,101 +123,6 @@ fn pending_epoch(_reason: &str) -> EpochObservation {
     {
         EpochObservation::Pending(())
     }
-}
-
-fn encode_reference_epoch(
-    record: &ReferenceEpochRecord,
-) -> Result<[u8; REFERENCE_EPOCH_SIZE], NativeError> {
-    let payload = serde_json::to_vec(record)?;
-    if payload.len() > REFERENCE_EPOCH_SIZE - 44 {
-        return Err(invalid("reference_epoch_record_oversized"));
-    }
-    let mut bytes = [0; REFERENCE_EPOCH_SIZE];
-    bytes[..8].copy_from_slice(REFERENCE_EPOCH_MAGIC);
-    bytes[8..12].copy_from_slice(&(payload.len() as u32).to_le_bytes());
-    bytes[12..12 + payload.len()].copy_from_slice(&payload);
-    let checksum = Sha256::digest(&bytes[..REFERENCE_EPOCH_SIZE - 32]);
-    bytes[REFERENCE_EPOCH_SIZE - 32..].copy_from_slice(&checksum);
-    Ok(bytes)
-}
-fn read_reference_epoch(root: &Path) -> Result<ReferenceEpoch, NativeError> {
-    let path = root.join(REFERENCE_EPOCH_FILE);
-    reject_file_alias(&path)?;
-    let identity = path_identity(&path)?;
-    let mut file = fs::File::open(&path)?;
-    if file.metadata()?.len() != REFERENCE_EPOCH_SIZE as u64
-        || super::locks::file_identity(&file)? != identity
-    {
-        return Err(invalid("reference_epoch_record_invalid"));
-    }
-    let mut bytes = [0; REFERENCE_EPOCH_SIZE];
-    file.read_exact(&mut bytes)?;
-    let len = u32::from_le_bytes(
-        bytes[8..12]
-            .try_into()
-            .map_err(|_| invalid("reference_epoch_length_invalid"))?,
-    ) as usize;
-    if &bytes[..8] != REFERENCE_EPOCH_MAGIC
-        || len > REFERENCE_EPOCH_SIZE - 44
-        || Sha256::digest(&bytes[..REFERENCE_EPOCH_SIZE - 32]).as_slice()
-            != &bytes[REFERENCE_EPOCH_SIZE - 32..]
-        || path_identity(&path)? != identity
-    {
-        return Err(invalid("reference_epoch_record_invalid"));
-    }
-    let record: ReferenceEpochRecord = serde_json::from_slice(&bytes[12..12 + len])?;
-    if record.version != 2 {
-        return Err(invalid("reference_epoch_version_unknown"));
-    }
-    Ok(ReferenceEpoch {
-        file: identity,
-        record,
-    })
-}
-fn epoch_root_matches(
-    root: &Path,
-    record: &ReferenceEpochRecord,
-    held_root_use: Option<&LockedFile>,
-) -> Result<bool, NativeError> {
-    for name in [
-        ".use.lock",
-        ".use-cohort.json",
-        REFERENCE_ACTIVITY_FILE,
-        REFERENCE_SERIAL_FILE,
-    ] {
-        reject_file_alias(&root.join(name))?;
-    }
-    let cohort_path = root.join(".use-cohort.json");
-    reject_file_alias(&cohort_path)?;
-    let mut cohort_file = fs::File::open(&cohort_path)?;
-    let len = cohort_file.metadata()?.len();
-    if len > 1024 || super::locks::file_identity(&cohort_file)? != record.cohort {
-        return Ok(false);
-    }
-    let mut bytes = [0; 1024];
-    cohort_file.read_exact(&mut bytes[..len as usize])?;
-    let cohort: ArtifactCohortRecord = serde_json::from_slice(&bytes[..len as usize])?;
-    let actual_incarnation = if let Some(held) = held_root_use {
-        if held.identity()? != record.use_lock || !held.is_current()? {
-            return Ok(false);
-        }
-        held.coordination_incarnation()?
-    } else {
-        super::locks::read_coordination_incarnation(&fs::File::open(root.join(".use.lock"))?)?
-    };
-    if cohort.version != 2
-        || cohort.root != record.root
-        || cohort.coordination != record.use_lock
-        || cohort.coordination_incarnation != record.use_incarnation
-        || actual_incarnation != Some(record.use_incarnation)
-        || path_identity(&cohort_path)? != record.cohort
-    {
-        return Ok(false);
-    }
-    Ok(record.root == directory_identity(root)?
-        && record.use_lock == path_identity(&root.join(".use.lock"))?
-        && record.activity == path_identity(&root.join(REFERENCE_ACTIVITY_FILE))?
-        && record.serial == path_identity(&root.join(REFERENCE_SERIAL_FILE))?)
 }
 
 /// Borrows actual Exclusive root ownership throughout genuine domain creation.
@@ -394,140 +189,30 @@ pub(crate) fn initialize_fresh_direct_domain(layout: &DirectLayout) -> Result<bo
     Ok(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap_or(false))
 }
 
-/// Seed only from a complete, newly-created reference domain and its actual
-/// exclusive writer. Ordinary observation/admission and old-domain producers
-/// have no creation API. A fresh cache beside an old domain is insufficient.
+struct ReferenceBirth<'a> {
+    domain: &'a ReferenceDomain,
+    fresh: &'a super::layout::root::FreshReferenceRoot,
+    writer: &'a WriterLease,
+}
+
+/// Seed coverage only at the birth of the selected destination.
 pub(crate) fn initialize_fresh_reference_domain(
     domain: &ReferenceDomain,
     fresh: &super::layout::root::FreshReferenceRoot,
     writer: &WriterLease,
 ) -> Result<bool, NativeError> {
-    if fresh.identity() != domain.scope.destination
-        || path_identity(fresh.path())? != fresh.identity()
-        || !domain.revalidate()?
-        || !writer.verifies(&domain.writer_path, LockMode::Exclusive)?
-    {
-        return Err(invalid("reference_domain_creation_unverified"));
-    }
-    let Some(root_use) = ArtifactUseLease::try_exclusive(&domain.artifact_root)? else {
-        return Ok(false);
-    };
-    if fs::symlink_metadata(domain.artifact_root.join(REFERENCE_EPOCH_FILE)).is_ok() {
-        return Ok(false);
-    }
-    let Some(use_incarnation) = root_use.lock.coordination_incarnation()? else {
-        return Ok(false);
-    };
-    {
-        // Every supported startup uses this same stable inode, including an
-        // idle destination which has never needed a helper process. Admission
-        // remains noncreating; birth supplies the missing coordination file.
-        let destination = super::locks::RootedDirectory::open(fresh.path(), fresh.identity())?;
-        let worker = if let Some(pair) = &domain.raw_address {
-            DirectLayout::new(&pair[0], &pair[1]).worker_lock_path()
-        } else {
-            domain.destination_root.join("worker.lock")
-        };
-        let worker_name = worker
-            .file_name()
-            .ok_or_else(|| invalid("worker_coordination_name_missing"))?
-            .as_encoded_bytes();
-        match destination.create_new(worker_name) {
-            Ok(file) => file.sync_all()?,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                destination.open_readonly_file(worker_name)?;
-            }
-            Err(error) => return Err(error.into()),
-        }
-        destination.sync_namespace()?;
-        let creation = RootCreationAuthority {
-            lease: &root_use,
-            nonce: use_incarnation,
-            cohort: match path_identity(&domain.artifact_root.join(".use-cohort.json")) {
-                Ok(id) => id,
-                Err(_) => return Ok(false),
-            },
-            binding: match path_identity(&domain.artifact_root.join(".publication.binding")) {
-                Ok(id) => id,
-                Err(_) => return Ok(false),
-            },
-        };
-        if super::maintenance_workspace_gate::initialize_fresh_workspace_gate(
-            fresh, writer, &creation,
-        )
-        .is_err()
-        {
-            return Ok(false);
-        }
-        if domain.scope.kind == 1
-            && initialize_fresh_generation_gate(fresh, writer, &creation).is_err()
-        {
-            // Optional cleanup activation never adds a primary publication
-            // requirement. No covered epoch is published after failed birth.
-            return Ok(false);
-        }
-    }
-    let mut incarnation = [0; 32];
-    getrandom::fill(&mut incarnation)
-        .map_err(|_| invalid("reference_epoch_entropy_unavailable"))?;
-    let activity = open_locked(
-        domain.artifact_root.join(REFERENCE_ACTIVITY_FILE),
-        LockMode::Exclusive,
-    )?;
-    let serial = open_locked(
-        domain.artifact_root.join(REFERENCE_SERIAL_FILE),
-        LockMode::Exclusive,
-    )?;
-    let record = ReferenceEpochRecord {
-        version: 2,
-        root: root_use.identity,
-        use_lock: root_use.lock.identity()?,
-        use_incarnation,
-        cohort: path_identity(&domain.artifact_root.join(".use-cohort.json"))?,
-        scope: domain.scope.clone(),
-        incarnation,
-        activity: activity.identity()?,
-        serial: serial.identity()?,
-        counter: 0,
-        covered: true,
-    };
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(domain.artifact_root.join(REFERENCE_EPOCH_FILE))?;
-    file.write_all(&encode_reference_epoch(&record)?)?;
-    file.sync_all()?;
-    super::atomic::sync_dir(&domain.artifact_root)?;
-    Ok(true)
+    reference_epoch::initialize(ReferenceBirth {
+        domain,
+        fresh,
+        writer,
+    })
 }
 
-/// Noncreating fixed-record observation. No authority survives this call and
-/// no epoch is captured in the middle of a supported producer's activity.
-pub(crate) fn observe_reference_epoch(
-    domain: &ReferenceDomain,
-) -> Result<EpochObservation, NativeError> {
-    let root = &domain.artifact_root;
-    let activity =
-        match try_open_existing_locked(&root.join(REFERENCE_ACTIVITY_FILE), LockMode::Exclusive) {
-            Ok(Some(guard)) => guard,
-            Ok(None) => return Ok(pending_epoch("reference_activity_in_use")),
-            Err(_) => return Ok(pending_epoch("reference_epoch_missing_or_unverifiable")),
-        };
-    let epoch = match read_reference_epoch(root) {
-        Ok(epoch) => epoch,
-        Err(_) => return Ok(pending_epoch("reference_epoch_missing_or_unverifiable")),
-    };
-    let verified = (|| -> Result<bool, NativeError> {
-        Ok(activity.is_current()?
-            && domain.revalidate()?
-            && epoch_root_matches(root, &epoch.record, None)?
-            && epoch.record.scope == domain.scope
-            && epoch.record.covered)
-    })();
-    if !matches!(verified, Ok(true)) {
-        return Ok(pending_epoch("reference_domain_unverified"));
+fn reference_worker_path(domain: &ReferenceDomain) -> PathBuf {
+    match &domain.raw_address {
+        Some(pair) => DirectLayout::new(&pair[0], &pair[1]).worker_lock_path(),
+        None => domain.destination_root.join("worker.lock"),
     }
-    Ok(EpochObservation::Verified(epoch))
 }
 
 // Private foundation only. Borrowed paths/bytes keep their owning Work and
