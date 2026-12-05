@@ -24,14 +24,18 @@ mod closed_effect;
 mod cohort;
 mod cohort_scope;
 mod completion;
+mod source_observation;
 mod source_owner;
+mod source_preparation;
 
 pub(crate) use closed_effect::{with_closed_source, with_closed_staging_source};
 pub(crate) use cohort::{observe_accepted_root_cohort_boxed, AcceptedLegacyRootCohort};
 use cohort_scope::digest as legacy_cohort_scope;
 
 pub(crate) use completion::{publish::finish_legacy_retirement, with_legacy_root_completion};
+use source_observation::{accepted_source_observation, source_observation_scratch_boxed};
 pub(crate) use source_owner::{reopen_legacy_source_owner, reopen_legacy_staging_owner};
+use source_preparation::prepare_legacy_scope_source;
 #[derive(Clone, Copy)]
 struct Entry {
     stamp: Option<FixedFileStamp>,
@@ -399,80 +403,6 @@ fn prepare_legacy_scope_layout(
         memory,
     )
     .map_err(FixedControlError::Resource)
-}
-#[inline(never)]
-fn pending_scope_capsule_boxed(
-    prepared: &PreparedLegacyScope,
-    memory: &CleanupMemory,
-) -> Result<
-    Option<
-        super::maintenance_budget::MemoryBox<
-            super::maintenance_legacy_guard::SourceCreationCapsule,
-        >,
-    >,
-    FixedControlError,
-> {
-    let capsule = {
-        let directory = RootedDirectory::open_readonly_root(
-            &prepared.root,
-            prepared.entries[0].stamp.unwrap().identity(),
-        )?;
-        match directory
-            .open_readonly_file(prepared.paths[1].file_name().unwrap().as_encoded_bytes())
-        {
-            Ok(file) => super::maintenance_legacy_guard::read_creation_capsule(&directory, &file)?
-                .filter(|c| {
-                    locks::created_file_nonce(&file).ok().flatten() == Some(c.permission.job)
-                }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
-        }
-    };
-    capsule
-        .map(|capsule| {
-            super::maintenance_budget::MemoryBox::new(capsule, memory)
-                .map_err(FixedControlError::Resource)
-        })
-        .transpose()
-}
-#[inline(never)]
-fn prepare_legacy_scope_source(
-    prepared: &mut PreparedLegacyScope,
-    target: &MaintenanceTarget,
-    memory: &CleanupMemory,
-) -> Result<(), FixedControlError> {
-    let pending_capsule = pending_scope_capsule_boxed(prepared, memory)?;
-    prepared.confirmation_source = if prepared.kind == LegacyScopeKind::DefaultDirect {
-        if let Some(capsule) = pending_capsule.as_ref() {
-            capsule.permission.root_default_source
-        } else if let Some(accepted) =
-            accepted_source_observation(&prepared.root, &prepared.paths, false, memory)?.filter(
-                |accepted| accepted.1.phase != LegacyPhase::Active || accepted.1.operator_pending,
-            )
-        {
-            accepted.1.root_default_source
-        } else {
-            Some(super::maintenance_admission::capture_legacy_confirmation_source(target, memory)?)
-        }
-    } else {
-        None
-    };
-    if let Some(capsule) = pending_capsule.as_ref() {
-        prepared.job = capsule.permission.job;
-    }
-    let observed_job = accepted_source_observation(&prepared.root, &prepared.paths, false, memory)?
-        .map(|accepted| accepted.1.job)
-        .unwrap_or(prepared.job);
-    prepared.nonce = existing_coordination_nonce(&prepared.paths[0])?.unwrap_or(prepared.nonce);
-    prepared.owner_nonce =
-        existing_coordination_nonce(&prepared.paths[2])?.unwrap_or(prepared.owner_nonce);
-    let use_nonce = existing_coordination_nonce(&prepared.root_use)?.unwrap_or(observed_job);
-    prepared.coordination = [
-        locks::encode_coordination_incarnation(prepared.nonce),
-        locks::encode_coordination_incarnation(prepared.owner_nonce),
-        locks::encode_coordination_incarnation(use_nonce),
-    ];
-    Ok(())
 }
 /// This value can only borrow actual held exclusive guards inside enrollment.
 /// It is neither serialized nor constructible from names, IDs or a bool.
@@ -1893,92 +1823,6 @@ impl LegacyClosedVersion {
 #[cfg(test)]
 mod tests;
 
-#[inline(never)]
-fn source_observation_scratch_boxed(
-    memory: &CleanupMemory,
-) -> Result<super::maintenance_budget::MemoryBox<FixedControlScratch>, FixedControlError> {
-    let scratch = FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(FixedControlError::Resource)?,
-    )?;
-    super::maintenance_budget::MemoryBox::new(scratch, memory).map_err(FixedControlError::Resource)
-}
-#[inline(never)]
-fn accepted_source_observation(
-    root_path: &Path,
-    paths: &[PathBuf; 3],
-    _staging: bool,
-    memory: &CleanupMemory,
-) -> Result<Option<super::maintenance_budget::MemoryBox<(Binding, Record)>>, FixedControlError> {
-    let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
-    let mut scratch = source_observation_scratch_boxed(memory)?;
-    let root_file = match locks::open_fixed_control(root_path, Kind::Directory, false, &mut scratch)
-    {
-        Ok(f) => f,
-        Err(FixedControlError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(None)
-        }
-        Err(e) => return Err(e),
-    };
-    let root = RootedDirectory::open_fixed(
-        root_path,
-        FixedFileStamp::capture(&root_file, Kind::Directory)?.identity(),
-        false,
-        &mut scratch,
-    )?;
-    let gate = match locks::open_fixed_control(&paths[0], Kind::File, false, &mut scratch) {
-        Ok(f) => f,
-        Err(FixedControlError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(None)
-        }
-        Err(e) => return Err(e),
-    };
-    let gate =
-        FixedLockedFile::try_lock(gate, LockMode::Shared)?.ok_or_else(|| invalid(Problem::Busy))?;
-    let state = match locks::open_fixed_control(&paths[1], Kind::File, false, &mut scratch) {
-        Ok(f) => f,
-        Err(FixedControlError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(None)
-        }
-        Err(e) => return Err(e),
-    };
-    match super::maintenance_legacy_guard::prepare_source_observation_boxed(
-        &root,
-        gate.file(),
-        &state,
-        paths[2]
-            .file_name()
-            .map(|n| n.as_encoded_bytes())
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?,
-        memory,
-    ) {
-        Ok(data) => super::maintenance_budget::MemoryBox::new(
-            (data.observed.binding, data.observed.record),
-            memory,
-        )
-        .map(Some)
-        .map_err(FixedControlError::Resource),
-        Err(error) => {
-            if let Some(capsule) =
-                super::maintenance_legacy_guard::read_creation_capsule(&root, &state)?
-            {
-                if locks::created_file_nonce(&state)? == Some(capsule.permission.job) {
-                    return super::maintenance_budget::MemoryBox::new(
-                        (capsule.template, capsule.permission),
-                        memory,
-                    )
-                    .map(Some)
-                    .map_err(FixedControlError::Resource);
-                }
-            }
-            match error {
-                FixedControlError::Invalid(Problem::Busy) => Err(invalid(Problem::Busy)),
-                _ => Ok(None),
-            }
-        }
-    }
-}
 impl PreparedLegacyScope {
     pub(crate) fn has_accepted_job(
         &mut self,
@@ -1987,8 +1831,7 @@ impl PreparedLegacyScope {
         if !self.binding.is_current()? {
             return Ok(false);
         }
-        let Some(accepted) = accepted_source_observation(&self.root, &self.paths, false, memory)?
-        else {
+        let Some(accepted) = accepted_source_observation(&self.root, &self.paths, memory)? else {
             return Ok(false);
         };
         let (binding, record) = *accepted;
@@ -2052,8 +1895,7 @@ pub(crate) fn observe_legacy_source_version(
     if !prepared.binding.is_current()? {
         return Ok(None);
     }
-    let Some(accepted) =
-        accepted_source_observation(&prepared.root, &prepared.paths, false, memory)?
+    let Some(accepted) = accepted_source_observation(&prepared.root, &prepared.paths, memory)?
     else {
         return Ok(None);
     };
@@ -2077,8 +1919,7 @@ pub(crate) fn observe_legacy_staging_source_version(
     if !prepared.binding.is_current()? {
         return Ok(None);
     }
-    let Some(accepted) =
-        accepted_source_observation(&prepared.root, &prepared.paths, true, memory)?
+    let Some(accepted) = accepted_source_observation(&prepared.root, &prepared.paths, memory)?
     else {
         return Ok(None);
     };
@@ -2300,8 +2141,7 @@ pub(crate) fn observe_legacy_member_name(
     if prepared.kind != LegacyScopeKind::ManagedGeneration || !prepared.binding.is_current()? {
         return Ok(None);
     }
-    let Some(accepted) =
-        accepted_source_observation(&prepared.root, &prepared.paths, false, memory)?
+    let Some(accepted) = accepted_source_observation(&prepared.root, &prepared.paths, memory)?
     else {
         return Ok(None);
     };

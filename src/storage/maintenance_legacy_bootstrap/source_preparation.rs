@@ -1,0 +1,23 @@
+mod confirmation;
+mod coordination;
+mod pending;
+
+use super::PreparedLegacyScope;
+use crate::storage::inventory::MaintenanceTarget;
+use crate::storage::locks::FixedControlError;
+use crate::storage::maintenance_budget::CleanupMemory;
+
+#[inline(never)]
+pub(in crate::storage::maintenance_legacy_bootstrap) fn prepare_legacy_scope_source(
+    prepared: &mut PreparedLegacyScope,
+    target: &MaintenanceTarget,
+    memory: &CleanupMemory,
+) -> Result<(), FixedControlError> {
+    let capsule = pending::boxed(prepared, memory)?;
+    prepared.confirmation_source =
+        confirmation::source(prepared, target, capsule.as_deref(), memory)?;
+    if let Some(capsule) = capsule.as_ref() {
+        prepared.job = capsule.permission.job;
+    }
+    coordination::refresh(prepared, memory)
+}
