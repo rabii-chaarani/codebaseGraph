@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.2.2](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.1...v4.2.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **k-wiki:** break the community dependency cycle ([0d9c29d](https://github.com/rabii-chaarani/codebaseGraph/commit/0d9c29d607ac1f23c9683090e2e9f68cd09c411a))
+* **windows:** preserve storage and materialization builds after the module split ([0d9c29d](https://github.com/rabii-chaarani/codebaseGraph/commit/0d9c29d607ac1f23c9683090e2e9f68cd09c411a))
+
 ## [4.2.1](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.0...v4.2.1) (2026-11-05)
 
 
