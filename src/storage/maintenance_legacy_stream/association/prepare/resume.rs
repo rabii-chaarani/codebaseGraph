@@ -1,0 +1,48 @@
+mod retained;
+
+mod initialize;
+
+use crate::storage::locks::{FixedControlError, FixedControlProblem};
+use crate::storage::maintenance_legacy_association::SelectedBackupAssociationState;
+use crate::storage::maintenance_legacy_stream::association::prepare::observed::Observed;
+use crate::storage::maintenance_legacy_stream::association::{
+    context::AssociationRequest, producer::association_error, source::files::SourceFiles,
+};
+
+pub(super) fn reset_complete(
+    state: &SelectedBackupAssociationState,
+    source_digest: [u8; 32],
+) -> Result<bool, FixedControlError> {
+    if let Some(transport) = &state.transport {
+        if transport.source.digest() != source_digest {
+            return Err(FixedControlError::Invalid(
+                FixedControlProblem::InvalidRecord,
+            ));
+        }
+        return Ok(transport.reset_complete);
+    }
+    Ok(false)
+}
+
+pub(super) fn retain_job(
+    request: &AssociationRequest<'_>,
+    observed: &Observed,
+    inputs: &mut Option<SourceFiles>,
+    state: &mut SelectedBackupAssociationState,
+) -> Result<(), FixedControlError> {
+    if state.job.is_none()
+        && state
+            .transport
+            .as_ref()
+            .is_none_or(|transport| transport.completed.is_none())
+    {
+        initialize::create(request, observed, inputs, state)?;
+    } else {
+        retained::check(request, inputs.take(), state)?;
+    }
+    if let (Some(job), Some(owner)) = (state.job.as_mut(), request.owner) {
+        job.authorize_closed_source(owner, request.memory)
+            .map_err(association_error)?;
+    }
+    Ok(())
+}

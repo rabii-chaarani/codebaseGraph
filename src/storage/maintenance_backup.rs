@@ -926,38 +926,29 @@ fn advance_backup_association(
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
 ) -> Result<super::maintenance_legacy_stream::AssociationSourceProgress, FixedControlError> {
-    let progress = if state.selected.needs_source_handles() {
+    let request = super::maintenance_legacy_stream::AssociationRequest {
+        target,
+        domain,
+        expected,
+        artifact_root_path: domain.artifact_root(),
+        repository_root: &target.repository_root,
+        owner: None,
+        backup: Some(address),
+        memory,
+        cancel,
+    };
+    let files = if state.selected.needs_source_handles() {
         let (database, manifest) = open_current_source(target, memory).map_err(fixed_issue)?;
-        super::maintenance_legacy_stream::prepare_association_source(
-            target,
-            domain,
-            expected,
-            database,
-            manifest,
-            root,
-            domain.artifact_root(),
-            &target.repository_root,
-            None,
-            Some(address),
-            &mut state.selected,
-            memory,
-            cancel,
-        )?
+        Some((database, manifest, root))
     } else {
         drop(root);
-        super::maintenance_legacy_stream::prepare_parked_association_source(
-            target,
-            domain,
-            expected,
-            domain.artifact_root(),
-            &target.repository_root,
-            None,
-            Some(address),
-            &mut state.selected,
-            memory,
-            cancel,
-        )?
+        None
     };
+    let progress = super::maintenance_legacy_stream::prepare_association_source(
+        request,
+        files,
+        &mut state.selected,
+    )?;
     Ok(progress)
 }
 

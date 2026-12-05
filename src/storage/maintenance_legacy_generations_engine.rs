@@ -737,40 +737,31 @@ fn prepare_association_job(
         prepare_transition(&mut job, LegacyPhase::Retiring, memory)?;
         return work(job, Action::Retire, memory);
     }
-    let progress = if state.association.needs_source_handles() {
+    let request = stream::AssociationRequest {
+        target,
+        domain,
+        expected,
+        artifact_root_path: job.scope.artifact_root(),
+        repository_root: &target.repository_root,
+        owner: job.owner.as_ref(),
+        backup: None,
+        memory,
+        cancel,
+    };
+    let files = if state.association.needs_source_handles() {
         let root = RootedDirectory::open_readonly_root(
             job.scope.artifact_root(),
             version.cache_identity(),
         )?;
-        stream::prepare_association_source(
-            target,
-            domain,
-            expected,
+        Some((
             File::open(job.scope.database_path())?,
             File::open(job.scope.manifest_path())?,
             root,
-            job.scope.artifact_root(),
-            &target.repository_root,
-            job.owner.as_ref(),
-            None,
-            &mut state.association,
-            memory,
-            cancel,
-        )?
+        ))
     } else {
-        stream::prepare_parked_association_source(
-            target,
-            domain,
-            expected,
-            job.scope.artifact_root(),
-            &target.repository_root,
-            job.owner.as_ref(),
-            None,
-            &mut state.association,
-            memory,
-            cancel,
-        )?
+        None
     };
+    let progress = stream::prepare_association_source(request, files, &mut state.association)?;
     match progress {
         AssociationSourceProgress::Pending => {
             state.job = Some(job);
