@@ -23,11 +23,13 @@ use std::path::{Path, PathBuf};
 mod cohort;
 mod cohort_scope;
 mod completion;
+mod source_owner;
 
 pub(crate) use cohort::{observe_accepted_root_cohort_boxed, AcceptedLegacyRootCohort};
 use cohort_scope::digest as legacy_cohort_scope;
 
 pub(crate) use completion::{publish::finish_legacy_retirement, with_legacy_root_completion};
+pub(crate) use source_owner::{reopen_legacy_source_owner, reopen_legacy_staging_owner};
 #[derive(Clone, Copy)]
 struct Entry {
     stamp: Option<FixedFileStamp>,
@@ -668,55 +670,6 @@ impl LegacySourceOwner {
             manifest: self.record.manifest,
             cache: self.record.cache,
         }
-    }
-    pub(crate) fn is_current(&self, memory: &CleanupMemory) -> Result<bool, FixedControlError> {
-        let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
-        let parent = self
-            .state_path
-            .parent()
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-        let root = RootedDirectory::open_readonly_root(parent, self.binding.root)?;
-        let gate = locks::try_open_existing_locked(&self.gate_path, LockMode::Shared)
-            .map_err(|_| invalid(Problem::Changed))?
-            .ok_or_else(|| invalid(Problem::Busy))?;
-        let administrative = self.binding.kind == LegacyScopeKind::ManagedAdministration;
-        let gate_name = if self.staging {
-            STAGING_GATE
-        } else if administrative {
-            ADMIN_GATE
-        } else {
-            GATE
-        };
-        let state_name = if self.staging {
-            STAGING_STATE
-        } else if administrative {
-            ADMIN_STATE
-        } else {
-            STATE
-        };
-        let owner_name = if self.staging {
-            STAGING_OWNER
-        } else if administrative {
-            ADMIN_OWNER
-        } else {
-            OWNER
-        };
-        let gate_file = root.open_readonly_file(gate_name)?;
-        let state = root.open_readonly_file(state_name)?;
-        let _ = owner_name;
-        let current = self.matches_current_files(&root, &gate_file, &state);
-        #[cfg(test)]
-        if std::env::var_os("CGRAPH_CLEANUP_TRACE").is_some() {
-            if let Err(error) = &current {
-                eprintln!(
-                    "legacy source owner validation failed at {}: {error:?}",
-                    self.state_path.display()
-                );
-            }
-        }
-        let matches = current.is_ok()
-            && gate.identity().map_err(|_| invalid(Problem::Changed))? == self.binding.gate;
-        Ok(matches)
     }
 }
 
@@ -1988,101 +1941,6 @@ pub(crate) fn begin_legacy_staging_retirement(
     transition_staging_source(prepared, owner, LegacyPhase::Retiring, grant, memory)
 }
 
-/// Resumption reacquires a real dedicated owner lease; serialized versions
-/// alone remain facts and never become authority. No source version is relabeled.
-fn reopen_owner(
-    root_path: &Path,
-    paths: &[PathBuf; 3],
-    expected: &LegacyClosedVersion,
-    staging: bool,
-    memory: &CleanupMemory,
-) -> Result<LegacySourceOwner, FixedControlError> {
-    let floor = memory
-        .reserve(
-            std::mem::size_of::<LegacySourceOwner>()
-                + 24576
-                + root_path.as_os_str().as_encoded_bytes().len() * 4,
-        )
-        .map_err(FixedControlError::Resource)?;
-    let mut scratch = FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(FixedControlError::Resource)?,
-    )?;
-    let root = RootedDirectory::open_fixed(root_path, expected.root, false, &mut scratch)?;
-    let gate_file = locks::open_fixed_control(&paths[0], Kind::File, false, &mut scratch)?;
-    let gate = FixedLockedFile::try_lock(gate_file, LockMode::Shared)?
-        .ok_or_else(|| invalid(Problem::Busy))?;
-    let owner_file = locks::open_fixed_control(&paths[2], Kind::File, true, &mut scratch)?;
-    let owner = FixedLockedFile::try_lock(owner_file, LockMode::Exclusive)?
-        .ok_or_else(|| invalid(Problem::Busy))?;
-    let state = locks::open_fixed_control(&paths[1], Kind::File, false, &mut scratch)?;
-    let (observed, _) = super::maintenance_legacy_guard::prepare_source_observation(
-        &root,
-        gate.file(),
-        &state,
-        paths[2]
-            .file_name()
-            .map(|n| n.as_encoded_bytes())
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?,
-        owner.file(),
-        memory,
-    )?;
-    let result = LegacySourceOwner {
-        state_stamp: observed.state_stamp,
-        state_pin: state.try_clone()?,
-        gate_pin: gate.file().try_clone()?,
-        gate_header: raw_coordination(gate.file())?,
-        artifact_header: if staging {
-            [0; locks::COORDINATION_HEADER_BYTES]
-        } else {
-            let artifact = root
-                .open_directory_readonly(&observed.binding.cache[..observed.binding.cache_len])?;
-            raw_coordination(&artifact.open_readonly_file(b".use.lock")?)?
-        },
-        owner_header: raw_coordination(owner.file())?,
-        commit: observed.commit,
-        owner,
-        staging,
-        pending_publication: observed.pending,
-        _root_pin: root.pin_handle()?,
-        binding: observed.binding,
-        record: observed.record,
-        state_path: paths[1].clone(),
-        gate_path: paths[0].clone(),
-        _floor: floor,
-    };
-    if result.closed_version().context_digest() != expected.context_digest()
-        || FixedFileStamp::capture(result.owner.file(), Kind::File)?.identity()
-            != result.binding.owner
-        || locks::read_coordination_incarnation(result.owner.file())
-            .map_err(|_| invalid(Problem::InvalidRecord))?
-            != Some(result.binding.owner_nonce)
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    Ok(result)
-}
-pub(crate) fn reopen_legacy_source_owner(
-    prepared: &mut PreparedLegacyScope,
-    expected: &LegacyClosedVersion,
-    memory: &CleanupMemory,
-) -> Result<LegacySourceOwner, FixedControlError> {
-    if !prepared.binding.is_current()? {
-        return Err(invalid(Problem::Changed));
-    }
-    reopen_owner(&prepared.root, &prepared.paths, expected, false, memory)
-}
-pub(crate) fn reopen_legacy_staging_owner(
-    prepared: &mut PreparedLegacyStagingScope,
-    expected: &LegacyClosedVersion,
-    memory: &CleanupMemory,
-) -> Result<LegacySourceOwner, FixedControlError> {
-    if !prepared.binding.is_current()? {
-        return Err(invalid(Problem::Changed));
-    }
-    reopen_owner(&prepared.root, &prepared.paths, expected, true, memory)
-}
 impl LegacyClosedVersion {
     pub(crate) fn encode_checkpoint(&self, out: &mut [u8; 512]) {
         out.fill(0);
@@ -2528,56 +2386,6 @@ fn raw_coordination(
     locks::read_fixed_range(file, 0, &mut header)?;
     Ok(header)
 }
-impl LegacySourceOwner {
-    fn matches_current_files(
-        &self,
-        root: &RootedDirectory,
-        gate: &File,
-        state: &File,
-    ) -> Result<(), FixedControlError> {
-        for (name, file) in [("named state", state), ("retained state", &self.state_pin)] {
-            if let Err(error) = self.state_stamp.recheck(file) {
-                #[cfg(test)]
-                if std::env::var_os("CGRAPH_CLEANUP_TRACE").is_some() {
-                    eprintln!(
-                        "legacy {name} stamp failed at {}: expected {:?}, actual {:?}: {error:?}",
-                        self.state_path.display(),
-                        self.state_stamp,
-                        FixedFileStamp::capture(file, Kind::File)
-                    );
-                }
-                let _ = name;
-                return Err(error);
-            }
-        }
-        let owner_name = if self.staging {
-            STAGING_OWNER
-        } else if self.binding.kind == LegacyScopeKind::ManagedAdministration {
-            ADMIN_OWNER
-        } else {
-            OWNER
-        };
-        let named_owner = root.open_metadata_file(owner_name)?;
-        if FixedFileStamp::capture(&named_owner, Kind::File)?.identity() != self.binding.owner
-            || FixedFileStamp::capture(&self.gate_pin, Kind::File)?.identity() != self.binding.gate
-        {
-            return Err(invalid(Problem::Changed));
-        }
-        if root.identity() != self.binding.root
-            || FixedFileStamp::capture(gate, Kind::File)?.identity() != self.binding.gate
-            || FixedFileStamp::capture(self.owner.file(), Kind::File)?.identity()
-                != self.binding.owner
-            || raw_coordination(gate)? != self.gate_header
-            || raw_coordination(self.owner.file())? != self.owner_header
-            || self.owner.mode() != LockMode::Exclusive
-        {
-            return Err(invalid(Problem::Changed));
-        }
-        Ok(())
-    }
-}
-impl LegacySourceOwner {}
-
 impl PreparedLegacyScope {
     pub(crate) fn prepare_transition(
         &mut self,
