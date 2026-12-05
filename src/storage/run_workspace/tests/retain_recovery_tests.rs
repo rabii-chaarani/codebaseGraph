@@ -1,4 +1,7 @@
-use super::*;
+use super::{RunPhase, RunWorkspace};
+use crate::storage::locks::{try_open_locked_in_existing_parent, LockMode};
+use std::fs;
+
 #[test]
 fn retain_for_recovery_preserves_journal_and_payload_but_releases_actual_lease() {
     let root = std::env::temp_dir().join(format!(
