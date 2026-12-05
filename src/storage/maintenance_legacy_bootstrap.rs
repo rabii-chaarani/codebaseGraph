@@ -20,7 +20,12 @@ use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+mod cohort;
+mod cohort_scope;
 mod completion;
+
+pub(crate) use cohort::{observe_accepted_root_cohort_boxed, AcceptedLegacyRootCohort};
+use cohort_scope::digest as legacy_cohort_scope;
 
 pub(crate) use completion::{publish::finish_legacy_retirement, with_legacy_root_completion};
 #[derive(Clone, Copy)]
@@ -2385,117 +2390,6 @@ pub(crate) fn observe_legacy_staging_source_version(
     Ok(Some(observed_version(binding, record)))
 }
 
-fn legacy_cohort_scope(
-    target: &MaintenanceTarget,
-    store: &Path,
-    artifact: &Path,
-    memory: &CleanupMemory,
-) -> Result<[u8; 32], FixedControlError> {
-    let _floor = memory.reserve(8192).map_err(FixedControlError::Resource)?;
-    let configured = super::maintenance_projection::project_binding(target, memory)
-        .map_err(|_| invalid(Problem::InvalidRecord))?;
-    let mut scratch = FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(FixedControlError::Resource)?,
-    )?;
-    let mut hash = Sha256::new();
-    hash.update(b"CGLegacyRootCohortScope01");
-    for path in [
-        &target.repository_root,
-        &target.state_root,
-        &configured.storage,
-    ] {
-        hash.update(path.as_os_str().as_encoded_bytes());
-        hash.update([0]);
-    }
-    for path in [store, artifact] {
-        let file = locks::open_fixed_control(path, Kind::Directory, false, &mut scratch)?;
-        let identity = FixedFileStamp::capture(&file, Kind::Directory)?.identity();
-        let (a, b) = identity.fixed_words();
-        hash.update(a.to_le_bytes());
-        hash.update(b.to_le_bytes());
-    }
-    for identity in [configured.repository, configured.state] {
-        let (a, b) = identity.fixed_words();
-        hash.update(a.to_le_bytes());
-        hash.update(b.to_le_bytes());
-    }
-    hash.update(configured.config_path.as_os_str().as_encoded_bytes());
-    if let Some(stamp) = configured.config_stamp {
-        hash.update(stamp.binding_digest());
-    }
-    Ok(hash.finalize().into())
-}
-/// Only replay of genuine root-administration controls plus verified future-use
-/// coverage constructs this capability. It carries no payload origin or finality.
-pub(crate) struct AcceptedLegacyRootCohort {
-    target_binding: std::cell::RefCell<super::maintenance_budget::MemoryBox<PreparedTargetBinding>>,
-    gate_header: [u8; locks::COORDINATION_HEADER_BYTES],
-    owner_header: [u8; locks::COORDINATION_HEADER_BYTES],
-    artifact_identity: FileIdentity,
-    operator_generation: u64,
-    scope: [u8; 32],
-    binding: Binding,
-    record_stamp: FixedFileStamp,
-    cohort_stamp: FixedFileStamp,
-    scope_stamp: FixedFileStamp,
-    default_source: Option<super::maintenance_admission::LegacyConfirmationSource>,
-    root: PathBuf,
-    _root_pin: File,
-    _state_pin: File,
-    _artifact_pin: File,
-    _floor: MemoryReservation,
-}
-impl AcceptedLegacyRootCohort {
-    fn matches(
-        &self,
-        prepared: &PreparedLegacyScope,
-        memory: &CleanupMemory,
-    ) -> Result<bool, FixedControlError> {
-        if prepared.cohort_scope != self.scope
-            || prepared.entries[0].stamp.map(|s| s.identity()) != Some(self.binding.root)
-        {
-            return Ok(false);
-        }
-        self.current(memory)
-    }
-    fn current(&self, memory: &CleanupMemory) -> Result<bool, FixedControlError> {
-        let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
-        if !self.target_binding.borrow_mut().is_current()? {
-            return Ok(false);
-        }
-        let root = RootedDirectory::open_readonly_root(&self.root, self.binding.root)?;
-        let gate = locks::try_open_existing_locked(
-            &self.root.join(std::str::from_utf8(ADMIN_GATE).unwrap()),
-            LockMode::Shared,
-        )
-        .map_err(|_| invalid(Problem::Changed))?
-        .ok_or_else(|| invalid(Problem::Busy))?;
-        let gate_file = root.open_readonly_file(ADMIN_GATE)?;
-        let state = root.open_readonly_file(ADMIN_STATE)?;
-        self.record_stamp.recheck(&state)?;
-        self.record_stamp.recheck(&self._state_pin)?;
-        let owner = root.open_readonly_file(ADMIN_OWNER)?;
-        if FixedFileStamp::capture(&gate_file, Kind::File)?.identity() != self.binding.gate
-            || FixedFileStamp::capture(&owner, Kind::File)?.identity() != self.binding.owner
-            || gate.identity().map_err(|_| invalid(Problem::Changed))? != self.binding.gate
-            || raw_coordination(&gate_file)? != self.gate_header
-            || raw_coordination(&owner)? != self.owner_header
-        {
-            return Ok(false);
-        }
-        let artifact = root.open_directory_readonly(b"artifacts")?;
-        if artifact.identity() != self.artifact_identity {
-            return Ok(false);
-        }
-        self.cohort_stamp
-            .recheck(&artifact.open_readonly_file(b".use-cohort.json")?)?;
-        self.scope_stamp
-            .recheck(&artifact.open_readonly_file(b".publication.binding")?)?;
-        Ok(true)
-    }
-}
 // Preserve the existing value API for standalone callers; worker preparation
 // returns the charged opaque cohort directly without copying its raw Result.
 #[allow(dead_code)]
@@ -2508,121 +2402,6 @@ pub(crate) fn observe_accepted_root_cohort(
         .map(|cohort| cohort.map(super::maintenance_budget::MemoryBox::into_inner))
 }
 
-#[inline(never)]
-fn duplicate_cohort_binding_boxed(
-    binding: &PreparedTargetBinding,
-    memory: &CleanupMemory,
-) -> Result<super::maintenance_budget::MemoryBox<PreparedTargetBinding>, FixedControlError> {
-    let binding = binding.duplicate(memory)?;
-    super::maintenance_budget::MemoryBox::new(binding, memory).map_err(FixedControlError::Resource)
-}
-
-/// Same administrative enrollment-only observations, placed behind a charged
-/// owner before returning to any joined-worker preparation stage.
-#[inline(never)]
-pub(crate) fn observe_accepted_root_cohort_boxed(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    memory: &CleanupMemory,
-) -> Result<Option<super::maintenance_budget::MemoryBox<AcceptedLegacyRootCohort>>, FixedControlError>
-{
-    let floor = memory
-        .reserve(
-            std::mem::size_of::<AcceptedLegacyRootCohort>()
-                + 65536
-                + target.repository_root.as_os_str().as_encoded_bytes().len() * 16,
-        )
-        .map_err(FixedControlError::Resource)?;
-    let mut current = duplicate_cohort_binding_boxed(binding, memory)?;
-    if !current.is_current()? {
-        return Ok(None);
-    }
-    let configured = super::maintenance_projection::project_binding(target, memory)
-        .map_err(|_| invalid(Problem::InvalidRecord))?;
-    if configured.direct.is_some() {
-        return Ok(None);
-    }
-    let root_path = configured.storage;
-    let root = RootedDirectory::open_readonly_root(
-        &root_path,
-        locks::path_identity(&root_path).map_err(|_| invalid(Problem::Changed))?,
-    )?;
-    let state = match root.open_readonly_file(ADMIN_STATE) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    let gate = match root.open_readonly_file(ADMIN_GATE) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    let observed = match super::maintenance_legacy_guard::observe_files_named(
-        &root,
-        &gate,
-        &state,
-        ADMIN_OWNER,
-    ) {
-        Ok(o) => o,
-        Err(_) => return Ok(None),
-    };
-    if observed.binding.kind != LegacyScopeKind::ManagedAdministration
-        || observed.record.phase != LegacyPhase::Preparing
-    {
-        return Ok(None);
-    }
-    let artifact = root.open_directory_readonly(b"artifacts")?;
-    if artifact.identity() != observed.record.cache {
-        return Ok(None);
-    }
-    let scope = legacy_cohort_scope(target, &root_path, &root_path.join("artifacts"), memory)?;
-    if scope != observed.record.confirmation {
-        return Ok(None);
-    }
-    let layout = super::layout::managed::ManagedLayout::new(&root_path);
-    let domain = super::maintenance_ownership::ReferenceDomain::managed(&layout)
-        .map_err(|_| invalid(Problem::Changed))?;
-    if !matches!(
-        super::maintenance_ownership::observe_reference_epoch(&domain)
-            .map_err(|_| invalid(Problem::Changed))?,
-        super::maintenance_ownership::EpochObservation::Verified(_)
-    ) {
-        return Ok(None);
-    }
-    let cohort_stamp = FixedFileStamp::capture(
-        &artifact.open_readonly_file(b".use-cohort.json")?,
-        Kind::File,
-    )?;
-    let scope_stamp = FixedFileStamp::capture(
-        &artifact.open_readonly_file(b".publication.binding")?,
-        Kind::File,
-    )?;
-    super::maintenance_budget::MemoryBox::new(
-        AcceptedLegacyRootCohort {
-            target_binding: std::cell::RefCell::new(duplicate_cohort_binding_boxed(
-                binding, memory,
-            )?),
-            gate_header: raw_coordination(&gate)?,
-            owner_header: raw_coordination(&root.open_readonly_file(ADMIN_OWNER)?)?,
-            artifact_identity: artifact.identity(),
-            operator_generation: observed.record.operator_generation,
-            scope,
-            binding: observed.binding,
-            record_stamp: observed.state_stamp,
-            cohort_stamp,
-            scope_stamp,
-            default_source: observed.record.root_default_source,
-            root: root_path,
-            _root_pin: root.pin_handle()?,
-            _state_pin: state,
-            _artifact_pin: artifact.pin_handle()?,
-            _floor: floor,
-        },
-        memory,
-    )
-    .map(Some)
-    .map_err(FixedControlError::Resource)
-}
 pub(crate) fn with_legacy_enrollment<R>(
     prepared: &mut PreparedLegacyScope,
     confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
