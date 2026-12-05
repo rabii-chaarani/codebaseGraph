@@ -30,18 +30,20 @@ pub(super) fn retain_job(
     inputs: &mut Option<SourceFiles>,
     state: &mut SelectedBackupAssociationState,
 ) -> Result<(), FixedControlError> {
+    let scope = &request.scope;
+    let memory = request.memory;
     if state.job.is_none()
         && state
             .transport
             .as_ref()
             .is_none_or(|transport| transport.completed.is_none())
     {
-        initialize::create(request, observed, inputs, state)?;
+        initialize::create(scope, observed, inputs, state, memory)?;
     } else {
-        retained::check(request, inputs.take(), state)?;
+        retained::check(scope, inputs.take(), state)?;
     }
-    if let (Some(job), Some(owner)) = (state.job.as_mut(), request.owner) {
-        job.authorize_closed_source(owner, request.memory)
+    if let (Some(job), Some(owner)) = (state.job.as_mut(), scope.owner) {
+        job.authorize_closed_source(owner, memory)
             .map_err(association_error)?;
     }
     Ok(())

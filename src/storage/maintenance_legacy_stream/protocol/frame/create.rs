@@ -18,8 +18,8 @@ impl LegacyStreamFrame {
         let _floor = memory.reserve(8192).map_err(FixedControlError::Resource)?;
         let len = length(payload.len())?;
         kind.validate(payload)?;
-        let mut bytes = reserve(memory, len)?;
-        let digest = image::encode(
+        let mut bytes = reserve(memory, len, std::mem::size_of::<Self>())?;
+        let link = image::encode(
             bytes.as_mut_slice(),
             kind.byte(),
             context,
@@ -27,13 +27,6 @@ impl LegacyStreamFrame {
             previous,
             payload,
         );
-        Ok(Self {
-            bytes,
-            kind,
-            sequence,
-            context,
-            previous,
-            digest,
-        })
+        Ok(Self { bytes, kind, link })
     }
 }

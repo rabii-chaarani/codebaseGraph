@@ -13,7 +13,7 @@ impl ReplayLegacyCertificates for LegacyStreamReplay<'_> {
         memory: &CleanupMemory,
         emit: &mut dyn FnMut(LegacyCacheCertificate) -> Result<(), LegacyIssue>,
     ) -> Result<(), LegacyIssue> {
-        if self.header.identity.is_staging() {
+        if self.state.identity.is_staging() {
             return Err(LegacyIssue::Unknown);
         }
         let mut consumer = None;

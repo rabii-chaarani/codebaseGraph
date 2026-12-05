@@ -15,7 +15,8 @@ pub(super) fn observe(
     state: &mut SelectedBackupAssociationState,
 ) -> Result<StreamSource, FixedControlError> {
     match inputs {
-        Some(files) => fresh::observe(request, files),
-        None => parked::observe(request, state),
+        Some(files) => fresh::observe(&request.scope, files, request.memory),
+        None => parked::check(&request.scope, state, request.memory, request.cancel)
+            .map(|transport| transport.source),
     }
 }

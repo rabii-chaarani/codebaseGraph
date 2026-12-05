@@ -6,6 +6,7 @@ use crate::storage::maintenance_legacy_stream::association::prepare::observed::O
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
 use crate::storage::maintenance_legacy_stream::association::state::AssociationTransportState;
+use crate::storage::maintenance_legacy_stream::protocol::header::identity;
 use crate::storage::maintenance_legacy_stream::step::action::LegacyStreamAction;
 
 #[inline(never)]
@@ -17,28 +18,25 @@ pub(super) fn next(
     let transport = transport.ok_or(FixedControlError::Invalid(
         FixedControlProblem::InvalidRecord,
     ))?;
-    let action = match observed.header.as_deref() {
-        None => start::prepare(
-            &observed.metadata,
-            &observed.scope,
-            observed.source,
-            transport.context,
+    let action = match observed.state.as_deref() {
+        None => LegacyStreamAction::start(
+            start::cursor(&observed.metadata, &observed.scope)?.encode(),
+            identity::association(observed.source, transport.context),
+            memory,
         )?,
-        Some(header) if transport.has_completed() => cleanup(header.resetting(), header.done()),
-        Some(header) if transport.pending.is_some() => frame::prepare(header, transport, memory)?,
+        Some(state) if transport.has_completed() => {
+            if state.intent.resetting() {
+                LegacyStreamAction::FinishReset
+            } else if state.intent.done() {
+                LegacyStreamAction::BeginReset
+            } else {
+                LegacyStreamAction::Done
+            }
+        }
+        Some(state) if transport.pending.is_some() => frame::prepare(state, transport, memory)?,
         _ => return Ok(None),
     };
     MemoryBox::new(action, memory)
         .map(Some)
         .map_err(FixedControlError::Resource)
-}
-
-fn cleanup(resetting: bool, done: bool) -> LegacyStreamAction {
-    if resetting {
-        LegacyStreamAction::FinishReset
-    } else if done {
-        LegacyStreamAction::BeginReset
-    } else {
-        LegacyStreamAction::Done
-    }
 }

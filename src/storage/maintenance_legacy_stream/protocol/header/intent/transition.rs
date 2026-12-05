@@ -1,13 +1,11 @@
-use super::{LegacyFrameKind, Phase, StreamIntent};
-use crate::storage::maintenance_legacy_stream::protocol::frame::view::link::FrameLink;
+use super::{FrameFingerprint, Phase, StreamIntent};
+use crate::storage::maintenance_legacy_stream::protocol::frame::fingerprint;
 
 impl StreamIntent {
     pub(in crate::storage::maintenance_legacy_stream) fn start() -> Self {
         Self {
             phase: Phase::Running,
-            kind: LegacyFrameKind::CacheCertificate,
-            len: 0,
-            digest: [0; 32],
+            frame: fingerprint::before_append(),
         }
     }
 
@@ -15,20 +13,14 @@ impl StreamIntent {
         self.phase = Phase::Running;
     }
 
-    pub(in crate::storage::maintenance_legacy_stream) fn begin(
-        &mut self,
-        kind: LegacyFrameKind,
-        link: FrameLink,
-    ) {
+    pub(in crate::storage::maintenance_legacy_stream) fn begin(&mut self, frame: FrameFingerprint) {
         self.phase = Phase::AppendIntent;
-        self.kind = kind;
-        self.len = link.length;
-        self.digest = link.digest;
+        self.frame = frame;
     }
 
     pub(in crate::storage::maintenance_legacy_stream) fn clear_pending(&mut self) {
-        self.len = 0;
-        self.digest = [0; 32];
+        self.frame.len = 0;
+        self.frame.digest = [0; 32];
     }
 
     pub(in crate::storage::maintenance_legacy_stream) fn await_checkpoint(&mut self) {
@@ -37,5 +29,10 @@ impl StreamIntent {
 
     pub(in crate::storage::maintenance_legacy_stream) fn begin_reset(&mut self) {
         self.phase = Phase::ResetIntent;
+    }
+
+    pub(in crate::storage::maintenance_legacy_stream) fn restore_association_done(&mut self) {
+        self.phase = Phase::Done;
+        self.frame = fingerprint::after_association();
     }
 }

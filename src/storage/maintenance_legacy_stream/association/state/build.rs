@@ -1,16 +1,16 @@
+use super::AssociationTransportState;
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_legacy_stream::association::state::AssociationTransportState;
-use crate::storage::maintenance_legacy_stream::source::StreamSource;
+use crate::storage::maintenance_legacy_stream::association::prepare::observed::Observed;
 
 impl AssociationTransportState {
     pub(in crate::storage::maintenance_legacy_stream::association) fn new(
-        source: StreamSource,
+        observed: &Observed,
         context: [u8; 32],
         memory: &CleanupMemory,
     ) -> Result<Self, FixedControlError> {
         Ok(Self {
-            source,
+            source: observed.source,
             context,
             pending: None,
             checkpoint: None,

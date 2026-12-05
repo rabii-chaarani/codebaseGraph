@@ -1,16 +1,11 @@
 mod apply;
 
-use crate::storage::maintenance_legacy_stream::protocol::frame::record::LegacyStreamFrame;
+use crate::storage::maintenance_budget::ReservedBytes;
 
 pub(in crate::storage::maintenance_legacy_stream::step) enum StreamEffect {
     None,
-    Append {
-        offset: u64,
-        frame: LegacyStreamFrame,
-    },
-    Reset {
-        offset: u64,
-    },
+    Append { offset: u64, wire: ReservedBytes },
+    Reset { offset: u64 },
 }
 
 impl StreamEffect {

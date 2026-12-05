@@ -739,12 +739,14 @@ fn prepare_association_job(
     }
     let request = stream::AssociationRequest {
         target,
-        domain,
-        expected,
-        artifact_root_path: job.scope.artifact_root(),
-        repository_root: &target.repository_root,
-        owner: job.owner.as_ref(),
-        backup: None,
+        scope: stream::association::context::AssociationScope {
+            domain,
+            expected,
+            artifact_root_path: job.scope.artifact_root(),
+            repository_root: &target.repository_root,
+            owner: job.owner.as_ref(),
+            backup: None,
+        },
         memory,
         cancel,
     };

@@ -8,7 +8,12 @@ impl AssociationRequest<'_> {
         &self,
     ) -> Result<RootOriginBinding, FixedControlError> {
         self.require_running()?;
-        let prepared = prepare_canonical(self.target, self.domain, self.expected, self.memory)?;
+        let prepared = prepare_canonical(
+            self.target,
+            self.scope.domain,
+            self.scope.expected,
+            self.memory,
+        )?;
         Ok(prepared.origin_scope())
     }
 
@@ -26,7 +31,7 @@ impl AssociationRequest<'_> {
     pub(in crate::storage::maintenance_legacy_stream::association) fn require_current_owner(
         &self,
     ) -> Result<(), FixedControlError> {
-        if let Some(owner) = self.owner {
+        if let Some(owner) = self.scope.owner {
             if !owner.is_current(self.memory)? {
                 return Err(FixedControlError::Invalid(
                     FixedControlProblem::InvalidRecord,

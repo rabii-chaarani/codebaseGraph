@@ -7,11 +7,11 @@ mod staging;
 
 use crate::storage::maintenance_admission::PreparedPrivateMetadata;
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryReservation};
-use crate::storage::maintenance_legacy_stream::protocol::header::record::LegacyStreamHeader;
+use crate::storage::maintenance_legacy_stream::protocol::state::StreamState;
 
 pub(crate) struct LegacyStreamReplay<'a> {
     metadata: &'a PreparedPrivateMetadata,
-    header: LegacyStreamHeader,
+    state: StreamState,
     memory: &'a CleanupMemory,
     _floor: MemoryReservation,
 }

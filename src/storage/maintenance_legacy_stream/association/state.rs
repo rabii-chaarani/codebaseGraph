@@ -7,6 +7,8 @@ use crate::storage::maintenance_legacy_association::{LegacyCacheCertificate, Leg
 use crate::storage::maintenance_legacy_stream::source::StreamSource;
 use result::AssociationComplete;
 
+/// Carries the producer's pending certificate and completion handles until
+/// the matching durable stream step commits.
 pub(in crate::storage) struct AssociationTransportState {
     pub(super) source: StreamSource,
     pub(super) context: [u8; 32],

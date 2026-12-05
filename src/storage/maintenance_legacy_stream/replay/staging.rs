@@ -11,10 +11,16 @@ impl ReplayStagingCertificates for LegacyStreamReplay<'_> {
         &self,
         emit: &mut dyn FnMut(StagingReplayEvent) -> Result<(), StagingIssue>,
     ) -> Result<(), StagingIssue> {
-        if !self.header.identity.is_staging() {
+        if !self.state.identity.is_staging() {
             return Err(StagingIssue::Unknown);
         }
-        let mut visits = visits::Visits::new(self, emit);
+        let mut visits = visits::Visits::new(
+            self.metadata,
+            self.memory,
+            self.state.identity.context,
+            self.state.identity.source.digest(),
+            emit,
+        );
         let result = self.scan_committed(self.memory, &mut |offset, link, frame| {
             visits.accept(offset, link, frame)
         });

@@ -927,12 +927,7 @@ fn continue_staging_work(
         .ok_or_else(invalid)?
         .encode();
         drop(metadata);
-        let action = stream::LegacyStreamAction::Start {
-            cursor,
-            source: original,
-            context: original.context_digest(),
-            kind: stream::LegacyStreamKind::Staging,
-        };
+        let action = stream::LegacyStreamAction::start_staging(cursor, original, memory)?;
         return staging_work(
             job,
             StagingAction::Stream(staging_step(target, &scope, action, memory)?),

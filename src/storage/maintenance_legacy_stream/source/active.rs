@@ -1,4 +1,5 @@
 mod capture;
+mod checkpoint;
 mod wire;
 
 use crate::storage::locks::{FileIdentity, FixedFileStamp};

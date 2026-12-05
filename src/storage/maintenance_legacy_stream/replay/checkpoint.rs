@@ -7,20 +7,15 @@ use crate::storage::maintenance_legacy_stream::replay::LegacyStreamReplay;
 
 impl LegacyStreamReplay<'_> {
     pub(crate) fn checkpoint(&self) -> Result<ReservedBytes, FixedControlError> {
-        if self.header.checkpoint.len == 0 {
+        if self.state.checkpoint.len == 0 {
             return Err(FixedControlError::Invalid(
                 FixedControlProblem::InvalidRecord,
             ));
         }
-        let frame = LegacyStreamFrame::read(
-            self.metadata,
-            self.header.checkpoint.offset,
-            self.header.extent.committed.offset,
-            self.memory,
-        )?;
+        let frame = self.read_checkpoint()?;
         if !frame.kind.checkpoint()
-            || frame.context != self.header.identity.context
-            || frame.payload().len() as u64 != self.header.checkpoint.len
+            || frame.link().context != self.state.identity.context
+            || frame.payload().len() as u64 != self.state.checkpoint.len
         {
             return Err(FixedControlError::Invalid(
                 FixedControlProblem::InvalidRecord,
@@ -34,5 +29,14 @@ impl LegacyStreamReplay<'_> {
             .map_err(FixedControlError::Resource)?;
         bytes.as_mut_slice().copy_from_slice(frame.payload());
         Ok(bytes)
+    }
+
+    fn read_checkpoint(&self) -> Result<LegacyStreamFrame, FixedControlError> {
+        LegacyStreamFrame::read(
+            self.metadata,
+            self.state.checkpoint.offset,
+            self.state.extent.committed.offset,
+            self.memory,
+        )
     }
 }

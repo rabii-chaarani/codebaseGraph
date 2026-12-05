@@ -11,12 +11,15 @@ use crate::storage::maintenance_legacy_stream::protocol::header::extent::StreamE
 
 use crate::storage::maintenance_legacy_stream::protocol::position::StreamPosition;
 
+pub(super) type FrameVisitor<'a> =
+    dyn FnMut(u64, FrameLink, FramePayload<'_>) -> Result<(), FixedControlError> + 'a;
+
 pub(super) fn scan(
     metadata: &PreparedPrivateMetadata,
     context: [u8; 32],
     committed: StreamPosition,
     memory: &CleanupMemory,
-    emit: &mut dyn FnMut(u64, FrameLink, FramePayload<'_>) -> Result<(), FixedControlError>,
+    emit: &mut FrameVisitor<'_>,
 ) -> Result<(), FixedControlError> {
     let end = committed.offset;
     let mut cursor = StreamPosition::default();

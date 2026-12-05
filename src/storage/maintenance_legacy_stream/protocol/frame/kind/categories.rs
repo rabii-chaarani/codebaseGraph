@@ -4,6 +4,9 @@ impl LegacyFrameKind {
     pub(in crate::storage::maintenance_legacy_stream) fn is_cache_certificate(self) -> bool {
         self == Self::CacheCertificate
     }
+    pub(in crate::storage::maintenance_legacy_stream) fn is_association_checkpoint(self) -> bool {
+        self == Self::AssociationCheckpoint
+    }
     pub(in crate::storage::maintenance_legacy_stream) fn is_native_cohort(self) -> bool {
         self == Self::NativeCohort
     }

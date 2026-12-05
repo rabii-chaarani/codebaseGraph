@@ -3,23 +3,22 @@ mod completed;
 pub(super) use completed::require_complete;
 
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance_legacy_stream::association::context::AssociationRequest;
-use crate::storage::maintenance_legacy_stream::source::StreamSource;
+use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance_legacy_bootstrap::{LegacyClosedVersion, LegacySourceOwner};
 
 pub(super) fn require_owner(
-    request: &AssociationRequest<'_>,
-    source: StreamSource,
+    owner: Option<&LegacySourceOwner>,
+    closed_source: Option<LegacyClosedVersion>,
+    memory: &CleanupMemory,
 ) -> Result<(), FixedControlError> {
     let invalid = || FixedControlError::Invalid(FixedControlProblem::InvalidRecord);
-    match (source, request.owner) {
-        (StreamSource::Closed(original), Some(owner)) => {
-            if !owner.is_current(request.memory)?
-                || !owner.closed_version().same_job_source(&original)
-            {
+    match (closed_source, owner) {
+        (Some(original), Some(owner)) => {
+            if !owner.is_current(memory)? || !owner.closed_version().same_job_source(&original) {
                 return Err(invalid());
             }
         }
-        (StreamSource::Active(_), None) => {}
+        (None, None) => {}
         _ => return Err(invalid()),
     }
     Ok(())

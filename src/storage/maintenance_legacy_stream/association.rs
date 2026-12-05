@@ -1,4 +1,4 @@
-mod context;
+pub(in crate::storage) mod context;
 mod prepare;
 mod producer;
 mod source;
