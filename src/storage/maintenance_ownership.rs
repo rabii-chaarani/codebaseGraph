@@ -3258,7 +3258,6 @@ pub(crate) trait AdministrativeCoverageAuthority:
     fn proposed_artifact_incarnation(&self) -> [u8; 32];
     fn is_administrative(&self) -> bool;
 }
-#[path = "maintenance_legacy_coverage.rs"]
 mod legacy_coverage;
 pub(crate) use legacy_coverage::{prepare_legacy_coverage, PreparedLegacyCoverage};
 

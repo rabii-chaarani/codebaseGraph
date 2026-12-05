@@ -1,4 +1,16 @@
-use super::*;
+use super::{
+    images::object_image,
+    ledger::Ledger,
+    names::{destination, NAMES},
+    COUNT, LEDGER,
+};
+use crate::storage::layout::managed::ManagedLayout;
+use crate::storage::locks::{self, path_identity, FileIdentity, RootedDirectory};
+use crate::storage::maintenance_ownership::legacy_coverage::ledger::identity::LedgerBinding;
+use crate::storage::maintenance_ownership::ReferenceDomain;
+use sha2::{Digest, Sha256};
+use std::path::PathBuf;
+
 use std::io::{Seek, SeekFrom, Write};
 
 struct Fixture(PathBuf);
@@ -42,13 +54,15 @@ fn staged_generation_gate_authenticates_each_restart_prefix_until_activation() {
         .unwrap();
     let domain = ReferenceDomain::managed(&layout).unwrap();
     let mut ledger = Ledger {
-        managed: managed.identity(),
-        artifact: root.identity(),
-        writer: domain.scope.writer,
-        coordination: locks::file_identity(&use_file).unwrap(),
-        nonce,
+        binding: LedgerBinding {
+            managed: managed.identity(),
+            artifact: root.identity(),
+            writer: domain.scope.writer,
+            coordination: locks::file_identity(&use_file).unwrap(),
+            nonce,
+            scope: Sha256::digest(serde_json::to_vec(&domain.scope).unwrap()).into(),
+        },
         operation,
-        scope: Sha256::digest(serde_json::to_vec(&domain.scope).unwrap()).into(),
         index: 0,
         ids: [FileIdentity::from_fixed_words(0, 0); COUNT],
     };
