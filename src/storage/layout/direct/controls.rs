@@ -2,13 +2,15 @@ use super::DirectLayout;
 use std::path::PathBuf;
 
 mod workspace;
+mod writer;
 
 pub(crate) use workspace::DirectWorkerPaths;
+pub(in crate::storage) use writer::writer_lock_path;
 
 // All coordination paths share the same fingerprint but identify distinct roles.
 impl DirectLayout {
     pub(crate) fn writer_lock_path(&self) -> PathBuf {
-        self.destination_lock_path("publish")
+        writer_lock_path(self.db_path(), self.manifest_path())
     }
 
     pub(crate) fn refresh_lock_path(&self) -> PathBuf {
