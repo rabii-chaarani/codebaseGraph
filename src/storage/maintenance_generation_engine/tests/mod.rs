@@ -1,4 +1,11 @@
+use super::control::{Control, LEAF_INTENT};
 use super::*;
+use crate::storage::inventory::MaintenanceTarget;
+use crate::storage::locks::{self, FixedControlError, FixedControlProblem};
+use crate::storage::maintenance::MaintenanceCursor;
+use crate::storage::maintenance_admission::{self as admission, RootOriginBinding};
+use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
+use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceEpoch};
 fn observed_epoch(domain: &ReferenceDomain) -> ReferenceEpoch {
     match super::super::maintenance_ownership::observe_reference_epoch(domain).unwrap() {
         super::super::maintenance_ownership::EpochObservation::Verified(epoch) => epoch,
