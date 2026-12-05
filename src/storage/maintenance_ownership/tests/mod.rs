@@ -1,6 +1,10 @@
 use super::*;
+
+mod canonical_epoch;
+
 use crate::storage::direct::DirectStore;
 use crate::storage::managed::ManagedStore;
+use canonical_epoch::with_canonical_epoch_advance;
 use std::time::{Duration, Instant};
 
 struct Fixture {
