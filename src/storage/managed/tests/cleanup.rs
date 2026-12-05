@@ -3,9 +3,10 @@
 
 use super::faults::{managed_fault, ManagedFault};
 use super::generation::{
-    ensure_directory_without_symlinks, unix_time_ms, GenerationRetirement, MANAGED_SCHEMA_VERSION,
+    bundle::ensure_directory_without_symlinks, unix_time_ms, GenerationRetirement,
+    MANAGED_SCHEMA_VERSION,
 };
-use super::publication::RunResolution;
+use super::publication::transaction::RunResolution;
 use super::recovery::RecoveryMode;
 use super::reports::{
     ManagedCleanupReport, ManagedJanitorReport, ManagedJanitorStage, ManagedReconciliation,
