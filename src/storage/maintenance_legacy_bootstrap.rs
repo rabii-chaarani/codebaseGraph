@@ -27,6 +27,7 @@ mod completion;
 mod source_observation;
 mod source_owner;
 mod source_preparation;
+mod staging_enrollment;
 mod staging_scope;
 
 pub(crate) use closed_effect::{with_closed_source, with_closed_staging_source};
@@ -1309,251 +1310,6 @@ pub(crate) fn prepare_legacy_staging_scope(
         .map(super::maintenance_budget::MemoryBox::into_inner)
 }
 
-fn with_legacy_staging_enrollment_inner<R>(
-    prepared: &mut PreparedLegacyStagingScope,
-    confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
-    cohort: Option<&AcceptedLegacyRootCohort>,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyStagingEnrollmentAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
-) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    if prepared.publication_recovery_pending() {
-        prepared.recover_publication(None, grant, memory)?;
-        prepared.enrollment_waiting = true;
-        return Err(invalid(Problem::Busy));
-    }
-    if let Some(cohort) = cohort {
-        if prepared.cohort_scope != cohort.scope || !cohort.current(memory)? {
-            return Err(invalid(Problem::Changed));
-        }
-    }
-    grant.check()?;
-    if !prepared.binding.is_current()?
-        || confirmation.is_some_and(|c| c.binding_digest() != prepared.binding.digest())
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    let floor = memory
-        .reserve(
-            std::mem::size_of::<LegacySourceOwner>()
-                + 24576
-                + prepared.root.as_os_str().as_encoded_bytes().len() * 4,
-        )
-        .map_err(FixedControlError::Resource)?;
-    let root = RootedDirectory::open_fixed(
-        &prepared.root,
-        prepared.root_stamp.identity(),
-        true,
-        &mut prepared.scratch,
-    )?;
-    let staging = RootedDirectory::open_fixed(
-        &prepared.staging,
-        prepared.staging_stamp.identity(),
-        true,
-        &mut prepared.scratch,
-    )?;
-    let gate_entry = Entry::capture(&prepared.paths[0], Kind::File, true, &mut prepared.scratch)?;
-    let state_entry = Entry::capture(&prepared.paths[1], Kind::File, true, &mut prepared.scratch)?;
-    let owner_entry = Entry::capture(&prepared.paths[2], Kind::File, true, &mut prepared.scratch)?;
-    if (state_entry.stamp.is_none() || owner_entry.stamp.is_none())
-        && confirmation.is_none()
-        && cohort.is_none()
-    {
-        return Err(invalid(Problem::InvalidRecord));
-    }
-    let (gate, created) = lock_entry(
-        &prepared.paths[0],
-        gate_entry,
-        &root,
-        &mut prepared.scratch,
-        grant,
-    )?;
-    if created {
-        init_coordination(gate.file(), &prepared.coordination[0], grant)?;
-    }
-    if raw_coordination(gate.file())? != prepared.coordination[0] {
-        return Err(invalid(Problem::Changed));
-    }
-    let nonce = prepared.nonce;
-    let (owner, created) = lock_entry(
-        &prepared.paths[2],
-        owner_entry,
-        &root,
-        &mut prepared.scratch,
-        grant,
-    )?;
-    if created {
-        init_owner_coordination(owner.file(), &prepared.coordination[1], grant)?;
-    }
-    if raw_coordination(owner.file())? != prepared.coordination[1] {
-        return Err(invalid(Problem::Changed));
-    }
-    let owner_nonce = prepared.owner_nonce;
-    grant.take_entry()?;
-    let (state, created) = match state_entry.stamp {
-        Some(stamp) => {
-            let file = locks::open_fixed_control(
-                &prepared.paths[1],
-                Kind::File,
-                true,
-                &mut prepared.scratch,
-            )?;
-            stamp.recheck(&file)?;
-            (file, false)
-        }
-        None => (root.create_new(STAGING_STATE)?, true),
-    };
-    let mut cache = [0; 256];
-    cache[..14].copy_from_slice(b"native-staging");
-    let expected = Binding {
-        kind: LegacyScopeKind::NativeStaging,
-        root: root.identity(),
-        gate: FixedFileStamp::capture(gate.file(), Kind::File)?.identity(),
-        state: FixedFileStamp::capture(&state, Kind::File)?.identity(),
-        owner: FixedFileStamp::capture(owner.file(), Kind::File)?.identity(),
-        nonce,
-        owner_nonce,
-        key: [0; 64],
-        database: [0; 256],
-        database_len: 0,
-        cache,
-        cache_len: 14,
-        repository: prepared.repository,
-    };
-    let (binding, mut record, mut commit) = if created {
-        if confirmation.is_none() && cohort.is_none() {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        let record = Record {
-            phase: LegacyPhase::Active,
-            version: 1,
-            member: staging.identity(),
-            database: None,
-            manifest: None,
-            cache: staging.identity(),
-            root_use: expected.gate,
-            confirmation: prepared.binding.digest(),
-            job: prepared.job,
-            member_name: [0; 128],
-            member_len: 0,
-            freeze_cache: false,
-            operator_generation: confirmation
-                .map(|c| c.generation())
-                .unwrap_or_else(|| cohort.map(|c| c.operator_generation).unwrap_or(0)),
-            operator_pending: true,
-            pending_source_stamp: Some(prepared.staging_stamp),
-            root_default_source: None,
-        };
-        let birth = prepared
-            .birth
-            .as_mut()
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-        if let Some(confirmation) = confirmation {
-            if birth.capsule.mode != 1
-                || birth.capsule.permission.operator_generation != confirmation.generation()
-            {
-                return Err(invalid(Problem::Changed));
-            }
-        } else if cohort.is_none() || birth.capsule.mode != 2 {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        birth.publish_created(&root, &state, expected, record, grant)?;
-        return Err(invalid(Problem::Busy));
-    } else if prepared.observation.is_none() {
-        let birth = prepared
-            .birth
-            .as_mut()
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-        if birth.capsule.mode == 1 {
-            if birth.capsule.permission.confirmation != prepared.binding.digest() {
-                return Err(invalid(Problem::Changed));
-            }
-        } else if birth.capsule.mode != 2 || cohort.is_none() {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        birth.promote(&root, &state, gate.file(), owner.file(), grant)?;
-        return Err(invalid(Problem::Busy));
-    } else {
-        let o = prepared
-            .observation
-            .as_ref()
-            .ok_or_else(|| invalid(Problem::Changed))?
-            .verify(&root, gate.file(), owner.file(), &state)?;
-        if o.binding != expected
-            || o.record.member != staging.identity()
-            || o.record.database.is_some()
-            || o.record.manifest.is_some()
-        {
-            return Err(invalid(Problem::Changed));
-        }
-        (o.binding, o.record, o.commit)
-    };
-    if record.phase == LegacyPhase::Active
-        && record.operator_pending
-        && confirmation.is_none()
-        && record.pending_source_stamp != Some(prepared.staging_stamp)
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    if record.phase == LegacyPhase::Active {
-        if confirmation.is_none()
-            && cohort.is_none()
-            && (!record.operator_pending || record.confirmation != prepared.binding.digest())
-        {
-            return Err(invalid(Problem::InvalidRecord));
-        }
-        if let Some(confirmation) = confirmation {
-            record.operator_generation = confirmation.generation();
-            record.confirmation = prepared.binding.digest();
-        }
-        record.operator_pending = false;
-        record.pending_source_stamp = None;
-        record.phase = LegacyPhase::Preparing;
-        record.version = record
-            .version
-            .checked_add(1)
-            .ok_or_else(|| invalid(Problem::InvalidRecord))?;
-        record.job = prepared.job;
-        let Some(publication) = prepared.publication.as_ref() else {
-            prepared.enrollment_waiting = true;
-            return Err(invalid(Problem::Busy));
-        };
-        commit = publication.publish(&state, binding, commit, record, grant)?;
-    } else if record.phase != LegacyPhase::Preparing {
-        return Err(invalid(Problem::Busy));
-    }
-    let owner = LegacySourceOwner {
-        state_stamp: FixedFileStamp::capture(&state, Kind::File)?,
-        state_pin: state.try_clone()?,
-        gate_pin: gate.file().try_clone()?,
-        gate_header: raw_coordination(gate.file())?,
-        artifact_header: prepared.coordination[2],
-        owner_header: raw_coordination(owner.file())?,
-        commit,
-        owner,
-        staging: true,
-        pending_publication: false,
-        _root_pin: root.pin_handle()?,
-        binding,
-        record,
-        state_path: prepared.paths[1].clone(),
-        gate_path: prepared.paths[0].clone(),
-        _floor: floor,
-    };
-    let authority = LegacyStagingEnrollmentAuthority {
-        root: &root,
-        staging: &staging,
-        _gate: &gate,
-        version: owner.closed_version(),
-    };
-    let result = apply(&authority, grant)?;
-    let _ = commit;
-    Ok((result, owner))
-}
-
 #[cfg(test)]
 pub(crate) fn abort_legacy_staging_preparation(
     prepared: &mut PreparedLegacyStagingScope,
@@ -1884,7 +1640,7 @@ pub(crate) fn with_legacy_staging_enrollment<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    with_legacy_staging_enrollment_inner(prepared, confirmation, None, grant, memory, apply)
+    staging_enrollment::enroll(prepared, confirmation, None, grant, memory, apply)
 }
 pub(crate) fn with_legacy_staging_enrollment_in_cohort<R>(
     prepared: &mut PreparedLegacyStagingScope,
@@ -1896,7 +1652,7 @@ pub(crate) fn with_legacy_staging_enrollment_in_cohort<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
-    with_legacy_staging_enrollment_inner(prepared, None, Some(cohort), grant, memory, apply)
+    staging_enrollment::enroll(prepared, None, Some(cohort), grant, memory, apply)
 }
 
 pub(crate) fn finish_legacy_staging_cohort(
