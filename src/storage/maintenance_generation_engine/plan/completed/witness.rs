@@ -1,5 +1,4 @@
 use crate::storage::maintenance_budget::MemoryBox;
-use crate::storage::maintenance_generation_gate::Origin;
 use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
 use super::record::Record;
@@ -12,5 +11,6 @@ pub(in crate::storage::maintenance_generation_engine::plan::completed) struct Ve
     pub(in crate::storage::maintenance_generation_engine::plan::completed) record: Record,
     pub(in crate::storage::maintenance_generation_engine::plan::completed) proof:
         MemoryBox<[u8; GENERATION_PROOF_BYTES]>,
-    pub(in crate::storage::maintenance_generation_engine::plan::completed) origin: Origin,
+    pub(in crate::storage::maintenance_generation_engine::plan::completed) generation: [u8; 128],
+    pub(in crate::storage::maintenance_generation_engine::plan::completed) generation_len: u8,
 }

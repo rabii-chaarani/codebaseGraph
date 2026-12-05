@@ -5,7 +5,7 @@ use super::{
     controls::{selector, slot},
     Error, FileIdentity, Ledger, ReferenceDomain,
 };
-use crate::storage::maintenance_generation_gate::legacy_bootstrap_idle_image;
+use crate::storage::maintenance_generation_gate::gate::state::legacy_bootstrap_idle_image;
 
 pub(super) fn image(
     domain: &ReferenceDomain,

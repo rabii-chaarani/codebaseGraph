@@ -1,5 +1,5 @@
 use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance_generation_gate::component;
+use crate::storage::maintenance_generation_gate::names::component::component;
 
 use super::invalid_wire;
 

@@ -1,6 +1,6 @@
 use crate::storage::maintenance_admission::PreparedPrivateMetadata;
 use crate::storage::maintenance_budget::MemoryBox;
-use crate::storage::maintenance_generation_gate::Origin;
+use crate::storage::maintenance_generation_gate::receipts::origin::model::Origin;
 use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
 use super::super::super::super::control::Control;

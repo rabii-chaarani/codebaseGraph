@@ -7,6 +7,7 @@ use super::locks::{
 use super::maintenance_admission::{prepare_canonical, PreparedTargetBinding};
 use super::maintenance_budget::{CleanupMemory, MemoryBox, MemoryReservation, MutationGrant};
 use super::maintenance_candidate::CandidateReport;
+use super::maintenance_generation_gate::receipts::origin::format::ORIGIN_NAME;
 use super::maintenance_legacy_bootstrap::{
     self as source, LegacyClosedVersion, LegacyScope, LegacySourceOwner, PreparedLegacyScope,
 };
@@ -1506,12 +1507,7 @@ fn discover_operator_interest(
         };
         let database = member.open_readonly_file(b"graph.ldb").is_ok();
         let manifest = member.open_readonly_file(b"manifest.json").is_ok();
-        if database
-            && manifest
-            && member
-                .open_readonly_file(super::maintenance_generation_gate::ORIGIN_NAME)
-                .is_err()
-        {
+        if database && manifest && member.open_readonly_file(ORIGIN_NAME).is_err() {
             found = true;
         }
         Ok(())

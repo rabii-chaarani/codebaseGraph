@@ -1,9 +1,8 @@
 use crate::error::NativeError;
 use crate::storage::layout::generation::GenerationPaths;
 use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_generation_gate::{
-    observe_generation_disposition, GenerationDisposition,
-};
+use crate::storage::maintenance_generation_gate::receipts::disposition::observe_generation_disposition;
+use crate::storage::maintenance_generation_gate::receipts::disposition::GenerationDisposition;
 use crate::storage::managed::ManagedStore;
 
 impl ManagedStore {
