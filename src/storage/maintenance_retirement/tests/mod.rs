@@ -1,4 +1,46 @@
+use super::marker::{
+    codec::{
+        header::Header,
+        record::{decode_record, encode_record, Phase, Record},
+    },
+    component,
+};
 use super::*;
+use crate::storage::locks::{FileIdentity, LockMode};
+
+#[test]
+fn direct_marker_keeps_replacements_unknown_until_explicit_rebuild() {
+    use crate::storage::{layout::generation::managed_generation_id, locks::open_locked};
+    use std::fs;
+
+    let root = std::env::temp_dir().join(format!("direct-marker-{}", managed_generation_id()));
+    fs::create_dir(&root).unwrap();
+    let layout = DirectLayout::new(root.join("graph.ldb"), root.join("manifest.json"));
+    fs::write(layout.db_path(), b"first database").unwrap();
+    fs::write(layout.manifest_path(), b"{}").unwrap();
+    assert_eq!(
+        observe_direct(&layout).unwrap(),
+        DirectDisposition::Untracked
+    );
+
+    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
+    mark_explicit_direct_rebuild_active(&layout, &writer).unwrap();
+    assert_eq!(observe_direct(&layout).unwrap(), DirectDisposition::Active);
+
+    fs::rename(layout.db_path(), root.join("original.ldb")).unwrap();
+    fs::write(layout.db_path(), b"replacement database").unwrap();
+    assert_eq!(observe_direct(&layout).unwrap(), DirectDisposition::Unknown);
+
+    mark_explicit_direct_rebuild_active(&layout, &writer).unwrap();
+    assert_eq!(observe_direct(&layout).unwrap(), DirectDisposition::Active);
+    assert_eq!(
+        fs::read(root.join("original.ldb")).unwrap(),
+        b"first database"
+    );
+    drop(writer);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn direct_marker_fixed_slots_preserve_full_native_pair_identity() {
     let a = DirectLayout::new("/a/db.ldb", "/a/manifest.json");
