@@ -20,11 +20,13 @@ use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+mod closed_effect;
 mod cohort;
 mod cohort_scope;
 mod completion;
 mod source_owner;
 
+pub(crate) use closed_effect::{with_closed_source, with_closed_staging_source};
 pub(crate) use cohort::{observe_accepted_root_cohort_boxed, AcceptedLegacyRootCohort};
 use cohort_scope::digest as legacy_cohort_scope;
 
@@ -1271,111 +1273,6 @@ fn with_legacy_enrollment_inner<R>(
     Ok((result, owner))
 }
 
-/// Reacquire the actual source exclusions for a short effect. The dedicated
-/// owner lease may live across preparation; reader-facing exclusions never do.
-pub(crate) fn with_closed_source<R>(
-    prepared: &mut PreparedLegacyScope,
-    owner: &LegacySourceOwner,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyEnrollmentAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
-) -> Result<R, FixedControlError> {
-    grant.check()?;
-    let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
-    if prepared.kind == LegacyScopeKind::ManagedAdministration
-        || !prepared.binding.is_current()?
-        || !owner.is_current(memory)?
-        || owner.binding.root != prepared.entries[0].stamp.unwrap().identity()
-        || owner.pending_publication
-        || owner.record.phase == LegacyPhase::Active
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    let scratch = &mut prepared.scratch;
-    let root_file = checked_entry(&prepared.root, prepared.entries[0], scratch, grant)?;
-    let artifact_file = checked_entry(&prepared.artifact, prepared.entries[2], scratch, grant)?;
-    let member_file = checked_entry(&prepared.member, prepared.entries[3], scratch, grant)?;
-    let root = RootedDirectory::open(
-        &prepared.root,
-        FixedFileStamp::capture(&root_file, Kind::Directory)?.identity(),
-    )?;
-    let artifact = RootedDirectory::open(
-        &prepared.artifact,
-        FixedFileStamp::capture(&artifact_file, Kind::Directory)?.identity(),
-    )?;
-    let member = RootedDirectory::open(
-        &prepared.member,
-        FixedFileStamp::capture(&member_file, Kind::Directory)?.identity(),
-    )?;
-    let (writer, _) = lock_entry(&prepared.writer, prepared.entries[6], &root, scratch, grant)?;
-    let gate_file = locks::open_fixed_control(&prepared.paths[0], Kind::File, true, scratch)?;
-    let gate = FixedLockedFile::try_lock(gate_file, LockMode::Exclusive)?
-        .ok_or_else(|| invalid(Problem::Busy))?;
-    let state = locks::open_fixed_control(&prepared.paths[1], Kind::File, true, scratch)?;
-    owner.matches_current_files(&root, gate.file(), &state)?;
-    let (family, _) = lock_entry(
-        &prepared.family,
-        prepared.entries[7],
-        &member,
-        scratch,
-        grant,
-    )?;
-    let (native, _) = lock_entry(
-        &prepared.native,
-        prepared.entries[8],
-        &member,
-        scratch,
-        grant,
-    )?;
-    let (root_use, _) = lock_entry(
-        &prepared.root_use,
-        prepared.entries[9],
-        &artifact,
-        scratch,
-        grant,
-    )?;
-    if FixedFileStamp::capture(root_use.file(), Kind::File)?.identity() != owner.record.root_use {
-        return Err(invalid(Problem::Changed));
-    }
-    if raw_coordination(root_use.file())? != owner.artifact_header {
-        return Err(invalid(Problem::Changed));
-    }
-    if owner.record.phase == LegacyPhase::Preparing {
-        let db = checked_entry(&prepared.database, prepared.entries[4], scratch, grant)?;
-        owner
-            .record
-            .database
-            .ok_or_else(|| invalid(Problem::Changed))?
-            .recheck(&db)?;
-        drop(db);
-        let manifest = checked_entry(&prepared.manifest, prepared.entries[5], scratch, grant)?;
-        owner
-            .record
-            .manifest
-            .ok_or_else(|| invalid(Problem::Changed))?
-            .recheck(&manifest)?;
-    }
-    let authority = LegacyEnrollmentAuthority {
-        kind: prepared.kind,
-        directory: &root,
-        artifact: &artifact,
-        member: &member,
-        writer: &writer,
-        root_use: &root_use,
-        _family: &family,
-        _native: &native,
-        _gate: &gate,
-        _confirmation: None,
-        incarnation: owner.artifact_header[8..40].try_into().unwrap(),
-    };
-    let result = apply(&authority, grant)?;
-    grant.check()?;
-    Ok(result)
-}
-
 /// Abort is explicit, fallible and admitted. No filesystem mutation occurs in
 /// Drop, and a stale worker cannot reopen a newer source version.
 fn transition_source(
@@ -1833,55 +1730,6 @@ fn with_legacy_staging_enrollment_inner<R>(
     Ok((result, owner))
 }
 
-pub(crate) fn with_closed_staging_source<R>(
-    prepared: &mut PreparedLegacyStagingScope,
-    owner: &LegacySourceOwner,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyStagingEnrollmentAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
-) -> Result<R, FixedControlError> {
-    grant.check()?;
-    let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
-    if !owner.staging
-        || owner.pending_publication
-        || owner.record.phase == LegacyPhase::Active
-        || !prepared.binding.is_current()?
-        || !owner.is_current(memory)?
-    {
-        return Err(invalid(Problem::Changed));
-    }
-    let root = RootedDirectory::open_fixed(
-        &prepared.root,
-        prepared.root_stamp.identity(),
-        true,
-        &mut prepared.scratch,
-    )?;
-    let staging = RootedDirectory::open_fixed(
-        &prepared.staging,
-        prepared.staging_stamp.identity(),
-        true,
-        &mut prepared.scratch,
-    )?;
-    grant.take_entry()?;
-    let gate_file =
-        locks::open_fixed_control(&prepared.paths[0], Kind::File, true, &mut prepared.scratch)?;
-    let gate = FixedLockedFile::try_lock(gate_file, LockMode::Exclusive)?
-        .ok_or_else(|| invalid(Problem::Busy))?;
-    let state = root.open_existing(STAGING_STATE)?;
-    owner.matches_current_files(&root, gate.file(), &state)?;
-    apply(
-        &LegacyStagingEnrollmentAuthority {
-            root: &root,
-            staging: &staging,
-            _gate: &gate,
-            version: owner.closed_version(),
-        },
-        grant,
-    )
-}
 #[cfg(test)]
 pub(crate) fn abort_legacy_staging_preparation(
     prepared: &mut PreparedLegacyStagingScope,
