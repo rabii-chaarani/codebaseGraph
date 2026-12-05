@@ -49,7 +49,8 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
         fixed_id(&first).unwrap().1,
     )
     .unwrap();
-    let (closed, bytes, _) = gate::read_legacy_final(&directory, root.identity()).unwrap();
+    let (closed, bytes, _) =
+        gate::receipts::legacy::read_legacy_final(&directory, root.identity()).unwrap();
     assert_eq!(closed.generation, fixed_id(&first).unwrap().0);
     assert_eq!(
         closed.database.stamp_digest,
@@ -57,7 +58,7 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
             .unwrap()
             .binding_digest()
     );
-    assert!(gate::LegacyFinal::decode(&bytes).is_some());
+    assert!(gate::receipts::legacy::LegacyFinal::decode(&bytes).is_some());
     assert!(!paths.root().join(".generation-origin").exists());
     assert!(!paths.root().join(".generation-final").exists());
     let memory = CleanupMemory::new(128 * 1024).unwrap();

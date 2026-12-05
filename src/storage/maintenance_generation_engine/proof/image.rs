@@ -1,7 +1,7 @@
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance_admission::PreparedPrivateMetadata;
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_generation_gate::digest;
+use crate::storage::maintenance_generation_gate::wire::fingerprint::digest;
 use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
 use super::super::memory::boxed;

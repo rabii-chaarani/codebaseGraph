@@ -23,7 +23,12 @@ impl Planner<'_> {
             self.cancel,
         )?;
         if prepared.observed_completed().map_err(generation_error)? {
-            let control = reset::control(observed.record, &observed.origin, &observed.proof)?;
+            let control = reset::control(
+                observed.record,
+                observed.generation,
+                observed.generation_len,
+                &observed.proof,
+            )?;
             return prepare_work(metadata, &control.encode(), None, false, self.memory).map(Some);
         }
         // Callback publication can precede the gate's final Idle transport.

@@ -13,6 +13,9 @@ use super::locks::{
     open_locked, open_shared_coordination, path_identity, try_open_existing_locked,
     try_open_locked_in_existing_parent, FileIdentity, LockMode, LockedFile, WriterLease,
 };
+use super::maintenance_generation_gate::gate::bootstrap::initialize_fresh_generation_gate;
+use super::maintenance_generation_gate::startup::before_native_open;
+use super::maintenance_generation_gate::startup::recheck_before_native;
 use crate::error::NativeError;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -449,10 +452,7 @@ pub(crate) fn initialize_fresh_reference_domain(
             return Ok(false);
         }
         if domain.scope.kind == 1
-            && super::maintenance_generation_gate::initialize_fresh_generation_gate(
-                fresh, writer, &creation,
-            )
-            .is_err()
+            && initialize_fresh_generation_gate(fresh, writer, &creation).is_err()
         {
             // Optional cleanup activation never adds a primary publication
             // requirement. No covered epoch is published after failed birth.
@@ -1937,7 +1937,7 @@ pub(crate) struct DatabaseUseLease {
 }
 impl DatabaseUseLease {
     pub(crate) fn acquire_shared(database: &Path) -> Result<Self, NativeError> {
-        let startup = super::maintenance_generation_gate::before_native_open(database)?;
+        let startup = before_native_open(database)?;
         let legacy_source = super::maintenance_legacy_guard::before_native_open(database)?;
         let (parent, path) = database_lock_path(database, true)?;
         let parent_identity = directory_identity(&parent)?;
@@ -1958,7 +1958,7 @@ impl DatabaseUseLease {
             legacy_source,
         };
         lease.revalidate()?;
-        super::maintenance_generation_gate::recheck_before_native(startup.as_ref(), database)?;
+        recheck_before_native(startup.as_ref(), database)?;
         super::maintenance_legacy_guard::recheck_before_native(
             lease.legacy_source.as_ref(),
             database,

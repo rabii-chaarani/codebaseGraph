@@ -1,7 +1,6 @@
 use crate::storage::locks::{FileIdentity, FixedControlError, FixedControlProblem};
 use crate::storage::maintenance::{MaintenanceCursor, CURSOR_BYTES};
 use crate::storage::maintenance_admission::RootOriginBinding;
-use crate::storage::maintenance_generation_gate::Origin;
 
 use super::root_action::CompletionEvidence;
 
@@ -44,13 +43,12 @@ pub(super) fn decode(bytes: &[u8], incarnation: [u8; 32]) -> Result<Record, Fixe
 
 pub(super) fn verify(
     record: &Record,
-    origin: &Origin,
+    managed: FileIdentity,
+    directory: FileIdentity,
+    origin_scope: RootOriginBinding,
     scope: RootOriginBinding,
 ) -> Result<(), FixedControlError> {
-    if origin.managed != record.managed
-        || origin.directory != record.removed
-        || RootOriginBinding::from(origin.scope) != scope
-    {
+    if managed != record.managed || directory != record.removed || origin_scope != scope {
         return Err(invalid_record());
     }
     Ok(())

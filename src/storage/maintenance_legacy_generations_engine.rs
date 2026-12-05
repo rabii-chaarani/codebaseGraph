@@ -10,6 +10,10 @@ use super::maintenance_admission::{
 };
 use super::maintenance_budget::{CleanupMemory, MemoryBox, MutationGrant, ReservedBytes};
 use super::maintenance_candidate::CandidateReport;
+use super::maintenance_generation_gate::current::read_current;
+use super::maintenance_generation_gate::names::component::component as valid_generation_component;
+use super::maintenance_generation_gate::names::resource::resource_name_for;
+use super::maintenance_generation_gate::receipts::legacy::read_legacy_final;
 use super::maintenance_legacy_association::{
     LegacyAssociation, LegacyCacheCertificate, ReplayLegacyCertificates,
     SelectedBackupAssociationState,
@@ -211,9 +215,7 @@ impl Control {
             .iter()
             .any(|b| *b != 0)
             || result.mode == LegacyNativeScope::ManagedGeneration
-                && !super::maintenance_generation_gate::component(
-                    &result.member[..usize::from(result.member_len)],
-                )
+                && !valid_generation_component(&result.member[..usize::from(result.member_len)])
         {
             return Err(invalid());
         }
@@ -361,10 +363,7 @@ fn select_generation_name(
         if cancel() {
             return Err(std::io::ErrorKind::Interrupted.into());
         }
-        if !entry.starts_with(b"gen-")
-            || entry.len() > 128
-            || !super::maintenance_generation_gate::component(entry)
-        {
+        if !entry.starts_with(b"gen-") || entry.len() > 128 || !valid_generation_component(entry) {
             return Ok(());
         }
         if entry[4..] == *current {
@@ -438,8 +437,7 @@ fn select_job(
                 &storage,
                 locks::path_identity(&storage).map_err(|_| invalid())?,
             )?;
-            let current =
-                super::maintenance_generation_gate::read_current(&root).map_err(|_| invalid())?;
+            let current = read_current(&root).map_err(|_| invalid())?;
             // Unsettled run journals can still protect their base/candidate.
             // Start only at an actually empty registry; terminal runs get their
             // own cursor turn before this source is closed.
@@ -672,8 +670,7 @@ fn prepare_job(
                 &job.storage,
                 locks::path_identity(&job.storage).map_err(|_| invalid())?,
             )?;
-            let current =
-                super::maintenance_generation_gate::read_current(&root).map_err(|_| invalid())?;
+            let current = read_current(&root).map_err(|_| invalid())?;
             if !managed_runs_empty(&root)? {
                 state.job = Some(job);
                 return Ok(None);
@@ -1063,7 +1060,7 @@ fn refresh_current(job: &mut Job) -> Result<(), FixedControlError> {
         &job.storage,
         job.owner.as_ref().unwrap().closed_version().root_identity(),
     )?;
-    let current = super::maintenance_generation_gate::read_current(&root).map_err(|_| invalid())?;
+    let current = read_current(&root).map_err(|_| invalid())?;
     if job.member_name[4..usize::from(job.member_len)] == current.0[..usize::from(current.1)] {
         return Err(invalid());
     }
@@ -1423,7 +1420,7 @@ fn recognize_leaf(
                     .closed_version()
                     .member_identity(),
             )?;
-            let (_, _, actual) = super::maintenance_generation_gate::read_legacy_final(
+            let (_, _, actual) = read_legacy_final(
                 &directory,
                 job.owner.as_ref().unwrap().closed_version().root_identity(),
             )
@@ -1753,8 +1750,8 @@ fn prepare_root(
             }
             Err(e) => return Err(e.into()),
         };
-    let resource = super::maintenance_generation_gate::resource_name_for(b"graph.ldb");
-    let manifest_resource = super::maintenance_generation_gate::resource_name_for(b"manifest.json");
+    let resource = resource_name_for(b"graph.ldb");
+    let manifest_resource = resource_name_for(b"manifest.json");
     let names: [&[u8]; 5] = [
         b"lease.lock",
         b".database-use-family.lock",

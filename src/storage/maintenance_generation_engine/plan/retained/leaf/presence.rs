@@ -1,7 +1,8 @@
 use std::io::ErrorKind;
 
 use crate::storage::locks::{FixedControlError, RootedDirectory};
-use crate::storage::maintenance_generation_gate::{open_generation, Origin};
+use crate::storage::maintenance_generation_gate::files::generation::open_generation;
+use crate::storage::maintenance_generation_gate::receipts::origin::model::Origin;
 use crate::storage::maintenance_projection::BoundConfiguration;
 
 use super::super::super::super::errors::changed;

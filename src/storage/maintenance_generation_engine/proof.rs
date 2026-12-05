@@ -1,11 +1,9 @@
 use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance_generation_gate::Origin;
+use crate::storage::maintenance_generation_gate::receipts::origin::model::Origin;
 use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
-mod binding;
 mod image;
 
-pub(super) use binding::decode_bound_origin;
 pub(super) use image::read_proof;
 
 pub(super) fn proof_origin(
@@ -16,4 +14,20 @@ pub(super) fn proof_origin(
 
 fn invalid_proof() -> FixedControlError {
     FixedControlError::Invalid(FixedControlProblem::Changed)
+}
+
+pub(super) fn decode_bound_origin(
+    proof: &[u8; GENERATION_PROOF_BYTES],
+    generation: &[u8; 128],
+    generation_len: u8,
+    source_epoch: u64,
+) -> Result<Origin, FixedControlError> {
+    let origin = proof_origin(proof)?;
+    if &origin.generation != generation
+        || origin.generation_len != generation_len
+        || u64::from_le_bytes(proof[8..16].try_into().unwrap()) != source_epoch
+    {
+        return Err(invalid_proof());
+    }
+    Ok(origin)
 }

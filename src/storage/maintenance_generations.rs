@@ -14,17 +14,50 @@ use super::maintenance_ownership::{ReferenceDomain, ReferenceEpoch, ReferenceMut
 use crate::error::NativeError;
 use std::io::Write;
 
+use super::maintenance_generation_gate::{self as gate, retirement, scratch};
 #[cfg(test)]
-use super::maintenance_generation_gate::gen_name;
-use super::maintenance_generation_gate::{
-    self as gate, component, digest, exact, fixed_id, invalid, open_generation, read_current,
-    read_final, read_origin, recheck, resource_name, stamp, BoundLeaf, Final,
-    GenerationOriginScope, Origin, FINAL_BYTES, FINAL_NAME, ORIGIN_BYTES, ORIGIN_NAME, PAYLOADS,
-};
+use gate::names::directory::gen_name;
 #[cfg(test)]
-pub(crate) use super::maintenance_generation_gate::{
+pub(crate) use gate::receipts::disposition::{
     observe_generation_disposition, GenerationDisposition,
 };
+use gate::{
+    current::read_current,
+    error::invalid,
+    files::{
+        exact::exact,
+        generation::open_generation,
+        native_lock::observe_native_lock,
+        stamp::{recheck, stamp},
+    },
+    names::{
+        component::{component, fixed_id},
+        resource::{resource_name, resource_name_for},
+    },
+    receipts::{
+        evidence::RemovalEvidence,
+        final_record::{
+            format::{FINAL_BYTES, FINAL_NAME},
+            read::read_final,
+            Final,
+        },
+        legacy,
+        origin::{
+            format::{ORIGIN_BYTES, ORIGIN_NAME},
+            leaf::{BoundLeaf, PAYLOADS},
+            model::Origin,
+            read::read_origin,
+            scope::GenerationOriginScope,
+        },
+    },
+    wire::fingerprint::digest,
+};
+mod error;
+mod proof_header;
+
+pub(crate) use error::GenerationError;
+use error::{generation_admission, generation_error};
+
 impl From<RootOriginBinding> for GenerationOriginScope {
     fn from(s: RootOriginBinding) -> Self {
         Self {
@@ -141,14 +174,10 @@ pub(crate) fn seal_verified_generation(
                     &directory.open_readonly_file(b".database-use-family.lock")?,
                 )?,
                 resource: locks::file_identity(&directory.open_readonly_file(&resource_name())?)?,
-                manifest_resource: locks::file_identity(&directory.open_readonly_file(
-                    &super::maintenance_generation_gate::resource_name_for(b"manifest.json"),
-                )?)?,
-                native_lock: match directory.open_readonly_file(b"graph.ldb.lock") {
-                    Ok(f) => Some(locks::file_identity(&f)?),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                    Err(e) => return Err(e.into()),
-                },
+                manifest_resource: locks::file_identity(
+                    &directory.open_readonly_file(&resource_name_for(b"manifest.json"))?,
+                )?,
+                native_lock: observe_native_lock(&directory)?,
                 leaves: [None; PAYLOADS],
             };
             for (i, name) in NAMES[..PAYLOADS].iter().enumerate() {
@@ -227,9 +256,9 @@ pub(crate) fn seal_verified_generation(
                 }
             }
             Err(NativeError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
-                match old.open_readonly_file(gate::LEGACY_FINAL_NAME) {
+                match old.open_readonly_file(legacy::LEGACY_FINAL_NAME) {
                     Ok(_) => {
-                        let (closed, _, _) = gate::read_legacy_final(&old, root.identity())?;
+                        let (closed, _, _) = legacy::read_legacy_final(&old, root.identity())?;
                         if closed.scope != origin.0.scope
                             || closed.generation != old_id
                             || closed.generation_len != old_len
@@ -240,11 +269,11 @@ pub(crate) fn seal_verified_generation(
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                         let database = stamp(&old.open_readonly_file(b"graph.ldb")?)?;
                         let manifest = stamp(&old.open_readonly_file(b"manifest.json")?)?;
-                        let file = old.create_new(gate::LEGACY_FINAL_NAME)?;
+                        let file = old.create_new(legacy::LEGACY_FINAL_NAME)?;
                         let mut operation = [0; 32];
                         getrandom::fill(&mut operation)
                             .map_err(|_| invalid("legacy_final_entropy_unavailable"))?;
-                        let closed = gate::LegacyFinal {
+                        let closed = legacy::LegacyFinal {
                             generation: old_id,
                             generation_len: old_len,
                             successor_id: id,
@@ -262,16 +291,14 @@ pub(crate) fn seal_verified_generation(
                                 &old.open_readonly_file(&resource_name())?,
                             )?,
                             manifest_resource: locks::file_identity(
-                                &old.open_readonly_file(&gate::resource_name_for(
-                                    b"manifest.json",
-                                ))?,
+                                &old.open_readonly_file(&resource_name_for(b"manifest.json"))?,
                             )?,
-                            database: gate::LegacyClosedFile {
+                            database: legacy::LegacyClosedFile {
                                 id: database.identity(),
                                 len: database.len(),
                                 stamp_digest: database.binding_digest(),
                             },
-                            manifest: gate::LegacyClosedFile {
+                            manifest: legacy::LegacyClosedFile {
                                 id: manifest.identity(),
                                 len: manifest.len(),
                                 stamp_digest: manifest.binding_digest(),
@@ -280,11 +307,7 @@ pub(crate) fn seal_verified_generation(
                             successor_origin: origin.0.receipt,
                             successor_digest: digest(&origin.1),
                             operation,
-                            native_lock: match old.open_readonly_file(b"graph.ldb.lock") {
-                                Ok(f) => Some(locks::file_identity(&f)?),
-                                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                                Err(e) => return Err(e.into()),
-                            },
+                            native_lock: observe_native_lock(&old)?,
                         };
                         let mut cursor = &file;
                         cursor.write_all(&closed.encode())?;
@@ -353,29 +376,6 @@ pub(crate) struct GenerationReport {
     pub(crate) unknown: u64,
     pub(crate) active: u64,
     pub(crate) category_complete: bool,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum GenerationError {
-    Io(std::io::ErrorKind),
-    Unknown,
-    Changed,
-    Busy,
-    Cancelled,
-    ResourceLimit,
-}
-fn generation_error(error: NativeError) -> GenerationError {
-    match error {
-        NativeError::Io(error) => GenerationError::Io(error.kind()),
-        _ => GenerationError::Unknown,
-    }
-}
-fn generation_admission(error: AdmissionError) -> GenerationError {
-    match error {
-        AdmissionError::Io(error) => GenerationError::Io(error.kind()),
-        AdmissionError::Resource(_) => GenerationError::ResourceLimit,
-        AdmissionError::Invalid(locks::FixedControlProblem::Busy) => GenerationError::Busy,
-        _ => GenerationError::Changed,
-    }
 }
 /// Advisory owners are Send; no directory/lock authority survives preparation.
 pub(crate) struct PreparedGeneration {
@@ -878,14 +878,7 @@ fn prepare_generation_resume_inner(
     if cancel() {
         return Err(GenerationError::Cancelled);
     }
-    if selected >= MAX_GENERATION_LEAVES
-        || &proof[..8] != b"CGGPR001"
-        || proof[16..32]
-            .iter()
-            .chain(proof[2592..GENERATION_PROOF_BYTES - 32].iter())
-            .any(|v| *v != 0)
-        || digest(&proof[..GENERATION_PROOF_BYTES - 32]) != proof[GENERATION_PROOF_BYTES - 32..]
-    {
+    if selected >= MAX_GENERATION_LEAVES || !proof_header::valid(proof) {
         return Err(GenerationError::Unknown);
     }
     let (layout, mut binding, floor) = common(target, domain, memory)?;
@@ -1183,7 +1176,7 @@ pub(crate) struct PreparedGenerationRootRemoval {
     final_record: Final,
     current: FixedFileStamp,
     proof_digest: [u8; 32],
-    scratch: MemoryBox<gate::RemovalScratch>,
+    scratch: MemoryBox<scratch::RemovalScratch>,
     _floor: MemoryReservation,
 }
 pub(crate) fn prepare_generation_root_removal(
@@ -1196,13 +1189,7 @@ pub(crate) fn prepare_generation_root_removal(
     if cancel() {
         return Err(GenerationError::Cancelled);
     }
-    if &proof[..8] != b"CGGPR001"
-        || proof[16..32]
-            .iter()
-            .chain(proof[2592..4064].iter())
-            .any(|v| *v != 0)
-        || digest(&proof[..4064]) != proof[4064..]
-    {
+    if !proof_header::valid(proof) {
         return Err(GenerationError::Unknown);
     }
     let origin_image: &[u8; 2048] = proof[32..2080].try_into().unwrap();
@@ -1256,8 +1243,12 @@ pub(crate) fn prepare_generation_root_removal(
             final_record,
             current: current.2,
             proof_digest: digest(proof),
-            scratch: gate::RemovalScratch::new(&root, origin, final_record, digest(proof), memory)
-                .map_err(generation_error)?,
+            scratch: scratch::RemovalScratch::new(
+                &root,
+                RemovalEvidence::new(&origin, &final_record, digest(proof)),
+                memory,
+            )
+            .map_err(generation_error)?,
             _floor: floor,
         },
         memory,
@@ -1265,7 +1256,9 @@ pub(crate) fn prepare_generation_root_removal(
     .map_err(|_| GenerationError::ResourceLimit)
 }
 pub(crate) enum GenerationRootOutcome {
-    Removed { _removed: gate::RemovedGeneration },
+    Removed {
+        _removed: retirement::RemovedGeneration,
+    },
     RecoveredMissing,
 }
 impl PreparedGenerationRootRemoval {
@@ -1315,8 +1308,9 @@ impl PreparedGenerationRootRemoval {
         }
         let _writer = FixedLockedFile::try_lock(writer, LockMode::Exclusive)?
             .ok_or(AdmissionError::Invalid(locks::FixedControlProblem::Busy))?;
-        let gate = gate::admit_retirement_gate(&root, self.origin, &self.scratch, grant)
-            .map_err(|_| admission_invalid())?;
+        let gate =
+            retirement::admit_retirement_gate(&root, self.origin.owner(), &self.scratch, grant)
+                .map_err(|_| admission_invalid())?;
         let directory =
             match open_generation(&root, &self.origin.generation, self.origin.generation_len) {
                 Ok(directory) => Some(directory),
@@ -1331,8 +1325,8 @@ impl PreparedGenerationRootRemoval {
         }
         let current = self.current;
         let origin = self.origin;
-        let final_record = self.final_record;
         let proof = self.proof_digest;
+        let evidence = RemovalEvidence::new(&origin, &self.final_record, proof);
         let binding = &mut self.binding;
         let scratch = &mut self.scratch;
         let mut removed = None;
@@ -1361,19 +1355,11 @@ impl PreparedGenerationRootRemoval {
                 removed = Some(if let Some(directory) = directory.as_ref() {
                     GenerationRootOutcome::Removed {
                         _removed: gate
-                            .remove_closed_root(
-                                &root,
-                                directory,
-                                origin,
-                                final_record,
-                                proof,
-                                scratch,
-                                grant,
-                            )
+                            .remove_closed_root(&root, directory, evidence, scratch, grant)
                             .map_err(|_| admission_invalid())?,
                     }
                 } else {
-                    gate.complete_missing(&root, origin, final_record, proof, scratch, grant)
+                    gate.complete_missing(&root, evidence, scratch, grant)
                         .map_err(|_| admission_invalid())?;
                     GenerationRootOutcome::RecoveredMissing
                 });
@@ -1381,7 +1367,7 @@ impl PreparedGenerationRootRemoval {
                 if !completed.matches(root.identity(), origin.directory, proof) {
                     return Err(admission_invalid());
                 }
-                gate.finish_removed(&root, origin, final_record, proof, scratch, grant)
+                gate.finish_removed(&root, evidence, scratch, grant)
                     .map_err(|_| admission_invalid())?;
                 Ok(())
             },

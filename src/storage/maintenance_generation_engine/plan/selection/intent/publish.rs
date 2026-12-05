@@ -1,6 +1,6 @@
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance::{CursorAddress, MaintenanceCursor, WorkCategory};
-use crate::storage::maintenance_generation_gate::digest;
+use crate::storage::maintenance_generation_gate::wire::fingerprint::digest;
 use crate::storage::maintenance_generations::PreparedGeneration;
 
 use super::super::super::super::control::{operation_id, Control, PROOF_INTENT};

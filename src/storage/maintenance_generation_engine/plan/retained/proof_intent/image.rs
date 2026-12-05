@@ -5,7 +5,7 @@ use crate::storage::maintenance_generations::PreparedGeneration;
 use super::super::super::super::errors::changed;
 use super::super::super::super::memory::boxed;
 
-use crate::storage::maintenance_generation_gate::digest;
+use crate::storage::maintenance_generation_gate::wire::fingerprint::digest;
 use crate::storage::maintenance_generations::GENERATION_PROOF_BYTES;
 
 /// Scoped admission can advance while an immutable bundle stays closed.
