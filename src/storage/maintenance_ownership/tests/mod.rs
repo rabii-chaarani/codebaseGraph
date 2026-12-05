@@ -1,10 +1,16 @@
+use super::reference_adapter::{claim_maintenance_with_owned, resources_overlap, MaintenanceLease};
 use super::*;
+use crate::storage::inventory::{default_direct, DirectPair, MaintenanceTarget};
+use crate::storage::locks::try_open_existing_locked;
 
 mod canonical_epoch;
 
+use crate::storage::containment::BuildDescriptorV2;
 use crate::storage::direct::DirectStore;
 use crate::storage::managed::ManagedStore;
 use canonical_epoch::with_canonical_epoch_advance;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 struct Fixture {
