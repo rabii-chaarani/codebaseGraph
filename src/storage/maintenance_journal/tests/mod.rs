@@ -1,4 +1,8 @@
-use super::*;
+mod legacy;
+
+use self::legacy::*;
+use super::CodecIssue;
+use sha2::{Digest, Sha256};
 fn receipt() -> ReceiptFacts {
     ReceiptFacts {
         scope: [1; 32],
