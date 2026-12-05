@@ -6,8 +6,9 @@ mod rooted;
 
 pub(crate) use fixed::{
     open_fixed_control, read_fixed_control, FixedControlError, FixedControlKind,
-    FixedControlProblem, FixedControlScratch, FixedFileStamp, FixedLockedFile,
+    FixedControlProblem, FixedLockedFile,
 };
+pub(crate) use fixed::{scratch::FixedControlScratch, stamp::FixedFileStamp};
 pub(crate) use identity::{
     directory_not_empty_error, file_identity, file_link_count, is_directory_not_empty,
     path_identity, FileIdentity,

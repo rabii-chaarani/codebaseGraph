@@ -6,11 +6,11 @@ mod traversal;
 #[cfg(unix)]
 pub(crate) use fifo::{CreatedContainmentFifo, CreatedFifoPin};
 
-use super::fixed::{
+use super::identity::{file_identity, file_link_count, FileIdentity};
+use super::{
     open_fixed_control, FixedControlError, FixedControlKind, FixedControlProblem,
     FixedControlScratch, FixedFileStamp,
 };
-use super::identity::{file_identity, file_link_count, FileIdentity};
 use crate::error::NativeError;
 use std::fs::{File, OpenOptions};
 use std::path::Path;
