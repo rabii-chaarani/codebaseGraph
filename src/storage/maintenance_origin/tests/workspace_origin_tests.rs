@@ -1,9 +1,14 @@
-use super::*;
+use super::workspace::frame::{decode as workspace_fact, encode as workspace_frame};
+use super::{decode_workspace_output_origin, WorkspaceOriginFacts, WorkspaceOriginPhase};
+use crate::storage::{
+    locks::FileIdentity, maintenance_budget::CleanupMemory, maintenance_controls,
+};
+use sha2::{Digest, Sha256};
 fn bound() -> WorkspaceOriginFacts {
     let id = FileIdentity::from_fixed_words(1, 2);
     let mut name = [0; 255];
     name[..11].copy_from_slice(b"nodes-0.csv");
-    workspace_bound(
+    WorkspaceOriginFacts::bound(
         maintenance_controls::WorkspaceOutputBinding {
             root: id,
             coordination: id,
