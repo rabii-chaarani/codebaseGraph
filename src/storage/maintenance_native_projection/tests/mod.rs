@@ -1,4 +1,7 @@
 use super::*;
+
+mod selected_replay;
+
 fn header() -> Vec<u8> {
     let mut bytes = vec![0; 3 * PAGE_BYTES as usize];
     bytes[..4].copy_from_slice(b"LBUG");
@@ -142,29 +145,19 @@ fn null_literal(bytes: &mut Vec<u8>, logical: u8, physical: u8) {
     }
 }
 fn catalog_fixture() -> Vec<u8> {
+    catalog_with_tables(&[])
+}
+
+fn catalog_with_tables(selected: &[(&str, [&str; 5])]) -> Vec<u8> {
     let mut bytes = Vec::new();
     put64(&mut bytes, PROFILE_TABLES as u64);
     put64(&mut bytes, PROFILE_TABLES as u64);
     for id in 0..PROFILE_TABLES as u64 {
-        bytes.push(0);
-        put_text(&mut bytes, &format!("Table{id}"));
-        put64(&mut bytes, id);
-        bytes.push(0);
-        put_text(&mut bytes, "");
-        put32(&mut bytes, 1);
-        put32(&mut bytes, 1);
-        put64(&mut bytes, 1);
-        put32(&mut bytes, 0);
-        put_text(&mut bytes, "id");
-        bytes.extend([50, 20, 0]);
-        null_literal(&mut bytes, 50, 20);
-        put64(&mut bytes, 1);
-        put32(&mut bytes, 0);
-        put32(&mut bytes, 0);
-        put_text(&mut bytes, "id");
-        put64(&mut bytes, 0);
-        put_text(&mut bytes, "");
-        bytes.push(0);
+        if let Some((name, fields)) = selected.get(id as usize) {
+            put_node(&mut bytes, id, name, fields);
+        } else {
+            put_node(&mut bytes, id, &format!("Table{id}"), &["id"]);
+        }
     }
     for set in 1..10 {
         if set == 3 {
@@ -181,6 +174,38 @@ fn catalog_fixture() -> Vec<u8> {
         }
     }
     bytes
+}
+
+fn put_node(bytes: &mut Vec<u8>, id: u64, name: &str, fields: &[&str]) {
+    bytes.push(0);
+    put_text(bytes, name);
+    put64(bytes, id);
+    bytes.push(0);
+    put_text(bytes, "");
+    let count = fields.len() as u32;
+    put32(bytes, count);
+    put32(bytes, count);
+    put64(bytes, u64::from(count));
+    for (slot, field) in fields.iter().enumerate() {
+        put32(bytes, slot as u32);
+        put_text(bytes, field);
+        let (logical, physical) = if *field == "metadata" {
+            (60, 21)
+        } else {
+            (50, 20)
+        };
+        bytes.extend([logical, physical, 0]);
+        null_literal(bytes, logical, physical);
+    }
+    put64(bytes, u64::from(count));
+    for slot in 0..count {
+        put32(bytes, slot);
+        put32(bytes, slot);
+    }
+    put_text(bytes, "id");
+    put64(bytes, 0);
+    put_text(bytes, "");
+    bytes.push(0);
 }
 fn wrap_catalog(catalog: &[u8], metadata: &[u8]) -> Vec<u8> {
     let cp = (catalog.len() as u64).div_ceil(PAGE_BYTES) as u32;

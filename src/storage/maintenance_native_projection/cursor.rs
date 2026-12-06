@@ -4,6 +4,7 @@ mod buffer;
 mod literal;
 mod matching;
 mod numbers;
+mod statistics;
 mod text;
 mod types;
 

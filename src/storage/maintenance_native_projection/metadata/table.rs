@@ -2,7 +2,6 @@ use super::super::{ByteSource, CatalogCursor, CleanupMemory, NativeUnknown};
 use super::{group, NativeMetadataEvent, NativeMetadataTraceFacts};
 
 mod index;
-mod statistics;
 
 pub(super) fn trace<S: ByteSource + ?Sized>(
     reader: &mut CatalogCursor<'_, S>,
@@ -21,6 +20,6 @@ pub(super) fn trace<S: ByteSource + ?Sized>(
     for _ in 0..groups {
         group::trace(reader, table, available, &mut facts.chunks, emit)?;
     }
-    statistics::skip(reader)?;
+    reader.skip_table_statistics()?;
     index::trace(reader, table, memory, &mut facts.indexes, emit)
 }
