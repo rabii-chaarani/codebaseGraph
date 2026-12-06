@@ -2,7 +2,7 @@ use super::super::RecoveryMode;
 use super::progress::RecoveryProgress;
 use super::{complete::RecoveredRun, journal, registration};
 use crate::error::NativeError;
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use crate::storage::managed::ManagedStore;
 use std::ops::ControlFlow;
 use std::path::Path;

@@ -131,7 +131,7 @@ fn copy_path(path: &Path) -> String {
 
 #[test]
 fn guarded_database_move_and_connection_retain_physical_family() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-database-lifetime");
     fs::create_dir_all(&root).unwrap();
     let path = root.join("graph.lbug");
@@ -162,7 +162,7 @@ fn guarded_database_move_and_connection_retain_physical_family() {
 
 #[test]
 fn guarded_database_failed_native_open_releases_exclusion() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-database-open-error");
     fs::create_dir_all(&root).unwrap();
     let path = root.join("missing.lbug");
@@ -173,7 +173,7 @@ fn guarded_database_failed_native_open_releases_exclusion() {
 
 #[test]
 fn guarded_database_unwind_closes_native_handle_and_releases_exclusion() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-database-unwind");
     fs::create_dir_all(&root).unwrap();
     let path = root.join("graph.lbug");
@@ -214,7 +214,7 @@ fn guarded_database_rejects_symlink_and_hardlink_resources_before_open() {
 #[cfg(target_os = "macos")]
 #[test]
 fn guarded_database_unicode_alias_retains_physical_parent_exclusion() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-database-unicode");
     fs::create_dir_all(&root).unwrap();
     let path = root.join("caf\u{e9}.lbug");
@@ -318,7 +318,7 @@ fn guarded_database_native_path_rejects_full_non_utf8_before_effects() {
 
 #[test]
 fn guarded_database_relative_native_open_uses_one_absolute_guarded_resource() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let cwd = std::env::current_dir().unwrap();
     let name = unique_temp_dir("guarded-native-relative")
         .file_name()
@@ -440,7 +440,7 @@ fn guarded_database_windows_preserves_disk_unc_and_canonical_namespace_spelling(
 #[cfg(windows)]
 #[test]
 fn guarded_database_windows_canonicalized_parent_native_use_retains_exclusion() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     use std::path::{Component, Prefix};
     let root = unique_temp_dir("guarded-native-windows-canonical");
     fs::create_dir_all(&root).unwrap();
@@ -476,7 +476,7 @@ fn guarded_database_windows_canonicalized_parent_native_use_retains_exclusion() 
 #[cfg(windows)]
 #[test]
 fn guarded_database_windows_extended_long_native_path_retains_prefix_and_exclusion() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-native-windows-long");
     fs::create_dir_all(&root).unwrap();
     let mut parent = fs::canonicalize(&root).unwrap();
@@ -511,7 +511,7 @@ fn guarded_database_windows_extended_long_native_path_retains_prefix_and_exclusi
 #[cfg(windows)]
 #[test]
 fn guarded_database_windows_non_ascii_parent_follows_effective_file_api_codepage() {
-    use crate::storage::maintenance_ownership::DatabaseUseLease;
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-native-windows-encoding");
     fs::create_dir_all(&root).unwrap();
     let path = fs::canonicalize(&root)

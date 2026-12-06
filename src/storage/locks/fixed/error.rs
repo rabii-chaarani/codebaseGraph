@@ -1,8 +1,6 @@
 mod conversion;
 mod display;
 
-use crate::storage::maintenance_budget;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FixedControlProblem {
     InvalidPath,
@@ -22,6 +20,6 @@ pub(crate) enum FixedControlProblem {
 pub(crate) enum FixedControlError {
     Io(std::io::Error),
     Invalid(FixedControlProblem),
-    Resource(maintenance_budget::ResourceLimit),
-    Grant(maintenance_budget::GrantExhausted),
+    Resource(crate::storage::maintenance::collection::budget::ResourceLimit),
+    Grant(crate::storage::maintenance::collection::budget::GrantExhausted),
 }

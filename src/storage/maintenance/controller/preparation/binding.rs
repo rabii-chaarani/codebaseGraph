@@ -1,9 +1,18 @@
 use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance_admission::{prepare_target_binding, PreparedTargetBinding};
-use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_candidate::{CandidateError, CandidateReport};
-use crate::storage::maintenance_scheduler::DriverError;
+use crate::storage::maintenance::collection::scheduler::DriverError;
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::MemoryBox,
+};
+use {
+    crate::storage::maintenance::collection::candidate::CandidateError,
+    crate::storage::maintenance::collection::candidate::CandidateReport,
+};
+use {
+    crate::storage::maintenance::lifecycle::admission::prepare_target_binding,
+    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
+};
 
 use super::MaintenanceController;
 

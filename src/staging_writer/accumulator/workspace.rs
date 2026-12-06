@@ -11,7 +11,9 @@ impl RunWorkspace {
         // This predicate only restricts cleanup; it grants no Origin or
         // authority over this directory or any injected child.
         let defer_disposal = crate::db_writer::phase_has_parent_workspace()
-            || crate::storage::maintenance_controls::workspace_retention_required(&path);
+            || crate::storage::maintenance::lifecycle::controls::workspace_retention_required(
+                &path,
+            );
         Self {
             path,
             defer_disposal,

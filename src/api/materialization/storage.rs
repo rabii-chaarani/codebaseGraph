@@ -213,7 +213,7 @@ pub(super) fn prepare_storage_execution(
                 None
             };
             let reference_domain =
-                crate::storage::maintenance_ownership::ReferenceDomain::direct(&layout)
+                crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::direct(&layout)
                     .map_err(|error| error.to_string())?;
             let mut workspace = RunWorkspace::create_scoped(
                 RepositoryLayout::new(&runtime.state_dir)

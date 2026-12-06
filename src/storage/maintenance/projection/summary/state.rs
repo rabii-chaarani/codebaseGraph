@@ -1,5 +1,5 @@
 use crate::protocol::MaintenanceSummary;
-use crate::storage::maintenance_scheduler::DriverSnapshot;
+use crate::storage::maintenance::collection::scheduler::DriverSnapshot;
 
 use super::super::super::time::controller_unix_ms;
 use super::ControllerObservation;

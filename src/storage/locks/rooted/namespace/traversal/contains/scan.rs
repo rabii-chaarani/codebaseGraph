@@ -1,7 +1,7 @@
 mod finish;
 mod visit;
 
-use crate::storage::maintenance_budget::GrantExhausted;
+use crate::storage::maintenance::collection::budget::GrantExhausted;
 
 pub(super) enum ScopeScan {
     Empty,

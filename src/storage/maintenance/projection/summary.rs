@@ -1,6 +1,6 @@
 use crate::protocol::MaintenanceSummary;
-use crate::storage::maintenance_budget::MemoryReservation;
-use crate::storage::maintenance_scheduler::DriverSnapshot;
+use crate::storage::maintenance::collection::budget::MemoryReservation;
+use crate::storage::maintenance::collection::scheduler::DriverSnapshot;
 
 use super::super::observer::ControllerObservation;
 use super::MaintenanceProjection;

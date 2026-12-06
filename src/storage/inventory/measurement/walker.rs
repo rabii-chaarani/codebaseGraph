@@ -1,6 +1,6 @@
 //! State shared by the manifest scan and successive rooted tree walks.
 
-use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
 
 use super::statistics::Measurement;
 

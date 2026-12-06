@@ -86,7 +86,7 @@ pub(crate) struct StorageInventory {
     _account: Option<DetailedAccount>,
 }
 struct DetailedAccount {
-    _reservation: crate::storage::maintenance_budget::MemoryReservation,
+    _reservation: crate::storage::maintenance::collection::budget::MemoryReservation,
 }
 impl std::fmt::Debug for DetailedAccount {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -392,10 +392,12 @@ pub(super) struct Scan {
     issues: Vec<String>,
     retained_bytes: usize,
     limited: bool,
-    memory: crate::storage::maintenance_budget::CleanupMemory,
+    memory: crate::storage::maintenance::collection::budget::CleanupMemory,
 }
 impl Scan {
-    pub(super) fn new(memory: &crate::storage::maintenance_budget::CleanupMemory) -> Self {
+    pub(super) fn new(
+        memory: &crate::storage::maintenance::collection::budget::CleanupMemory,
+    ) -> Self {
         Self {
             entries: Vec::new(),
             stamps: BTreeMap::new(),
@@ -516,7 +518,8 @@ pub(super) fn inspect_with_hook(
     target: &MaintenanceTarget,
     between_scans: impl FnOnce(),
 ) -> StorageInventory {
-    let memory = crate::storage::maintenance_budget::CleanupMemory::new(8 * 1024 * 1024).ok();
+    let memory =
+        crate::storage::maintenance::collection::budget::CleanupMemory::new(8 * 1024 * 1024).ok();
     let account = memory
         .as_ref()
         .and_then(|memory| memory.reserve(6 * 1024 * 1024).ok())
@@ -660,7 +663,7 @@ pub(super) fn inspect_with_hook(
     };
     let mut artifact_observations = Vec::new();
     for root in artifact_roots {
-        match crate::storage::maintenance_ownership::observe_artifact_cohort(&root) {
+        match crate::storage::maintenance::lifecycle::ownership::observe_artifact_cohort(&root) {
             Ok(Some(guard)) => artifact_observations.push(guard),
             _ => result.issues.push("artifact_root_cohort_unverified".into()),
         }

@@ -5,8 +5,8 @@ mod record;
 use super::super::RecoveryMode;
 use super::progress::RecoveryProgress;
 use crate::storage::locks::LockedFile;
-use crate::storage::maintenance_controls::WorkspaceRegistration;
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use crate::storage::managed::{
     publication::transaction::RunResolution, reports::ManagedJanitorStage, ManagedStore,
 };

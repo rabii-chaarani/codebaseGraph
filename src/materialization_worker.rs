@@ -14,6 +14,10 @@ use crate::protocol::{
 use crate::storage::atomic::write_json_atomically;
 use crate::storage::layout::{direct::DirectLayout, managed::ManagedLayout, managed_generation_id};
 use crate::storage::locks::{try_open_locked, LockMode, WorkerLease};
+use crate::storage::maintenance::lifecycle::controls::{
+    WorkspaceDisposition, WorkspaceRegistration,
+};
+use crate::storage::maintenance::lifecycle::ownership::{ReferenceDomain, ReferenceMutation};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 #[cfg(test)]
@@ -533,31 +537,31 @@ fn recover_orphan_worker(
 fn initialize_fresh_worker_domain(options: &MaterializeOptions) -> Result<(), String> {
     let Some(storage) = options.storage_root.as_ref() else {
         if let (Some(database), Some(manifest)) = (&options.db, &options.manifest) {
-            crate::storage::maintenance_ownership::initialize_fresh_direct_domain(
+            crate::storage::maintenance::lifecycle::ownership::initialize_fresh_direct_domain(
                 &DirectLayout::new(database, manifest),
             )
             .map_err(|error| error.to_string())?;
         }
         return Ok(());
     };
-    crate::storage::maintenance_ownership::initialize_fresh_managed_domain(&ManagedLayout::new(
-        storage,
-    ))
+    crate::storage::maintenance::lifecycle::ownership::initialize_fresh_managed_domain(
+        &ManagedLayout::new(storage),
+    )
     .map_err(|error| error.to_string())?;
     Ok(())
 }
 
 struct WorkerWorkspaceOwner {
-    registration: crate::storage::maintenance_controls::WorkspaceRegistration,
+    registration: WorkspaceRegistration,
     owner: crate::storage::locks::LockedFile,
-    mutation: crate::storage::maintenance_ownership::ReferenceMutation<'static>,
+    mutation: ReferenceMutation<'static>,
 }
 impl WorkerWorkspaceOwner {
     fn finish_if_empty(self) {
         let _ = self.registration.terminal(
             &self.owner,
             &self.mutation,
-            crate::storage::maintenance_controls::WorkspaceDisposition::PublishedConsumed,
+            WorkspaceDisposition::PublishedConsumed,
         );
     }
 }
@@ -576,24 +580,18 @@ fn create_worker_workspace(
     build_id: &str,
 ) -> Result<(PathBuf, Option<WorkerWorkspaceOwner>), String> {
     let domain = match options.storage_root.as_ref() {
-        Some(storage) => crate::storage::maintenance_ownership::ReferenceDomain::managed(
-            &ManagedLayout::new(storage),
-        )
-        .ok(),
+        Some(storage) => ReferenceDomain::managed(&ManagedLayout::new(storage)).ok(),
         None => options
             .db
             .as_ref()
             .zip(options.manifest.as_ref())
             .and_then(|(db, manifest)| {
-                crate::storage::maintenance_ownership::ReferenceDomain::direct(&DirectLayout::new(
-                    db, manifest,
-                ))
-                .ok()
+                ReferenceDomain::direct(&DirectLayout::new(db, manifest)).ok()
             }),
     };
-    let mutation = domain.as_ref().and_then(|domain| {
-        crate::storage::maintenance_ownership::ReferenceMutation::begin_in_domain(domain).ok()
-    });
+    let mutation = domain
+        .as_ref()
+        .and_then(|domain| ReferenceMutation::begin_in_domain(domain).ok());
     let _startup = domain.as_ref().and_then(|domain| {
         crate::storage::locks::open_shared_coordination(&domain.workspace_startup_path()).ok()
     });
@@ -626,16 +624,14 @@ fn create_worker_workspace(
                 &workspace.join("lease.lock"),
             )
             .map_err(|error| error.to_string())?;
-            crate::storage::maintenance_controls::WorkspaceRegistration::create(
-                &fresh, domain, &mutation, &owner, 2,
-            )
-            .ok()
-            .flatten()
-            .map(|registration| WorkerWorkspaceOwner {
-                registration,
-                owner,
-                mutation,
-            })
+            WorkspaceRegistration::create(&fresh, domain, &mutation, &owner, 2)
+                .ok()
+                .flatten()
+                .map(|registration| WorkerWorkspaceOwner {
+                    registration,
+                    owner,
+                    mutation,
+                })
         }
         _ => None,
     };
@@ -922,13 +918,12 @@ mod tests {
                 workspaces[0].join(".workspace.binding").is_file(),
                 "test must exercise an actual registered workspace"
             );
-            let domain = crate::storage::maintenance_ownership::ReferenceDomain::managed(
-                &ManagedLayout::new(&storage),
+            let domain = ReferenceDomain::managed(&ManagedLayout::new(&storage)).unwrap();
+            let memory = crate::storage::maintenance::collection::budget::CleanupMemory::new(
+                8 * 1024 * 1024,
             )
             .unwrap();
-            let memory =
-                crate::storage::maintenance_budget::CleanupMemory::new(8 * 1024 * 1024).unwrap();
-            crate::storage::maintenance_controls::prepare_terminal_workspace_boxed(
+            crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
                 &workspaces[0],
                 &domain,
                 &memory,

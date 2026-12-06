@@ -12,6 +12,6 @@ pub(crate) struct StagingResult {
     // Internal lifetime ownership only; this result is consumed after actual
     // native COPY closes, before constructing the public operation response.
     pub(super) _legacy_staging: Option<
-        std::sync::Arc<crate::storage::maintenance_legacy_guard::LegacyStagingProducerGuard>,
+        std::sync::Arc<crate::storage::maintenance::legacy::guard::LegacyStagingProducerGuard>,
     >,
 }

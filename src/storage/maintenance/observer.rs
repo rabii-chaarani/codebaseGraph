@@ -1,6 +1,6 @@
 use std::sync::{Arc, Condvar, Mutex};
 
-use crate::storage::maintenance_budget::MemoryReservation;
+use crate::storage::maintenance::collection::budget::MemoryReservation;
 
 mod access;
 mod emergency;

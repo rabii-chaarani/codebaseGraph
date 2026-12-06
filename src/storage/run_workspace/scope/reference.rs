@@ -3,7 +3,7 @@ mod validation;
 
 use crate::error::NativeError;
 use crate::storage::locks::{path_identity, FileIdentity};
-use crate::storage::maintenance_ownership::ReferenceDomain;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
 use crate::storage::run_workspace::RunWorkspace;
 use serde::{Deserialize, Serialize};
 use std::path::Path;

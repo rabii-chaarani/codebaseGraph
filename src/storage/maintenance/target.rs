@@ -2,7 +2,11 @@ use std::alloc::Layout;
 use std::sync::Arc;
 
 use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance_budget::{CleanupMemory, MemoryReservation, ResourceLimit};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::MemoryReservation,
+    crate::storage::maintenance::collection::budget::ResourceLimit,
+};
 
 mod accounting;
 

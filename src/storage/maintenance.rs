@@ -1,5 +1,10 @@
 //! Advisory cleanup cursor, maintenance worker, and reporting entry points.
 
+pub(crate) mod collection;
+pub(crate) mod inspection;
+pub(crate) mod legacy;
+pub(crate) mod lifecycle;
+
 mod client;
 mod confirmation_source;
 mod controller;

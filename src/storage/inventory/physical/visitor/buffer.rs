@@ -7,7 +7,10 @@
 
 use std::path::Path;
 
-use crate::storage::maintenance_budget::{CleanupMemory, ReservedBytes};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::ReservedBytes,
+};
 
 use super::Problem;
 

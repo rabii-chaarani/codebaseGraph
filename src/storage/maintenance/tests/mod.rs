@@ -1,16 +1,30 @@
 use super::*;
 use crate::storage::inventory::{measurement, MaintenanceTarget};
-use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
-use crate::storage::maintenance_scheduler::{MaintenanceAdmission, RequestDisposition, Trigger};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::MutationGrant,
+};
+use {
+    crate::storage::maintenance::collection::scheduler::MaintenanceAdmission,
+    crate::storage::maintenance::collection::scheduler::RequestDisposition,
+    crate::storage::maintenance::collection::scheduler::Trigger,
+};
 #[test]
 fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {
     use super::super::inventory::DirectPair;
     use super::super::layout::direct::DirectLayout;
-    use super::super::maintenance_admission::{
-        prepare_canonical, prepare_metadata_control, prepare_private_metadata, tests::Fixture,
-        with_private_metadata, METADATA_WRITE_CUT,
+    use {
+        crate::storage::maintenance::lifecycle::admission::prepare_canonical,
+        crate::storage::maintenance::lifecycle::admission::prepare_metadata_control,
+        crate::storage::maintenance::lifecycle::admission::prepare_private_metadata,
+        crate::storage::maintenance::lifecycle::admission::tests::Fixture,
+        crate::storage::maintenance::lifecycle::admission::with_private_metadata,
+        crate::storage::maintenance::lifecycle::admission::METADATA_WRITE_CUT,
     };
-    use super::super::maintenance_ownership::{self, EpochObservation, ReferenceDomain};
+    use {
+        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    };
     #[derive(Clone)]
     struct Admission;
     impl MaintenanceAdmission for Admission {
@@ -36,7 +50,8 @@ fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {
     f.target.direct_pair = Some(pair);
     let domain = ReferenceDomain::direct(&layout).unwrap();
     let EpochObservation::Verified(epoch) =
-        maintenance_ownership::observe_reference_epoch(&domain).unwrap()
+        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(&domain)
+            .unwrap()
     else {
         panic!("fresh Direct destination must have a tracked epoch");
     };

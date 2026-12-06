@@ -1,12 +1,12 @@
-use super::{maintenance_budget, FixedControlError, FixedControlProblem};
+use super::{FixedControlError, FixedControlProblem};
 
 impl From<std::io::Error> for FixedControlError {
     fn from(error: std::io::Error) -> Self {
         Self::Io(error)
     }
 }
-impl From<maintenance_budget::GrantExhausted> for FixedControlError {
-    fn from(error: maintenance_budget::GrantExhausted) -> Self {
+impl From<crate::storage::maintenance::collection::budget::GrantExhausted> for FixedControlError {
+    fn from(error: crate::storage::maintenance::collection::budget::GrantExhausted) -> Self {
         Self::Grant(error)
     }
 }

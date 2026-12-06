@@ -11,7 +11,10 @@ use std::fs::File;
 
 use sha2::{Digest, Sha256};
 
-use crate::storage::maintenance_json::{JsonToken, TokenKind};
+use {
+    crate::storage::maintenance::collection::json::JsonToken,
+    crate::storage::maintenance::collection::json::TokenKind,
+};
 
 use super::{values, KeyIndex};
 

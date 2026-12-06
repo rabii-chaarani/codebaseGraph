@@ -1,5 +1,5 @@
 use crate::protocol::MaintenanceSummary;
-use crate::storage::maintenance_budget::MemoryReservation;
+use crate::storage::maintenance::collection::budget::MemoryReservation;
 
 use super::observer::EmergencyProjection;
 

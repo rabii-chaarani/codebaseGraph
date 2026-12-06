@@ -1,5 +1,5 @@
 use crate::storage::locks::RunLease;
-use crate::storage::maintenance_ownership::ReferenceDomain;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
 use crate::storage::run_workspace::RunWorkspace;
 
 /// Retains the real parent owner lease through phase creation/execution. This
@@ -7,7 +7,8 @@ use crate::storage::run_workspace::RunWorkspace;
 #[derive(Debug)]
 pub(crate) struct ParentRunScope {
     owner: std::sync::Arc<RunLease>,
-    registration: std::sync::Arc<crate::storage::maintenance_controls::WorkspaceRegistration>,
+    registration:
+        std::sync::Arc<crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration>,
 }
 impl ParentRunScope {
     pub(crate) fn retain(&self) -> Self {
@@ -25,7 +26,7 @@ impl ParentRunScope {
     }
     pub(in crate::storage) fn registration(
         &self,
-    ) -> &crate::storage::maintenance_controls::WorkspaceRegistration {
+    ) -> &crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration {
         &self.registration
     }
 }

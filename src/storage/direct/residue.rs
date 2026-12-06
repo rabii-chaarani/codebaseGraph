@@ -3,8 +3,11 @@ mod committed;
 use super::{filesystem::remove_if_safe_if_present, DirectStore};
 use crate::error::NativeError;
 use crate::storage::containment::ensure_registry_empty;
-use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
 use std::fs;
+use {
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+};
 
 impl DirectStore {
     /// Noncreating residue diagnostic; uncertainty keeps optional cleanup pending.

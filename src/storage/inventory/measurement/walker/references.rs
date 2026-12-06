@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io;
 
-use crate::storage::maintenance_json::MaintenanceJsonReader;
+use crate::storage::maintenance::collection::json::MaintenanceJsonReader;
 
 use super::Walker;
 
@@ -27,7 +27,7 @@ impl Walker<'_> {
 
 fn scan(
     file: File,
-    memory: &crate::storage::maintenance_budget::CleanupMemory,
+    memory: &crate::storage::maintenance::collection::budget::CleanupMemory,
     cancel: &dyn Fn() -> bool,
     keys: &mut KeyIndex,
 ) -> io::Result<bool> {

@@ -16,7 +16,7 @@ impl MaintenanceCompletion<'_> {
     pub(super) fn request(&mut self) {
         if let Some(client) = self.client.take() {
             client.request(
-                crate::storage::maintenance_scheduler::Trigger::Completion,
+                crate::storage::maintenance::collection::scheduler::Trigger::Completion,
                 false,
             );
         }
@@ -30,7 +30,7 @@ impl Drop for MaintenanceCompletion<'_> {
 
 pub(super) fn transient_maintenance(
     request: &OperationRequest,
-    trigger: crate::storage::maintenance_scheduler::Trigger,
+    trigger: crate::storage::maintenance::collection::scheduler::Trigger,
     confirmation: bool,
 ) -> Option<crate::storage::maintenance::MaintenanceProjection> {
     let selector = request.repo_selector()?;
@@ -38,11 +38,11 @@ pub(super) fn transient_maintenance(
     let unavailable = || {
         Some(
             crate::storage::maintenance::MaintenanceProjection::unavailable(
-                crate::storage::maintenance_scheduler::DriverError::ResourceLimit,
+                crate::storage::maintenance::collection::scheduler::DriverError::ResourceLimit,
             ),
         )
     };
-    let memory = match crate::storage::maintenance_budget::CleanupMemory::new(
+    let memory = match crate::storage::maintenance::collection::budget::CleanupMemory::new(
         crate::storage::maintenance::MAINTENANCE_MEMORY_BYTES,
     ) {
         Ok(memory) => memory,

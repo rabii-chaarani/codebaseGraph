@@ -1,8 +1,10 @@
 use super::DirectStore;
 use crate::error::NativeError;
 use crate::storage::containment::ensure_registry_empty;
-use crate::storage::maintenance_ownership::{
-    register_direct_pair, ReferenceDomain, ReferenceMutation,
+use {
+    crate::storage::maintenance::lifecycle::ownership::register_direct_pair,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
 };
 
 impl DirectStore {

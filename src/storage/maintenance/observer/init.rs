@@ -1,7 +1,10 @@
 use std::alloc::Layout;
 use std::sync::{Arc, Condvar, Mutex};
 
-use crate::storage::maintenance_budget::{CleanupMemory, ResourceLimit};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::ResourceLimit,
+};
 
 use super::{ControllerObservation, MaintenanceObserver, ObservationState, PROJECTION_BYTES};
 

@@ -1,6 +1,6 @@
-use crate::storage::maintenance_admission::PreparedLegacyConfirmationSource;
-use crate::storage::maintenance_budget::MemoryBox;
-use crate::storage::maintenance_scheduler::TargetBinding;
+use crate::storage::maintenance::collection::budget::MemoryBox;
+use crate::storage::maintenance::collection::scheduler::TargetBinding;
+use crate::storage::maintenance::lifecycle::admission::PreparedLegacyConfirmationSource;
 
 mod launch;
 mod observe;

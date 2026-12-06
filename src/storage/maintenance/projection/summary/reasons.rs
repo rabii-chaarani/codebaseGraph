@@ -1,5 +1,8 @@
 use crate::protocol::MaintenanceSummary;
-use crate::storage::maintenance_scheduler::{DriverLiveness, DriverSnapshot};
+use {
+    crate::storage::maintenance::collection::scheduler::DriverLiveness,
+    crate::storage::maintenance::collection::scheduler::DriverSnapshot,
+};
 
 use super::ControllerObservation;
 

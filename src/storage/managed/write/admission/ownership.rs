@@ -3,8 +3,11 @@ mod artifact;
 use crate::error::NativeError;
 use crate::storage::layout::create_fresh_reference_root;
 use crate::storage::locks::WriterLease;
-use crate::storage::maintenance_ownership::{initialize_fresh_reference_domain, ReferenceDomain};
 use crate::storage::managed::ManagedStore;
+use {
+    crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+};
 
 impl ManagedStore {
     pub(super) fn prepare_writer(&self) -> Result<(WriterLease, ReferenceDomain), NativeError> {

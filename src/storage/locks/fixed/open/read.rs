@@ -1,6 +1,6 @@
 use super::{File, FixedControlError, FixedControlProblem};
 use crate::storage::locks::FixedFileStamp;
-use crate::storage::maintenance_budget::ReservedBytes;
+use crate::storage::maintenance::collection::budget::ReservedBytes;
 
 /// Read at most the caller-reserved capacity, including an EOF check, and
 /// reject in-place metadata changes. Address recheck uses a fresh fixed open;

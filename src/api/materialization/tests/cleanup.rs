@@ -26,9 +26,11 @@ use std::path::Path;
 fn dc_epoch_manifest_finalization_advances_tracked_reference_domain() {
     use crate::storage::layout::{create_fresh_reference_root, managed::ManagedLayout};
     use crate::storage::locks::{open_locked, LockMode};
-    use crate::storage::maintenance_ownership::{
-        initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation,
-        ReferenceDomain,
+    use {
+        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
+        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
+        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
     };
     let root = unique_temp_dir("epoch-finalization-manifest");
     fs::create_dir_all(&root).unwrap();
@@ -358,14 +360,15 @@ fn prepublication_failures_close_managed_runs_and_clean_legacy_direct_run_state(
             serde_json::from_slice(&fs::read(managed_run.join("journal.json")).unwrap()).unwrap();
         assert_eq!(journal.phase, RunPhase::Failed);
         assert_eq!(fs::read(&managed_candidate).unwrap(), b"partial-db");
-        let domain =
-            crate::storage::maintenance_ownership::ReferenceDomain::managed(managed_store.layout())
-                .unwrap();
-        let memory = crate::storage::maintenance_budget::CleanupMemory::new(
+        let domain = crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(
+            managed_store.layout(),
+        )
+        .unwrap();
+        let memory = crate::storage::maintenance::collection::budget::CleanupMemory::new(
             crate::storage::maintenance::MAINTENANCE_MEMORY_BYTES,
         )
         .unwrap();
-        crate::storage::maintenance_controls::prepare_terminal_workspace_boxed(
+        crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
             &managed_run,
             &domain,
             &memory,

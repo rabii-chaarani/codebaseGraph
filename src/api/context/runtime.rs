@@ -230,8 +230,10 @@ pub(super) fn direct_run_presence(state_dir: &Path) -> (bool, usize) {
 // controls remain unusable. Keep that legacy pending diagnostic conservative
 // through fixed, noncreating observations; do not scan or repair graph state.
 fn managed_cleanup_controls_pending(layout: &ManagedLayout) -> bool {
-    use crate::storage::maintenance_ownership::{
-        observe_reference_epoch, EpochObservation, ReferenceDomain,
+    use {
+        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
+        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
     };
     let Ok(domain) = ReferenceDomain::managed(layout) else {
         return true;

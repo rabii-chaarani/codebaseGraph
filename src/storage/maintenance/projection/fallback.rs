@@ -1,6 +1,6 @@
 use crate::protocol::MaintenanceSummary;
-use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_scheduler::DriverError;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::storage::maintenance::collection::scheduler::DriverError;
 
 use super::super::observer::{EmergencyProjection, PROJECTION_BYTES};
 use super::super::MAINTENANCE_MEMORY_BYTES;

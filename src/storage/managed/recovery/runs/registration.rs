@@ -1,8 +1,8 @@
 use super::super::RecoveryMode;
 use super::claim::ReplayClaim;
 use crate::error::NativeError;
-use crate::storage::maintenance_controls::WorkspaceRegistration;
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use crate::storage::managed::reports::{ManagedJanitorReport, ManagedJanitorStage};
 use std::ops::ControlFlow;
 use std::path::Path;

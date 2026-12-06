@@ -1,11 +1,11 @@
 use super::FixedControlError;
-use crate::storage::maintenance_budget;
 
 /// The caller reserves this fixed native-path/metadata floor in the SAME pool
 /// as its preparation buffers, before constructing the scratch. No PathBuf,
 /// CString, wide Vec, formatted path/error or growable collection is created.
 pub(crate) struct FixedControlScratch {
-    pub(in crate::storage::locks) path: maintenance_budget::MemoryBox<FixedControlPath>,
+    pub(in crate::storage::locks) path:
+        crate::storage::maintenance::collection::budget::MemoryBox<FixedControlPath>,
 }
 #[cfg(unix)]
 type FixedControlPath = [u8; libc::PATH_MAX as usize];
@@ -16,15 +16,15 @@ impl FixedControlScratch {
         std::mem::size_of::<Self>() + std::mem::size_of::<FixedControlPath>() + 4096
     }
     pub(crate) fn new(
-        reservation: maintenance_budget::MemoryReservation,
+        reservation: crate::storage::maintenance::collection::budget::MemoryReservation,
     ) -> Result<Self, FixedControlError> {
         if reservation.remaining() < Self::required_bytes() {
             return Err(FixedControlError::Resource(
-                maintenance_budget::ResourceLimit::CeilingExceeded,
+                crate::storage::maintenance::collection::budget::ResourceLimit::CeilingExceeded,
             ));
         }
         let mut path =
-            maintenance_budget::MemoryBox::<FixedControlPath>::new_uninit_reserved(reservation)
+            crate::storage::maintenance::collection::budget::MemoryBox::<FixedControlPath>::new_uninit_reserved(reservation)
                 .map_err(FixedControlError::Resource)?;
         // SAFETY: the exact aligned allocation is uniquely owned, and every
         // element of either native character array accepts the all-zero value.

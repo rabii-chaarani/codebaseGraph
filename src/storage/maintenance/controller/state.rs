@@ -1,5 +1,11 @@
-use crate::storage::maintenance_candidate::{CandidateError, CandidatePreparationState};
-use crate::storage::maintenance_scheduler::{DriverError, TargetBinding};
+use {
+    crate::storage::maintenance::collection::candidate::CandidateError,
+    crate::storage::maintenance::collection::candidate::CandidatePreparationState,
+};
+use {
+    crate::storage::maintenance::collection::scheduler::DriverError,
+    crate::storage::maintenance::collection::scheduler::TargetBinding,
+};
 
 use super::{AccountedMaintenanceTarget, MaintenanceController, MaintenanceObserver};
 

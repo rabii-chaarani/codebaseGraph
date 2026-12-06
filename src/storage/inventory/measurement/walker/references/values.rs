@@ -1,6 +1,9 @@
 use std::fs::File;
 
-use crate::storage::maintenance_json::{JsonToken, TokenKind};
+use {
+    crate::storage::maintenance::collection::json::JsonToken,
+    crate::storage::maintenance::collection::json::TokenKind,
+};
 
 use super::KeyIndex;
 

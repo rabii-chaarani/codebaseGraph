@@ -1,7 +1,10 @@
 mod position;
 
-use crate::storage::{locks::FixedControlError, maintenance_budget::MutationGrant};
 use std::fs::File;
+use {
+    crate::storage::locks::FixedControlError,
+    crate::storage::maintenance::collection::budget::MutationGrant,
+};
 
 pub(crate) fn write_fixed_range(
     file: &File,

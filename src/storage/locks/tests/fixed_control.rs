@@ -4,7 +4,7 @@ use super::{
     FixedControlError, FixedControlKind, FixedControlProblem, FixedControlScratch, FixedFileStamp,
     FixedLockedFile, LockMode, COORDINATION_HEADER_BYTES,
 };
-use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
@@ -236,7 +236,7 @@ fn dc_fixed_stamp_scratch_uses_shared_reservation_and_releases_it() {
     match FixedControlScratch::new(memory.reserve(1).unwrap()) {
         Err(FixedControlError::Resource(limit)) => assert_eq!(
             limit,
-            crate::storage::maintenance_budget::ResourceLimit::CeilingExceeded
+            crate::storage::maintenance::collection::budget::ResourceLimit::CeilingExceeded
         ),
         _ => panic!("expected typed scratch resource limit"),
     }

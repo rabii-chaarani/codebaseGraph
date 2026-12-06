@@ -32,7 +32,7 @@ pub(crate) struct StagingAccumulator {
     // Last owner: actual legacy source admission survives all spool/output
     // owners and transfers to StagingResult through native COPY/loader close.
     legacy_staging: Option<
-        std::sync::Arc<crate::storage::maintenance_legacy_guard::LegacyStagingProducerGuard>,
+        std::sync::Arc<crate::storage::maintenance::legacy::guard::LegacyStagingProducerGuard>,
     >,
 }
 
@@ -60,7 +60,7 @@ impl StagingAccumulator {
     ) -> Result<Self, NativeError> {
         let staging_dir = PathBuf::from(staging_dir);
         let legacy_staging =
-            crate::storage::maintenance_legacy_guard::before_staging_producer(&staging_dir)?
+            crate::storage::maintenance::legacy::guard::before_staging_producer(&staging_dir)?
                 .map(std::sync::Arc::new);
         let sequence = RUN_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let run_root = staging_dir.join(format!(".runs-{}-{sequence}", std::process::id()));

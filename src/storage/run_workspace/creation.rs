@@ -4,8 +4,11 @@ mod materialize;
 use super::RunWorkspace;
 use crate::error::NativeError;
 use crate::storage::locks::open_shared_coordination;
-use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
 use std::path::Path;
+use {
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+};
 
 impl RunWorkspace {
     pub(crate) fn create_scoped(

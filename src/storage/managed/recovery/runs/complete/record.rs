@@ -5,8 +5,8 @@ use super::RecoveredRun;
 use crate::error::NativeError;
 use crate::process_lifecycle::write_private_json_recorded;
 use crate::storage::atomic::sync_dir;
-use crate::storage::maintenance_controls::WorkspaceRegistration;
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use crate::storage::managed::publication::transaction::RunResolution;
 
 pub(super) fn record_recovered_run(

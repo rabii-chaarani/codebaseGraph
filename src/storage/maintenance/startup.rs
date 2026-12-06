@@ -1,6 +1,8 @@
-use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_scheduler::{
-    DriverError, MaintenanceAdmission, MaintenanceRuntime,
+use crate::storage::maintenance::collection::budget::CleanupMemory;
+use {
+    crate::storage::maintenance::collection::scheduler::DriverError,
+    crate::storage::maintenance::collection::scheduler::MaintenanceAdmission,
+    crate::storage::maintenance::collection::scheduler::MaintenanceRuntime,
 };
 
 use super::client::MaintenanceClient;

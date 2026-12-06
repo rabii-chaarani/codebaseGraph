@@ -1,6 +1,5 @@
 use super::DirectWriteSession;
 use crate::error::NativeError;
-use crate::storage::maintenance_retirement;
 
 impl DirectWriteSession {
     pub(crate) fn publish(&mut self) -> Result<(), NativeError> {
@@ -13,7 +12,7 @@ impl DirectWriteSession {
             self.retirement_issue = self
                 .writer_lease()
                 .and_then(|writer| {
-                    maintenance_retirement::mark_explicit_direct_rebuild_active(
+                    crate::storage::maintenance::lifecycle::retirement::mark_explicit_direct_rebuild_active(
                         &self.store.layout,
                         writer,
                     )

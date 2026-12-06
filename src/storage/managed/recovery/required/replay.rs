@@ -1,6 +1,6 @@
 use crate::error::NativeError;
 use crate::storage::locks::LockMode;
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use crate::storage::managed::{
     recovery::RecoveryMode, reports::ManagedReconciliation, ManagedStore,
 };

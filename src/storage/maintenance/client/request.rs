@@ -1,4 +1,8 @@
-use crate::storage::maintenance_scheduler::{RequestDisposition, TargetBinding, Trigger};
+use {
+    crate::storage::maintenance::collection::scheduler::RequestDisposition,
+    crate::storage::maintenance::collection::scheduler::TargetBinding,
+    crate::storage::maintenance::collection::scheduler::Trigger,
+};
 
 use super::super::confirmation_source::prepare_confirmation_source;
 use super::MaintenanceClient;

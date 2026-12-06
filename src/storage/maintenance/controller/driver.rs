@@ -1,8 +1,15 @@
-use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
-use crate::storage::maintenance_candidate::PreparedCandidate;
-use crate::storage::maintenance_scheduler::{
-    AttemptOutcome, Cancellation, DriverError, LegacyQuiescenceConfirmation, MaintenanceDriver,
-    TargetBinding,
+use crate::storage::maintenance::collection::candidate::PreparedCandidate;
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::MutationGrant,
+};
+use {
+    crate::storage::maintenance::collection::scheduler::AttemptOutcome,
+    crate::storage::maintenance::collection::scheduler::Cancellation,
+    crate::storage::maintenance::collection::scheduler::DriverError,
+    crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation,
+    crate::storage::maintenance::collection::scheduler::MaintenanceDriver,
+    crate::storage::maintenance::collection::scheduler::TargetBinding,
 };
 
 use super::MaintenanceController;

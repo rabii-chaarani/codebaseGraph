@@ -1,6 +1,6 @@
 use crate::protocol::MaintenanceSummary;
-use crate::storage::maintenance_candidate::CandidateError;
-use crate::storage::maintenance_scheduler::DriverSnapshot;
+use crate::storage::maintenance::collection::candidate::CandidateError;
+use crate::storage::maintenance::collection::scheduler::DriverSnapshot;
 
 use super::ControllerObservation;
 

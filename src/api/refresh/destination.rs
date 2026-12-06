@@ -17,15 +17,14 @@ pub(super) fn resolve_refresh_runtime(selector: &RepoSelector) -> Result<RepoRun
 
 pub(super) fn initialize_refresh_destination(runtime: &RepoRuntime) -> Result<(), String> {
     if let Some(root) = &runtime.storage_root {
-        crate::storage::maintenance_ownership::initialize_fresh_managed_domain(
+        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_managed_domain(
             &ManagedLayout::new(root),
         )
         .map_err(|error| format!("failed to initialize fresh refresh destination: {error}"))?;
     } else {
-        crate::storage::maintenance_ownership::initialize_fresh_direct_domain(&DirectLayout::new(
-            &runtime.db_path,
-            &runtime.manifest_path,
-        ))
+        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_direct_domain(
+            &DirectLayout::new(&runtime.db_path, &runtime.manifest_path),
+        )
         .map_err(|error| format!("failed to initialize fresh refresh destination: {error}"))?;
     }
     Ok(())

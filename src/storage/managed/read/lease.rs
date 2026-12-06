@@ -1,7 +1,7 @@
 use crate::error::NativeError;
 use crate::storage::layout::generation::GenerationPaths;
 use crate::storage::locks::{open_shared_coordination, LockedFile};
-use crate::storage::maintenance_ownership::DatabaseUseLease;
+use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
 use std::fs;
 
 #[derive(Debug)]

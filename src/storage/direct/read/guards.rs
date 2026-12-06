@@ -1,7 +1,7 @@
 use crate::error::NativeError;
 use crate::storage::direct::DirectStore;
 use crate::storage::locks::WriterLease;
-use crate::storage::maintenance_ownership::DatabaseUseLease;
+use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
 
 impl DirectStore {
     pub(in crate::storage::direct) fn retain_database_guards(

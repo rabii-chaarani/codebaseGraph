@@ -1,8 +1,12 @@
 use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance_admission::{
-    prepare_legacy_confirmation_source, PreparedLegacyConfirmationSource,
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::MemoryBox,
 };
-use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
+use {
+    crate::storage::maintenance::lifecycle::admission::prepare_legacy_confirmation_source,
+    crate::storage::maintenance::lifecycle::admission::PreparedLegacyConfirmationSource,
+};
 
 pub(super) fn prepare_confirmation_source(
     target: &MaintenanceTarget,

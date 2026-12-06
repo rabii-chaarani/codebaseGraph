@@ -27,10 +27,10 @@ impl RepositoryIdentity {
 
     pub(crate) fn maintenance_target(
         &self,
-        memory: &crate::storage::maintenance_budget::CleanupMemory,
+        memory: &crate::storage::maintenance::collection::budget::CleanupMemory,
     ) -> Result<
         crate::storage::maintenance::AccountedMaintenanceTarget,
-        crate::storage::maintenance_budget::ResourceLimit,
+        crate::storage::maintenance::collection::budget::ResourceLimit,
     > {
         // RepoPaths creates temporary default paths; reserve before any clone
         // or join, including Vec growth, and hold until all temporaries drop.
@@ -40,7 +40,9 @@ impl RepositoryIdentity {
             .len()
             .checked_add(512)
             .and_then(|bytes| bytes.checked_mul(16))
-            .ok_or(crate::storage::maintenance_budget::ResourceLimit::ArithmeticOverflow)?;
+            .ok_or(
+                crate::storage::maintenance::collection::budget::ResourceLimit::ArithmeticOverflow,
+            )?;
         let _scratch = memory.reserve(scratch_bytes)?;
         let paths = RepoPaths::derive(&self.repo_root);
         let direct_selected =

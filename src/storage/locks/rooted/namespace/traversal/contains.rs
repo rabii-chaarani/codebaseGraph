@@ -1,7 +1,10 @@
 mod scan;
 
 use super::RootedDirectory;
-use crate::storage::{locks::FixedControlError, maintenance_budget::MutationGrant};
+use {
+    crate::storage::locks::FixedControlError,
+    crate::storage::maintenance::collection::budget::MutationGrant,
+};
 
 impl RootedDirectory {
     pub(crate) fn contains_only(

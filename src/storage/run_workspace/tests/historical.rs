@@ -1,6 +1,6 @@
 use crate::error::NativeError;
 use crate::storage::locks::{try_open_locked_in_existing_parent, LockMode};
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use crate::storage::run_workspace::{
     cleanup::remove_run_tree, ensure_persisted_cleanup_allowed, scope::read_reference_scope,
     RunJournal, RunPhase, RunWorkspace, RunWorkspaceRecovery,
