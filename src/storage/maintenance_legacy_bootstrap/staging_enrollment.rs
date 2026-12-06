@@ -1,10 +1,9 @@
+mod authority;
+mod entrypoints;
 mod finish;
 mod intake;
 
-use super::{
-    AcceptedLegacyRootCohort, LegacySourceOwner, LegacyStagingEnrollmentAuthority,
-    PreparedLegacyStagingScope,
-};
+use super::{AcceptedLegacyRootCohort, LegacySourceOwner, PreparedLegacyStagingScope};
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
 use crate::storage::maintenance_scheduler::LegacyQuiescenceConfirmation;
@@ -25,3 +24,9 @@ pub(super) fn enroll<R>(
     let result = apply(&enrolled.authority(), grant)?;
     Ok((result, enrolled.owner))
 }
+
+pub(crate) use authority::LegacyStagingEnrollmentAuthority;
+
+#[cfg(test)]
+pub(crate) use entrypoints::with_legacy_staging_enrollment;
+pub(crate) use entrypoints::with_legacy_staging_enrollment_in_cohort;

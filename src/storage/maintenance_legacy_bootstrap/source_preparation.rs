@@ -2,6 +2,7 @@ pub(super) mod confirmation;
 mod coordination;
 mod enrollment;
 mod pending;
+pub(super) mod scope;
 
 use super::PreparedLegacyScope;
 use crate::storage::inventory::MaintenanceTarget;

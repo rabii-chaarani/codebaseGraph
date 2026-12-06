@@ -1,3 +1,5 @@
+pub(super) mod checked;
+pub(super) mod locked;
 use crate::storage::locks::{
     open_fixed_control, FixedControlError, FixedControlKind as Kind, FixedControlScratch,
     FixedFileStamp,
