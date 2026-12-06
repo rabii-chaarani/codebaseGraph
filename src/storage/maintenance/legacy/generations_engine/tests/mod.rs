@@ -1,6 +1,7 @@
 use super::*;
 
 mod control_wire;
+mod search_wire;
 
 #[test]
 fn legacy_generation_advisory_scan_exceeds_one_hundred_entries() {

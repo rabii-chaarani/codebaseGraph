@@ -4,7 +4,7 @@ use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
 
 mod decode;
 mod encode;
-mod read;
+pub(in crate::storage::maintenance) mod read;
 
 pub(crate) use read::read_legacy_final;
 
