@@ -3,6 +3,19 @@
 //! the complete next slot bytes so recovery never guesses from highest version.
 use sha2::{Digest, Sha256};
 
+mod binding;
+mod creation;
+mod records;
+
+pub(crate) use binding::PublisherBinding;
+pub(super) use creation::initialize_creation_controls;
+pub(crate) use creation::{initialize_publication_controls, PublicationFactoryScratch};
+
+pub(crate) use records::commit::{decode_commit, encode_commit};
+pub(crate) use records::intent::{decode_intent, encode_intent};
+pub(crate) use records::recovery_step;
+pub(crate) use records::slot::{decode_slot, encode_slot};
+
 pub(crate) const PAYLOAD_BYTES: usize = 2048;
 pub(crate) const SLOT_BYTES: usize = 56 + PAYLOAD_BYTES + 32;
 pub(crate) const COMMIT_BYTES: usize = 128;
@@ -54,191 +67,6 @@ fn finish(bytes: &mut [u8]) {
     let digest = Sha256::digest(&bytes[..end]);
     bytes[end..].copy_from_slice(&digest);
 }
-fn validate<'a>(
-    bytes: &'a [u8],
-    len: usize,
-    magic: &[u8; 8],
-    incarnation: &[u8; 32],
-) -> Result<&'a [u8], ControlFailure> {
-    if bytes.len() != len {
-        return Err(ControlFailure::Size);
-    }
-    if &bytes[..8] != magic {
-        return Err(ControlFailure::Version);
-    }
-    if &bytes[8..40] != incarnation {
-        return Err(ControlFailure::Incarnation);
-    }
-    let end = len - 32;
-    if Sha256::digest(&bytes[..end]).as_slice() != &bytes[end..] {
-        return Err(ControlFailure::Checksum);
-    }
-    Ok(bytes)
-}
-/// Preparation only: caller owns/reserves both source and destination bytes.
-pub(crate) fn encode_slot(
-    bytes: &mut [u8],
-    incarnation: &[u8; 32],
-    generation: u64,
-    payload: &[u8],
-) -> Result<SlotFact, ControlFailure> {
-    if bytes.len() != SLOT_BYTES || payload.len() > PAYLOAD_BYTES {
-        return Err(ControlFailure::Size);
-    }
-    bytes.fill(0);
-    bytes[..8].copy_from_slice(SLOT_MAGIC);
-    bytes[8..40].copy_from_slice(incarnation);
-    bytes[40..48].copy_from_slice(&generation.to_le_bytes());
-    bytes[48..56].copy_from_slice(&(payload.len() as u64).to_le_bytes());
-    bytes[56..56 + payload.len()].copy_from_slice(payload);
-    finish(bytes);
-    decode_slot(bytes, incarnation)
-}
-pub(crate) fn decode_slot(
-    bytes: &[u8],
-    incarnation: &[u8; 32],
-) -> Result<SlotFact, ControlFailure> {
-    let bytes = validate(bytes, SLOT_BYTES, SLOT_MAGIC, incarnation)?;
-    let payload_len = usize::try_from(number(&bytes[48..56])).map_err(|_| ControlFailure::Size)?;
-    if payload_len > PAYLOAD_BYTES
-        || bytes[56 + payload_len..SLOT_BYTES - 32]
-            .iter()
-            .any(|b| *b != 0)
-    {
-        return Err(ControlFailure::Size);
-    }
-    Ok(SlotFact {
-        generation: number(&bytes[40..48]),
-        payload_len,
-        digest: bytes[SLOT_BYTES - 32..].try_into().unwrap(),
-    })
-}
-pub(crate) fn encode_commit(
-    bytes: &mut [u8],
-    incarnation: &[u8; 32],
-    fact: CommitFact,
-) -> Result<(), ControlFailure> {
-    if bytes.len() != COMMIT_BYTES || fact.active > 1 {
-        return Err(ControlFailure::Size);
-    }
-    bytes.fill(0);
-    bytes[..8].copy_from_slice(COMMIT_MAGIC);
-    bytes[8..40].copy_from_slice(incarnation);
-    bytes[40..48].copy_from_slice(&fact.generation.to_le_bytes());
-    bytes[48..56].copy_from_slice(&(fact.active as u64).to_le_bytes());
-    bytes[56..88].copy_from_slice(&fact.slot_digest);
-    finish(bytes);
-    Ok(())
-}
-pub(crate) fn decode_commit(
-    bytes: &[u8],
-    incarnation: &[u8; 32],
-) -> Result<CommitFact, ControlFailure> {
-    let bytes = validate(bytes, COMMIT_BYTES, COMMIT_MAGIC, incarnation)?;
-    let active = usize::try_from(number(&bytes[48..56])).map_err(|_| ControlFailure::Size)?;
-    if active > 1 || bytes[88..96].iter().any(|b| *b != 0) {
-        return Err(ControlFailure::Size);
-    }
-    Ok(CommitFact {
-        generation: number(&bytes[40..48]),
-        active,
-        slot_digest: bytes[56..88].try_into().unwrap(),
-    })
-}
-pub(crate) fn encode_intent(
-    bytes: &mut [u8],
-    incarnation: &[u8; 32],
-    current: CommitFact,
-    next_slot: &[u8],
-) -> Result<IntentFact, ControlFailure> {
-    if bytes.len() != INTENT_BYTES || current.active > 1 {
-        return Err(ControlFailure::Size);
-    }
-    let next = decode_slot(next_slot, incarnation)?;
-    if current.generation.checked_add(1) != Some(next.generation) {
-        return Err(ControlFailure::Sequence);
-    }
-    bytes.fill(0);
-    bytes[..8].copy_from_slice(INTENT_MAGIC);
-    bytes[8..40].copy_from_slice(incarnation);
-    bytes[40..48].copy_from_slice(&current.generation.to_le_bytes());
-    bytes[48..56].copy_from_slice(&next.generation.to_le_bytes());
-    bytes[56..64].copy_from_slice(&((1 - current.active) as u64).to_le_bytes());
-    bytes[64..96].copy_from_slice(&next.digest);
-    bytes[96..96 + SLOT_BYTES].copy_from_slice(next_slot);
-    finish(bytes);
-    decode_intent(bytes, incarnation)
-}
-pub(crate) fn decode_intent(
-    bytes: &[u8],
-    incarnation: &[u8; 32],
-) -> Result<IntentFact, ControlFailure> {
-    let bytes = validate(bytes, INTENT_BYTES, INTENT_MAGIC, incarnation)?;
-    let before = number(&bytes[40..48]);
-    let after = number(&bytes[48..56]);
-    let target = usize::try_from(number(&bytes[56..64])).map_err(|_| ControlFailure::Size)?;
-    let slot = decode_slot(&bytes[96..96 + SLOT_BYTES], incarnation)?;
-    if before.checked_add(1) != Some(after)
-        || slot.generation != after
-        || target > 1
-        || slot.digest.as_slice() != &bytes[64..96]
-    {
-        return Err(ControlFailure::Sequence);
-    }
-    Ok(IntentFact {
-        before,
-        after,
-        target,
-        slot_digest: slot.digest,
-    })
-}
-/// All checksum/codec work is preparation outside actual authority. The later
-/// admitted step compares exact prepared bytes/stamps and makes one own effect.
-pub(crate) fn recovery_step(
-    commit: Option<CommitFact>,
-    intent: Option<IntentFact>,
-    slots: [Option<SlotFact>; 2],
-) -> RecoveryStep {
-    if commit.is_some_and(|c| c.active > 1)
-        || intent.is_some_and(|i| i.target > 1 || i.before.checked_add(1) != Some(i.after))
-    {
-        return RecoveryStep::Unknown;
-    }
-    let matches = |index: usize, generation: u64, digest: [u8; 32]| {
-        slots.get(index).is_some_and(|slot| {
-            slot.is_some_and(|s| s.generation == generation && s.digest == digest)
-        })
-    };
-    match (commit, intent) {
-        (Some(c), None) if matches(c.active, c.generation, c.slot_digest) => {
-            RecoveryStep::Committed(c)
-        }
-        (Some(c), Some(i))
-            if c.generation == i.after
-                && c.active == i.target
-                && c.slot_digest == i.slot_digest
-                && matches(c.active, c.generation, c.slot_digest) =>
-        {
-            RecoveryStep::Committed(c)
-        }
-        (c, Some(i))
-            if c.is_none()
-                || c.is_some_and(|c| {
-                    c.generation == i.before
-                        && c.active == 1 - i.target
-                        && matches(c.active, c.generation, c.slot_digest)
-                }) =>
-        {
-            if matches(i.target, i.after, i.slot_digest) {
-                RecoveryStep::CommitIntendedSlot(i)
-            } else {
-                RecoveryStep::RewriteIntendedSlot(i)
-            }
-        }
-        _ => RecoveryStep::Unknown,
-    }
-}
-
 #[cfg(test)]
 mod tests;
 
@@ -247,17 +75,6 @@ pub(crate) const DATA_NAMES: [&[u8]; 2] = [b".publication.data0", b".publication
 pub(crate) const SELECTOR_NAME: &[u8] = b".publication.selector";
 pub(crate) const STREAM_NAME: &[u8] = b".publication.stream";
 pub(crate) const BINDING_NAME: &[u8] = b".publication.binding";
-const BINDING_MAGIC: &[u8; 8] = b"CGBIND01";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PublisherBinding {
-    pub(crate) root: super::locks::FileIdentity,
-    pub(crate) coordination: super::locks::FileIdentity,
-    pub(crate) data: [super::locks::FileIdentity; 2],
-    pub(crate) selector: super::locks::FileIdentity,
-    pub(crate) stream: Option<super::locks::FileIdentity>,
-    pub(crate) incarnation: [u8; 32],
-}
 fn identity_into(bytes: &mut [u8], identity: super::locks::FileIdentity) {
     let (volume, index) = identity.fixed_words();
     bytes[..8].copy_from_slice(&volume.to_le_bytes());
@@ -266,169 +83,6 @@ fn identity_into(bytes: &mut [u8], identity: super::locks::FileIdentity) {
 fn identity_from(bytes: &[u8]) -> super::locks::FileIdentity {
     super::locks::FileIdentity::from_fixed_words(number(&bytes[..8]), number(&bytes[8..16]))
 }
-impl PublisherBinding {
-    pub(crate) fn encode(&self, bytes: &mut [u8]) -> Result<(), ControlFailure> {
-        if bytes.len() != BINDING_BYTES {
-            return Err(ControlFailure::Size);
-        }
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(BINDING_MAGIC);
-        bytes[8..16].copy_from_slice(&1u64.to_le_bytes());
-        bytes[16..48].copy_from_slice(&self.incarnation);
-        for (offset, identity) in [
-            (48, self.root),
-            (64, self.coordination),
-            (80, self.data[0]),
-            (96, self.data[1]),
-            (112, self.selector),
-        ] {
-            identity_into(&mut bytes[offset..offset + 16], identity);
-        }
-        if let Some(stream) = self.stream {
-            bytes[128..136].copy_from_slice(&1u64.to_le_bytes());
-            identity_into(&mut bytes[136..152], stream);
-        }
-        finish(bytes);
-        Ok(())
-    }
-    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, ControlFailure> {
-        if bytes.len() != BINDING_BYTES {
-            return Err(ControlFailure::Size);
-        }
-        if &bytes[..8] != BINDING_MAGIC || number(&bytes[8..16]) != 1 {
-            return Err(ControlFailure::Version);
-        }
-        if Sha256::digest(&bytes[..BINDING_BYTES - 32]).as_slice() != &bytes[BINDING_BYTES - 32..] {
-            return Err(ControlFailure::Checksum);
-        }
-        if bytes[152..BINDING_BYTES - 32].iter().any(|b| *b != 0) {
-            return Err(ControlFailure::Size);
-        }
-        let stream = match number(&bytes[128..136]) {
-            0 if bytes[136..152].iter().all(|b| *b == 0) => None,
-            1 => Some(identity_from(&bytes[136..152])),
-            _ => return Err(ControlFailure::Version),
-        };
-        Ok(Self {
-            root: identity_from(&bytes[48..64]),
-            coordination: identity_from(&bytes[64..80]),
-            data: [
-                identity_from(&bytes[80..96]),
-                identity_from(&bytes[96..112]),
-            ],
-            selector: identity_from(&bytes[112..128]),
-            stream,
-            incarnation: bytes[16..48].try_into().unwrap(),
-        })
-    }
-}
-
-/// Actual simultaneous PRIMARY factory storage. No heap/account is hidden in
-/// this type. Cleanup preparation separately reserves every concurrent image.
-pub(crate) struct PublicationFactoryScratch {
-    slot: [u8; SLOT_BYTES],
-    selector: [u8; SELECTOR_BYTES],
-    binding: [u8; BINDING_BYTES],
-    readback: [u8; SELECTOR_BYTES],
-}
-impl PublicationFactoryScratch {
-    pub(crate) fn new() -> Self {
-        Self {
-            slot: [0; SLOT_BYTES],
-            selector: [0; SELECTOR_BYTES],
-            binding: [0; BINDING_BYTES],
-            readback: [0; SELECTOR_BYTES],
-        }
-    }
-}
-fn factory_write(
-    root: &super::locks::RootedDirectory,
-    name: &[u8],
-    bytes: &[u8],
-    readback: &mut [u8],
-) -> std::io::Result<super::locks::FileIdentity> {
-    use std::io::{Read, Seek, SeekFrom, Write};
-    let mut file = root.create_new(name)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    if file.metadata()?.len() != bytes.len() as u64 {
-        return Err(invalid_control_io());
-    }
-    file.seek(SeekFrom::Start(0))?;
-    file.read_exact(&mut readback[..bytes.len()])?;
-    if &readback[..bytes.len()] != bytes {
-        return Err(invalid_control_io());
-    }
-    let identity = super::locks::file_identity(&file).map_err(control_native_io)?;
-    let named = root.open_existing(name)?;
-    if super::locks::file_identity(&named).map_err(control_native_io)? != identity {
-        return Err(invalid_control_io());
-    }
-    Ok(identity)
-}
-fn control_native_io(error: crate::error::NativeError) -> std::io::Error {
-    match error {
-        crate::error::NativeError::Io(error) => error,
-        _ => invalid_control_io(),
-    }
-}
-/// The only caller holds genuine fresh-root evidence minted in the actual
-/// create_dir success branch. Existing producer/acquisition has no constructor.
-/// An error leaves finite unknown names; callers keep primary work optional.
-pub(crate) fn initialize_publication_controls(
-    fresh: &super::maintenance_ownership::FreshPublicationRoot<'_>,
-    scratch: &mut PublicationFactoryScratch,
-) -> std::io::Result<PublisherBinding> {
-    initialize_creation_controls(fresh, scratch, b"CGBUILD1")
-}
-pub(super) fn initialize_creation_controls(
-    fresh: &super::maintenance_ownership::FreshPublicationRoot<'_>,
-    scratch: &mut PublicationFactoryScratch,
-    initial: &[u8],
-) -> std::io::Result<PublisherBinding> {
-    let root = fresh.anchor();
-    let nonce = fresh.incarnation();
-    let first =
-        encode_slot(&mut scratch.slot, &nonce, 0, initial).map_err(|_| invalid_control_io())?;
-    let data0 = factory_write(root, DATA_NAMES[0], &scratch.slot, &mut scratch.readback)?;
-    encode_slot(&mut scratch.slot, &nonce, 0, b"").map_err(|_| invalid_control_io())?;
-    let data1 = factory_write(root, DATA_NAMES[1], &scratch.slot, &mut scratch.readback)?;
-    scratch.selector.fill(0);
-    encode_commit(
-        &mut scratch.selector[..COMMIT_BYTES],
-        &nonce,
-        CommitFact {
-            generation: 0,
-            active: 0,
-            slot_digest: first.digest,
-        },
-    )
-    .map_err(|_| invalid_control_io())?;
-    let selector = factory_write(
-        root,
-        SELECTOR_NAME,
-        &scratch.selector,
-        &mut scratch.readback,
-    )?;
-    // Empty initial stream proves one inode only, no journal/source/version.
-    let stream = factory_write(root, STREAM_NAME, b"", &mut scratch.readback)?;
-    root.sync_namespace()?;
-    let binding = PublisherBinding {
-        root: root.identity(),
-        coordination: fresh.coordination_identity()?,
-        data: [data0, data1],
-        selector,
-        stream: Some(stream),
-        incarnation: nonce,
-    };
-    binding
-        .encode(&mut scratch.binding)
-        .map_err(|_| invalid_control_io())?;
-    factory_write(root, BINDING_NAME, &scratch.binding, &mut scratch.readback)?;
-    root.sync_namespace()?;
-    Ok(binding)
-}
-
 /// Ordinary PRODUCER publication namespace ownership. This is never a janitor
 /// mutation seal; its preparation/revalidation may parse fixed control codecs.
 pub(crate) struct RootPublicationLease<'a, 'root> {
