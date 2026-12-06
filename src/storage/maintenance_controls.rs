@@ -26,6 +26,7 @@ use workspace::binding::{WorkspaceBinding, WorkspaceDirectoryIncarnation};
 use workspace::control::WorkspaceMetadataCreator;
 pub(crate) use workspace::control::{WorkspaceControl, WorkspaceDisposition, WorkspacePhase};
 use workspace::metadata::{validate_metadata_creators, workspace_metadata_seal};
+pub(crate) use workspace::terminal::{prepare_terminal_workspace_boxed, with_terminal_workspace};
 
 pub(crate) const PAYLOAD_BYTES: usize = 2048;
 pub(crate) const SLOT_BYTES: usize = 56 + PAYLOAD_BYTES + 32;
@@ -1393,138 +1394,6 @@ pub(crate) fn prepare_terminal_workspace(
     prepare_terminal_workspace_boxed(root, domain, memory)
         .map(super::maintenance_budget::MemoryBox::into_inner)
 }
-/// Keep the prepared aggregate out of caller Result/Option stack slots. Every
-/// fallible preparation has an ordinary RAII owner; only the final infallible
-/// field writes initialize the already charged exact-layout allocation.
-#[inline(never)]
-pub(crate) fn prepare_terminal_workspace_boxed(
-    root: &std::path::Path,
-    domain: &super::maintenance_ownership::ReferenceDomain,
-    memory: &super::maintenance_budget::CleanupMemory,
-) -> Result<
-    super::maintenance_budget::MemoryBox<PreparedTerminalWorkspace>,
-    super::locks::FixedControlError,
-> {
-    let mut prepared =
-        super::maintenance_budget::MemoryBox::<PreparedTerminalWorkspace>::new_uninit(memory)
-            .map_err(super::locks::FixedControlError::Resource)?;
-    let size = root
-        .as_os_str()
-        .as_encoded_bytes()
-        .len()
-        .checked_add(domain.artifact_root().as_os_str().as_encoded_bytes().len())
-        .and_then(|n| n.checked_add(1024))
-        .and_then(|n| n.checked_mul(40))
-        .and_then(|n| n.checked_add(32768))
-        .ok_or(super::locks::FixedControlError::Resource(
-            super::maintenance_budget::ResourceLimit::ArithmeticOverflow,
-        ))?;
-    let reservation = memory
-        .reserve(size)
-        .map_err(super::locks::FixedControlError::Resource)?;
-    let mut scratch = super::locks::FixedControlScratch::new(
-        memory
-            .reserve(super::locks::FixedControlScratch::required_bytes())
-            .map_err(super::locks::FixedControlError::Resource)?,
-    )?;
-    let frame = match TerminalScopeFrame::prepare(root, &mut scratch) {
-        Ok(frame) => frame,
-        Err(error) => {
-            #[cfg(test)]
-            trace_terminal_preparation("frame", &error);
-            return Err(error);
-        }
-    };
-    let epoch = match super::maintenance_admission::prepare_scoped_invalidation(domain, memory) {
-        Ok(epoch) => epoch,
-        Err(error) => {
-            #[cfg(test)]
-            trace_terminal_preparation("epoch", &error);
-            return Err(error);
-        }
-    };
-    let (root_id, coordination, nonce, cohort) = epoch.root_facts();
-    if (
-        frame.scope.parent_root,
-        frame.scope.parent_coordination,
-        frame.scope.parent_nonce,
-        frame.scope.parent_cohort,
-    ) != (root_id, coordination, nonce, cohort)
-    {
-        #[cfg(test)]
-        trace_terminal_preparation("parent_artifact_scope", &terminal_invalid());
-        return Err(terminal_invalid());
-    }
-    let barrier = if let Some(parent_record) = frame.scope.parent_record {
-        let file = super::locks::open_fixed_control(
-            &frame.paths[10],
-            super::locks::FixedControlKind::File,
-            false,
-            &mut scratch,
-        )?;
-        if super::locks::file_identity(&file).map_err(terminal_io)? != parent_record
-            || file.metadata()?.len() > 131072
-        {
-            #[cfg(test)]
-            trace_terminal_preparation("parent_record_file", &terminal_invalid());
-            return Err(terminal_invalid());
-        }
-        let parent: WorkspaceParentRecord =
-            serde_json::from_reader(file).map_err(|_| terminal_invalid())?;
-        if !parent.root.is_absolute() || parent.root == root {
-            #[cfg(test)]
-            trace_terminal_preparation("parent_record_path", &terminal_invalid());
-            return Err(terminal_invalid());
-        }
-        let barrier = TerminalScopeFrame::prepare(&parent.root, &mut scratch)?;
-        if barrier.scope != parent.scope
-            || barrier.stamps[0].map(|s| s.identity()) != Some(parent.scope_file)
-            || barrier.scope.parent_record.is_some()
-            || barrier.scope.parent_root != frame.scope.parent_root
-            || barrier.scope.parent_nonce != frame.scope.parent_nonce
-        {
-            #[cfg(test)]
-            trace_terminal_preparation("parent_scope", &terminal_invalid());
-            return Err(terminal_invalid());
-        }
-        Some(barrier)
-    } else {
-        None
-    };
-    let gate = domain.workspace_startup_path();
-    let gate_file = super::locks::open_fixed_control(
-        &gate,
-        super::locks::FixedControlKind::File,
-        false,
-        &mut scratch,
-    )?;
-    let gate_stamp =
-        super::locks::FixedFileStamp::capture(&gate_file, super::locks::FixedControlKind::File)?;
-    if gate_stamp.identity() != frame.scope.startup_gate
-        || barrier
-            .as_ref()
-            .is_some_and(|parent| parent.scope.startup_gate != frame.scope.startup_gate)
-    {
-        #[cfg(test)]
-        trace_terminal_preparation("startup_gate", &terminal_invalid());
-        return Err(terminal_invalid());
-    }
-    let target = prepared.as_mut_ptr();
-    // SAFETY: allocation is uniquely owned and has PreparedTerminalWorkspace's
-    // exact layout. No fallible operation or user callback follows the first
-    // write; every field is moved exactly once before assume_init. Before this
-    // block, any failure drops only initialized locals and uninitialized storage.
-    unsafe {
-        std::ptr::addr_of_mut!((*target).frame).write(frame);
-        std::ptr::addr_of_mut!((*target).barrier).write(barrier);
-        std::ptr::addr_of_mut!((*target).gate).write(gate);
-        std::ptr::addr_of_mut!((*target).gate_stamp).write(gate_stamp);
-        std::ptr::addr_of_mut!((*target).epoch).write(epoch);
-        std::ptr::addr_of_mut!((*target).scratch).write(scratch);
-        std::ptr::addr_of_mut!((*target)._memory).write(reservation);
-        Ok(prepared.assume_init())
-    }
-}
 /// Scoped authority exists only while actual gate, owner, writer and selector
 /// locks remain held. It cannot be cloned, serialized or moved off the callback.
 pub(crate) struct TerminalWorkspaceLease<'a> {
@@ -1548,70 +1417,6 @@ impl TerminalWorkspaceLease<'_> {
         self.frame.scope.root
     }
 }
-pub(crate) fn with_terminal_workspace(
-    prepared: &mut PreparedTerminalWorkspace,
-    grant: &mut super::maintenance_budget::MutationGrant,
-    effect_entries: usize,
-    apply: &mut impl FnMut(
-        &TerminalWorkspaceLease<'_>,
-        &mut super::maintenance_budget::MutationGrant,
-    ) -> Result<(), super::locks::FixedControlError>,
-) -> Result<super::maintenance_admission::EpochAdvance, super::locks::FixedControlError> {
-    use super::locks::{open_fixed_control, FixedControlKind as K, FixedLockedFile, LockMode};
-    grant.take_entry()?;
-    let gate_file = open_fixed_control(&prepared.gate, K::File, true, &mut prepared.scratch)?;
-    prepared.gate_stamp.recheck(&gate_file)?;
-    let _gate = FixedLockedFile::try_lock(gate_file, LockMode::Exclusive)?.ok_or(
-        super::locks::FixedControlError::Invalid(super::locks::FixedControlProblem::Busy),
-    )?;
-    let _owner = prepared.frame.lock(1, &mut prepared.scratch, grant)?;
-    let _writers = prepared.frame.lock(2, &mut prepared.scratch, grant)?;
-    let _selector = prepared.frame.lock(4, &mut prepared.scratch, grant)?;
-    let _barrier_owner = prepared
-        .barrier
-        .as_ref()
-        .map(|frame| frame.lock(1, &mut prepared.scratch, grant))
-        .transpose()?;
-    let _barrier_writers = prepared
-        .barrier
-        .as_ref()
-        .map(|frame| frame.lock(2, &mut prepared.scratch, grant))
-        .transpose()?;
-    let _barrier_selector = prepared
-        .barrier
-        .as_ref()
-        .map(|frame| frame.lock(4, &mut prepared.scratch, grant))
-        .transpose()?;
-    grant.take_entry()?;
-    let directory = super::locks::RootedDirectory::open_fixed(
-        &prepared.frame.root,
-        prepared.frame.scope.root,
-        true,
-        &mut prepared.scratch,
-    )?;
-    super::maintenance_admission::with_scoped_reference_invalidation(
-        &mut prepared.epoch,
-        grant,
-        effect_entries,
-        &mut |scratch, grant| {
-            prepared.frame.check(scratch, grant)?;
-            if let Some(barrier) = &prepared.barrier {
-                barrier.check(scratch, grant)?;
-            }
-            Ok(())
-        },
-        &mut |_, grant| {
-            apply(
-                &TerminalWorkspaceLease {
-                    directory: &directory,
-                    frame: &prepared.frame,
-                },
-                grant,
-            )
-        },
-    )
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct WorkspaceOriginScope {
     pub(crate) root: super::locks::FileIdentity,
