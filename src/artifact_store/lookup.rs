@@ -15,7 +15,7 @@ impl ArtifactStore {
             return Ok(None);
         }
         let Some(_use_lease) =
-            crate::storage::maintenance_ownership::ArtifactUseLease::try_existing_shared_read(
+            crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease::try_existing_shared_read(
                 &self.root,
             )?
         else {

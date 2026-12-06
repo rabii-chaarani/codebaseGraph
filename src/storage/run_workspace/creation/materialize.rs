@@ -1,5 +1,5 @@
 use crate::error::NativeError;
-use crate::storage::maintenance_ownership::ReferenceDomain;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
 use crate::storage::run_workspace::{RunJournal, RunPhase, RunWorkspace};
 use std::fs;
 

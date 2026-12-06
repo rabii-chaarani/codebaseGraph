@@ -1,4 +1,7 @@
-use crate::storage::maintenance_scheduler::{DriverLiveness, Trigger};
+use {
+    crate::storage::maintenance::collection::scheduler::DriverLiveness,
+    crate::storage::maintenance::collection::scheduler::Trigger,
+};
 
 use super::MaintenanceClient;
 

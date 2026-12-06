@@ -2,9 +2,12 @@ mod ownership;
 mod root;
 
 use crate::error::NativeError;
-use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
 use crate::storage::run_workspace::RunWorkspace;
 use std::{path::Path, sync::Arc};
+use {
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+};
 
 impl RunWorkspace {
     pub(super) fn open_fresh_root(

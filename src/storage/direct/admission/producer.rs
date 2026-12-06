@@ -5,7 +5,7 @@ use crate::storage::containment::collect_registry;
 use crate::storage::direct::DirectStore;
 use crate::storage::layout::create_fresh_reference_root;
 use crate::storage::locks::WriterLease;
-use crate::storage::maintenance_legacy_guard::reactivate_legacy_source;
+use crate::storage::maintenance::legacy::guard::reactivate_legacy_source;
 
 impl DirectStore {
     pub(in crate::storage::direct) fn prepare_producer(

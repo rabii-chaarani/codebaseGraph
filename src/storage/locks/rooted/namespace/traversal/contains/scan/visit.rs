@@ -1,5 +1,5 @@
 use super::ScopeScan;
-use crate::storage::maintenance_budget::MutationGrant;
+use crate::storage::maintenance::collection::budget::MutationGrant;
 use std::io;
 
 impl ScopeScan {

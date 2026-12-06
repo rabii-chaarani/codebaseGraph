@@ -1,4 +1,4 @@
-use crate::storage::maintenance_controls::WorkspaceDisposition;
+use crate::storage::maintenance::lifecycle::controls::WorkspaceDisposition;
 use crate::storage::managed::publication::transaction::RunResolution;
 use crate::storage::run_workspace::{RunJournal, RunPhase};
 

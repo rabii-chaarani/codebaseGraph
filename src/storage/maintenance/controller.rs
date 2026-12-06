@@ -1,6 +1,9 @@
-use crate::storage::maintenance_admission::PreparedTargetBinding;
-use crate::storage::maintenance_budget::MemoryBox;
-use crate::storage::maintenance_candidate::{CandidateAdvance, CandidatePreparationState};
+use crate::storage::maintenance::collection::budget::MemoryBox;
+use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
+use {
+    crate::storage::maintenance::collection::candidate::CandidateAdvance,
+    crate::storage::maintenance::collection::candidate::CandidatePreparationState,
+};
 
 use super::observer::MaintenanceObserver;
 use super::target::AccountedMaintenanceTarget;

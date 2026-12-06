@@ -617,7 +617,9 @@ fn measurement_manifest_witness_controls_active_cache_classification() {
     let pair = direct_fixture(&fixture);
     let mut target = fixture.target.clone();
     target.direct_pair = Some(pair.clone());
-    let memory = crate::storage::maintenance_budget::CleanupMemory::new(2 * 1024 * 1024).unwrap();
+    let memory =
+        crate::storage::maintenance::collection::budget::CleanupMemory::new(2 * 1024 * 1024)
+            .unwrap();
     let key = "b".repeat(64);
     let escaped = format!(r"\u0062{}", "b".repeat(63));
     let manifests = [
@@ -940,7 +942,9 @@ fn review_complete_root_reconciliation_is_insertion_order_independent() {
     ] {
         let roots = reconcile_observation_roots(roots);
         assert_eq!(roots, vec![ancestor.clone()]);
-        let memory = super::super::maintenance_budget::CleanupMemory::new(8 * 1024 * 1024).unwrap();
+        let memory =
+            crate::storage::maintenance::collection::budget::CleanupMemory::new(8 * 1024 * 1024)
+                .unwrap();
         let mut scan = Scan::new(&memory);
         for root in roots {
             scan.walk(&root);

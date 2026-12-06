@@ -1,7 +1,10 @@
 use crate::error::NativeError;
 use crate::storage::locks::WriterLease;
-use crate::storage::maintenance_ownership::{ArtifactUseLease, ReferenceDomain};
 use crate::storage::managed::ManagedStore;
+use {
+    crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+};
 
 impl ManagedStore {
     pub(super) fn bind_artifact_use(

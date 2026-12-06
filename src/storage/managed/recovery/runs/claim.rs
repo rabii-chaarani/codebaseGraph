@@ -1,7 +1,7 @@
 use super::{is_not_found_error, progress::RecoveryProgress};
 use crate::error::NativeError;
 use crate::storage::locks::{try_open_existing_locked, LockMode, LockedFile};
-use crate::storage::maintenance_ownership::ReferenceDomain;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
 use crate::storage::managed::ManagedStore;
 use crate::storage::run_workspace::RunWorkspace;
 use std::path::Path;

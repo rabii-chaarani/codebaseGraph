@@ -31,10 +31,15 @@ impl Contained {
         // The covered creator pins the genuinely new FIFO before any child
         // can inherit it. Linux does not support user xattrs on FIFOs; the
         // private hardlink preserves its identity until terminal disposal.
-        let created = crate::storage::maintenance_controls::WorkspaceCreatedFifo::create_new(&path)
+        let created =
+            crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedFifo::create_new(
+                &path,
+            )
             .map_err(err)?;
         let fifo = if let Some(created) = created {
-            let _ = crate::storage::maintenance_origin::record_created_workspace_fifo(&created);
+            let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_fifo(
+                &created,
+            );
             created.file().try_clone().map_err(err)?
         } else {
             let cpath = CString::new(path.as_os_str().as_encoded_bytes()).map_err(err)?;

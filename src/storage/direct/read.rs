@@ -7,7 +7,10 @@ use std::fs;
 
 impl DirectStore {
     pub(crate) fn ensure_not_retired(&self) -> Result<(), NativeError> {
-        use crate::storage::maintenance_retirement::{observe_direct, DirectDisposition};
+        use {
+            crate::storage::maintenance::lifecycle::retirement::observe_direct,
+            crate::storage::maintenance::lifecycle::retirement::DirectDisposition,
+        };
         if matches!(
             observe_direct(&self.layout),
             Ok(DirectDisposition::Retiring | DirectDisposition::Retired)

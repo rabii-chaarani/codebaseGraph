@@ -44,7 +44,9 @@ impl Drop for MaintenanceExecutionPermit {
 
 // Driver-only boundary: advisory work never owns this permit. Production
 // collection wiring remains gated on the accepted storage controller contract.
-impl crate::storage::maintenance_scheduler::MaintenanceAdmission for Arc<ExecutionDispatcher> {
+impl crate::storage::maintenance::collection::scheduler::MaintenanceAdmission
+    for Arc<ExecutionDispatcher>
+{
     type Permit = MaintenanceExecutionPermit;
 
     fn try_acquire(&self) -> Option<Self::Permit> {
@@ -58,9 +60,11 @@ impl crate::storage::maintenance_scheduler::MaintenanceAdmission for Arc<Executi
     #[cfg(test)]
     fn run_recovery(
         &self,
-        operation: &mut dyn FnMut()
-            -> Result<(), crate::storage::maintenance_scheduler::DriverError>,
-    ) -> Result<bool, crate::storage::maintenance_scheduler::DriverError> {
+        operation: &mut dyn FnMut() -> Result<
+            (),
+            crate::storage::maintenance::collection::scheduler::DriverError,
+        >,
+    ) -> Result<bool, crate::storage::maintenance::collection::scheduler::DriverError> {
         let Some(_permit) = self.try_acquire_maintenance() else {
             return Ok(false);
         };

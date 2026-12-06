@@ -1,7 +1,10 @@
 use std::path::Path;
 
 use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance_budget::{CleanupMemory, ResourceLimit};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::ResourceLimit,
+};
 
 use super::super::statistics::UNKNOWN;
 use super::references::KeyIndex;

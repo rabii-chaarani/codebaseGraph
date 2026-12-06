@@ -55,7 +55,8 @@ struct Launch {
     spec: SpawnSpec,
     descriptor: BuildDescriptorV2,
     #[serde(default)]
-    workspace_startup: Option<crate::storage::maintenance_controls::WorkspaceStartupBinding>,
+    workspace_startup:
+        Option<crate::storage::maintenance::lifecycle::controls::WorkspaceStartupBinding>,
 }
 #[derive(Serialize, Deserialize)]
 struct Control {
@@ -155,7 +156,7 @@ impl PreparedChild {
             }
         }
         let workspace_startup =
-            crate::storage::maintenance_controls::WorkspaceStartupBinding::discover(
+            crate::storage::maintenance::lifecycle::controls::WorkspaceStartupBinding::discover(
                 &spec.workspace,
             )
             .map_err(err)?;
@@ -169,12 +170,12 @@ impl PreparedChild {
         let dir = spec.workspace.join(format!(".lifecycle-{build_id}"));
         let fresh_lifecycle = FreshLifecycleDirectory::create(&dir)?;
         if let Ok(Some(created)) =
-            crate::storage::maintenance_controls::WorkspaceCreatedDirectory::from_lifecycle(
+            crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedDirectory::from_lifecycle(
                 &fresh_lifecycle,
             )
         {
             let _ =
-                crate::storage::maintenance_origin::record_created_workspace_directory(&created);
+                crate::storage::maintenance::lifecycle::origin::record_created_workspace_directory(&created);
         }
         drop(fresh_lifecycle);
         #[cfg(unix)]
@@ -660,10 +661,13 @@ fn err(e: impl fmt::Display) -> String {
 }
 fn create_bound_private_control(path: &Path) -> Result<(), String> {
     let fresh = FreshLifecycleFile::create(path)?;
-    let file =
-        crate::storage::maintenance_controls::WorkspaceControlFile::from_created(fresh, path);
+    let file = crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile::from_created(
+        fresh, path,
+    );
     if let Some(tracked) = file.tracking() {
-        let _ = crate::storage::maintenance_origin::record_created_workspace_control(tracked);
+        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
+            tracked,
+        );
     }
     file.finish_created().map_err(err)
 }
@@ -691,7 +695,10 @@ pub(crate) fn write_private_json(path: &Path, value: &impl Serialize) -> Result<
 pub(crate) fn write_private_json_recorded(
     path: &Path,
     value: &impl Serialize,
-) -> Result<Option<crate::storage::maintenance_controls::WorkspaceControlPublication>, String> {
+) -> Result<
+    Option<crate::storage::maintenance::lifecycle::controls::WorkspaceControlPublication>,
+    String,
+> {
     let temp = path.with_extension(format!("{}.tmp", random_id()?));
     let fresh = FreshLifecycleFile::create(&temp)?;
     let cleanup = (|| {
@@ -705,9 +712,13 @@ pub(crate) fn write_private_json_recorded(
         Some((directory, identity))
     })();
     let mut file =
-        crate::storage::maintenance_controls::WorkspaceControlFile::from_created(fresh, path);
+        crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile::from_created(
+            fresh, path,
+        );
     if let Some(tracked) = file.tracking() {
-        let _ = crate::storage::maintenance_origin::record_created_workspace_control(tracked);
+        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
+            tracked,
+        );
     }
     let result = (|| {
         {
@@ -731,9 +742,13 @@ pub(crate) fn write_private_json_recorded(
 pub(crate) fn write_private_json_new(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let fresh = FreshLifecycleFile::create(path)?;
     let mut file =
-        crate::storage::maintenance_controls::WorkspaceControlFile::from_created(fresh, path);
+        crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile::from_created(
+            fresh, path,
+        );
     if let Some(tracked) = file.tracking() {
-        let _ = crate::storage::maintenance_origin::record_created_workspace_control(tracked);
+        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
+            tracked,
+        );
     }
     {
         let mut writer = BufWriter::new(&mut file);

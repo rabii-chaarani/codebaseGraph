@@ -166,9 +166,13 @@ fn spool_supported_snapshots(
 
 fn create_snapshot_directory(path: &Path) -> Result<(), NativeError> {
     if let Ok(Some(created)) =
-        crate::storage::maintenance_controls::WorkspaceCreatedDirectory::create_new(path)
+        crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedDirectory::create_new(
+            path,
+        )
     {
-        let _ = crate::storage::maintenance_origin::record_created_workspace_directory(&created);
+        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_directory(
+            &created,
+        );
         return Ok(());
     }
     Ok(fs::create_dir_all(path)?)
@@ -180,17 +184,20 @@ fn copy_snapshot(
     final_path: &Path,
 ) -> std::io::Result<(
     u64,
-    Option<crate::storage::maintenance_controls::WorkspaceControlFile>,
+    Option<crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile>,
     String,
 )> {
     use crate::process_lifecycle::FreshLifecycleFile;
-    use crate::storage::maintenance_controls::WorkspaceControlFile;
+    use crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile;
     // Only the actual exclusive creator may bind this temporary inode and its
     // intended publication name. Existing caller-owned paths are not adopted.
     if let Ok(fresh) = FreshLifecycleFile::create(temporary) {
         let mut output = WorkspaceControlFile::from_created(fresh, final_path);
         if let Some(tracked) = output.tracking() {
-            let _ = crate::storage::maintenance_origin::record_created_workspace_control(tracked);
+            let _ =
+                crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
+                    tracked,
+                );
         }
         struct HashingWriter<'a> {
             output: &'a mut WorkspaceControlFile,

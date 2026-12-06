@@ -1,4 +1,7 @@
-use crate::storage::maintenance_candidate::{candidate_reason, CandidateReport};
+use {
+    crate::storage::maintenance::collection::candidate::candidate_reason,
+    crate::storage::maintenance::collection::candidate::CandidateReport,
+};
 
 pub(super) fn record(reasons: &mut Vec<String>, report: &CandidateReport) {
     for bit in 0..64 {

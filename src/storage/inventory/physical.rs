@@ -10,7 +10,7 @@ pub(super) use path::path;
 pub(super) use visitor::rooted;
 
 use crate::storage::locks::FileIdentity;
-use crate::storage::maintenance_budget::ResourceLimit;
+use crate::storage::maintenance::collection::budget::ResourceLimit;
 use std::fs::Metadata;
 use std::io;
 #[cfg(test)]

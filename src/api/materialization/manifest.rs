@@ -18,7 +18,7 @@ pub(crate) fn write_manifest(
     search_backend: Option<crate::protocol::SearchBackendMetadata>,
 ) -> Result<NativeManifest, String> {
     let _reference_mutation =
-        crate::storage::maintenance_ownership::ReferenceMutation::begin_producing(
+        crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_producing(
             &request.resolved_artifact_root(),
         )
         .map_err(|error| error.to_string())?;

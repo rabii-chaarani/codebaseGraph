@@ -3,8 +3,11 @@ use crate::storage::direct::DirectStore;
 use crate::storage::inventory::same_physical_path;
 use crate::storage::layout::root::FreshReferenceRoot;
 use crate::storage::locks::WriterLease;
-use crate::storage::maintenance_ownership::{
-    initialize_fresh_reference_domain, register_direct_pair, ArtifactUseLease, ReferenceDomain,
+use {
+    crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
+    crate::storage::maintenance::lifecycle::ownership::register_direct_pair,
+    crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
 };
 
 impl DirectStore {

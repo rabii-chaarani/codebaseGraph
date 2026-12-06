@@ -112,7 +112,9 @@ pub(super) fn phase_worker_available() -> bool {
 
 pub(super) fn run_isolated_phase(request: &LadybugWritePhaseRequest) -> Result<u64, NativeError> {
     let _database_use =
-        crate::storage::maintenance_ownership::DatabaseUseLease::acquire_shared(&request.db_path)?;
+        crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
+            &request.db_path,
+        )?;
     let executable = PHASE_WORKER_EXECUTABLE.get().ok_or_else(|| {
         NativeError::InvalidInput("Ladybug phase worker executable is not registered".to_string())
     })?;
@@ -147,12 +149,16 @@ pub(super) fn run_isolated_phase(request: &LadybugWritePhaseRequest) -> Result<u
     let stderr_path = request_path.with_extension("stderr");
     if phase_owner.is_some() {
         if let Ok(Some(output)) =
-            crate::storage::maintenance_controls::WorkspaceOutputFile::create_new(&stderr_path)
+            crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile::create_new(
+                &stderr_path,
+            )
         {
             // The guardian will append accepted OS bytes to this exact inode.
             // Bound creation provenance owns incomplete output; it does not
             // certify loader usability or pretend to hash child-owned writes.
-            let _ = crate::storage::maintenance_origin::record_created_workspace_output(&output);
+            let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_output(
+                &output,
+            );
         }
     }
     if !inherited {
@@ -306,9 +312,9 @@ fn cleanup_phase_workspace(workspace: &Path) {
 }
 
 struct PhaseWorkspaceOwner {
-    registration: crate::storage::maintenance_controls::WorkspaceRegistration,
+    registration: crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration,
     owner: crate::storage::locks::LockedFile,
-    mutation: crate::storage::maintenance_ownership::ReferenceMutation<'static>,
+    mutation: crate::storage::maintenance::lifecycle::ownership::ReferenceMutation<'static>,
     _parent: crate::storage::run_workspace::ParentRunScope,
 }
 impl PhaseWorkspaceOwner {
@@ -316,7 +322,7 @@ impl PhaseWorkspaceOwner {
         let _ = self.registration.terminal(
             &self.owner,
             &self.mutation,
-            crate::storage::maintenance_controls::WorkspaceDisposition::AbortedNotPublished,
+            crate::storage::maintenance::lifecycle::controls::WorkspaceDisposition::AbortedNotPublished,
         );
     }
 }
@@ -359,8 +365,10 @@ pub(crate) fn execute_phase_file(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("failed to parse Ladybug phase request: {error}"))?;
     validate_phase_protocol(request.version)?;
     let _database_use =
-        crate::storage::maintenance_ownership::DatabaseUseLease::acquire_shared(&request.db_path)
-            .map_err(|error| error.to_string())?;
+        crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
+            &request.db_path,
+        )
+        .map_err(|error| error.to_string())?;
     #[cfg(debug_assertions)]
     wait_for_test_phase_barrier(path)?;
     execute_phase(&request).map_err(|error| error.to_string())?;
@@ -665,7 +673,7 @@ fn write_phase_request_owned(
             let mutation = parent_scope
                 .as_ref()
                 .map(|parent| {
-                    crate::storage::maintenance_ownership::ReferenceMutation::begin_in_domain(
+                    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_in_domain(
                         parent.domain(),
                     )
                 })
@@ -691,7 +699,7 @@ fn write_phase_request_owned(
                     &workspace.join("lease.lock"),
                 )?;
                 if let Some(registration) =
-                    crate::storage::maintenance_controls::WorkspaceRegistration::create_with_parent(
+                    crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration::create_with_parent(
                         &fresh,
                         parent.domain(),
                         &mutation,
@@ -718,9 +726,11 @@ fn write_phase_request_owned(
             ))
         };
         if phase_owner.is_some() {
-            match crate::storage::maintenance_controls::WorkspaceOutputFile::create_new(&path) {
+            match crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile::create_new(
+                &path,
+            ) {
                 Ok(Some(output)) => {
-                    let _ = crate::storage::maintenance_origin::record_created_workspace_output(
+                    let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_output(
                         &output,
                     );
                     let mut writer = BufWriter::new(output);
@@ -731,7 +741,7 @@ fn write_phase_request_owned(
                         .map_err(|error| NativeError::Io(error.into_error()))?;
                     if let Ok(completed) = output.finish() {
                         let _ =
-                            crate::storage::maintenance_origin::record_completed_workspace_output(
+                            crate::storage::maintenance::lifecycle::origin::record_completed_workspace_output(
                                 &completed,
                             );
                     }

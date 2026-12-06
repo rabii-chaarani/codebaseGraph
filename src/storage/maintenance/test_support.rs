@@ -1,5 +1,8 @@
 use crate::storage::inventory::{measurement, MaintenanceTarget};
-use crate::storage::maintenance_budget::{CleanupMemory, ResourceLimit};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::ResourceLimit,
+};
 
 pub(crate) fn observe_bytes_for_test(
     target: &MaintenanceTarget,

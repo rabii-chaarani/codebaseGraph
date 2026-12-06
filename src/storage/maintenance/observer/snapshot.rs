@@ -1,6 +1,9 @@
 use crate::storage::inventory::measurement;
-use crate::storage::maintenance_candidate::{CandidateError, CandidateReport};
-use crate::storage::maintenance_scheduler::TargetBinding;
+use crate::storage::maintenance::collection::scheduler::TargetBinding;
+use {
+    crate::storage::maintenance::collection::candidate::CandidateError,
+    crate::storage::maintenance::collection::candidate::CandidateReport,
+};
 
 /// The fixed report is independent of the last driver attempt: preparation can
 /// fail before any mutation is attempted, without relabelling older evidence.

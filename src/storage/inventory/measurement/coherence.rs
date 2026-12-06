@@ -4,9 +4,12 @@
 //! exit, reversing the order used on entry.
 
 use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance_admission::observe_maintenance_binding;
-use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceEpoch};
+use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::storage::maintenance::lifecycle::admission::observe_maintenance_binding;
+use {
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+};
 
 mod reference;
 

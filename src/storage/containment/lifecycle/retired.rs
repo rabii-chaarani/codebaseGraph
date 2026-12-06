@@ -22,9 +22,13 @@ pub(super) fn retire_lifecycle(path: &Path) -> Result<(), String> {
         Err(error) => return Err(error),
     };
     let mut output =
-        crate::storage::maintenance_controls::WorkspaceControlFile::from_created(fresh, &marker);
+        crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile::from_created(
+            fresh, &marker,
+        );
     if let Some(tracked) = output.tracking() {
-        let _ = crate::storage::maintenance_origin::record_created_workspace_control(tracked);
+        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
+            tracked,
+        );
     }
     output
         .write_all(b"retired-v2\n")

@@ -28,7 +28,8 @@ pub struct ApiCore {
             Arc<crate::coordinator::ExecutionDispatcher>,
         >,
     >,
-    maintenance_unavailable: Option<crate::storage::maintenance_scheduler::DriverError>,
+    maintenance_unavailable:
+        Option<crate::storage::maintenance::collection::scheduler::DriverError>,
 }
 
 impl ApiCore {
@@ -53,7 +54,7 @@ impl ApiCore {
                 Arc<crate::coordinator::ExecutionDispatcher>,
             >,
         >,
-        unavailable: Option<crate::storage::maintenance_scheduler::DriverError>,
+        unavailable: Option<crate::storage::maintenance::collection::scheduler::DriverError>,
     ) -> Self {
         Self {
             refresh,
@@ -71,7 +72,7 @@ impl ApiCore {
         request: &OperationRequest,
         handled_confirmation: Option<bool>,
     ) -> Result<OperationResponse, ApiError> {
-        use crate::storage::maintenance_scheduler::Trigger;
+        use crate::storage::maintenance::collection::scheduler::Trigger;
         let confirmation =
             matches!(request, OperationRequest::Health(health) if health.confirm_legacy_quiescence);
         let confirmation_unbound = if let Some(bound) = handled_confirmation {
@@ -81,7 +82,7 @@ impl ApiCore {
                 let disposition = maintenance.request(Trigger::Health, confirmation);
                 confirmation
                     && disposition
-                        != crate::storage::maintenance_scheduler::RequestDisposition::Enqueued
+                        != crate::storage::maintenance::collection::scheduler::RequestDisposition::Enqueued
             } else {
                 false
             }
@@ -202,8 +203,10 @@ impl ApiCore {
             return Ok(None);
         }
         Ok(Some(self.maintenance.as_ref().is_some_and(|maintenance| {
-            maintenance.request(crate::storage::maintenance_scheduler::Trigger::Health, true)
-                == crate::storage::maintenance_scheduler::RequestDisposition::Enqueued
+            maintenance.request(
+                crate::storage::maintenance::collection::scheduler::Trigger::Health,
+                true,
+            ) == crate::storage::maintenance::collection::scheduler::RequestDisposition::Enqueued
         })))
     }
     pub(crate) fn execute_invocation_with_legacy_confirmation(

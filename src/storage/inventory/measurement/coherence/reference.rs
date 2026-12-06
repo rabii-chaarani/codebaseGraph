@@ -1,6 +1,9 @@
 use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance_ownership::{
-    observe_reference_epoch, EpochObservation, ReferenceDomain, ReferenceEpoch,
+use {
+    crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
+    crate::storage::maintenance::lifecycle::ownership::EpochObservation,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
 };
 
 pub(super) fn domain(target: &MaintenanceTarget) -> Option<ReferenceDomain> {

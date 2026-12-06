@@ -1,6 +1,6 @@
-use crate::storage::maintenance_admission::observe_maintenance_binding;
-use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_scheduler::TargetBinding;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::storage::maintenance::collection::scheduler::TargetBinding;
+use crate::storage::maintenance::lifecycle::admission::observe_maintenance_binding;
 
 use super::super::super::confirmation_source::prepare_confirmation_source;
 use super::super::AccountedMaintenanceTarget;

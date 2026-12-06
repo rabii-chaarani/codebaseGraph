@@ -1,5 +1,9 @@
 use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance_budget::{CleanupMemory, MemoryReservation, ResourceLimit};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::MemoryReservation,
+    crate::storage::maintenance::collection::budget::ResourceLimit,
+};
 
 /// Charge temporary path construction for the whole observation. The walker
 /// separately reserves fixed tables and the physical visitor's scratch space.

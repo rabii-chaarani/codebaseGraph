@@ -3,7 +3,7 @@ mod directory;
 use super::super::RecoveryMode;
 use super::progress::RecoveryProgress;
 use crate::error::NativeError;
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use crate::storage::managed::{
     generation::ActiveGeneration,
     reports::{ManagedJanitorReport, ManagedRecoveryReport},

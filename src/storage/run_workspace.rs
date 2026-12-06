@@ -10,7 +10,7 @@ pub(super) use self::state::ensure_persisted_cleanup_allowed;
 pub(crate) use self::state::{RunJournal, RunPhase, RunWorkspaceRecovery};
 
 use crate::storage::locks::RunLease;
-use crate::storage::maintenance_ownership::ReferenceMutation;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
 use std::path::PathBuf;
 
 #[derive(Debug)]
@@ -21,8 +21,9 @@ pub(crate) struct RunWorkspace {
     finished: bool,
     cleanup_barrier: Option<PathBuf>,
     _reference_mutation: Option<ReferenceMutation<'static>>,
-    workspace_registration:
-        Option<std::sync::Arc<crate::storage::maintenance_controls::WorkspaceRegistration>>,
+    workspace_registration: Option<
+        std::sync::Arc<crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration>,
+    >,
 }
 
 impl RunWorkspace {

@@ -1,7 +1,7 @@
 use std::fs::{self, Metadata};
 use std::path::Path;
 
-use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
 
 use super::{leaf, root, rooted, Entry, Problem};
 

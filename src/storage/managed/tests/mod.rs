@@ -10,7 +10,6 @@ use crate::storage::atomic::write_json_atomically;
 use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use crate::storage::run_workspace::{RunJournal, RunPhase, RunWorkspace};
-use crate::storage::{maintenance_budget, maintenance_controls, maintenance_ownership};
 use std::fs;
 use std::path::PathBuf;
 
@@ -39,11 +38,14 @@ fn managed_absent_read_probe_preserves_genuine_first_producer_root_creation() {
     session.abort(None).unwrap();
     assert!(
         matches!(
-            maintenance_ownership::observe_reference_epoch(
-                &maintenance_ownership::ReferenceDomain::managed(store.layout()).unwrap()
+            crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(
+                &crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(
+                    store.layout()
+                )
+                .unwrap()
             )
             .unwrap(),
-            maintenance_ownership::EpochObservation::Verified(_)
+            crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(_)
         ),
         "actual first producer did not initialize its fresh reference domain"
     );
@@ -86,14 +88,19 @@ fn leave_publishing(
 
 #[test]
 fn managed_read_recovery_does_not_recreate_a_partially_retired_run_lease() {
-    use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
-    use crate::storage::{maintenance_controls as controls, maintenance_workspace_gate as gate};
+    use crate::storage::maintenance::lifecycle::workspace_gate as gate;
     use std::time::Duration;
+    use {
+        crate::storage::maintenance::collection::budget::CleanupMemory,
+        crate::storage::maintenance::collection::budget::MutationGrant,
+    };
     let (root, store) = store("noncreating-partial-retirement");
     // A genuine still-Publishing sibling forces required read recovery;
     // it must remain recoverable while another closed run is being removed.
     let sibling = leave_publishing(&store, prepared(&store), false);
-    let domain = maintenance_ownership::ReferenceDomain::managed(store.layout()).unwrap();
+    let domain =
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(store.layout())
+            .unwrap();
     let mut run = RunWorkspace::create_scoped(store.layout.runs_root(), &domain, None).unwrap();
     run.set_cleanup_barrier(store.layout.phase_workspace_root())
         .unwrap();
@@ -105,7 +112,10 @@ fn managed_read_recovery_does_not_recreate_a_partially_retired_run_lease() {
     }
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let mut terminal =
-        controls::prepare_terminal_workspace_boxed(&retired, &domain, &memory).unwrap();
+        crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
+            &retired, &domain, &memory,
+        )
+        .unwrap();
     let mut initial =
         gate::prepare_workspace_root_removal(&retired, &domain, Some(&terminal), &memory).unwrap();
     let mut grant = MutationGrant::for_test(100, Duration::from_millis(100));
@@ -179,7 +189,7 @@ fn managed_read_recovery_does_not_recreate_a_partially_retired_run_lease() {
 
 #[test]
 fn managed_read_recovery_closes_registered_run_without_replaying() {
-    use crate::storage::maintenance_budget::CleanupMemory;
+    use crate::storage::maintenance::collection::budget::CleanupMemory;
     for promoted in [false, true] {
         let (root, store) = store(if promoted {
             "read-published"
@@ -193,10 +203,16 @@ fn managed_read_recovery_closes_registered_run_without_replaying() {
             run.join(".workspace.binding").is_file(),
             "fixture must have genuine producer registration"
         );
-        let domain = maintenance_ownership::ReferenceDomain::managed(store.layout()).unwrap();
+        let domain = crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(
+            store.layout(),
+        )
+        .unwrap();
         let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
         assert!(
-            maintenance_controls::prepare_terminal_workspace_boxed(&run, &domain, &memory).is_err()
+            crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
+                &run, &domain, &memory
+            )
+            .is_err()
         );
         let recovered = store.recover_for_read().unwrap();
         assert_eq!(recovered.recovery.publishing_recovered, 1);
@@ -214,7 +230,10 @@ fn managed_read_recovery_closes_registered_run_without_replaying() {
             id
         );
         let terminal =
-            maintenance_controls::prepare_terminal_workspace_boxed(&run, &domain, &memory).unwrap();
+            crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
+                &run, &domain, &memory,
+            )
+            .unwrap();
         drop(terminal);
         let pointer = fs::read(store.layout.active_pointer_path()).unwrap();
         let repeated = store.recover_for_read().unwrap();
@@ -527,9 +546,16 @@ fn managed_registered_owner_finish_retains_terminal_work_for_bounded_collection(
     assert!(run.exists());
     assert_eq!(fs::read(&candidate).unwrap(), bytes);
     session.finish_without_cleanup();
-    let domain = maintenance_ownership::ReferenceDomain::managed(store.layout()).unwrap();
-    let memory = maintenance_budget::CleanupMemory::new(8 * 1024 * 1024).unwrap();
-    maintenance_controls::prepare_terminal_workspace_boxed(&run, &domain, &memory).unwrap();
+    let domain =
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(store.layout())
+            .unwrap();
+    let memory =
+        crate::storage::maintenance::collection::budget::CleanupMemory::new(8 * 1024 * 1024)
+            .unwrap();
+    crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
+        &run, &domain, &memory,
+    )
+    .unwrap();
     let latest = store.recover_for_read().unwrap();
     assert!(
         latest.janitor.pending,

@@ -1,6 +1,6 @@
 use super::ManagedLayout;
 use crate::error::NativeError;
-use crate::storage::maintenance_ownership::ArtifactUseLease;
+use crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease;
 use std::{fs, path::Path};
 
 impl ManagedLayout {

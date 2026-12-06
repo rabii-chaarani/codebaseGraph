@@ -3,8 +3,11 @@ mod replay;
 use crate::error::NativeError;
 use crate::storage::containment::probe_registry;
 use crate::storage::locks::WriterLease;
-use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
 use crate::storage::managed::{reports::ManagedReconciliation, ManagedStore};
+use {
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+};
 
 impl ManagedStore {
     pub(in crate::storage::managed) fn recover_required_with_owned_writer(

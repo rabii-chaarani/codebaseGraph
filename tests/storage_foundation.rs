@@ -21,17 +21,27 @@ mod storage {
     pub(crate) mod inventory;
     pub(crate) mod layout;
     pub(crate) mod locks;
-    pub(crate) mod maintenance_admission;
-    pub(crate) mod maintenance_budget;
-    pub(crate) mod maintenance_controls;
-    pub(crate) mod maintenance_generation_gate;
-    pub(crate) mod maintenance_json;
-    pub(crate) mod maintenance_legacy_guard;
-    pub(crate) mod maintenance_origin;
-    pub(crate) mod maintenance_ownership;
-    pub(crate) mod maintenance_projection;
-    pub(crate) mod maintenance_retirement;
-    pub(crate) mod maintenance_workspace_gate;
+    pub(crate) mod maintenance {
+        pub(crate) mod collection {
+            pub(crate) mod budget;
+            pub(crate) mod json;
+        }
+        pub(crate) mod inspection {
+            pub(crate) mod projection;
+        }
+        pub(crate) mod legacy {
+            pub(crate) mod guard;
+        }
+        pub(crate) mod lifecycle {
+            pub(crate) mod admission;
+            pub(crate) mod controls;
+            pub(crate) mod generation_gate;
+            pub(crate) mod origin;
+            pub(crate) mod ownership;
+            pub(crate) mod retirement;
+            pub(crate) mod workspace_gate;
+        }
+    }
     pub(crate) mod managed;
     pub(crate) mod run_workspace;
 }
@@ -78,7 +88,9 @@ fn scoped_run_fixture(
     let layout = ManagedLayout::new(runs_root.parent().unwrap());
     layout.ensure_roots().unwrap();
     drop(storage::locks::open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap());
-    let domain = storage::maintenance_ownership::ReferenceDomain::managed(&layout).unwrap();
+    let domain =
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(&layout)
+            .unwrap();
     RunWorkspace::create_scoped(runs_root, &domain, base).unwrap()
 }
 
@@ -550,8 +562,11 @@ fn managed_metadata_sizes_include_db_sidecars_and_allocated_bytes() {
 fn committed_direct_read_registration_case(corrupt: bool, read_only_parent: bool) {
     use storage::inventory::{default_direct, MaintenanceTarget};
     use storage::locks::{open_locked, path_identity};
-    use storage::maintenance_ownership::{
-        claim_maintenance, ArtifactUseLease, DatabaseUseLease, MaintenanceAdmission,
+    use {
+        crate::storage::maintenance::lifecycle::ownership::claim_maintenance,
+        crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease,
+        crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease,
+        crate::storage::maintenance::lifecycle::ownership::MaintenanceAdmission,
     };
     let root = fs::canonicalize(temp_dir("direct-read-registration")).unwrap();
     let state = root.join(".codebaseGraph");

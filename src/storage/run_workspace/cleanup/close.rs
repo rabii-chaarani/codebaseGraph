@@ -1,5 +1,5 @@
 use crate::error::NativeError;
-use crate::storage::maintenance_controls::WorkspaceDisposition;
+use crate::storage::maintenance::lifecycle::controls::WorkspaceDisposition;
 use crate::storage::run_workspace::{RunPhase, RunWorkspace};
 use std::sync::Arc;
 

@@ -1,8 +1,11 @@
 use crate::error::NativeError;
 use crate::storage::layout::root::FreshReferenceRoot;
 use crate::storage::locks::{create_new_coordination_in, RootedDirectory, RunLease};
-use crate::storage::maintenance_controls::WorkspaceRegistration;
-use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
+use crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration;
+use {
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+};
 
 pub(super) fn new_run_lease(fresh: &FreshReferenceRoot) -> Result<RunLease, NativeError> {
     let root = fresh.path();

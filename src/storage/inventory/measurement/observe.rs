@@ -1,5 +1,8 @@
 use crate::storage::inventory::{direct_geometry, MaintenanceTarget};
-use crate::storage::maintenance_budget::{CleanupMemory, ResourceLimit};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::ResourceLimit,
+};
 
 use super::coherence::Coherence;
 use super::statistics::Measurement;

@@ -1,7 +1,11 @@
 use std::path::Path;
 
 use crate::storage::inventory::{DirectPair, MaintenanceTarget};
-use crate::storage::maintenance_budget::{CleanupMemory, MemoryReservation, ResourceLimit};
+use {
+    crate::storage::maintenance::collection::budget::CleanupMemory,
+    crate::storage::maintenance::collection::budget::MemoryReservation,
+    crate::storage::maintenance::collection::budget::ResourceLimit,
+};
 
 use super::AccountedMaintenanceTarget;
 

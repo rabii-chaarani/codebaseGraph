@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_scheduler::MaintenanceHandle;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::storage::maintenance::collection::scheduler::MaintenanceHandle;
 
 use super::observer::MaintenanceObserver;
 use super::target::AccountedMaintenanceTarget;

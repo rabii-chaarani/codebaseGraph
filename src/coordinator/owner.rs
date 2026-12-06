@@ -100,17 +100,17 @@ where
         .spawn(move || {
             started(OwnerStartup::BeforeRefresh);
             let maintenance = (|| {
-                let memory = crate::storage::maintenance_budget::CleanupMemory::new(
+                let memory = crate::storage::maintenance::collection::budget::CleanupMemory::new(
                     crate::storage::maintenance::MAINTENANCE_MEMORY_BYTES,
                 )
-                .map_err(|_| crate::storage::maintenance_scheduler::DriverError::ResourceLimit)?;
+                .map_err(|_| crate::storage::maintenance::collection::scheduler::DriverError::ResourceLimit)?;
                 let target = config
                     .identity
                     .as_ref()
                     .expect("captured coordinator identity")
                     .maintenance_target(&memory)
                     .map_err(|_| {
-                        crate::storage::maintenance_scheduler::DriverError::ResourceLimit
+                        crate::storage::maintenance::collection::scheduler::DriverError::ResourceLimit
                     })?;
                 crate::storage::maintenance::start_controller(
                     target,

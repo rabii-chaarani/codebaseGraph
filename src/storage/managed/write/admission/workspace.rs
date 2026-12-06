@@ -1,6 +1,6 @@
 use crate::error::NativeError;
 use crate::storage::layout::generation::{managed_generation_id, CandidateGenerationLayout};
-use crate::storage::maintenance_ownership::ReferenceDomain;
+use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
 use crate::storage::managed::{write::candidate::ManagedCandidate, ManagedStore};
 use crate::storage::run_workspace::RunWorkspace;
 

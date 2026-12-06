@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance_budget::CleanupMemory;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
 
 use super::{Entry, Problem};
 

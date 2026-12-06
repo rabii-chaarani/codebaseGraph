@@ -1,6 +1,9 @@
-use crate::storage::maintenance_budget::CleanupMemory;
-use crate::storage::maintenance_scheduler::{
-    DriverError, MaintenanceAdmission, MaintenanceDriver, MaintenanceRuntime,
+use crate::storage::maintenance::collection::budget::CleanupMemory;
+use {
+    crate::storage::maintenance::collection::scheduler::DriverError,
+    crate::storage::maintenance::collection::scheduler::MaintenanceAdmission,
+    crate::storage::maintenance::collection::scheduler::MaintenanceDriver,
+    crate::storage::maintenance::collection::scheduler::MaintenanceRuntime,
 };
 
 use super::StartupBinding;
