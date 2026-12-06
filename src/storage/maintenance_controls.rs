@@ -7,6 +7,7 @@ mod binding;
 mod creation;
 mod publication;
 mod records;
+mod workspace;
 
 pub(crate) use binding::PublisherBinding;
 pub(super) use creation::initialize_creation_controls;
@@ -21,6 +22,10 @@ pub(crate) use records::commit::{decode_commit, encode_commit};
 pub(crate) use records::intent::{decode_intent, encode_intent};
 pub(crate) use records::recovery_step;
 pub(crate) use records::slot::{decode_slot, encode_slot};
+use workspace::binding::{WorkspaceBinding, WorkspaceDirectoryIncarnation};
+use workspace::control::WorkspaceMetadataCreator;
+pub(crate) use workspace::control::{WorkspaceControl, WorkspaceDisposition, WorkspacePhase};
+use workspace::metadata::{validate_metadata_creators, workspace_metadata_seal};
 
 pub(crate) const PAYLOAD_BYTES: usize = 2048;
 pub(crate) const SLOT_BYTES: usize = 56 + PAYLOAD_BYTES + 32;
@@ -93,350 +98,21 @@ fn identity_from(bytes: &[u8]) -> super::locks::FileIdentity {
 #[path = "maintenance_controls/tests/factory_codec_tests.rs"]
 mod factory_codec_tests;
 
+#[cfg(test)]
+#[path = "maintenance_controls/tests/workspace_records.rs"]
+mod workspace_record_tests;
+
 fn invalid_control_io() -> std::io::Error {
     std::io::ErrorKind::InvalidData.into()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub(crate) enum WorkspacePhase {
-    Building = 0,
-    NeedsRecovery = 1,
-    OwnerTerminal = 2,
-    Closing = 3,
-    Quiescent = 4,
-    Retiring = 5,
-    Removing = 6,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub(crate) enum WorkspaceDisposition {
-    None = 0,
-    PublishedConsumed = 1,
-    AbortedNotPublished = 2,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct WorkspaceMetadataCreator {
-    identity: super::locks::FileIdentity,
-    operation: [u8; 32],
-    len: u64,
-    digest: [u8; 32],
-    receipt: Option<super::locks::FileIdentity>,
-}
 const ROOT_METADATA_NAMES: [&[u8]; 3] = [
     b"journal.json",
     b"cleanup-barrier.json",
     b".reference-scope.json",
 ];
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct WorkspaceControl {
-    pub(crate) phase: WorkspacePhase,
-    pub(crate) disposition: WorkspaceDisposition,
-    pub(crate) source_epoch: u64,
-    pub(crate) admission_epoch: u64,
-    pub(crate) child_generation: u64,
-    pub(crate) registered: u64,
-    pub(crate) closed: u64,
-    pub(crate) sealed_source: u64,
-    metadata_seal: [u8; 32],
-    metadata_creators: [Option<WorkspaceMetadataCreator>; 3],
-}
-impl WorkspaceControl {
-    pub(crate) fn building() -> Self {
-        Self {
-            phase: WorkspacePhase::Building,
-            disposition: WorkspaceDisposition::None,
-            source_epoch: 0,
-            admission_epoch: 0,
-            child_generation: 0,
-            registered: 0,
-            closed: 0,
-            sealed_source: 0,
-            metadata_seal: [0; 32],
-            metadata_creators: [None; 3],
-        }
-    }
-    pub(crate) fn encode(self) -> [u8; 456] {
-        let mut bytes = [0; 456];
-        bytes[..8].copy_from_slice(b"CGWCTL01");
-        bytes[8] = self.phase as u8;
-        bytes[9] = self.disposition as u8;
-        for (index, value) in [
-            self.source_epoch,
-            self.admission_epoch,
-            self.child_generation,
-            self.registered,
-            self.closed,
-            self.sealed_source,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            bytes[16 + index * 8..24 + index * 8].copy_from_slice(&value.to_le_bytes());
-        }
-        bytes[64..96].copy_from_slice(&self.metadata_seal);
-        for (i, creator) in self.metadata_creators.into_iter().enumerate() {
-            if let Some(c) = creator {
-                let base = 96 + i * 120;
-                bytes[base] = 1;
-                identity_into(&mut bytes[base + 8..base + 24], c.identity);
-                bytes[base + 24..base + 56].copy_from_slice(&c.operation);
-                bytes[base + 56..base + 64].copy_from_slice(&c.len.to_le_bytes());
-                bytes[base + 64..base + 96].copy_from_slice(&c.digest);
-                if let Some(id) = c.receipt {
-                    bytes[base + 96] = 1;
-                    identity_into(&mut bytes[base + 104..base + 120], id);
-                }
-            }
-        }
-        bytes
-    }
-    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, ControlFailure> {
-        if bytes.len() != 456 || &bytes[..8] != b"CGWCTL01" || bytes[10..16].iter().any(|b| *b != 0)
-        {
-            return Err(ControlFailure::Version);
-        }
-        let phase = match bytes[8] {
-            0 => WorkspacePhase::Building,
-            1 => WorkspacePhase::NeedsRecovery,
-            2 => WorkspacePhase::OwnerTerminal,
-            3 => WorkspacePhase::Closing,
-            4 => WorkspacePhase::Quiescent,
-            5 => WorkspacePhase::Retiring,
-            6 => WorkspacePhase::Removing,
-            _ => return Err(ControlFailure::Version),
-        };
-        let disposition = match bytes[9] {
-            0 => WorkspaceDisposition::None,
-            1 => WorkspaceDisposition::PublishedConsumed,
-            2 => WorkspaceDisposition::AbortedNotPublished,
-            _ => return Err(ControlFailure::Version),
-        };
-        let mut numbers = [0; 6];
-        for (index, value) in numbers.iter_mut().enumerate() {
-            *value = number(&bytes[16 + index * 8..24 + index * 8]);
-        }
-        if numbers[4] > numbers[3]
-            || (matches!(
-                phase,
-                WorkspacePhase::Building | WorkspacePhase::NeedsRecovery
-            ) && disposition != WorkspaceDisposition::None)
-            || (matches!(
-                phase,
-                WorkspacePhase::OwnerTerminal
-                    | WorkspacePhase::Closing
-                    | WorkspacePhase::Quiescent
-                    | WorkspacePhase::Retiring
-                    | WorkspacePhase::Removing
-            ) && disposition == WorkspaceDisposition::None)
-        {
-            return Err(ControlFailure::Sequence);
-        }
-        Ok(Self {
-            phase,
-            disposition,
-            source_epoch: numbers[0],
-            admission_epoch: numbers[1],
-            child_generation: numbers[2],
-            registered: numbers[3],
-            closed: numbers[4],
-            sealed_source: numbers[5],
-            metadata_seal: bytes[64..96].try_into().unwrap(),
-            metadata_creators: {
-                let mut result = [None; 3];
-                for (i, out) in result.iter_mut().enumerate() {
-                    let base = 96 + i * 120;
-                    let entry = &bytes[base..base + 120];
-                    if entry[0] == 0 {
-                        if entry.iter().any(|x| *x != 0) {
-                            return Err(ControlFailure::Version);
-                        }
-                    } else {
-                        if entry[0] != 1
-                            || entry[1..8].iter().chain(&entry[97..104]).any(|x| *x != 0)
-                            || entry[96] > 1
-                            || (entry[96] == 0 && entry[104..120].iter().any(|x| *x != 0))
-                        {
-                            return Err(ControlFailure::Version);
-                        }
-                        *out = Some(WorkspaceMetadataCreator {
-                            identity: identity_from(&entry[8..24]),
-                            operation: entry[24..56].try_into().unwrap(),
-                            len: number(&entry[56..64]),
-                            digest: entry[64..96].try_into().unwrap(),
-                            receipt: (entry[96] == 1).then(|| identity_from(&entry[104..120])),
-                        });
-                    }
-                }
-                result
-            },
-        })
-    }
-}
-
-fn workspace_metadata_seal(
-    root: &std::path::Path,
-    id: super::locks::FileIdentity,
-) -> Result<[u8; 32], crate::error::NativeError> {
-    let directory = super::locks::RootedDirectory::open_readonly_root(root, id)?;
-    let mut hash = Sha256::new();
-    hash.update(b"CGW-METADATA-01");
-    for name in [
-        b".workspace.binding".as_slice(),
-        b".workspace.domain.json",
-        b".workspace.parent.json",
-        b".reference-scope.json",
-        b"journal.json",
-        b"cleanup-barrier.json",
-        b".publication.binding",
-    ] {
-        hash.update(name);
-        match directory.open_readonly_file(name) {
-            Ok(file) => {
-                let stamp = super::locks::FixedFileStamp::capture(
-                    &file,
-                    super::locks::FixedControlKind::File,
-                )
-                .map_err(|_| invalid_control_io())?;
-                if stamp.len() > 8 * 1024 * 1024 {
-                    return Err(invalid_control_io().into());
-                }
-                hash.update([1]);
-                let (volume, index) = stamp.identity().fixed_words();
-                hash.update(volume.to_le_bytes());
-                hash.update(index.to_le_bytes());
-                hash.update(stamp.len().to_le_bytes());
-                let mut bytes = [0u8; 8192];
-                let mut offset = 0u64;
-                while offset < stamp.len() {
-                    let len = (stamp.len() - offset).min(bytes.len() as u64) as usize;
-                    super::locks::read_fixed_range(&file, offset, &mut bytes[..len])?;
-                    hash.update(&bytes[..len]);
-                    offset += len as u64;
-                }
-                stamp.recheck(&file).map_err(|_| invalid_control_io())?;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => hash.update([0]),
-            Err(error) => return Err(error.into()),
-        }
-    }
-    Ok(hash.finalize().into())
-}
-
 const WORKSPACE_SCOPE_NAME: &[u8] = b".workspace.binding";
 const WORKSPACE_DOMAIN_NAME: &[u8] = b".workspace.domain.json";
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-struct WorkspaceDirectoryIncarnation {
-    identity: super::locks::FileIdentity,
-    nonce: [u8; 32],
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-struct WorkspaceBinding {
-    root: super::locks::FileIdentity,
-    owner: super::locks::FileIdentity,
-    registry: super::locks::FileIdentity,
-    parent_root: super::locks::FileIdentity,
-    parent_coordination: super::locks::FileIdentity,
-    parent_cohort: super::locks::FileIdentity,
-    publication_binding: super::locks::FileIdentity,
-    nonce: [u8; 32],
-    parent_nonce: [u8; 32],
-    kind: u8,
-    writers: super::locks::FileIdentity,
-    origins: super::locks::FileIdentity,
-    parent_record: Option<super::locks::FileIdentity>,
-    startup_gate: super::locks::FileIdentity,
-    created_directories: Option<[WorkspaceDirectoryIncarnation; 2]>,
-    origins_nonce: [u8; 32],
-}
-impl WorkspaceBinding {
-    fn encode(self) -> [u8; 512] {
-        let mut bytes = [0u8; 512];
-        bytes[..8].copy_from_slice(b"CGWSCP01");
-        bytes[8] = self.kind;
-        if let Some(parent) = self.parent_record {
-            bytes[9] = 1;
-            identity_into(&mut bytes[224..240], parent);
-        }
-        identity_into(&mut bytes[240..256], self.startup_gate);
-        if let Some(directories) = self.created_directories {
-            bytes[10] = 1;
-            identity_into(&mut bytes[256..272], directories[0].identity);
-            bytes[288..320].copy_from_slice(&directories[0].nonce);
-            identity_into(&mut bytes[272..288], directories[1].identity);
-            bytes[320..352].copy_from_slice(&directories[1].nonce);
-        }
-        for (index, id) in [
-            self.root,
-            self.owner,
-            self.registry,
-            self.parent_root,
-            self.parent_coordination,
-            self.parent_cohort,
-            self.publication_binding,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            identity_into(&mut bytes[16 + index * 16..32 + index * 16], id);
-        }
-        bytes[128..160].copy_from_slice(&self.nonce);
-        bytes[160..192].copy_from_slice(&self.parent_nonce);
-        identity_into(&mut bytes[192..208], self.writers);
-        identity_into(&mut bytes[208..224], self.origins);
-        bytes[352..384].copy_from_slice(&self.origins_nonce);
-        finish(&mut bytes);
-        bytes
-    }
-    fn decode(bytes: &[u8]) -> Result<Self, ControlFailure> {
-        if bytes.len() != 512
-            || &bytes[..8] != b"CGWSCP01"
-            || !matches!(bytes[8], 1..=3)
-            || bytes[9] > 1
-            || bytes[10] > 1
-            || bytes[11..16]
-                .iter()
-                .chain(&bytes[384..480])
-                .any(|b| *b != 0)
-            || (bytes[10] == 0 && bytes[256..352].iter().any(|b| *b != 0))
-            || (bytes[8] == 1 && bytes[10] != 1)
-            || (bytes[9] == 0 && bytes[224..240].iter().any(|b| *b != 0))
-            || (bytes[8] == 3 && bytes[9] != 1)
-            || Sha256::digest(&bytes[..480]).as_slice() != &bytes[480..]
-        {
-            return Err(ControlFailure::Version);
-        }
-        Ok(Self {
-            kind: bytes[8],
-            root: identity_from(&bytes[16..32]),
-            owner: identity_from(&bytes[32..48]),
-            registry: identity_from(&bytes[48..64]),
-            parent_root: identity_from(&bytes[64..80]),
-            parent_coordination: identity_from(&bytes[80..96]),
-            parent_cohort: identity_from(&bytes[96..112]),
-            publication_binding: identity_from(&bytes[112..128]),
-            nonce: bytes[128..160].try_into().unwrap(),
-            parent_nonce: bytes[160..192].try_into().unwrap(),
-            writers: identity_from(&bytes[192..208]),
-            origins: identity_from(&bytes[208..224]),
-            parent_record: (bytes[9] == 1).then(|| identity_from(&bytes[224..240])),
-            startup_gate: identity_from(&bytes[240..256]),
-            origins_nonce: bytes[352..384].try_into().unwrap(),
-            created_directories: (bytes[10] == 1).then(|| {
-                [
-                    WorkspaceDirectoryIncarnation {
-                        identity: identity_from(&bytes[256..272]),
-                        nonce: bytes[288..320].try_into().unwrap(),
-                    },
-                    WorkspaceDirectoryIncarnation {
-                        identity: identity_from(&bytes[272..288]),
-                        nonce: bytes[320..352].try_into().unwrap(),
-                    },
-                ]
-            }),
-        })
-    }
-}
 #[derive(serde::Serialize, serde::Deserialize)]
 struct WorkspaceParentRecord {
     root: std::path::PathBuf,
@@ -2437,47 +2113,6 @@ impl WorkspaceCreatedControl {
     }
 }
 
-fn validate_metadata_creators(
-    root: &std::path::Path,
-    id: super::locks::FileIdentity,
-    creators: &[Option<WorkspaceMetadataCreator>; 3],
-) -> Result<(), crate::error::NativeError> {
-    let directory = super::locks::RootedDirectory::open_readonly_root(root, id)?;
-    for (name, creator) in ROOT_METADATA_NAMES.into_iter().zip(creators) {
-        match (directory.open_readonly_file(name), creator) {
-            (Ok(file), Some(creator)) => {
-                let stamp = super::locks::FixedFileStamp::capture(
-                    &file,
-                    super::locks::FixedControlKind::File,
-                )
-                .map_err(|_| invalid_control_io())?;
-                if stamp.identity() != creator.identity
-                    || stamp.len() != creator.len
-                    || super::locks::created_file_nonce(&file)? != Some(creator.operation)
-                {
-                    return Err(invalid_control_io().into());
-                }
-                let mut hash = Sha256::new();
-                let mut bytes = [0; 8192];
-                let mut offset = 0;
-                while offset < creator.len {
-                    let len = (creator.len - offset).min(bytes.len() as u64) as usize;
-                    super::locks::read_fixed_range(&file, offset, &mut bytes[..len])?;
-                    hash.update(&bytes[..len]);
-                    offset += len as u64;
-                }
-                stamp.recheck(&file).map_err(|_| invalid_control_io())?;
-                if <[u8; 32]>::from(hash.finalize()) != creator.digest {
-                    return Err(invalid_control_io().into());
-                }
-            }
-            (Err(error), None) if error.kind() == std::io::ErrorKind::NotFound => {}
-            (Err(error), _) => return Err(error.into()),
-            _ => return Err(invalid_control_io().into()),
-        }
-    }
-    Ok(())
-}
 impl WorkspaceRegistration {
     pub(crate) fn record_metadata(
         &self,
