@@ -1,8 +1,8 @@
 use std::io::ErrorKind;
 
 use crate::error::NativeError;
+use crate::storage::layout::generation::file_evidence::{recheck::recheck, stamp::stamp};
 use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance_generation_gate::files::{recheck::recheck, stamp::stamp};
 use crate::storage::maintenance_generation_gate::receipts::origin::{
     count::PAYLOADS, leaf::BoundLeaf,
 };

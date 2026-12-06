@@ -1,7 +1,7 @@
 use std::fs::File;
 
+use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance_generation_gate::files::stamp::stamp;
 use crate::storage::maintenance_generation_gate::receipts::origin::leaf::BoundLeaf;
 use crate::storage::maintenance_generations::inventory::payload_error::PayloadError;
 use crate::storage::maintenance_generations::names::NAMES;

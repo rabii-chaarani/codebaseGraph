@@ -1,4 +1,5 @@
 mod candidate;
+pub(in crate::storage) mod file_evidence;
 mod id;
 pub(in crate::storage) mod identifier;
 mod provision;

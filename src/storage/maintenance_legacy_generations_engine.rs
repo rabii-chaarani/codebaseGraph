@@ -1,6 +1,7 @@
 //! Historical native cohorts. A sealed full association is retained verbatim
 //! until actual source completion; no decoded bytes construct producer origin.
 use super::inventory::MaintenanceTarget;
+use super::layout::managed::current::read_current;
 use super::locks::{
     self, FixedControlError, FixedControlKind, FixedControlProblem, FixedFileStamp,
     FixedLockedFile, LockMode, RootedDirectory,
@@ -10,7 +11,6 @@ use super::maintenance_admission::{
 };
 use super::maintenance_budget::{CleanupMemory, MemoryBox, MutationGrant, ReservedBytes};
 use super::maintenance_candidate::CandidateReport;
-use super::maintenance_generation_gate::current::read_current;
 use super::maintenance_generation_gate::names::resource::resource_name_for;
 use super::maintenance_generation_gate::receipts::legacy::read_legacy_final;
 use super::maintenance_legacy_association::{
@@ -37,6 +37,7 @@ use std::path::PathBuf;
 mod advisory;
 mod control;
 mod member;
+mod selection;
 
 use advisory::select_generation_name;
 pub(crate) use control::codec::{is_native_payload, native_payload_mode};
@@ -229,217 +230,6 @@ pub(crate) fn prepare_root_cohort_boxed(
 ) -> Result<Option<MemoryBox<AcceptedLegacyRootCohort>>, FixedControlError> {
     source::observe_accepted_root_cohort_boxed(target, binding, memory)
 }
-#[inline(never)]
-fn select_job(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    mode: LegacyNativeScope,
-    metadata: &PreparedPrivateMetadata,
-    cohort: Option<MemoryBox<AcceptedLegacyRootCohort>>,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<Option<MemoryBox<Job>>, FixedControlError> {
-    if cohort.is_none() && mode == LegacyNativeScope::ManagedGeneration {
-        return Ok(None);
-    }
-    let config =
-        super::maintenance_projection::project_binding(target, memory).map_err(|_| invalid())?;
-    let mut name = [0; 128];
-    let mut len = 0usize;
-    let active_control = metadata
-        .payload()
-        .filter(|p| is_native_payload(p))
-        .map(Control::decode)
-        .transpose()?;
-    if active_control.as_ref().is_some_and(|c| c.mode != mode) {
-        return Ok(None);
-    }
-    let active_source = if let Some(c) = active_control.as_ref() {
-        name = c.member;
-        len = usize::from(c.member_len);
-        Some(c.source)
-    } else {
-        metadata
-            .payload()
-            .and_then(|p| LegacyStreamHeader::decode(p).ok())
-            .and_then(|h| h.source_version())
-    };
-    let (storage, mut member, mut artifact) = match mode {
-        LegacyNativeScope::ManagedGeneration => {
-            if config.direct.is_some() {
-                return Ok(None);
-            }
-            let storage = config.storage;
-            let root = RootedDirectory::open_readonly_root(
-                &storage,
-                locks::path_identity(&storage).map_err(|_| invalid())?,
-            )?;
-            let current = read_current(&root).map_err(|_| invalid())?;
-            // Unsettled run journals can still protect their base/candidate.
-            // Start only at an actually empty registry; terminal runs get their
-            // own cursor turn before this source is closed.
-            if active_source.is_none() && !managed_runs_empty(&root)? {
-                return Ok(None);
-            }
-            let generations = root.open_directory_readonly(b"generations")?;
-            if len == 0 {
-                select_generation_name(
-                    &generations,
-                    root.identity(),
-                    &current.0[..usize::from(current.1)],
-                    active_source,
-                    &mut name,
-                    &mut len,
-                    cancel,
-                )?;
-            }
-            if len == 0 || name[4..len] == current.0[..usize::from(current.1)] {
-                return Ok(None);
-            }
-            let member = storage
-                .join("generations")
-                .join(std::str::from_utf8(&name[..len]).map_err(|_| invalid())?);
-            let artifact = storage.join("artifacts");
-            (storage, member, artifact)
-        }
-        LegacyNativeScope::DefaultDirect => {
-            // The configured Direct graph is current; this role only handles an
-            // old default pair after a genuine Managed administrative cohort.
-            if config.direct.is_some() {
-                return Ok(None);
-            }
-            let state_id = locks::path_identity(&target.state_root).map_err(|_| invalid())?;
-            if active_source.is_some_and(|s| s.root_identity() != state_id) {
-                return Ok(None);
-            }
-            let pair = super::inventory::default_direct(target);
-            if active_source.is_none() && (!pair.database.is_file() || !pair.manifest.is_file()) {
-                return Ok(None);
-            }
-            let conventional = target.state_root.join("artifacts");
-            let keyed = super::layout::direct::DirectLayout::new(&pair.database, &pair.manifest)
-                .artifact_root_path();
-            let artifact = if cohort.is_some() && conventional.is_dir() {
-                conventional
-            } else {
-                keyed
-            };
-            (
-                target.state_root.clone(),
-                target.state_root.clone(),
-                artifact,
-            )
-        }
-    };
-    let mut scope = scope_box(target, binding, mode, &storage, &member, &artifact, memory)?;
-    let mut recovering = scope.refresh_publication_recovery(memory, None)?;
-    let mut version = if recovering {
-        None
-    } else {
-        source::observe_legacy_source_version(&mut scope, memory)?
-    };
-    if mode == LegacyNativeScope::DefaultDirect {
-        if let Some(version) = version.or(active_source) {
-            if locks::path_identity(&artifact).ok() != Some(version.cache_identity()) {
-                let pair = super::inventory::default_direct(target);
-                let keyed =
-                    super::layout::direct::DirectLayout::new(&pair.database, &pair.manifest)
-                        .artifact_root_path();
-                let conventional = target.state_root.join("artifacts");
-                if let Some(actual) = [keyed, conventional]
-                    .into_iter()
-                    .find(|p| locks::path_identity(p).ok() == Some(version.cache_identity()))
-                {
-                    artifact = actual;
-                    scope = scope_box(target, binding, mode, &storage, &member, &artifact, memory)?;
-                    recovering = scope.refresh_publication_recovery(memory, None)?;
-                }
-            }
-        }
-    }
-
-    if mode == LegacyNativeScope::ManagedGeneration
-        && active_source.is_none()
-        && version.is_some_and(|v| v.phase() != LegacyPhase::Removed)
-    {
-        if let Some((actual, actual_len)) = source::observe_legacy_member_name(&mut scope, memory)?
-        {
-            if actual != name || usize::from(actual_len) != len {
-                name = actual;
-                len = usize::from(actual_len);
-                member = storage
-                    .join("generations")
-                    .join(std::str::from_utf8(&name[..len]).map_err(|_| invalid())?);
-                scope = scope_box(target, binding, mode, &storage, &member, &artifact, memory)?;
-                version = source::observe_legacy_source_version(&mut scope, memory)?;
-            }
-        }
-    }
-    if active_source.is_none()
-        && mode == LegacyNativeScope::ManagedGeneration
-        && version.is_some_and(|v| v.phase() == LegacyPhase::Removed)
-    {
-        version = None;
-    }
-    if mode == LegacyNativeScope::DefaultDirect
-        && version.is_none()
-        && !recovering
-        && (!scope.database_path().is_file() || !scope.manifest_path().is_file())
-    {
-        return Ok(None);
-    }
-    if !recovering && active_source.is_some_and(|s| version.is_none_or(|v| !v.same_job_source(&s)))
-    {
-        return Ok(None);
-    }
-    let owner = version
-        .map(|v| source::reopen_legacy_source_owner(&mut scope, &v, memory))
-        .transpose()?;
-    let automatic =
-        if mode == LegacyNativeScope::DefaultDirect && cohort.is_none() && owner.is_none() {
-            let pair = super::inventory::default_direct(target);
-            let layout = super::layout::direct::DirectLayout::new(&pair.database, &pair.manifest);
-            if artifact != layout.artifact_root_path() {
-                return Ok(None);
-            }
-            let Some(cap) = super::maintenance_ownership::prepare_automatic_direct(
-                &pair.database,
-                &pair.manifest,
-                memory,
-            )?
-            else {
-                return Ok(None);
-            };
-            Some(cap)
-        } else {
-            None
-        };
-
-    if owner.is_none() && !recovering {
-        if let Some(cap) = cohort.as_ref() {
-            scope.prepare_enrollment_in_cohort(cap, memory)?;
-        } else if automatic.is_some() {
-            scope.prepare_enrollment_automatic(memory)?;
-        }
-    }
-    boxed(
-        Job {
-            mode,
-            scope,
-            owner,
-            cohort,
-            automatic,
-            member,
-            storage,
-            member_name: name,
-            member_len: len as u8,
-            proof: None,
-            current: None,
-        },
-        memory,
-    )
-    .map(Some)
-}
 /// Preparation and all retained payload disposal run on the joined worker,
 /// outside the execution permit. Each returned work owns at most one payload
 /// validation, or the association job's actual native pair.
@@ -461,23 +251,15 @@ pub(crate) fn prepare_work(
     let origin =
         super::maintenance_legacy_engine::staging_origin(target, domain, expected, memory)?;
     let metadata = super::maintenance_legacy_engine::staging_metadata(target, &origin, memory)?;
-    let job = if let Some(job) = state.job.take() {
-        if job.mode != mode {
-            state.job = Some(job);
-            return Ok(None);
-        }
-        job
-    } else {
-        let cohort = if root_cohort_control_exists(domain)? {
-            prepare_root_cohort_boxed(target, binding, memory)?
-        } else {
-            None
-        };
-        let Some(job) = select_job(target, binding, mode, &metadata, cohort, memory, cancel)?
-        else {
-            return Ok(None);
-        };
-        job
+    let search = selection::Search {
+        target,
+        binding,
+        mode,
+        memory,
+        cancel,
+    };
+    let Some(job) = selection::select_or_resume(&search, domain, state, &metadata)? else {
+        return Ok(None);
     };
     prepare_job(
         target, domain, expected, state, job, metadata, memory, cancel,

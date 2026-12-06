@@ -1,5 +1,5 @@
 use crate::error::NativeError;
-use crate::storage::maintenance_generation_gate::current::read_current;
+use crate::storage::layout::managed::current::read_current;
 
 use super::Site;
 

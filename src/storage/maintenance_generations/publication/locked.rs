@@ -1,7 +1,7 @@
 use crate::api::NativeVerifiedGeneration;
 use crate::error::NativeError;
+use crate::storage::layout::managed::current::read_current;
 use crate::storage::maintenance_controls::RootPublicationLease;
-use crate::storage::maintenance_generation_gate::current::read_current;
 use crate::storage::maintenance_generation_gate::error::invalid;
 
 use super::{origin, predecessor, scope};

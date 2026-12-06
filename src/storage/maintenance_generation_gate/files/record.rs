@@ -1,9 +1,9 @@
 use std::fs::File;
 
 use crate::error::NativeError;
+use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
 use crate::storage::maintenance_generation_gate::files::exact::exact;
-use crate::storage::maintenance_generation_gate::files::stamp::stamp;
 
 pub(in crate::storage::maintenance_generation_gate) fn read<const N: usize>(
     directory: &RootedDirectory,

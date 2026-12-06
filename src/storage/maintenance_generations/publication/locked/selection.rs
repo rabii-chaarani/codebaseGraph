@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use crate::error::NativeError;
+use crate::storage::layout::managed::current::read_current;
 use crate::storage::locks::{path_identity, FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance_generation_gate::current::read_current;
 use crate::storage::maintenance_generation_gate::error::invalid;
 use crate::storage::maintenance_generation_gate::files::generation::open_generation;
 use crate::storage::maintenance_generation_gate::names::component::fixed_id;
