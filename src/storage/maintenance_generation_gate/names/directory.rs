@@ -1,6 +1,6 @@
 use crate::error::NativeError;
 
-use crate::storage::maintenance_generation_gate::names::component::component;
+use crate::storage::layout::generation::identifier::valid as valid_generation_id;
 
 pub(crate) fn gen_name(id: &[u8; 128], len: u8) -> Result<([u8; 132], usize), NativeError> {
     let len = usize::from(len);
@@ -9,7 +9,7 @@ pub(crate) fn gen_name(id: &[u8; 128], len: u8) -> Result<([u8; 132], usize), Na
             "invalid_generation_component".into(),
         ));
     }
-    if !component(&id[..len]) || id[len..].iter().any(|b| *b != 0) {
+    if !valid_generation_id(&id[..len]) || id[len..].iter().any(|b| *b != 0) {
         return Err(NativeError::InvalidInput(
             "invalid_generation_component".into(),
         ));

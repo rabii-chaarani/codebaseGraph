@@ -3,8 +3,8 @@ use std::io::Read;
 use crate::error::NativeError;
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
 
+use crate::storage::layout::generation::identifier::valid as valid_generation_id;
 use crate::storage::maintenance_generation_gate::files::{recheck::recheck, stamp::stamp};
-use crate::storage::maintenance_generation_gate::names::component::component;
 
 mod schema;
 mod text;
@@ -24,7 +24,9 @@ pub(crate) fn read_current(
     let current: Current = serde_json::from_slice(&bytes[..before.len() as usize])?;
     let _ = (current.published_at, current.activated_at_ms);
     if current.schema_version != 2
-        || !component(&current.generation_id.bytes[..usize::from(current.generation_id.len)])
+        || !valid_generation_id(
+            &current.generation_id.bytes[..usize::from(current.generation_id.len)],
+        )
     {
         return Err(NativeError::InvalidInput(
             "generation_current_invalid".into(),
