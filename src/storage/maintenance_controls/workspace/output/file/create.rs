@@ -4,8 +4,7 @@ use crate::storage::locks::{file_identity, set_created_file_nonce};
 use sha2::Digest;
 use std::path::Path;
 
-mod binding;
-mod path;
+use super::super::creation::{binding, path};
 
 impl WorkspaceOutputFile {
     pub(crate) fn create_new(path: &Path) -> Result<Option<Self>, NativeError> {

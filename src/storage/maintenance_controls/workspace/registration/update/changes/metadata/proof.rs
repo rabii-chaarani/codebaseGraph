@@ -19,7 +19,7 @@ pub(super) fn for_registration(
     {
         return Err(invalid_control_io().into());
     }
-    let name = &publication.final_name[..publication.final_len as usize];
+    let name = publication.intended_name();
     let Some(index) = ROOT_METADATA_NAMES
         .iter()
         .position(|&expected| expected == name)
