@@ -1,5 +1,6 @@
-use super::{fields, LegacyIssue};
+use super::fields;
 use crate::storage::maintenance::collection::json::TokenKind;
+use crate::storage::maintenance::legacy::association::LegacyIssue;
 use crate::storage::maintenance::legacy::association::Scanner;
 
 const NAMES: [&str; 6] = [
