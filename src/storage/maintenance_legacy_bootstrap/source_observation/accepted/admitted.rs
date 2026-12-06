@@ -5,7 +5,8 @@ use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
 use crate::storage::maintenance_legacy_guard::{prepare_source_observation_boxed, Binding, Record};
 
-pub(super) type Accepted = (Binding, Record);
+pub(in crate::storage::maintenance_legacy_bootstrap::source_observation) type Accepted =
+    (Binding, Record);
 
 pub(super) fn facts(
     controls: &Controls<'_>,

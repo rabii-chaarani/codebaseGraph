@@ -1,0 +1,27 @@
+mod facts;
+mod headers;
+
+use super::super::{capture::Capture, Headers};
+use crate::storage::locks::FixedControlError;
+use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
+use crate::storage::maintenance_legacy_guard::PreparedSourceObservationData;
+use std::fs::File;
+
+pub(super) fn read(
+    capture: &Capture<'_>,
+    held_owner: Option<&File>,
+    memory: &CleanupMemory,
+) -> Result<Option<(PreparedSourceObservationData, Headers)>, FixedControlError> {
+    let reopened;
+    let owner = if let Some(owner) = held_owner {
+        owner
+    } else {
+        reopened = capture.root.open_readonly_file(capture.owner_name)?;
+        &reopened
+    };
+    let Some(data) = facts::read(capture, owner, memory)?.map(MemoryBox::into_inner) else {
+        return Ok(None);
+    };
+    let headers = headers::read(&capture.pins.gate, owner)?;
+    Ok(Some((data, headers)))
+}

@@ -22,7 +22,7 @@ pub(super) fn owner(
                 + root_path.as_os_str().as_encoded_bytes().len() * 4,
         )
         .map_err(FixedControlError::Resource)?;
-    let opened = open::owner(root_path, paths, expected.root, memory)?;
+    let opened = open::owner(root_path, paths, expected.root_identity(), memory)?;
     let observed = read::observation(&opened, &paths[2], memory)?;
     build::owner(opened, observed, paths, expected, staging, floor)
 }
