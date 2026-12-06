@@ -7,14 +7,15 @@ use crate::storage::maintenance::collection::candidate::CandidateReport;
 use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
 use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
 use crate::storage::maintenance::legacy::guard::LegacyPhase;
-use crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name_for;
+#[cfg(test)]
+use crate::storage::maintenance::legacy::stream::LegacyStreamHeader;
 use std::fs::File;
 use std::path::PathBuf;
 use {
     crate::storage::locks, crate::storage::locks::FixedControlError,
-    crate::storage::locks::FixedControlKind, crate::storage::locks::FixedControlProblem,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::FixedLockedFile,
-    crate::storage::locks::LockMode, crate::storage::locks::RootedDirectory,
+    crate::storage::locks::FixedControlProblem, crate::storage::locks::FixedFileStamp,
+    crate::storage::locks::FixedLockedFile, crate::storage::locks::LockMode,
+    crate::storage::locks::RootedDirectory,
 };
 use {
     crate::storage::maintenance::collection::budget::CleanupMemory,
@@ -23,8 +24,6 @@ use {
 };
 use {
     crate::storage::maintenance::legacy::association::LegacyAssociation,
-    crate::storage::maintenance::legacy::association::LegacyCacheCertificate,
-    crate::storage::maintenance::legacy::association::ReplayLegacyCertificates,
     crate::storage::maintenance::legacy::association::SelectedBackupAssociationState,
 };
 use {
@@ -37,8 +36,6 @@ use {
 use {
     crate::storage::maintenance::legacy::stream,
     crate::storage::maintenance::legacy::stream::CommittedLegacyStreamStep,
-    crate::storage::maintenance::legacy::stream::LegacyStreamHeader,
-    crate::storage::maintenance::legacy::stream::LegacyStreamReplay,
     crate::storage::maintenance::legacy::stream::PreparedLegacyStreamStep,
 };
 use {
@@ -195,6 +192,22 @@ impl LegacyNativeWork {
         memory: &CleanupMemory,
     ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
         work(job, Action::Complete, memory)
+    }
+
+    fn prepare_root(
+        job: MemoryBox<Job>,
+        action: RootAction,
+        memory: &CleanupMemory,
+    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
+        work(job, Action::Root(boxed(action, memory)?), memory)
+    }
+
+    fn prepare_leaf(
+        job: MemoryBox<Job>,
+        action: LeafAction,
+        memory: &CleanupMemory,
+    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
+        work(job, Action::Leaf(boxed(action, memory)?), memory)
     }
 
     fn prepare_custody(
@@ -415,200 +428,6 @@ fn key_name(key: [u8; 32]) -> [u8; 64] {
         out[i * 2 + 1] = b"0123456789abcdef"[(b & 15) as usize];
     }
     out
-}
-fn cache_directory(
-    job: &Job,
-    control: &Control,
-) -> Result<(RootedDirectory, RootedDirectory), FixedControlError> {
-    let root = RootedDirectory::open_readonly_root(
-        job.scope.artifact_root(),
-        job.owner
-            .as_ref()
-            .unwrap()
-            .closed_version()
-            .cache_identity(),
-    )?;
-    let name = key_name(control.key);
-    let shard = root.open_directory_readonly(&name[..2])?;
-    let directory = shard.open_directory_readonly(&name)?;
-    if control.parent.is_some_and(|id| id != shard.identity())
-        || control
-            .directory
-            .is_some_and(|id| id != directory.identity())
-    {
-        return Err(invalid());
-    }
-    Ok((shard, directory))
-}
-#[inline(never)]
-// Keep prepared scope, metadata and immutable source proofs separate across the bounded off-permit stage.
-#[allow(clippy::too_many_arguments)]
-fn prepare_cache(
-    _target: &MaintenanceTarget,
-    domain: &ReferenceDomain,
-    job: MemoryBox<Job>,
-    metadata: MemoryBox<PreparedPrivateMetadata>,
-    mut control: Control,
-    original: LegacyStreamHeader,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    if job.mode != LegacyNativeScope::DefaultDirect {
-        return Err(invalid());
-    }
-    // A shared modern cache needs the modern reference retirement protocol.
-    // This role never converts old source membership into current reachability.
-    if locks::path_identity(domain.artifact_root()).map_err(|_| invalid())?
-        == job
-            .owner
-            .as_ref()
-            .unwrap()
-            .closed_version()
-            .cache_identity()
-    {
-        control.stage = FINISH;
-        let update = control_update(&metadata, &control, memory)?;
-        return actions::metadata(job, metadata, update, None, memory);
-    }
-    if control.stage == UNLINK {
-        let file = match cache_directory(&job, &control) {
-            Ok((_, directory)) => optional_file(&directory, b"partition.json")?,
-            Err(FixedControlError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e),
-        };
-        let mut file = file;
-        if let Some(f) = file.as_mut() {
-            let stamp = control.stamp.ok_or_else(invalid)?;
-            stamp.recheck(f)?;
-            if hash(f, stamp, memory, cancel)? != control.digest {
-                return Err(invalid());
-            }
-        }
-        let mut next = Control::decode(&control.encode())?;
-        next.stage = INSPECT;
-        next.stamp = None;
-        next.parent = None;
-        next.directory = None;
-        let update = control_update(&metadata, &next, memory)?;
-        return work(
-            job,
-            Action::Leaf(boxed(
-                LeafAction {
-                    metadata,
-                    update,
-                    control,
-                    name: b"partition.json".to_vec(),
-                    file,
-                    invalidation: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
-    }
-    let replay = LegacyStreamReplay::from_header(&metadata, original, memory)?;
-    let mut selected: Option<LegacyCacheCertificate> = None;
-    replay
-        .replay(memory, &mut |cert| {
-            if cert.loader_usable()
-                && (!control.cache_started || cert.key() > control.key)
-                && selected.is_none_or(|old| cert.key() < old.key())
-            {
-                selected = Some(cert)
-            }
-            Ok(())
-        })
-        .map_err(|_| invalid())?;
-    let Some(cert) = selected else {
-        control.stage = FINISH;
-        let update = control_update(&metadata, &control, memory)?;
-        return actions::metadata(job, metadata, update, None, memory);
-    };
-    control.key = cert.key();
-    control.cache_started = true;
-    let actual = match cache_directory(&job, &control) {
-        Ok(pair) => Some(pair),
-        Err(FixedControlError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    if let Some((shard, directory)) = actual {
-        if let Some(mut file) = optional_file(&directory, b"partition.json")? {
-            cert.stamp().recheck(&file)?;
-            if hash(&mut file, cert.stamp(), memory, cancel)? != cert.payload_digest() {
-                return Err(invalid());
-            }
-            control.stamp = Some(cert.stamp());
-            control.digest = cert.payload_digest();
-            control.parent = Some(shard.identity());
-            control.directory = Some(directory.identity());
-            control.stage = UNLINK;
-        }
-    }
-    let update = control_update(&metadata, &control, memory)?;
-    actions::metadata(job, metadata, update, None, memory)
-}
-#[inline(never)]
-fn prepare_root(
-    mut job: MemoryBox<Job>,
-    metadata: MemoryBox<PreparedPrivateMetadata>,
-    mut control: Control,
-    memory: &CleanupMemory,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    if job.mode != LegacyNativeScope::ManagedGeneration {
-        return Err(invalid());
-    }
-    let directory =
-        match RootedDirectory::open_readonly_root(&job.member, control.source.member_identity()) {
-            Ok(d) => d,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                prepare_transition(&mut job, LegacyPhase::Removed, memory)?;
-                return work(job, Action::Finish, memory);
-            }
-            Err(e) => return Err(e.into()),
-        };
-    let resource = resource_name_for(b"graph.ldb");
-    let manifest_resource = resource_name_for(b"manifest.json");
-    let names: [&[u8]; 5] = [
-        b"lease.lock",
-        b".database-use-family.lock",
-        &resource,
-        &manifest_resource,
-        b"graph.ldb.lock",
-    ];
-    let mut controls: [Option<ControlLeaf>; 5] = std::array::from_fn(|_| None);
-    for (index, name) in names.iter().enumerate() {
-        if let Some(file) = optional_file(&directory, name)? {
-            controls[index] = Some(ControlLeaf {
-                name: name.to_vec(),
-                stamp: FixedFileStamp::capture(&file, FixedControlKind::File)?,
-                file: Some(file),
-            });
-        }
-    }
-    let mut scratch = [0; 4096];
-    let mut count = 0;
-    directory.visit_entries(&mut scratch, &mut |entry| {
-        count += 1;
-        if count > 100 || !names.contains(&entry) {
-            return Err(std::io::ErrorKind::InvalidData.into());
-        }
-        Ok(())
-    })?;
-    control.stage = FINISH;
-    let update = control_update(&metadata, &control, memory)?;
-    work(
-        job,
-        Action::Root(boxed(
-            RootAction {
-                metadata,
-                update,
-                controls,
-                held: std::array::from_fn(|_| None),
-            },
-            memory,
-        )?),
-        memory,
-    )
 }
 struct ControlLeaf {
     name: Vec<u8>,

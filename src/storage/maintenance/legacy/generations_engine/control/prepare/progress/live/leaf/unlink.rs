@@ -1,9 +1,11 @@
 use super::{observe::ObservedLeaf, BoundJob, WorkResult};
-use crate::storage::maintenance::legacy::generations_engine::{boxed, work, Action, LeafAction};
+use crate::storage::maintenance::legacy::generations_engine::{
+    boxed, LeafAction, LegacyNativeWork,
+};
 
 mod invalidation;
 mod next;
-mod proof;
+pub(in super::super) mod proof;
 
 pub(super) fn prepare(bound: BoundJob<'_, '_>, mut observation: ObservedLeaf) -> WorkResult {
     let memory = bound.preparation.memory;
@@ -22,5 +24,5 @@ pub(super) fn prepare(bound: BoundJob<'_, '_>, mut observation: ObservedLeaf) ->
         file: observation.file,
         invalidation,
     };
-    work(bound.job, Action::Leaf(boxed(action, memory)?), memory)
+    LegacyNativeWork::prepare_leaf(bound.job, action, memory)
 }

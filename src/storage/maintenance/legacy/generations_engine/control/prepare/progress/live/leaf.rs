@@ -4,7 +4,7 @@ use crate::storage::maintenance::legacy::generations_engine::INSPECT;
 mod inspect;
 mod observe;
 mod skip;
-mod unlink;
+pub(super) mod unlink;
 
 pub(super) fn prepare(mut bound: BoundJob<'_, '_>) -> WorkResult {
     let control = &mut bound.verified.control;

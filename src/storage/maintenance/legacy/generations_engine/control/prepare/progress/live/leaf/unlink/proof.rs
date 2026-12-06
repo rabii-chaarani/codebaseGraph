@@ -3,7 +3,7 @@ use crate::storage::maintenance::legacy::generations_engine::plan::Preparation;
 use crate::storage::maintenance::legacy::generations_engine::{control::Control, hash, invalid};
 use std::fs::File;
 
-pub(super) fn recheck(
+pub(in super::super::super) fn recheck(
     preparation: &Preparation<'_>,
     control: &Control,
     file: Option<&mut File>,

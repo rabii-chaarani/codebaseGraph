@@ -1,31 +1,17 @@
 use super::{BoundJob, WorkResult};
-use crate::storage::maintenance::legacy::generations_engine::{
-    invalid, prepare_cache, prepare_root, CACHE, ROOT,
-};
+use crate::storage::maintenance::legacy::generations_engine::{CACHE, ROOT};
 
+mod cache;
 mod leaf;
+mod root;
 
 pub(super) fn prepare(bound: BoundJob<'_, '_>) -> WorkResult {
     let control = &bound.verified.control;
     if control.stage == ROOT {
-        return prepare_root(
-            bound.job,
-            bound.metadata,
-            bound.verified.control,
-            bound.preparation.memory,
-        );
+        return root::prepare(bound);
     }
     if control.index == CACHE {
-        return prepare_cache(
-            bound.preparation.target,
-            bound.preparation.domain,
-            bound.job,
-            bound.metadata,
-            bound.verified.control,
-            bound.verified.original.ok_or_else(invalid)?,
-            bound.preparation.memory,
-            bound.preparation.cancel,
-        );
+        return cache::prepare(bound);
     }
     leaf::prepare(bound)
 }
