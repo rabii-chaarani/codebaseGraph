@@ -3,7 +3,7 @@ mod uses;
 use crate::storage::locks::{FixedControlError, RootedDirectory};
 use crate::storage::maintenance_budget::CleanupMemory;
 use crate::storage::maintenance_legacy_bootstrap::{
-    scope_layout::prepare_empty_runs, PreparedLegacyScope, PreparedSourceObservation,
+    scope_layout::runs::prepare_empty_runs, PreparedLegacyScope, PreparedSourceObservation,
 };
 use crate::storage::maintenance_legacy_guard::LegacyScopeKind;
 

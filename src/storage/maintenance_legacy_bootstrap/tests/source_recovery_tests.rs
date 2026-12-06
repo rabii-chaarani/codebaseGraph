@@ -1,5 +1,8 @@
 //! Real mailbox/dispatcher regression for a durable source intent cut.
+use super::super::locks::{self, FixedControlProblem as Problem};
 use super::super::maintenance_budget::MemoryBox;
+use super::super::maintenance_controls as codec;
+use super::super::maintenance_legacy_guard::{LegacyPhase, SELECTOR};
 use super::super::maintenance_scheduler::{AttemptOutcome, TargetBinding};
 use super::*;
 use std::cell::RefCell;

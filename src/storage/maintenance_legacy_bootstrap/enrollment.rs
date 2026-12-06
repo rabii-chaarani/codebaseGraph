@@ -1,10 +1,9 @@
 mod admission;
 mod apply;
+pub(super) mod authority;
 mod custody;
+pub(super) mod entrypoints;
 mod finish;
 mod intake;
 mod permission;
 mod settlement;
-
-pub(super) use apply::enroll;
-pub(super) use intake::Request;
