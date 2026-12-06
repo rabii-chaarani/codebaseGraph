@@ -7,11 +7,9 @@ use crate::storage::maintenance::collection::candidate::CandidateReport;
 use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
 use crate::storage::maintenance::legacy::guard::LegacyPhase;
 use crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name_for;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::read_legacy_final;
 use crate::storage::maintenance::{CursorAddress, MaintenanceCursor, WorkCategory};
 use sha2::{Digest, Sha256};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use {
     crate::storage::locks, crate::storage::locks::FixedControlError,
@@ -65,12 +63,16 @@ mod advisory;
 mod control;
 mod member;
 mod plan;
+mod recognition;
 mod selection;
 
 use actions::MetadataAction;
 use advisory::select_generation_name;
 pub(crate) use control::codec::{is_native_payload, native_payload_mode};
 use control::Control;
+#[cfg(test)]
+use recognition::search::recognize_search;
+use recognition::{hash, recognize_leaf};
 
 const INSPECT: u8 = 0;
 const UNLINK: u8 = 1;
@@ -746,274 +748,6 @@ fn prepare_control(
         )?),
         memory,
     )
-}
-#[inline(never)]
-fn hash(
-    file: &mut File,
-    stamp: FixedFileStamp,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<[u8; 32], FixedControlError> {
-    let mut bytes = memory
-        .reserve(4096)
-        .map_err(FixedControlError::Resource)?
-        .bytes(4096)
-        .map_err(FixedControlError::Resource)?;
-    file.seek(SeekFrom::Start(0))?;
-    let mut digest = Sha256::new();
-    let mut remaining = stamp.len();
-    while remaining != 0 {
-        if cancel() {
-            return Err(invalid());
-        }
-        let size = remaining.min(4096) as usize;
-        file.read_exact(&mut bytes.as_mut_slice()[..size])?;
-        digest.update(&bytes.as_slice()[..size]);
-        remaining -= size as u64;
-    }
-    stamp.recheck(file)?;
-    Ok(digest.finalize().into())
-}
-/// Native DB and manifest membership comes from the full opaque association.
-/// Ancillary files additionally require the actual producer's bounded format.
-#[inline(never)]
-fn recognize_leaf(
-    job: &Job,
-    index: u16,
-    file: &mut File,
-    stamp: FixedFileStamp,
-    memory: &CleanupMemory,
-) -> Result<(), FixedControlError> {
-    match index {
-        0 => {
-            if Some(stamp)
-                != job
-                    .owner
-                    .as_ref()
-                    .unwrap()
-                    .closed_version()
-                    .database_stamp()
-            {
-                return Err(invalid());
-            }
-        }
-        1 => {
-            if Some(stamp)
-                != job
-                    .owner
-                    .as_ref()
-                    .unwrap()
-                    .closed_version()
-                    .manifest_stamp()
-            {
-                return Err(invalid());
-            }
-        }
-        2 | 6 | 12 => {
-            if stamp.len() > 16384 {
-                return Err(invalid());
-            }
-            let mut bytes = memory
-                .reserve(stamp.len() as usize + 32768)
-                .map_err(FixedControlError::Resource)?
-                .bytes(stamp.len() as usize)
-                .map_err(FixedControlError::Resource)?;
-            file.seek(SeekFrom::Start(0))?;
-            file.read_exact(bytes.as_mut_slice())?;
-            if index == 2 {
-                let meta: crate::storage::managed::GenerationMetadata =
-                    serde_json::from_slice(bytes.as_slice()).map_err(|_| invalid())?;
-                if !matches!(meta.schema_version, 1 | 2)
-                    || meta.generation_id.as_bytes()
-                        != &job.member_name[4..usize::from(job.member_len)]
-                {
-                    return Err(invalid());
-                }
-            }
-            if index == 6 {
-                #[derive(serde::Deserialize)]
-                struct Meta {
-                    backend: String,
-                    format_version: u64,
-                }
-                let meta: Meta = serde_json::from_slice(bytes.as_slice()).map_err(|_| invalid())?;
-                if meta.backend != "disk_bm25_v1" || meta.format_version != 1 {
-                    return Err(invalid());
-                }
-            }
-            if index == 12 {
-                let _: crate::storage::managed::GenerationRetirement =
-                    serde_json::from_slice(bytes.as_slice()).map_err(|_| invalid())?;
-            }
-        }
-        3 => {
-            let mut bytes = [0; 64];
-            if stamp.len() == 0 || stamp.len() > 64 {
-                return Err(invalid());
-            }
-            file.seek(SeekFrom::Start(0))?;
-            file.read_exact(&mut bytes[..stamp.len() as usize])?;
-            let b = &bytes[..stamp.len() as usize];
-            if b != b"prepared\n"
-                && (!b.ends_with(b"\n") || !b[..b.len() - 1].iter().all(u8::is_ascii_digit))
-            {
-                return Err(invalid());
-            }
-        }
-        // A non-empty WAL/tmp needs native recovery and is intentionally retained.
-        4 | 5 => {
-            if stamp.len() != 0 {
-                return Err(invalid());
-            }
-        }
-        7..=11 => recognize_search(index, file, stamp, memory)?,
-        13 => {
-            let directory = RootedDirectory::open_readonly_root(
-                &job.member,
-                job.owner
-                    .as_ref()
-                    .unwrap()
-                    .closed_version()
-                    .member_identity(),
-            )?;
-            let (_, _, actual) = read_legacy_final(
-                &directory,
-                job.owner.as_ref().unwrap().closed_version().root_identity(),
-            )
-            .map_err(|_| invalid())?;
-            if actual != stamp {
-                return Err(invalid());
-            }
-        }
-        _ => return Err(invalid()),
-    }
-    stamp.recheck(file)?;
-    Ok(())
-}
-#[inline(never)]
-fn recognize_search(
-    index: u16,
-    file: &mut File,
-    stamp: FixedFileStamp,
-    memory: &CleanupMemory,
-) -> Result<(), FixedControlError> {
-    let magic = match index {
-        7 => b"CBGLX001",
-        8 => b"CBGPS001",
-        9 => b"CBGDL001",
-        10 => b"CBGDC001",
-        11 => b"CBGDO001",
-        _ => return Err(invalid()),
-    };
-    file.seek(SeekFrom::Start(0))?;
-    let mut actual = [0; 8];
-    file.read_exact(&mut actual)?;
-    if &actual != magic {
-        return Err(invalid());
-    }
-    let mut remaining = stamp.len().checked_sub(8).ok_or_else(invalid)?;
-    if index == 8 || index == 9 {
-        if remaining % 12 != 0 {
-            return Err(invalid());
-        }
-        let mut record = [0; 12];
-        while remaining != 0 {
-            file.read_exact(&mut record)?;
-            remaining -= 12;
-            if index == 8 {
-                if u32::from_le_bytes(record[8..12].try_into().unwrap()) == 0 {
-                    return Err(invalid());
-                }
-            } else if record[8] > 1 || record[9..12].iter().any(|v| *v != 0) {
-                return Err(invalid());
-            }
-        }
-        return Ok(());
-    }
-    if index == 11 {
-        if remaining % 8 != 0 {
-            return Err(invalid());
-        }
-        let mut prior = None;
-        let mut record = [0; 8];
-        while remaining != 0 {
-            file.read_exact(&mut record)?;
-            remaining -= 8;
-            let offset = u64::from_le_bytes(record);
-            if prior.is_none() && offset != 8 || prior.is_some_and(|old| offset <= old) {
-                return Err(invalid());
-            }
-            prior = Some(offset);
-        }
-        return Ok(());
-    }
-    let mut previous = memory
-        .reserve(65536)
-        .map_err(FixedControlError::Resource)?
-        .bytes(65536)
-        .map_err(FixedControlError::Resource)?;
-    let mut previous_len = 0usize;
-    let mut next_postings = 8u64;
-    let mut scratch = memory
-        .reserve(65536)
-        .map_err(FixedControlError::Resource)?
-        .bytes(65536)
-        .map_err(FixedControlError::Resource)?;
-    while remaining != 0 {
-        if remaining < 4 {
-            return Err(invalid());
-        }
-        let mut size = [0; 4];
-        file.read_exact(&mut size)?;
-        remaining -= 4;
-        let len = u32::from_le_bytes(size) as usize;
-        if len == 0 || len > 65536 || len as u64 > remaining {
-            return Err(invalid());
-        }
-        file.read_exact(&mut scratch.as_mut_slice()[..len])?;
-        remaining -= len as u64;
-        if index == 7 {
-            std::str::from_utf8(&scratch.as_slice()[..len]).map_err(|_| invalid())?;
-            if previous_len != 0 && previous.as_slice()[..previous_len] >= scratch.as_slice()[..len]
-            {
-                return Err(invalid());
-            }
-            previous.as_mut_slice()[..len].copy_from_slice(&scratch.as_slice()[..len]);
-            previous_len = len;
-            if remaining < 12 {
-                return Err(invalid());
-            }
-            let mut tail = [0; 12];
-            file.read_exact(&mut tail)?;
-            remaining -= 12;
-            let offset = u64::from_le_bytes(tail[..8].try_into().unwrap());
-            let frequency = u32::from_le_bytes(tail[8..].try_into().unwrap());
-            if offset != next_postings || frequency == 0 {
-                return Err(invalid());
-            }
-            next_postings = next_postings
-                .checked_add(u64::from(frequency) * 12)
-                .ok_or_else(invalid)?;
-        } else {
-            #[derive(serde::Deserialize)]
-            struct Document {
-                id: String,
-                node_type: String,
-                index_order: u64,
-                layer: String,
-            }
-            let _floor = memory
-                .reserve(131072)
-                .map_err(FixedControlError::Resource)?;
-            let doc: Document =
-                serde_json::from_slice(&scratch.as_slice()[..len]).map_err(|_| invalid())?;
-            let _ = (&doc.id, &doc.node_type, doc.index_order);
-            if !matches!(doc.layer.as_str(), "semantic" | "syntax") {
-                return Err(invalid());
-            }
-        }
-    }
-    Ok(())
 }
 fn key_name(key: [u8; 32]) -> [u8; 64] {
     let mut out = [0; 64];
