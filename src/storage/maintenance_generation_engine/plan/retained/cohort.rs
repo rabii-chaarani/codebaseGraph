@@ -5,6 +5,7 @@ use super::super::super::control::Control;
 use super::super::super::plan::result::WorkResult;
 use super::super::super::proof::{decode_bound_origin, read_proof};
 use super::super::context::Planner;
+use super::super::root_action::observe;
 mod root;
 
 impl Planner<'_> {
@@ -26,13 +27,14 @@ impl Planner<'_> {
             control.selected += 1;
         }
         if control.selected == 12 {
+            let prepared = observe(self.target, self.domain, &proof, self.memory, self.cancel)?;
             return root::prepare(
-                self,
+                prepared,
                 metadata,
                 scope,
                 (&control.cursor, control.proof_digest),
-                &proof,
                 (origin.managed, origin.directory),
+                self.memory,
             );
         }
         let source = super::leaf::SourceGeneration::from_final_source(origin.final_source());
