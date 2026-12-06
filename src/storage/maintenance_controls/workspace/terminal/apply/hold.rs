@@ -1,10 +1,8 @@
 use super::{FixedControlError, MutationGrant, PreparedTerminalWorkspace};
 use crate::storage::locks::RootedDirectory;
 
-mod frame;
 mod gate;
 
-pub(super) use frame::frame;
 pub(super) use gate::startup_gate;
 
 pub(super) fn directory(

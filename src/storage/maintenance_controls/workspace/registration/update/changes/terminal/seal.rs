@@ -1,8 +1,8 @@
 use super::super::WorkspaceControl;
-use super::{
-    invalid_control_io, NativeError, WorkspaceDisposition, WorkspacePhase, WorkspaceRegistration,
+use super::{invalid_control_io, NativeError, WorkspaceDisposition, WorkspaceRegistration};
+use crate::storage::maintenance_controls::{
+    validate_metadata_creators, workspace_metadata_seal, WorkspacePhase,
 };
-use crate::storage::maintenance_controls::{validate_metadata_creators, workspace_metadata_seal};
 
 pub(super) fn apply(
     registration: &WorkspaceRegistration,

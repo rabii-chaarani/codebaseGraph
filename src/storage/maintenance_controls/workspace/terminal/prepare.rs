@@ -1,6 +1,5 @@
-use super::{trace, FixedControlError};
+use super::{frame::TerminalScopeFrame, trace, FixedControlError, PreparedTerminalWorkspace};
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_controls::{PreparedTerminalWorkspace, TerminalScopeFrame};
 use crate::storage::maintenance_ownership::ReferenceDomain;
 use std::path::Path;
 
@@ -37,4 +36,17 @@ pub(crate) fn prepare_terminal_workspace_boxed(
         std::ptr::addr_of_mut!((*target)._memory).write(reservation);
         Ok(prepared.assume_init())
     }
+}
+
+/// Prepare only genuine registered, durably terminal roots. A persisted external
+/// phase-parent association requires its OWN terminal run proof. External
+/// barrier identity is fixed by the real owner closure, never nested Empty.
+#[cfg(test)]
+#[inline(never)]
+pub(crate) fn prepare_terminal_workspace(
+    root: &Path,
+    domain: &ReferenceDomain,
+    memory: &CleanupMemory,
+) -> Result<PreparedTerminalWorkspace, FixedControlError> {
+    prepare_terminal_workspace_boxed(root, domain, memory).map(MemoryBox::into_inner)
 }
