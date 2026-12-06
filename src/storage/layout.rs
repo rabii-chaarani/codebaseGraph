@@ -6,7 +6,7 @@ pub(crate) mod root;
 pub(crate) mod sidecars;
 
 pub(crate) use self::generation::managed_generation_id;
-pub(crate) use self::root::create_fresh_reference_root;
+pub(crate) use self::root::creation::create_fresh_reference_root;
 
 use self::managed::ManagedLayout;
 use std::path::{Path, PathBuf};

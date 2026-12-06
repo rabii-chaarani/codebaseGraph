@@ -12,6 +12,12 @@ pub(crate) enum WorkspacePhase {
     Removing = 6,
 }
 
+impl WorkspacePhase {
+    pub(in crate::storage::maintenance_controls) fn is_active(self) -> bool {
+        matches!(self, Self::Building | Self::NeedsRecovery)
+    }
+}
+
 pub(super) fn decode(value: u8) -> Result<WorkspacePhase, ControlFailure> {
     match value {
         0 => Ok(WorkspacePhase::Building),

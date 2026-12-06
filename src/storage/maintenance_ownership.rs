@@ -57,6 +57,7 @@ pub(super) use prepared_epoch::PreparedEpoch;
 use reference_activity::ReferenceActivity;
 use reference_domain::workspace::reference_worker_path;
 pub(super) use workspace_birth::entry::initialize_workspace_publisher;
+pub(super) use workspace_birth::FreshWorkspacePublisher;
 
 mod layout_entry;
 pub(crate) use layout_entry::{

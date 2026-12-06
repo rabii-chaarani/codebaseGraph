@@ -7,10 +7,7 @@ pub(super) fn validate(
     registered: u64,
     closed: u64,
 ) -> Result<(), ControlFailure> {
-    let active = matches!(
-        phase,
-        WorkspacePhase::Building | WorkspacePhase::NeedsRecovery
-    );
+    let active = phase.is_active();
     if closed > registered || active != (disposition == WorkspaceDisposition::None) {
         return Err(ControlFailure::Sequence);
     }
