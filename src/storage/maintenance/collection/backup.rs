@@ -3,7 +3,7 @@
 use crate::storage::maintenance::legacy::association::LegacyAssociation;
 use sha2::{Digest, Sha256};
 use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 use {
     crate::storage::locks::FileIdentity, crate::storage::locks::FixedControlKind,
     crate::storage::locks::FixedFileStamp, crate::storage::locks::RootedDirectory,
@@ -19,6 +19,15 @@ use {
     crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
 };
 
+mod address;
+mod source;
+
+pub(crate) use address::BackupAddress;
+pub(crate) use source::{
+    current::open_current_source,
+    selected::{prepare_backup, BackupSource},
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BackupIssue {
     Unknown,
@@ -30,67 +39,6 @@ pub(crate) enum BackupIssue {
 impl From<io::Error> for BackupIssue {
     fn from(error: io::Error) -> Self {
         Self::Io(error.kind())
-    }
-}
-
-/// Only the exact historical producer spelling is recognized. A name is an
-/// address, never origin, association or loader usability evidence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct BackupAddress {
-    key: [u8; 32],
-    name: [u8; 255],
-    len: u8,
-}
-impl BackupAddress {
-    pub(crate) fn parse(name: &[u8]) -> Option<Self> {
-        if !name.starts_with(b".replaced-") || name.get(74) != Some(&b'-') {
-            return None;
-        }
-        let digits = name.get(75..)?;
-        if digits.is_empty() || (digits.len() > 1 && digits[0] == b'0') {
-            return None;
-        }
-        let mut timestamp = 0u128;
-        for byte in digits {
-            if !byte.is_ascii_digit() {
-                return None;
-            }
-            timestamp = timestamp
-                .checked_mul(10)?
-                .checked_add(u128::from(*byte - b'0'))?;
-        }
-        let mut key = [0; 32];
-        for (index, pair) in name.get(10..74)?.chunks_exact(2).enumerate() {
-            fn nibble(byte: u8) -> Option<u8> {
-                match byte {
-                    b'0'..=b'9' => Some(byte - b'0'),
-                    b'a'..=b'f' => Some(byte - b'a' + 10),
-                    _ => None,
-                }
-            }
-            key[index] = nibble(pair[0])? * 16 + nibble(pair[1])?;
-        }
-        let mut owned = [0; 255];
-        owned.get_mut(..name.len())?.copy_from_slice(name);
-        Some(Self {
-            key,
-            name: owned,
-            len: name.len() as u8,
-        })
-    }
-    pub(crate) fn key(&self) -> [u8; 32] {
-        self.key
-    }
-    pub(crate) fn name(&self) -> &[u8] {
-        &self.name[..usize::from(self.len)]
-    }
-    fn canonical(&self) -> [u8; 64] {
-        let mut bytes = [0; 64];
-        for (index, byte) in self.key.iter().enumerate() {
-            bytes[index * 2] = b"0123456789abcdef"[usize::from(byte >> 4)];
-            bytes[index * 2 + 1] = b"0123456789abcdef"[usize::from(byte & 15)];
-        }
-        bytes
     }
 }
 
@@ -121,195 +69,8 @@ pub(crate) struct PreparedBackup {
     _floor: MemoryReservation,
 }
 
-// Keep the owned source files, sealed association, epoch and budget explicit at verification.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn prepare_backup(
-    domain: &ReferenceDomain,
-    expected: &ReferenceEpoch,
-    address: BackupAddress,
-    association: LegacyAssociation,
-    database: File,
-    manifest: File,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<PreparedBackup, BackupIssue> {
-    // Reserve before constructing any retained or transient handles/buffers.
-    let floor = memory
-        .reserve(std::mem::size_of::<PreparedBackup>() + 8192)
-        .map_err(|_| BackupIssue::ResourceLimit)?;
-    if cancel() {
-        return Err(BackupIssue::Cancelled);
-    }
-    if association.source_epoch() != expected
-        || !expected_reference_current(domain, expected, memory)
-            .map_err(|_| BackupIssue::Changed)?
-    {
-        return Err(BackupIssue::Changed);
-    }
-    let root = RootedDirectory::open_readonly_root(
-        domain.artifact_root(),
-        association.artifact_root_identity(),
-    )?;
-    if !association.matches(&database, &manifest, &root) {
-        return Err(BackupIssue::Changed);
-    }
-    let canonical = address.canonical();
-    let shard = root.open_directory_readonly(&canonical[..2])?;
-    match shard.open_directory_readonly(&canonical) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Ok(_) => return Err(BackupIssue::Unknown),
-        Err(error) => return Err(error.into()),
-    }
-    let source = shard.open_directory_readonly(address.name())?;
-    let mut payload = source.open_readonly_file(b"partition.json")?;
-    let stamp = FixedFileStamp::capture(&payload, FixedControlKind::File)
-        .map_err(|_| BackupIssue::Changed)?;
-    if association.selected_backup_loader_usable() != Some(true)
-        || !association.selected_backup_matches(address.key(), source.identity(), stamp)
-    {
-        return Err(BackupIssue::Unknown);
-    }
-    // This is a digest pass over the SAME certified selected payload, not a
-    // second payload validation, and never runs with dispatcher authority.
-    let mut hash = Sha256::new();
-    let mut buffer = [0; 4096];
-    loop {
-        if cancel() {
-            return Err(BackupIssue::Cancelled);
-        }
-        let count = payload.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        hash.update(&buffer[..count]);
-    }
-    stamp.recheck(&payload).map_err(|_| BackupIssue::Changed)?;
-    // Keep DB + manifest + one cache payload as the aggregate maximum. The
-    // replacement handle is retained only after its exact stamp is rechecked.
-    drop(payload);
-    let payload = source.open_readonly_file(b"partition.json")?;
-    stamp.recheck(&payload).map_err(|_| BackupIssue::Changed)?;
-    if cancel() {
-        return Err(BackupIssue::Cancelled);
-    }
-    if shard.open_directory_readonly(address.name())?.identity() != source.identity()
-        || !association.matches(&database, &manifest, &root)
-        || !expected_reference_current(domain, expected, memory)
-            .map_err(|_| BackupIssue::Changed)?
-    {
-        return Err(BackupIssue::Changed);
-    }
-    let plan = BackupPlan {
-        address,
-        root: root.identity(),
-        shard: shard.identity(),
-        source: source.identity(),
-        payload: stamp,
-        payload_sha256: hash.finalize().into(),
-        source_epoch: expected.counter(),
-    };
-    Ok(PreparedBackup {
-        association,
-        _database: database,
-        _manifest: manifest,
-        _root: root,
-        _shard: shard,
-        _source: source,
-        _payload: payload,
-        plan,
-        _floor: floor,
-    })
-}
-
 #[cfg(test)]
 mod tests;
-
-/// Resolve the selected CURRENT source without invoking repair, snapshots or
-/// loader admission. The caller has already captured the exact target binding.
-/// Only these two source handles survive association preparation.
-pub(crate) fn open_current_source(
-    target: &crate::storage::inventory::MaintenanceTarget,
-    memory: &CleanupMemory,
-) -> Result<(File, File), BackupIssue> {
-    use {crate::storage::locks::open_fixed_control, crate::storage::locks::FixedControlScratch};
-    let path_bytes = target
-        .repository_root
-        .as_os_str()
-        .len()
-        .checked_add(target.state_root.as_os_str().len())
-        .and_then(|n| {
-            n.checked_add(
-                target
-                    .storage_root
-                    .as_ref()
-                    .map_or(0, |p| p.as_os_str().len()),
-            )
-        })
-        .and_then(|n| {
-            n.checked_add(target.direct_pair.as_ref().map_or(0, |p| {
-                p.database.as_os_str().len() + p.manifest.as_os_str().len()
-            }))
-        })
-        .and_then(|n| n.checked_mul(8))
-        .and_then(|n| n.checked_add(8192))
-        .ok_or(BackupIssue::ResourceLimit)?;
-    let _paths = memory
-        .reserve(path_bytes)
-        .map_err(|_| BackupIssue::ResourceLimit)?;
-    let mut scratch = FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(|_| BackupIssue::ResourceLimit)?,
-    )
-    .map_err(|_| BackupIssue::Unknown)?;
-    let (database, manifest) = if let Some(pair) = &target.direct_pair {
-        (pair.database.clone(), pair.manifest.clone())
-    } else {
-        let storage = target.storage_root.as_ref().ok_or(BackupIssue::Unknown)?;
-        let root = RootedDirectory::open_readonly_root(
-            storage,
-            crate::storage::locks::path_identity(storage).map_err(|_| BackupIssue::Changed)?,
-        )?;
-        let mut pointer = root.open_readonly_file(b"active.json")?;
-        let before = FixedFileStamp::capture(&pointer, FixedControlKind::File)
-            .map_err(|_| BackupIssue::Changed)?;
-        if before.len() > 1024 {
-            return Err(BackupIssue::Unknown);
-        }
-        let mut wire = [0u8; 1024];
-        let mut filled = 0;
-        loop {
-            let n = pointer.read(&mut wire[filled..])?;
-            if n == 0 {
-                break;
-            }
-            filled += n;
-            if filled == wire.len() {
-                break;
-            }
-        }
-        before.recheck(&pointer).map_err(|_| BackupIssue::Changed)?;
-        before
-            .recheck(&root.open_readonly_file(b"active.json")?)
-            .map_err(|_| BackupIssue::Changed)?;
-        let active: crate::storage::managed::ActiveGeneration =
-            serde_json::from_slice(&wire[..filled]).map_err(|_| BackupIssue::Unknown)?;
-        if active.schema_version != 2 {
-            return Err(BackupIssue::Unknown);
-        }
-        crate::storage::layout::generation::validate_generation_id(&active.generation_id)
-            .map_err(|_| BackupIssue::Unknown)?;
-        let generation = crate::storage::layout::managed::ManagedLayout::new(storage)
-            .generation(&active.generation_id)
-            .map_err(|_| BackupIssue::Unknown)?;
-        (generation.db_path(), generation.manifest_path())
-    };
-    let database = open_fixed_control(&database, FixedControlKind::File, false, &mut scratch)
-        .map_err(|_| BackupIssue::Changed)?;
-    let manifest = open_fixed_control(&manifest, FixedControlKind::File, false, &mut scratch)
-        .map_err(|_| BackupIssue::Changed)?;
-    Ok((database, manifest))
-}
 
 use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::maintenance::collection::budget::MemoryBox;
@@ -1015,12 +776,14 @@ fn finish_backup_association(
             manifest,
         } => {
             let prepared = prepare_backup(
+                BackupSource {
+                    address,
+                    association,
+                    database,
+                    manifest,
+                },
                 domain,
                 expected,
-                address,
-                association,
-                database,
-                manifest,
                 memory,
                 cancel,
             )
@@ -1768,50 +1531,8 @@ pub(crate) use fault::arm_backup_fault;
 #[path = "backup/tests/fault.rs"]
 mod fault;
 
-/// Noncreating qualification observation of the actual durable role control.
-/// A released cursor is distinguishable from an uninitialized installation.
 #[cfg(all(test, debug_assertions))]
-pub(crate) fn backup_control_stage_for_test(
-    target: &MaintenanceTarget,
-    memory: &CleanupMemory,
-) -> Result<Option<u8>, FixedControlError> {
-    let domain = if let Some(pair) = &target.direct_pair {
-        ReferenceDomain::direct(&crate::storage::layout::direct::DirectLayout::new(
-            &pair.database,
-            &pair.manifest,
-        ))
-    } else {
-        ReferenceDomain::managed(&crate::storage::layout::managed::ManagedLayout::new(
-            target.storage_root.as_ref().ok_or_else(changed)?,
-        ))
-    }
-    .map_err(|_| changed())?;
-    let epoch =
-        match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(&domain)
-            .map_err(|_| changed())?
-        {
-            crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(
-                epoch,
-            ) => epoch,
-            _ => return Err(changed()),
-        };
-    let ready = admission::prepare_canonical(target, &domain, &epoch, memory)?;
-    let metadata = admission::prepare_private_metadata(target, &ready.origin_scope(), memory)?;
-    match metadata.payload() {
-        Some(payload) if payload.starts_with(b"CGBACK01") => {
-            Ok(Some(RestoreControl::decode(payload)?.record.stage))
-        }
-        Some(payload) if payload.len() == SAVED_CURSOR_BYTES => {
-            crate::storage::maintenance::MaintenanceCursor::decode(
-                payload.try_into().unwrap(),
-                ready.origin_scope().incarnation,
-            )
-            .map_err(|_| changed())?;
-            Ok(Some(0))
-        }
-        _ => Ok(None),
-    }
-}
+pub(crate) use tests::stage::backup_control_stage_for_test;
 
 /// Bounded fair address discovery only. A historical-looking name or a missing
 /// destination is never a substitute for selected native/cache association.

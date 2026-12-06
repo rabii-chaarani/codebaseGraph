@@ -1,4 +1,8 @@
 use super::*;
+
+#[cfg(debug_assertions)]
+pub(super) mod stage;
+
 #[test]
 fn historical_backup_address_is_exact_and_lossless() {
     let name = format!(".replaced-{}-{}", "ab".repeat(32), u128::MAX);
@@ -7,6 +11,24 @@ fn historical_backup_address_is_exact_and_lossless() {
     assert_eq!(address.name(), name.as_bytes());
     assert_eq!(address.canonical(), b"ab".repeat(32).as_slice());
 }
+
+#[test]
+fn historical_backup_addresses_check_the_decimal_timestamp_boundary() {
+    let key = "ab".repeat(32);
+    for timestamp in ["0".to_owned(), u128::MAX.to_string()] {
+        let name = format!(".replaced-{key}-{timestamp}");
+        assert_eq!(
+            BackupAddress::parse(name.as_bytes()).unwrap().name(),
+            name.as_bytes()
+        );
+    }
+    let overflow = format!(".replaced-{key}-340282366920938463463374607431768211456");
+    assert!(
+        BackupAddress::parse(overflow.as_bytes()).is_none(),
+        "a timestamp one above the largest native value must be rejected"
+    );
+}
+
 #[test]
 fn backup_names_do_not_supply_origin_or_guess_other_formats() {
     let key = "ab".repeat(32);

@@ -284,12 +284,14 @@ fn dc_legacy_actual_native_association_restart_and_backup_keep_three_payload_fds
     let association = association.expect("actual native/manifest/backup join must complete");
     let (database, manifest) = job.into_source_handles();
     let prepared = crate::storage::maintenance::collection::backup::prepare_backup(
+        crate::storage::maintenance::collection::backup::BackupSource {
+            address,
+            association,
+            database,
+            manifest,
+        },
         &f.domain,
         &f.epoch(),
-        address,
-        association,
-        database,
-        manifest,
         &memory,
         &cancel,
     )
