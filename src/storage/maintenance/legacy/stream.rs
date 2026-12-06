@@ -1,7 +1,7 @@
 //! Bounded transport over the prebound maintenance stream. The admission
 //! facade supplies the write authority used to publish prepared steps.
 pub(in crate::storage) mod association;
-mod protocol;
+pub(in crate::storage::maintenance::legacy) mod protocol;
 mod replay;
 mod source;
 mod step;

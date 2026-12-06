@@ -53,7 +53,7 @@ fn native_control_preserves_its_published_layout() {
     );
 }
 
-fn checkpoint() -> [u8; 512] {
+pub(super) fn checkpoint() -> [u8; 512] {
     let mut bytes = [0; 512];
     bytes[..8].copy_from_slice(b"CGLGCV01");
     bytes[8] = 2;

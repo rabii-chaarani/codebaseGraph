@@ -4,8 +4,8 @@ use super::{
 };
 use crate::storage::maintenance::legacy::guard::LegacyPhase;
 use {
+    crate::storage::maintenance::legacy::generations_engine::custody,
     crate::storage::maintenance::legacy::generations_engine::plan::association,
-    crate::storage::maintenance::legacy::generations_engine::prepare_retiring_job,
 };
 
 pub(super) fn prepare(
@@ -14,16 +14,10 @@ pub(super) fn prepare(
     job: MemoryBox<Job>,
     metadata: MemoryBox<PreparedPrivateMetadata>,
 ) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    let version = job.owner.as_ref().unwrap().closed_version();
+    let version = job.closed_version();
     if version.phase() == LegacyPhase::Preparing {
         drop(metadata);
         return association::prepare(preparation, state, job);
     }
-    prepare_retiring_job(
-        preparation.target,
-        job,
-        metadata,
-        version,
-        preparation.memory,
-    )
+    custody::prepare(preparation, job, metadata)
 }
