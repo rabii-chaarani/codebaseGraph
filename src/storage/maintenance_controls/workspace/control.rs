@@ -3,6 +3,7 @@ mod decode;
 mod disposition;
 mod encode;
 mod phase;
+mod terminal;
 
 pub(in super::super) use creators::WorkspaceMetadataCreator;
 pub(crate) use disposition::WorkspaceDisposition;

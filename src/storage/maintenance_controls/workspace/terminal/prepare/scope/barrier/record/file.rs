@@ -1,6 +1,6 @@
+use super::super::super::super::super::terminal_io;
 use super::{invalid, FileIdentity, FixedControlError, FixedControlScratch, Path};
 use crate::storage::locks::{file_identity, open_fixed_control, FixedControlKind};
-use crate::storage::maintenance_controls::terminal_io;
 use std::fs::File;
 
 pub(super) fn open(
