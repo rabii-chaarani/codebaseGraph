@@ -1,10 +1,10 @@
-use super::Source;
+use super::FileSource;
 use {
     crate::storage::maintenance::inspection::validation::ByteSource,
     crate::storage::maintenance::inspection::validation::ValidationIssue,
 };
 
-impl ByteSource for Source<'_> {
+impl ByteSource for FileSource<'_> {
     fn len(&self) -> u64 {
         self.len
     }

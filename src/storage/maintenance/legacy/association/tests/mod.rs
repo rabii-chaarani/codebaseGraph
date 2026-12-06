@@ -343,6 +343,73 @@ fn dc_legacy_manifest_projection_rejects_duplicate_required_fields() {
 }
 
 #[test]
+fn dc_legacy_cache_projection_rejects_a_duplicate_entry() {
+    let fixture = Fixture::new();
+    let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
+    let manifest = File::open(&fixture.manifest).unwrap();
+    let range = project_manifest(&manifest, &memory, &|| false).unwrap();
+    let entry = ManifestCursor::new(&manifest, range, &memory)
+        .unwrap()
+        .next(&manifest, &memory, &|| false)
+        .unwrap()
+        .unwrap();
+    let source = FileSource {
+        file: &manifest,
+        len: manifest.metadata().unwrap().len(),
+    };
+    let hex_key = hex(entry.key);
+    let name = std::str::from_utf8(&hex_key).unwrap();
+    let path = fixture
+        .layout
+        .artifacts_root()
+        .join(&name[..2])
+        .join(name)
+        .join("partition.json");
+    let original = std::fs::read(&path).unwrap();
+    let project = |bytes: &[u8]| {
+        std::fs::write(&path, bytes).unwrap();
+        let file = File::open(&path).unwrap();
+        let stamp = FixedFileStamp::capture(&file, FixedControlKind::File).unwrap();
+        project_cache(
+            &CacheBinding {
+                file: &file,
+                stamp,
+                key: entry.key,
+                manifest: &source,
+                expected: entry,
+                repository: fixture.root.as_os_str().as_encoded_bytes(),
+                label: fixture.root.file_name().unwrap().as_encoded_bytes(),
+            },
+            &memory,
+            &|| false,
+            CacheRows {
+                ordinal: &mut 0,
+                emit: &mut |_| Ok(()),
+            },
+        )
+    };
+    assert!(project(&original).is_ok());
+
+    let marker = b"\"entry\":";
+    let start = original
+        .windows(marker.len())
+        .position(|window| window == marker)
+        .unwrap();
+    let value = start + marker.len();
+    let mut stream =
+        serde_json::Deserializer::from_slice(&original[value..]).into_iter::<serde_json::Value>();
+    stream.next().unwrap().unwrap();
+    let end = value + stream.byte_offset();
+    let mut duplicate = original[..end].to_vec();
+    duplicate.push(b',');
+    duplicate.extend_from_slice(&original[start..]);
+    assert!(
+        matches!(project(&duplicate), Err(LegacyIssue::Unknown)),
+        "a duplicate cache entry must be rejected before it can replace the first"
+    );
+}
+
+#[test]
 fn dc_legacy_manifest_and_cache_substitution_never_mint_association() {
     let f = Fixture::new();
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();

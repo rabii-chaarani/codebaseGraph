@@ -1,5 +1,6 @@
 //! Controlled historical association facts. These never enroll a root or grant
 //! Ready, publication, migration, native-open, restoration or deletion authority.
+use crate::storage::maintenance::inspection::file_source::FileSource;
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use std::fs::File;
@@ -15,7 +16,6 @@ use {
     crate::storage::maintenance::collection::budget::ResourceLimit,
 };
 use {
-    crate::storage::maintenance::collection::json::JsonFailure,
     crate::storage::maintenance::collection::json::JsonToken,
     crate::storage::maintenance::collection::json::MaintenanceJsonReader,
     crate::storage::maintenance::collection::json::TokenKind,
@@ -41,16 +41,25 @@ use {
     crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
 };
 
+mod cache;
 mod catalog;
+mod issue;
 mod manifest;
+mod wire;
 
 #[cfg(test)]
 use crate::storage::maintenance::inspection::native_projection::NativeCatalogEvent;
+use cache::projection::{project_cache, Binding as CacheBinding, Rows as CacheRows};
 use catalog::recognize_catalog;
 #[cfg(test)]
 use catalog::schema::{endpoints::ENDPOINTS, tables::TABLE_NAMES};
 pub(crate) use catalog::staging_endpoint_allowed;
+use issue::{fixed, native_error, validation_error};
 use manifest::project_manifest;
+use wire::certificate::chain_certificate;
+use wire::checkpoint::context_digest;
+#[cfg(test)]
+use wire::{integer::put_u64, integrity::checksum};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LegacyIssue {
@@ -59,87 +68,6 @@ pub(crate) enum LegacyIssue {
     Unknown,
     Changed,
     Cancelled,
-}
-impl From<ResourceLimit> for LegacyIssue {
-    fn from(e: ResourceLimit) -> Self {
-        Self::Resource(e)
-    }
-}
-impl From<io::Error> for LegacyIssue {
-    fn from(e: io::Error) -> Self {
-        Self::Io(e.kind())
-    }
-}
-impl From<ValidationIssue> for LegacyIssue {
-    fn from(e: ValidationIssue) -> Self {
-        match e {
-            ValidationIssue::Resource(r) => Self::Resource(r),
-            ValidationIssue::Io(k) => Self::Io(k),
-            _ => Self::Unknown,
-        }
-    }
-}
-impl From<JsonFailure> for LegacyIssue {
-    fn from(e: JsonFailure) -> Self {
-        match e {
-            JsonFailure::Resource(r) => Self::Resource(r),
-            JsonFailure::Io(k) => Self::Io(k),
-            _ => Self::Unknown,
-        }
-    }
-}
-fn fixed(e: crate::storage::locks::FixedControlError) -> LegacyIssue {
-    match e {
-        crate::storage::locks::FixedControlError::Resource(r) => LegacyIssue::Resource(r),
-        crate::storage::locks::FixedControlError::Io(e) => e.into(),
-        _ => LegacyIssue::Changed,
-    }
-}
-fn native_error(e: NativeUnknown) -> LegacyIssue {
-    match e {
-        NativeUnknown::Source(e) => e.into(),
-        NativeUnknown::Cancelled => LegacyIssue::Cancelled,
-        #[cfg(test)]
-        NativeUnknown::SourceChanged => LegacyIssue::Changed,
-        _ => LegacyIssue::Unknown,
-    }
-}
-fn validation_error(e: LegacyIssue) -> ValidationIssue {
-    match e {
-        LegacyIssue::Resource(r) => ValidationIssue::Resource(r),
-        LegacyIssue::Io(k) => ValidationIssue::Io(k),
-        _ => ValidationIssue::Schema,
-    }
-}
-struct FileSource<'a> {
-    file: &'a File,
-    len: u64,
-}
-impl ByteSource for FileSource<'_> {
-    fn len(&self) -> u64 {
-        self.len
-    }
-    fn read_at(&self, o: u64, b: &mut [u8]) -> Result<usize, ValidationIssue> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::FileExt;
-            self.file
-                .read_at(b, o)
-                .map_err(|e| ValidationIssue::Io(e.kind()))
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::FileExt;
-            self.file
-                .seek_read(b, o)
-                .map_err(|e| ValidationIssue::Io(e.kind()))
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            let _ = (o, b);
-            Err(ValidationIssue::Schema)
-        }
-    }
 }
 struct Slice<'a>(&'a [u8]);
 impl ByteSource for Slice<'_> {
@@ -1222,119 +1150,6 @@ impl Scanner<'_> {
     }
 }
 
-// Projection keeps exact source spans/stamps and accounted validation callbacks as independent inputs.
-#[allow(clippy::too_many_arguments)]
-fn project_cache(
-    file: &File,
-    stamp: FixedFileStamp,
-    key: [u8; 32],
-    manifest: &FileSource<'_>,
-    expected: ManifestRecord,
-    repository: &[u8],
-    label: &[u8],
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-    ordinal: &mut u64,
-    emit: &mut dyn FnMut(WitnessEvent<WitnessKey>) -> Result<(), ValidationIssue>,
-) -> Result<[u8; 32], LegacyIssue> {
-    let source = FileSource {
-        file,
-        len: stamp.len(),
-    };
-    let mut scanner = Scanner::new(
-        file,
-        &source,
-        Span {
-            start: 0,
-            end: source.len(),
-        },
-        memory,
-        cancel,
-    )?;
-    let mut partition = false;
-    if scanner.token()?.kind != TokenKind::ObjectStart {
-        return Err(LegacyIssue::Unknown);
-    }
-    loop {
-        let k = scanner.token()?;
-        if k.kind == TokenKind::ObjectEnd {
-            break;
-        }
-        let f = scanner.field(k, &["partition"])?;
-        let v = scanner.token()?;
-        if f.is_some() {
-            if partition || v.kind != TokenKind::ObjectStart {
-                return Err(LegacyIssue::Unknown);
-            }
-            partition = true;
-            let mut entry = None;
-            let mut seen = 0u8;
-            loop {
-                let k = scanner.token()?;
-                if k.kind == TokenKind::ObjectEnd {
-                    break;
-                }
-                let f = scanner.field(k, &["entry", "nodes", "edges"])?;
-                let v = scanner.token()?;
-                if let Some(i) = f {
-                    if seen & (1 << i) != 0 {
-                        return Err(LegacyIssue::Unknown);
-                    }
-                    seen |= 1 << i;
-                    match i {
-                        0 => {
-                            let record = scanner.cache_entry(v)?;
-                            if record.key != key
-                                || record.nodes != expected.nodes
-                                || record.edges != expected.edges
-                            {
-                                return Err(LegacyIssue::Unknown);
-                            }
-                            for (a, b) in [
-                                (record.path, expected.path),
-                                (record.hash, expected.hash),
-                                (record.language, expected.language),
-                                (record.partition, expected.partition),
-                            ] {
-                                if validation::compare_decoded_spans(
-                                    &source, a, manifest, b, memory,
-                                )? != Ordering::Equal
-                                {
-                                    return Err(LegacyIssue::Unknown);
-                                }
-                            }
-                            entry = Some(record);
-                        }
-                        1 | 2 => scanner.selected_array(
-                            v,
-                            i == 2,
-                            entry.ok_or(LegacyIssue::Unknown)?,
-                            stamp,
-                            repository,
-                            label,
-                            ordinal,
-                            emit,
-                        )?,
-                        _ => unreachable!(),
-                    }
-                } else {
-                    return Err(LegacyIssue::Unknown);
-                }
-            }
-            if seen != 7 {
-                return Err(LegacyIssue::Unknown);
-            }
-        } else {
-            scanner.skip(v)?;
-        }
-    }
-    if !partition {
-        return Err(LegacyIssue::Unknown);
-    }
-    let digest = scanner.reader.finish()?.0;
-    stamp.recheck(file).map_err(fixed)?;
-    Ok(digest)
-}
 impl ReplayWitnesses for Witnesses<'_> {
     type Key = WitnessKey;
     fn replay(
@@ -1837,38 +1652,42 @@ impl LegacyAssociationPreparation {
                 let mut count = 0usize;
                 let mut ordinal = 0;
                 let digest = project_cache(
-                    &file,
-                    stamp,
-                    record.key,
-                    &manifest,
-                    record,
-                    self.repository.as_os_str().as_encoded_bytes(),
-                    self.repository.file_name().unwrap().as_encoded_bytes(),
+                    &CacheBinding {
+                        file: &file,
+                        stamp,
+                        key: record.key,
+                        manifest: &manifest,
+                        expected: record,
+                        repository: self.repository.as_os_str().as_encoded_bytes(),
+                        label: self.repository.file_name().unwrap().as_encoded_bytes(),
+                    },
                     memory,
                     cancel,
-                    &mut ordinal,
-                    &mut |event| {
-                        if count >= selected.len() {
-                            return Err(ValidationIssue::Schema);
-                        }
-                        let mut fields = [Span::default(); 5];
-                        for (i, key) in event.fields.iter().enumerate() {
-                            match key {
-                                Some(WitnessKey::Cache {
-                                    key,
-                                    stamp: s,
-                                    span,
-                                }) if *key == record.key && *s == stamp => fields[i] = *span,
-                                _ => return Err(ValidationIssue::Schema),
+                    CacheRows {
+                        ordinal: &mut ordinal,
+                        emit: &mut |event| {
+                            if count >= selected.len() {
+                                return Err(ValidationIssue::Schema);
                             }
-                        }
-                        selected[count] = LegacyProjectedFact {
-                            domain: event.domain,
-                            ordinal: event.ordinal,
-                            fields,
-                        };
-                        count += 1;
-                        Ok(())
+                            let mut fields = [Span::default(); 5];
+                            for (i, key) in event.fields.iter().enumerate() {
+                                match key {
+                                    Some(WitnessKey::Cache {
+                                        key,
+                                        stamp: s,
+                                        span,
+                                    }) if *key == record.key && *s == stamp => fields[i] = *span,
+                                    _ => return Err(ValidationIssue::Schema),
+                                }
+                            }
+                            selected[count] = LegacyProjectedFact {
+                                domain: event.domain,
+                                ordinal: event.ordinal,
+                                fields,
+                            };
+                            count += 1;
+                            Ok(())
+                        },
                     },
                 )?;
                 if count != 5 {
@@ -1983,113 +1802,6 @@ pub(crate) struct LegacyCacheCertificate {
     rows: u64,
     loader_usable: bool,
 }
-fn put_u64(bytes: &mut [u8], value: u64) {
-    bytes[..8].copy_from_slice(&value.to_le_bytes());
-}
-fn get_u64(bytes: &[u8]) -> u64 {
-    u64::from_le_bytes(bytes[..8].try_into().unwrap())
-}
-fn put_id(bytes: &mut [u8], identity: FileIdentity) {
-    let (a, b) = identity.fixed_words();
-    put_u64(bytes, a);
-    put_u64(&mut bytes[8..], b);
-}
-fn get_id(bytes: &[u8]) -> FileIdentity {
-    FileIdentity::from_fixed_words(get_u64(bytes), get_u64(&bytes[8..]))
-}
-fn checksum(bytes: &mut [u8]) {
-    let end = bytes.len() - 32;
-    let hash = Sha256::digest(&bytes[..end]);
-    bytes[end..].copy_from_slice(&hash);
-}
-fn valid_checksum(bytes: &[u8]) -> bool {
-    let end = bytes.len() - 32;
-    Sha256::digest(&bytes[..end]).as_slice() == &bytes[end..]
-}
-impl LegacyCacheCertificate {
-    pub(crate) fn encode(&self, out: &mut [u8; LEGACY_CERTIFICATE_BYTES]) {
-        out.fill(0);
-        out[..8].copy_from_slice(b"CGLGCF01");
-        out[8] = u8::from(self.loader_usable);
-        out[16..48].copy_from_slice(&self.key);
-        self.stamp
-            .encode_checkpoint((&mut out[48..128]).try_into().unwrap());
-        out[128..160].copy_from_slice(&self.digest);
-        for (i, fact) in self.facts.iter().enumerate() {
-            let row = &mut out[160 + i * 96..256 + i * 96];
-            put_u64(row, fact.domain);
-            put_u64(&mut row[8..], fact.ordinal);
-            for (j, span) in fact.fields.iter().enumerate() {
-                put_u64(&mut row[16 + j * 16..], span.start);
-                put_u64(&mut row[24 + j * 16..], span.end);
-            }
-        }
-        put_u64(&mut out[640..], self.rows);
-        checksum(out);
-    }
-    pub(crate) fn decode(bytes: &[u8; LEGACY_CERTIFICATE_BYTES]) -> Result<Self, LegacyIssue> {
-        if &bytes[..8] != b"CGLGCF01"
-            || bytes[8] > 1
-            || bytes[9..16].iter().any(|b| *b != 0)
-            || bytes[648..736].iter().any(|b| *b != 0)
-            || !valid_checksum(bytes)
-        {
-            return Err(LegacyIssue::Unknown);
-        }
-        let stamp = FixedFileStamp::decode_checkpoint((&bytes[48..128]).try_into().unwrap())
-            .map_err(fixed)?;
-        let rows = get_u64(&bytes[640..]);
-        let mut facts = [LegacyProjectedFact {
-            domain: 0,
-            ordinal: 0,
-            fields: [Span::default(); 5],
-        }; 5];
-        let mut domains = [0u8; 4];
-        for (i, fact) in facts.iter_mut().enumerate() {
-            let row = &bytes[160 + i * 96..256 + i * 96];
-            fact.domain = get_u64(row);
-            fact.ordinal = get_u64(&row[8..]);
-            if !(1..=4).contains(&fact.domain) || fact.ordinal >= rows {
-                return Err(LegacyIssue::Unknown);
-            }
-            domains[(fact.domain - 1) as usize] += 1;
-            for (j, span) in fact.fields.iter_mut().enumerate() {
-                span.start = get_u64(&row[16 + j * 16..]);
-                span.end = get_u64(&row[24 + j * 16..]);
-                if span.start >= span.end || span.end > stamp.len() {
-                    return Err(LegacyIssue::Unknown);
-                }
-            }
-        }
-        if domains != [1, 1, 1, 2] {
-            return Err(LegacyIssue::Unknown);
-        }
-        Ok(Self {
-            key: bytes[16..48].try_into().unwrap(),
-            stamp,
-            digest: bytes[128..160].try_into().unwrap(),
-            facts,
-            rows,
-            loader_usable: bytes[8] == 1,
-        })
-    }
-    pub(crate) fn digest(&self) -> Result<[u8; 32], LegacyIssue> {
-        let mut bytes = [0; LEGACY_CERTIFICATE_BYTES];
-        self.encode(&mut bytes);
-        Ok(Sha256::digest(bytes).into())
-    }
-}
-fn chain_certificate(
-    chain: &mut [u8; 32],
-    certificate: &LegacyCacheCertificate,
-) -> Result<(), LegacyIssue> {
-    let mut hash = Sha256::new();
-    hash.update(b"CGLegacyCertificateChain01");
-    hash.update(*chain);
-    hash.update(certificate.digest()?);
-    *chain = hash.finalize().into();
-    Ok(())
-}
 /// Implemented by the scoped private publisher. Replay only committed complete
 /// certificate frames bound to this exact checkpoint/source incarnation.
 pub(crate) trait ReplayLegacyCertificates {
@@ -2131,191 +1843,6 @@ pub(crate) struct LegacyCheckpoint {
     manifest_sha256: [u8; 32],
     loader_usable: bool,
     stage: Stage,
-}
-fn context_digest(root: &Path, repository: &Path) -> [u8; 32] {
-    let mut hash = Sha256::new();
-    hash.update(b"CGLegacyContext01");
-    hash.update((root.as_os_str().as_encoded_bytes().len() as u64).to_le_bytes());
-    hash.update(root.as_os_str().as_encoded_bytes());
-    hash.update(repository.as_os_str().as_encoded_bytes());
-    hash.finalize().into()
-}
-impl LegacyCheckpoint {
-    pub(crate) fn encode(&self, out: &mut [u8; LEGACY_CHECKPOINT_BYTES]) {
-        out.fill(0);
-        out[..8].copy_from_slice(b"CGLGCP01");
-        out[8] = match self.stage {
-            Stage::Catalog => 0,
-            Stage::Caches => 1,
-            Stage::Join => 2,
-            Stage::Done => 3,
-        };
-        out[9] = u8::from(self.loader_usable);
-        out[10] = u8::from(self.previous.is_some());
-        self.expected
-            .encode_checkpoint((&mut out[16..528]).try_into().unwrap());
-        self.database
-            .encode_checkpoint((&mut out[528..608]).try_into().unwrap());
-        self.manifest
-            .encode_checkpoint((&mut out[608..688]).try_into().unwrap());
-        put_id(&mut out[688..704], self.cache_root);
-        out[704..736].copy_from_slice(&self.context);
-        put_u64(&mut out[736..], self.files.start);
-        put_u64(&mut out[744..], self.files.end);
-        put_u64(&mut out[752..], self.next);
-        if let Some(previous) = self.previous {
-            put_u64(&mut out[760..], previous.start);
-            put_u64(&mut out[768..], previous.end);
-        }
-        put_u64(&mut out[776..], self.count);
-        out[784..816].copy_from_slice(&self.chain);
-        out[816..848].copy_from_slice(&self.database_sha256);
-        out[848..880].copy_from_slice(&self.manifest_sha256);
-        put_id(&mut out[880..896], self.repository_identity);
-        if let Some(backup) = self.backup {
-            out[11] = 1;
-            out[896..928].copy_from_slice(&backup.key);
-            out[928..1056].copy_from_slice(&backup.name);
-            out[1056] = backup.len;
-            put_id(&mut out[1057..1073], backup.directory);
-            backup
-                .stamp
-                .encode_checkpoint((&mut out[1073..1153]).try_into().unwrap());
-        }
-        checksum(out);
-    }
-    pub(crate) fn decode(bytes: &[u8; LEGACY_CHECKPOINT_BYTES]) -> Result<Self, LegacyIssue> {
-        if &bytes[..8] != b"CGLGCP01"
-            || bytes[8] > 3
-            || bytes[9] > 1
-            || bytes[10] > 1
-            || bytes[11] > 1
-            || bytes[12..16].iter().any(|b| *b != 0)
-            || bytes[1153..2016].iter().any(|b| *b != 0)
-            || !valid_checksum(bytes)
-        {
-            return Err(LegacyIssue::Unknown);
-        }
-        let expected = ReferenceEpoch::decode_checkpoint((&bytes[16..528]).try_into().unwrap())
-            .map_err(fixed)?;
-        let database = FixedFileStamp::decode_checkpoint((&bytes[528..608]).try_into().unwrap())
-            .map_err(fixed)?;
-        let manifest = FixedFileStamp::decode_checkpoint((&bytes[608..688]).try_into().unwrap())
-            .map_err(fixed)?;
-        let files = Span {
-            start: get_u64(&bytes[736..]),
-            end: get_u64(&bytes[744..]),
-        };
-        let next = get_u64(&bytes[752..]);
-        let previous = if bytes[10] == 1 {
-            Some(Span {
-                start: get_u64(&bytes[760..]),
-                end: get_u64(&bytes[768..]),
-            })
-        } else {
-            if bytes[760..776].iter().any(|b| *b != 0) {
-                return Err(LegacyIssue::Unknown);
-            }
-            None
-        };
-        let count = get_u64(&bytes[776..]);
-        let stage = match bytes[8] {
-            0 => Stage::Catalog,
-            1 => Stage::Caches,
-            2 => Stage::Join,
-            _ => Stage::Done,
-        };
-        if stage != Stage::Catalog
-            && (files.start >= files.end
-                || files.end > manifest.len()
-                || next <= files.start
-                || next >= files.end
-                || count > 0 && previous.is_none())
-        {
-            return Err(LegacyIssue::Unknown);
-        }
-        if previous.is_some_and(|p| p.start >= p.end || p.end > manifest.len()) {
-            return Err(LegacyIssue::Unknown);
-        }
-        let backup = if bytes[11] == 1 {
-            let b = BackupCache {
-                key: bytes[896..928].try_into().unwrap(),
-                name: bytes[928..1056].try_into().unwrap(),
-                len: bytes[1056],
-                directory: get_id(&bytes[1057..1073]),
-                stamp: FixedFileStamp::decode_checkpoint((&bytes[1073..1153]).try_into().unwrap())
-                    .map_err(fixed)?,
-            };
-            if b.len > 128
-                || !backup_name(b.key, &b.name[..usize::from(b.len)])
-                || b.name[usize::from(b.len)..].iter().any(|v| *v != 0)
-            {
-                return Err(LegacyIssue::Unknown);
-            }
-            Some(b)
-        } else {
-            if bytes[896..1153].iter().any(|v| *v != 0) {
-                return Err(LegacyIssue::Unknown);
-            }
-            None
-        };
-        Ok(Self {
-            expected,
-            database,
-            manifest,
-            backup,
-            cache_root: get_id(&bytes[688..704]),
-            repository_identity: get_id(&bytes[880..896]),
-            context: bytes[704..736].try_into().unwrap(),
-            files,
-            next,
-            previous,
-            count,
-            chain: bytes[784..816].try_into().unwrap(),
-            database_sha256: bytes[816..848].try_into().unwrap(),
-            manifest_sha256: bytes[848..880].try_into().unwrap(),
-            loader_usable: bytes[9] == 1,
-            stage,
-        })
-    }
-    pub(crate) fn source_epoch(&self) -> &ReferenceEpoch {
-        &self.expected
-    }
-    pub(crate) fn context_digest(&self) -> [u8; 32] {
-        let mut epoch = [0; 512];
-        self.expected.encode_checkpoint(&mut epoch);
-        let mut db = [0; 80];
-        self.database.encode_checkpoint(&mut db);
-        let mut manifest = [0; 80];
-        self.manifest.encode_checkpoint(&mut manifest);
-        let (a, b) = self.cache_root.fixed_words();
-        let mut hash = Sha256::new();
-        hash.update(b"CGLegacyJobContext01");
-        hash.update(epoch);
-        hash.update(db);
-        hash.update(manifest);
-        hash.update(a.to_le_bytes());
-        hash.update(b.to_le_bytes());
-        hash.update(self.context);
-        let (a, b) = self.repository_identity.fixed_words();
-        hash.update(a.to_le_bytes());
-        hash.update(b.to_le_bytes());
-        if let Some(b) = self.backup {
-            hash.update(b.key);
-            hash.update(b.name);
-            let mut stamp = [0; 80];
-            b.stamp.encode_checkpoint(&mut stamp);
-            hash.update(stamp);
-            let (a, c) = b.directory.fixed_words();
-            hash.update(a.to_le_bytes());
-            hash.update(c.to_le_bytes());
-        }
-        hash.finalize().into()
-    }
-    #[cfg(test)]
-    pub(crate) fn certified_cache_count(&self) -> u64 {
-        self.count
-    }
 }
 impl LegacyAssociationPreparation {
     pub(crate) fn checkpoint(&self) -> Result<LegacyCheckpoint, LegacyIssue> {
