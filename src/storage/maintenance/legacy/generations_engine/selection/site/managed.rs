@@ -1,10 +1,10 @@
 use super::super::active::ActiveSource;
 use super::Site;
-use crate::storage::layout::managed::current::read_current;
 use crate::storage::locks::FixedControlError;
 use crate::storage::locks::{path_identity, RootedDirectory};
 use crate::storage::maintenance::legacy::generations_engine::invalid;
 use crate::storage::maintenance::legacy::generations_engine::managed_runs_empty;
+use crate::storage::maintenance::legacy::generations_engine::member::current::read_active;
 use std::path::PathBuf;
 
 mod pick;
@@ -18,7 +18,7 @@ pub(in super::super) fn discover(
         &storage,
         path_identity(&storage).map_err(|_| invalid())?,
     )?;
-    let (current, current_len, _) = read_current(&root).map_err(|_| invalid())?;
+    let (current, current_len, _) = read_active(&root)?;
     if active.version.is_none() && !managed_runs_empty(&root)? {
         return Ok(None);
     }

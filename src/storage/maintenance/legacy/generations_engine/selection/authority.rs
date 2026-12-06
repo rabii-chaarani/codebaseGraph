@@ -6,7 +6,7 @@ use crate::storage::maintenance::legacy::generations_engine::Job;
 
 mod assemble;
 mod automatic;
-mod observation;
+pub(in super::super) mod observation;
 
 pub(super) fn prepare(
     search: &Search<'_>,

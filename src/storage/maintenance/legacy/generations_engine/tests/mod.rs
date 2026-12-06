@@ -2,6 +2,7 @@ use super::*;
 
 mod control_wire;
 mod custody_wire;
+mod effect_guards;
 mod search_wire;
 
 #[test]

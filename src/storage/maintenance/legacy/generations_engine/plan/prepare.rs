@@ -29,3 +29,16 @@ pub(in super::super) fn job(
     }
     source::prepare(preparation, state, job, metadata)
 }
+
+impl LegacyNativePreparationState {
+    pub(crate) fn clear(&mut self) {
+        self.association.clear();
+        drop(self.job.take());
+    }
+    /// The association transport can resume or is finished, or the selected
+    /// job already retains the exact pair identified by its association.
+    pub(crate) fn has_parked_payloads(&self) -> bool {
+        !self.association.needs_source_handles()
+            || self.job.as_ref().is_some_and(|j| j.proof.is_some())
+    }
+}

@@ -4,7 +4,7 @@ pub(in crate::storage) mod association;
 pub(in crate::storage::maintenance::legacy) mod protocol;
 mod replay;
 mod source;
-mod step;
+pub(in crate::storage::maintenance::legacy) mod step;
 
 pub(in crate::storage) use association::AssociationTransportState;
 pub(crate) use association::*;
