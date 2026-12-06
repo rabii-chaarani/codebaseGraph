@@ -3,15 +3,24 @@
 use super::maintenance_budget::CleanupMemory;
 use super::maintenance_validation::{ByteSource, ValidationIssue};
 
+mod chunks;
+mod compression;
 mod header;
+mod logical_metadata;
+mod metadata;
 mod page_cache;
 mod page_io;
 mod page_range;
 mod scalar;
+mod version_frames;
 
 pub(crate) use header::scan_native_header43;
 #[cfg(test)]
 use header::HEADER_BYTES;
+use logical_metadata::metadata_canonical_key;
+use metadata::trace_native_metadata43;
+#[cfg(test)]
+use metadata::NativeMetadataEvent;
 use page_cache::NativeDataScratch;
 use page_range::{check_range, INVALID_PAGE, PAGE_BYTES};
 use scalar::{scalar, unsigned_bounds};
@@ -659,317 +668,6 @@ pub(crate) struct NativePrimitiveMetadata {
     pub(crate) compression: u8,
 }
 const _: [(); 56] = [(); std::mem::size_of::<NativePrimitiveMetadata>()];
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NativeMetadataEvent {
-    Table {
-        id: u64,
-        groups: u64,
-    },
-    Group {
-        table: u64,
-        group: u64,
-        columns: u64,
-        rows: u64,
-        start: u64,
-    },
-    Chunk {
-        table: u64,
-        group: u64,
-        column: u64,
-        segment: u64,
-        logical: u8,
-        physical: u8,
-        metadata: NativePrimitiveMetadata,
-    },
-    Index {
-        table: u64,
-        name: super::maintenance_validation::Span,
-        kind: super::maintenance_validation::Span,
-        column: u32,
-        key_type: u8,
-        primary: bool,
-        builtin: bool,
-        storage_bytes: u64,
-    },
-}
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct NativeMetadataTraceFacts {
-    pub(crate) tables: u64,
-    pub(crate) groups: u64,
-    pub(crate) chunks: u64,
-    pub(crate) indexes: u64,
-    pub(crate) consumed_bytes: u64,
-}
-impl<S: ByteSource + ?Sized> CatalogCursor<'_, S> {
-    fn compression_metadata(
-        &mut self,
-        available: u64,
-        allow_alp: bool,
-    ) -> Result<NativePrimitiveMetadata, NativeUnknown> {
-        let page = self.u32()?;
-        let pages = self.u32()?;
-        let values = self.u64()?;
-        let min = self.array()?;
-        let max = self.array()?;
-        let compression = self.byte()?;
-        if compression > 4 || (!allow_alp && compression == 4) {
-            return Err(self.fail(90));
-        }
-        // Metadata ranges are physical framing facts. Constant/parent-string chunks
-        // may have no physical DATA pages. Actual scalar readers impose their own
-        // mode/width/page/numValues requirements before any DATA access.
-        if pages != 0 {
-            check_range(
-                NativePageRange {
-                    start: page,
-                    count: pages,
-                },
-                available,
-            )?;
-        }
-        if compression == 4 {
-            self.skip(10)?; // exp:u8,fac:u8,exceptionCount:u32,exceptionCapacity:u32
-            let _child_min = self.array::<16>()?;
-            let _child_max = self.array::<16>()?;
-            let child = self.byte()?;
-            if !matches!(child, 0 | 1 | 3) {
-                return Err(self.fail(91));
-            }
-        }
-        Ok(NativePrimitiveMetadata {
-            page,
-            pages,
-            values,
-            min,
-            max,
-            compression,
-        })
-    }
-    fn chunk_data(
-        &mut self,
-        available: u64,
-        depth: u8,
-    ) -> Result<(u8, u8, NativePrimitiveMetadata), NativeUnknown> {
-        if depth > 1 {
-            return Err(self.fail(92));
-        }
-        let (logical, physical) = self.primitive()?;
-        let metadata = self.compression_metadata(available, physical == 11)?;
-        let _compression_enabled = self.flag()?;
-        let has_null = self.flag()?;
-        if has_null {
-            let _null = self.compression_metadata(available, false)?;
-        }
-        if matches!(physical, 20 | 21) {
-            if depth != 0 {
-                return Err(self.fail(93));
-            }
-            let (index_l, index_p, index) = self.chunk_data(available, 1)?;
-            let (offset_l, offset_p, _offset) = self.chunk_data(available, 1)?;
-            let (data_l, data_p, _data) = self.chunk_data(available, 1)?;
-            if (index_l, index_p) != (28, 7)
-                || (offset_l, offset_p) != (27, 6)
-                || (data_l, data_p) != (30, 9)
-                || index.values != metadata.values
-            {
-                return Err(self.fail(94));
-            }
-        }
-        Ok((logical, physical, metadata))
-    }
-    fn versions(&mut self) -> Result<(), NativeUnknown> {
-        if !self.flag()? {
-            return Ok(());
-        }
-        let count = self.u64()?;
-        for _ in 0..count {
-            if !self.flag()? {
-                continue;
-            }
-            let insert = self.byte()?;
-            let deletion = self.byte()?;
-            if !matches!(insert, 0 | 2) || deletion > 1 {
-                return Err(self.fail(95));
-            }
-            if deletion == 1 {
-                let same = self.u64()?;
-                if same == u64::MAX {
-                    for _ in 0..2048 {
-                        let value = self.u64()?;
-                        if value != u64::MAX && value >= (1u64 << 63) {
-                            return Err(self.fail(96));
-                        }
-                    }
-                } else if same >= (1u64 << 63) {
-                    return Err(self.fail(97));
-                }
-            }
-        }
-        // A missing trailing vector entry is implicitly inserted/not deleted; no
-        // vector-count equality with ceil(row_count/2048) is asserted here.
-        Ok(())
-    }
-}
-/// First-checkpoint metadata framing only: no string DATA/row extraction,
-/// physical index loading, origin, source-stability or usability claim.
-pub(crate) fn trace_native_metadata43<S: ByteSource + ?Sized>(
-    source: &S,
-    memory: &CleanupMemory,
-    emit: &mut impl FnMut(NativeMetadataEvent) -> Result<(), NativeUnknown>,
-) -> Result<NativeMetadataTraceFacts, NativeUnknown> {
-    let floor = std::mem::size_of::<[u64; PROFILE_TABLES]>()
-        .checked_add(std::mem::size_of::<[bool; PROFILE_TABLES]>())
-        .and_then(|n| n.checked_add(std::mem::size_of::<CatalogCursor<'_, S>>()))
-        .and_then(|n| n.checked_add(5 * std::mem::size_of::<NativePrimitiveMetadata>()))
-        .and_then(|n| n.checked_add(std::mem::size_of::<NativeMetadataEvent>()))
-        .and_then(|n| n.checked_add(512))
-        .ok_or(NativeUnknown::Overflow)?;
-    let _reservation = memory.reserve(floor).map_err(ValidationIssue::from)?;
-    let mut nodes = [u64::MAX; PROFILE_TABLES];
-    let mut next = 0;
-    let catalog = trace_native_catalog43(source, memory, &mut |event| {
-        if let NativeCatalogEvent::Table { id, node: true, .. } = event {
-            nodes[next] = id;
-            next += 1;
-        }
-        Ok(())
-    })?;
-    let header = scan_native_header43(source, memory)?;
-    if header.metadata.start == INVALID_PAGE {
-        return Err(NativeUnknown::UnsupportedLayout);
-    }
-    let start = u64::from(header.metadata.start)
-        .checked_mul(PAGE_BYTES)
-        .ok_or(NativeUnknown::Overflow)?;
-    let end = u64::from(header.metadata.count)
-        .checked_mul(PAGE_BYTES)
-        .and_then(|n| start.checked_add(n))
-        .ok_or(NativeUnknown::Overflow)?;
-    let mut reader = CatalogCursor::new(source, start, end)?;
-    let tables = reader.u64()?;
-    if tables != catalog.nodes {
-        return Err(reader.fail(98));
-    }
-    let mut seen = [false; PROFILE_TABLES];
-    let mut facts = NativeMetadataTraceFacts {
-        tables,
-        ..Default::default()
-    };
-    for _ in 0..tables {
-        let table = reader.u64()?;
-        let Some(slot) = nodes[..next].iter().position(|id| *id == table) else {
-            return Err(reader.fail(table));
-        };
-        if seen[slot] {
-            return Err(reader.fail(99));
-        }
-        seen[slot] = true;
-        let groups = reader.u64()?;
-        facts.groups = facts
-            .groups
-            .checked_add(groups)
-            .ok_or(NativeUnknown::Overflow)?;
-        emit(NativeMetadataEvent::Table { id: table, groups })?;
-        for _ in 0..groups {
-            let group = reader.u64()?;
-            let _compression = reader.flag()?;
-            if reader.byte()? != 0 {
-                return Err(reader.fail(100));
-            }
-            let ready = reader.flag()?;
-            if !ready {
-                emit(NativeMetadataEvent::Group {
-                    table,
-                    group,
-                    columns: 0,
-                    rows: 0,
-                    start: 0,
-                })?;
-                continue;
-            }
-            let columns = reader.u64()?;
-            if columns > PROFILE_PROPERTIES as u64 {
-                return Err(reader.fail(columns));
-            }
-            let mut rows = None;
-            for column in 0..columns {
-                let _compression_enabled = reader.flag()?;
-                let segments = reader.u64()?;
-                let mut total = 0u64;
-                for segment in 0..segments {
-                    let (logical, physical, metadata) =
-                        reader.chunk_data(header.available_pages, 0)?;
-                    total = total
-                        .checked_add(metadata.values)
-                        .ok_or(NativeUnknown::Overflow)?;
-                    facts.chunks = facts.chunks.checked_add(1).ok_or(NativeUnknown::Overflow)?;
-                    emit(NativeMetadataEvent::Chunk {
-                        table,
-                        group,
-                        column,
-                        segment,
-                        logical,
-                        physical,
-                        metadata,
-                    })?;
-                }
-                if rows.is_some_and(|n| n != total) {
-                    return Err(reader.fail(101));
-                }
-                rows = Some(total);
-            }
-            let start = reader.u64()?;
-            reader.versions()?;
-            emit(NativeMetadataEvent::Group {
-                table,
-                group,
-                columns,
-                rows: rows.unwrap_or(0),
-                start,
-            })?;
-        }
-        let _cardinality = reader.u64()?;
-        let stats = reader.u64()?;
-        for _ in 0..stats {
-            if reader.flag()? {
-                reader.skip(64)?;
-            }
-        }
-        let indexes = reader.u64()?;
-        facts.indexes = facts
-            .indexes
-            .checked_add(indexes)
-            .ok_or(NativeUnknown::Overflow)?;
-        for _ in 0..indexes {
-            let name = reader.text(memory)?;
-            let kind = reader.text(memory)?;
-            if !reader.matches(kind, b"HASH")? || reader.u64()? != table || reader.u64()? != 1 {
-                return Err(reader.fail(102));
-            }
-            let column = reader.u32()?;
-            if reader.u64()? != 1 {
-                return Err(reader.fail(103));
-            }
-            let key_type = reader.byte()?;
-            let primary = reader.flag()?;
-            let builtin = reader.flag()?;
-            let storage_bytes = reader.u64()?;
-            reader.skip(storage_bytes)?;
-            emit(NativeMetadataEvent::Index {
-                table,
-                name,
-                kind,
-                column,
-                key_type,
-                primary,
-                builtin,
-                storage_bytes,
-            })?;
-        }
-    }
-    facts.consumed_bytes = reader.at - start;
-    Ok(facts)
-}
 
 // Selected strings are resolved before a callback and contain no group-local
 // references. The only retained stream is the dictionary's unsigned byte DATA.
@@ -1374,100 +1072,6 @@ fn logical_matches(source: &impl ByteSource, text: &[u8]) -> Result<bool, Native
     }
     Ok(true)
 }
-struct LogicalRead<'a, S: ByteSource + ?Sized> {
-    source: &'a S,
-    at: u64,
-    error: &'a std::cell::Cell<Option<ValidationIssue>>,
-}
-impl<S: ByteSource + ?Sized> std::io::Read for LogicalRead<'_, S> {
-    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.source.read_at(self.at, out).map_err(|e| {
-            self.error.set(Some(e));
-            // The tokenizer retries Interrupted as ordinary I/O; a source's
-            // cancellation/stale error is terminal and must retain its type.
-            std::io::Error::from(std::io::ErrorKind::InvalidData)
-        })?;
-        self.at = self.at.checked_add(n as u64).ok_or_else(|| {
-            self.error.set(Some(ValidationIssue::Overflow));
-            std::io::Error::from(std::io::ErrorKind::InvalidData)
-        })?;
-        Ok(n)
-    }
-}
-fn metadata_canonical_key(
-    source: &impl ByteSource,
-    memory: &CleanupMemory,
-) -> Result<Option<super::maintenance_validation::Span>, NativeUnknown> {
-    use super::maintenance_json::{MaintenanceJsonReader, TokenKind};
-    use super::maintenance_validation::{compare_native_json, Span};
-    let source_error = std::cell::Cell::new(None);
-    let mut reader = MaintenanceJsonReader::new(
-        LogicalRead {
-            source,
-            at: 0,
-            error: &source_error,
-        },
-        memory,
-    )
-    .map_err(ValidationIssue::from)?;
-    let mut depth = 0u64;
-    let mut canonical = false;
-    let mut result = None;
-    while let Some(token) = reader.next_token().map_err(|e| {
-        NativeUnknown::Source(
-            source_error
-                .take()
-                .unwrap_or_else(|| ValidationIssue::from(e)),
-        )
-    })? {
-        if canonical {
-            if !matches!(token.kind, TokenKind::String { key: false, .. }) || result.is_some() {
-                return Err(NativeUnknown::UnsupportedLayout);
-            }
-            result = Some(Span {
-                start: token.start,
-                end: token.end,
-            });
-            canonical = false;
-        }
-        match token.kind {
-            TokenKind::ObjectStart => {
-                depth += 1;
-                if depth == 1 && token.start != 0 {
-                    return Err(NativeUnknown::UnsupportedLayout);
-                }
-            }
-            TokenKind::ArrayStart => {
-                if depth == 0 {
-                    return Err(NativeUnknown::UnsupportedLayout);
-                }
-                depth += 1;
-            }
-            TokenKind::ObjectEnd | TokenKind::ArrayEnd => {
-                depth = depth.checked_sub(1).ok_or(NativeUnknown::InvalidRange)?;
-            }
-            TokenKind::String { key: true, .. } if depth == 1 => {
-                canonical = compare_native_json(
-                    b"canonical_key".as_slice(),
-                    Span { start: 0, end: 13 },
-                    source,
-                    Span {
-                        start: token.start,
-                        end: token.end,
-                    },
-                    memory,
-                )? == std::cmp::Ordering::Equal;
-            }
-            _ if depth == 0 => return Err(NativeUnknown::UnsupportedLayout),
-            _ => {}
-        }
-    }
-    if depth != 0 || canonical {
-        return Err(NativeUnknown::UnsupportedLayout);
-    }
-    Ok(result)
-}
-
 /// Visit the four selected NODE tables. Framing and DATA facts are revoked by
 /// any later error. `check` must enforce cancellation and source-incarnation
 /// stability; it runs before/after every pass and before every emitted row.
@@ -1632,7 +1236,7 @@ pub(crate) fn scan_native_selected43<S: ByteSource + ?Sized>(
                         check_selected_segment_ranges(segment, header)?;
                         segment.parent.values
                     } else {
-                        reader.chunk_data(header.available_pages, 0)?.2.values
+                        reader.chunk_data(header.available_pages)?.2.values
                     };
                     total = total.checked_add(values).ok_or(NativeUnknown::Overflow)?;
                 }
