@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use crate::storage::maintenance_generation_gate::current::text::Text;
+use super::text::Text;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

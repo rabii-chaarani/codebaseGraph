@@ -1,6 +1,6 @@
 use crate::error::NativeError;
+use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance_generation_gate::files::stamp::stamp;
 use crate::storage::maintenance_generation_gate::receipts::legacy::LegacyClosedFile;
 
 pub(super) fn read(old: &RootedDirectory) -> Result<[LegacyClosedFile; 2], NativeError> {

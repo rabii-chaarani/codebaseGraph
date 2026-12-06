@@ -1,9 +1,10 @@
 use crate::api::{execute_materialization, MaterializeOptions};
+use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{self, RootedDirectory};
 use crate::storage::maintenance_budget::CleanupMemory;
 use crate::storage::maintenance_generation_gate::{
-    files::{generation::open_generation, stamp::stamp},
+    files::generation::open_generation,
     names::component::fixed_id,
     receipts::{
         disposition::{observe_generation_disposition, GenerationDisposition},

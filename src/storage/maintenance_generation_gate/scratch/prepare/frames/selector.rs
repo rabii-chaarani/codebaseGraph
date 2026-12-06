@@ -1,8 +1,8 @@
 use crate::error::NativeError;
 use crate::storage::locks::RootedDirectory;
 
+use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::maintenance_generation_gate::files::exact::exact;
-use crate::storage::maintenance_generation_gate::files::stamp::stamp;
 use crate::storage::maintenance_generation_gate::gate::names::images::START_SELECTOR;
 use crate::storage::maintenance_generation_gate::scratch::prepare::frames::{
     binding::BoundBinding, Selector,

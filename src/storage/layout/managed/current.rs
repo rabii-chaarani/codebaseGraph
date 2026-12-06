@@ -3,8 +3,8 @@ use std::io::Read;
 use crate::error::NativeError;
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
 
+use crate::storage::layout::generation::file_evidence::{recheck::recheck, stamp::stamp};
 use crate::storage::layout::generation::identifier::valid as valid_generation_id;
-use crate::storage::maintenance_generation_gate::files::{recheck::recheck, stamp::stamp};
 
 mod schema;
 mod text;

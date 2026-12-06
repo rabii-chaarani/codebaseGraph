@@ -1,5 +1,5 @@
+use crate::storage::layout::managed::current::read_current;
 use crate::storage::locks::{path_identity, FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance_generation_gate::current::read_current;
 use crate::storage::maintenance_generations::discovery::scan::failure::WalkError;
 use std::path::Path;
 

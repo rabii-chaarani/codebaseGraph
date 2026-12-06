@@ -1,6 +1,5 @@
 //! Generation lifecycle controls shared by native startup and managed reads.
 
-pub(crate) mod current;
 pub(crate) mod error;
 pub(crate) mod files;
 pub(crate) mod gate;

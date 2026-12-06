@@ -1,6 +1,6 @@
 use crate::error::NativeError;
+use crate::storage::layout::generation::file_evidence::recheck::recheck as recheck_stamp;
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance_generation_gate::files::recheck::recheck as recheck_stamp;
 use crate::storage::maintenance_generation_gate::gate::names::images::START_DATA;
 
 use super::{binding::BoundBinding, source::Source, Selector, Slots};
