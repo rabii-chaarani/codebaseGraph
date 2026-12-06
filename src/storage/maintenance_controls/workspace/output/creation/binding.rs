@@ -1,7 +1,7 @@
 use crate::storage::locks::FileIdentity;
 use crate::storage::maintenance_controls::{WorkspaceOutputBinding, WorkspaceStartupBinding};
 
-pub(super) fn created(
+pub(in super::super) fn created(
     startup: &WorkspaceStartupBinding,
     parent: FileIdentity,
     output: FileIdentity,

@@ -1,9 +1,10 @@
-use super::{NativeError, Path};
+use crate::error::NativeError;
 use crate::storage::locks::RootedDirectory;
 use crate::storage::maintenance_controls::WorkspaceStartupBinding;
 use std::path::Component;
+use std::path::Path;
 
-pub(super) fn resolve<'p>(
+pub(in super::super) fn resolve<'p>(
     path: &'p Path,
     startup: &WorkspaceStartupBinding,
 ) -> Result<Option<(RootedDirectory, &'p [u8])>, NativeError> {
