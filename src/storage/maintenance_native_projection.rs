@@ -3,9 +3,18 @@
 use super::maintenance_budget::CleanupMemory;
 use super::maintenance_validation::{ByteSource, ValidationIssue};
 
-const PAGE_BYTES: u64 = 4096;
-const HEADER_BYTES: usize = 49;
-const INVALID_PAGE: u32 = u32::MAX;
+mod header;
+mod page_cache;
+mod page_io;
+mod page_range;
+mod scalar;
+
+pub(crate) use header::scan_native_header43;
+#[cfg(test)]
+use header::HEADER_BYTES;
+use page_cache::NativeDataScratch;
+use page_range::{check_range, INVALID_PAGE, PAGE_BYTES};
+use scalar::{scalar, unsigned_bounds};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct NativePageRange {
@@ -39,84 +48,6 @@ impl From<ValidationIssue> for NativeUnknown {
     fn from(value: ValidationIssue) -> Self {
         Self::Source(value)
     }
-}
-
-/// Parse only the selected storage43, no-debug, little-endian, 4096-byte-page,
-/// format2 header layout. Its structure is not evidence that a program created
-/// these bytes. Native page_idx_t is u32; the actual format2 prefix is49 bytes.
-pub(crate) fn scan_native_header43<S: ByteSource + ?Sized>(
-    source: &S,
-    account: &CleanupMemory,
-) -> Result<NativeHeader43Facts, NativeUnknown> {
-    let floor = HEADER_BYTES
-        .checked_add(std::mem::size_of::<NativeHeader43Facts>())
-        .and_then(|n| n.checked_add(128))
-        .ok_or(NativeUnknown::Overflow)?;
-    let _reservation = account.reserve(floor).map_err(ValidationIssue::from)?;
-    let length = source.len();
-    if length < HEADER_BYTES as u64 {
-        return Err(NativeUnknown::Truncated);
-    }
-    if length % PAGE_BYTES != 0 {
-        return Err(NativeUnknown::UnsupportedLayout);
-    }
-    let available_pages = length / PAGE_BYTES;
-    let mut bytes = [0; HEADER_BYTES];
-    let mut at = 0;
-    while at < bytes.len() {
-        let count = source.read_at(at as u64, &mut bytes[at..])?;
-        if count == 0 || count > bytes.len() - at {
-            return Err(NativeUnknown::Truncated);
-        }
-        at = at.checked_add(count).ok_or(NativeUnknown::Overflow)?;
-    }
-    if &bytes[..4] != b"LBUG"
-        || u64::from_le_bytes(bytes[4..12].try_into().unwrap()) != 43
-        || bytes[44] != 2
-    {
-        return Err(NativeUnknown::UnsupportedLayout);
-    }
-    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
-    let catalog = NativePageRange {
-        start: word(12),
-        count: word(16),
-    };
-    let metadata = NativePageRange {
-        start: word(20),
-        count: word(24),
-    };
-    check_range(catalog, available_pages)?;
-    check_range(metadata, available_pages)?;
-    let data_file_pages = word(45);
-    if u64::from(data_file_pages) > available_pages {
-        return Err(NativeUnknown::InvalidRange);
-    }
-    Ok(NativeHeader43Facts {
-        catalog,
-        metadata,
-        database_id: bytes[28..44].try_into().unwrap(),
-        data_file_pages,
-        available_pages,
-    })
-}
-fn check_range(range: NativePageRange, pages: u64) -> Result<(), NativeUnknown> {
-    if range.start == INVALID_PAGE {
-        return if range.count == 0 {
-            Ok(())
-        } else {
-            Err(NativeUnknown::InvalidRange)
-        };
-    }
-    let start = u64::from(range.start);
-    let count = u64::from(range.count);
-    if count == 0 || start >= pages || count > pages - start {
-        return Err(NativeUnknown::InvalidRange);
-    }
-    start
-        .checked_mul(PAGE_BYTES)
-        .and_then(|s| count.checked_mul(PAGE_BYTES).and_then(|n| s.checked_add(n)))
-        .ok_or(NativeUnknown::Overflow)?;
-    Ok(())
 }
 
 // Catalog-only checkpoint: no row/string-page decoding and no origin factory.
@@ -1059,133 +990,6 @@ pub(crate) struct NativeStringLocator {
 }
 const _: [(); 56] = [(); std::mem::size_of::<NativeStringLocator>()];
 
-struct NativeDataScratch {
-    page: [u8; 4096],
-    tag: Option<u32>,
-}
-impl NativeDataScratch {
-    fn new() -> Self {
-        Self {
-            page: [0; 4096],
-            tag: None,
-        }
-    }
-    fn read<S: ByteSource + ?Sized>(
-        &mut self,
-        source: &S,
-        page: u32,
-        offset: usize,
-        out: &mut [u8],
-    ) -> Result<(), NativeUnknown> {
-        if offset.checked_add(out.len()).is_none_or(|n| n > 4096) {
-            return Err(NativeUnknown::InvalidRange);
-        }
-        if self.tag != Some(page) {
-            self.tag = None;
-            let base = u64::from(page)
-                .checked_mul(PAGE_BYTES)
-                .ok_or(NativeUnknown::Overflow)?;
-            let mut done = 0;
-            while done < self.page.len() {
-                let n = source.read_at(base + done as u64, &mut self.page[done..])?;
-                if n == 0 || n > self.page.len() - done {
-                    return Err(NativeUnknown::Truncated);
-                }
-                done += n;
-            }
-            self.tag = Some(page);
-        }
-        out.copy_from_slice(&self.page[offset..offset + out.len()]);
-        Ok(())
-    }
-}
-fn unsigned_bounds(m: NativePrimitiveMetadata, bits: u8) -> Result<(u64, u64), NativeUnknown> {
-    if !matches!(bits, 1 | 8 | 32 | 64) {
-        return Err(NativeUnknown::UnsupportedLayout);
-    }
-    let bytes = usize::from(bits.div_ceil(8));
-    if m.min[bytes..].iter().any(|v| *v != 0) || m.max[bytes..].iter().any(|v| *v != 0) {
-        return Err(NativeUnknown::UnsupportedLayout);
-    }
-    let min = u64::from_le_bytes(m.min[..8].try_into().unwrap());
-    let max = u64::from_le_bytes(m.max[..8].try_into().unwrap());
-    if min > max || (bits == 1 && max > 1) {
-        return Err(NativeUnknown::InvalidRange);
-    }
-    Ok((min, max))
-}
-fn scalar<S: ByteSource + ?Sized>(
-    source: &S,
-    scratch: &mut NativeDataScratch,
-    m: NativePrimitiveMetadata,
-    bits: u8,
-    ordinal: u64,
-) -> Result<u64, NativeUnknown> {
-    if ordinal >= m.values {
-        return Err(NativeUnknown::InvalidRange);
-    }
-    let (min, max) = unsigned_bounds(m, bits)?;
-    let (width, offset) = match m.compression {
-        3 => {
-            return if min == max {
-                Ok(min)
-            } else {
-                Err(NativeUnknown::InvalidRange)
-            }
-        }
-        0 if bits != 1 => (u32::from(bits), 0),
-        2 if bits == 1 => (1, 0),
-        1 if bits != 1 => {
-            let full = 64 - max.leading_zeros();
-            let delta = 64 - (max - min).leading_zeros();
-            if min > 0 && delta < full {
-                (delta, min)
-            } else {
-                (full, 0)
-            }
-        }
-        _ => return Err(NativeUnknown::UnsupportedLayout),
-    };
-    // Equal-value producer chunks use CONSTANT; a zero-width packed mode has
-    // not been observed from the qualified writer and is kept unknown.
-    if width == 0
-        || width > u32::from(bits)
-        || m.page == INVALID_PAGE
-        || m.page == 0
-        || m.pages == 0
-    {
-        return Err(NativeUnknown::InvalidRange);
-    }
-    let per_page = PAGE_BYTES * 8 / u64::from(width);
-    let page_index = ordinal / per_page;
-    if page_index >= u64::from(m.pages) {
-        return Err(NativeUnknown::InvalidRange);
-    }
-    let page = m
-        .page
-        .checked_add(u32::try_from(page_index).map_err(|_| NativeUnknown::Overflow)?)
-        .ok_or(NativeUnknown::Overflow)?;
-    let bit = (ordinal % per_page) * u64::from(width);
-    let shift = (bit % 8) as u32;
-    let bytes = ((shift + width).div_ceil(8)) as usize;
-    let mut encoded = [0u8; 12];
-    scratch.read(source, page, (bit / 8) as usize, &mut encoded[..bytes])?;
-    let mut assembled = 0u128;
-    for (i, b) in encoded[..bytes].iter().enumerate() {
-        assembled |= u128::from(*b) << (i * 8);
-    }
-    let mask = (1u128 << width) - 1;
-    let value = u64::try_from((assembled >> shift) & mask)
-        .map_err(|_| NativeUnknown::Overflow)?
-        .checked_add(offset)
-        .ok_or(NativeUnknown::Overflow)?;
-    // Uncompressed metadata may carry no meaningful extrema, but compressed
-    // ranges define the frame and must cover each decoded scalar.
-    if m.compression != 0 && (value < min || value > max) {
-        return Err(NativeUnknown::InvalidRange);
-    }
-    Ok(value)
-}
 impl NativeStringLocator {
     fn metadata(self) -> NativePrimitiveMetadata {
         let mut min = [0; 16];
