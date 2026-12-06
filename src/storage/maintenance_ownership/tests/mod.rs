@@ -257,6 +257,38 @@ fn dc_s2_workspace_terminal_admission_preserves_local_source_with_unrelated_prod
 }
 
 #[test]
+fn dc_workspace_terminal_apply_refuses_reappeared_barrier() {
+    use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant};
+    use crate::storage::maintenance_controls as control;
+    use crate::storage::run_workspace::RunWorkspace;
+
+    let fixture = Fixture::new();
+    let (layout, domain) = tracked_domain(&fixture, "terminal-barrier");
+    let barrier = fixture.root.join("retired-registry");
+    let mut run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
+    run.set_cleanup_barrier(barrier.clone()).unwrap();
+    let root = run.retire_for_maintenance().unwrap();
+    let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
+    let mut prepared = control::prepare_terminal_workspace(&root, &domain, &memory).unwrap();
+    let epoch = observed(&domain);
+
+    fs::create_dir(&barrier).unwrap();
+    let mut grant = MutationGrant::for_test(100, Duration::from_secs(2));
+    let result = control::with_terminal_workspace(&mut prepared, &mut grant, 0, &mut |_, _| {
+        panic!("terminal effect ran after the pinned absence changed");
+    });
+    assert!(result.is_err());
+    assert_eq!(observed(&domain).counter(), epoch.counter());
+
+    fs::remove_dir(&barrier).unwrap();
+    let mut grant = MutationGrant::for_test(100, Duration::from_secs(2));
+    let advance =
+        control::with_terminal_workspace(&mut prepared, &mut grant, 0, &mut |_, _| Ok(())).unwrap();
+    assert_eq!(advance.before, epoch.counter());
+    assert_eq!(observed(&domain).counter(), advance.after);
+}
+
+#[test]
 fn dc_s2_workspace_live_output_prevents_terminal_and_preserves_root() {
     use crate::storage::maintenance_controls::WorkspaceOutputFile;
     use crate::storage::run_workspace::RunWorkspace;

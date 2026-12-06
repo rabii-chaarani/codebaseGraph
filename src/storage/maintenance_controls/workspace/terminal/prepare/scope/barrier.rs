@@ -13,7 +13,7 @@ pub(in super::super) fn prepare(
     let Some(expected) = frame.scope.parent_record else {
         return Ok(None);
     };
-    let parent = record::read(root, &frame.paths[10], expected, scratch)?;
+    let parent = record::read(root, frame.parent_record_path(), expected, scratch)?;
     let barrier = TerminalScopeFrame::prepare(&parent.root, scratch)?;
     if !scope::matches(&barrier, frame, &parent) {
         return Err(invalid("parent_scope"));

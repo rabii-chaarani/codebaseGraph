@@ -1,7 +1,6 @@
 use super::super::{LockMode, LockedFile, ReferenceMutation, WorkspaceRegistration};
 use super::{invalid_control_io, NativeError};
 use crate::storage::maintenance_controls::WorkspaceDisposition;
-use crate::storage::maintenance_controls::WorkspacePhase;
 
 mod seal;
 
@@ -27,11 +26,6 @@ impl WorkspaceRegistration {
 
     pub(in crate::storage) fn terminal_complete(&self) -> Result<bool, NativeError> {
         let control = self.startup_binding().read_control()?;
-        Ok(matches!(
-            control.phase,
-            WorkspacePhase::Quiescent | WorkspacePhase::Retiring
-        ) && control.disposition != WorkspaceDisposition::None
-            && control.registered == control.closed
-            && control.source_epoch == control.sealed_source)
+        Ok(control.is_terminal_complete())
     }
 }
