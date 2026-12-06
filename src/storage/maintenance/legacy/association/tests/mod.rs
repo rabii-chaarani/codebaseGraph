@@ -322,6 +322,27 @@ fn dc_legacy_real_public_producer_without_receipts_has_complete_native_associati
     assert!(memory.peak() <= 8 * 1024 * 1024);
 }
 #[test]
+fn dc_legacy_manifest_projection_rejects_duplicate_required_fields() {
+    let f = Fixture::new();
+    let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
+    let project = |bytes: &[u8]| {
+        std::fs::write(&f.manifest, bytes).unwrap();
+        project_manifest(&File::open(&f.manifest).unwrap(), &memory, &|| false)
+    };
+    assert!(project(
+        br#"{"schema_version":5,"ontology":"schema","parser_version":"legacy","files":{}}"#,
+    )
+    .is_ok());
+    assert!(
+        matches!(
+            project(br#"{"schema_version":5,"schema_version":5,"ontology":"schema","parser_version":"legacy","files":{}}"#),
+            Err(LegacyIssue::Unknown)
+        ),
+        "a repeated required field cannot certify the manifest"
+    );
+}
+
+#[test]
 fn dc_legacy_manifest_and_cache_substitution_never_mint_association() {
     let f = Fixture::new();
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
@@ -339,6 +360,34 @@ fn dc_legacy_manifest_and_cache_substitution_never_mint_association() {
     drop(mutation);
     assert!(f.complete(&memory).is_err());
 }
+#[test]
+fn dc_legacy_catalog_refuses_a_renamed_native_property() {
+    let f = Fixture::new();
+    let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
+    let mut bytes = std::fs::read(&f.database).unwrap();
+    let source = Slice(&bytes);
+    recognize_catalog(&source, &memory, &|| false).unwrap();
+
+    let mut property = None;
+    native::trace_native_catalog43(&source, &memory, &mut |event| {
+        if let NativeCatalogEvent::Property { name, .. } = event {
+            if raw_equal(&source, name, b"content_hash").unwrap() {
+                property = Some(name.start);
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    bytes[property.unwrap() as usize] = b'X';
+    assert!(
+        matches!(
+            recognize_catalog(&Slice(&bytes), &memory, &|| false),
+            Err(LegacyIssue::Unknown)
+        ),
+        "the native catalog must bind the property name as well as its type and position"
+    );
+}
+
 #[test]
 fn dc_legacy_database_catalog_and_source_root_substitution_are_unknown() {
     let f = Fixture::new();
