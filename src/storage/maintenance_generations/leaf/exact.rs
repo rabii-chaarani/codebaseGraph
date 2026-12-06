@@ -1,8 +1,7 @@
 use crate::storage::inventory::MaintenanceTarget;
+use crate::storage::layout::generation::identifier::valid as valid_generation_id;
 use crate::storage::maintenance_budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance_generation_gate::{
-    names::component::component, receipts::origin::count::PAYLOADS,
-};
+use crate::storage::maintenance_generation_gate::receipts::origin::count::PAYLOADS;
 use crate::storage::maintenance_generations::error::GenerationError;
 use crate::storage::maintenance_generations::leaf::model::PreparedGeneration;
 use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceEpoch};
@@ -24,7 +23,7 @@ pub(crate) fn prepare_exact_generation(
     if cancel() {
         return Err(GenerationError::Cancelled);
     }
-    if !component(generation_id) || usize::from(selected) >= PAYLOADS {
+    if !valid_generation_id(generation_id) || usize::from(selected) >= PAYLOADS {
         return Err(GenerationError::Unknown);
     }
     Ok(prepare::observe(

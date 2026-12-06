@@ -14,12 +14,7 @@ pub(crate) fn managed_generation_id() -> String {
 }
 
 pub(crate) fn validate_generation_id(generation_id: &str) -> Result<(), NativeError> {
-    if generation_id.is_empty()
-        || generation_id.len() > 128
-        || !generation_id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
+    if !super::identifier::valid(generation_id.as_bytes()) {
         return Err(NativeError::InvalidInput(format!(
             "invalid managed generation id: {generation_id:?}"
         )));

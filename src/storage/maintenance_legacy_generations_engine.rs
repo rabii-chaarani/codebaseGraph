@@ -2,7 +2,7 @@
 //! until actual source completion; no decoded bytes construct producer origin.
 use super::inventory::MaintenanceTarget;
 use super::locks::{
-    self, FileIdentity, FixedControlError, FixedControlKind, FixedControlProblem, FixedFileStamp,
+    self, FixedControlError, FixedControlKind, FixedControlProblem, FixedFileStamp,
     FixedLockedFile, LockMode, RootedDirectory,
 };
 use super::maintenance_admission::{
@@ -11,7 +11,6 @@ use super::maintenance_admission::{
 use super::maintenance_budget::{CleanupMemory, MemoryBox, MutationGrant, ReservedBytes};
 use super::maintenance_candidate::CandidateReport;
 use super::maintenance_generation_gate::current::read_current;
-use super::maintenance_generation_gate::names::component::component as valid_generation_component;
 use super::maintenance_generation_gate::names::resource::resource_name_for;
 use super::maintenance_generation_gate::receipts::legacy::read_legacy_final;
 use super::maintenance_legacy_association::{
@@ -35,8 +34,14 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 
-const MAGIC: &[u8; 8] = b"CGLGEN01";
-const CONTROL: usize = 2048;
+mod advisory;
+mod control;
+mod member;
+
+use advisory::select_generation_name;
+pub(crate) use control::codec::{is_native_payload, native_payload_mode};
+use control::Control;
+
 const INSPECT: u8 = 0;
 const UNLINK: u8 = 1;
 const ROOT: u8 = 2;
@@ -112,122 +117,6 @@ struct Job {
     proof: Option<(LegacyAssociation, File, File)>,
     current: Option<FixedFileStamp>,
 }
-struct Control {
-    mode: LegacyNativeScope,
-    stage: u8,
-    cache_started: bool,
-    index: u16,
-    source: LegacyClosedVersion,
-    member: [u8; 128],
-    member_len: u8,
-    offset: u64,
-    frame: [u8; 32],
-    key: [u8; 32],
-    stamp: Option<FixedFileStamp>,
-    digest: [u8; 32],
-    parent: Option<FileIdentity>,
-    directory: Option<FileIdentity>,
-    cursor: [u8; stream::CURSOR_BYTES],
-}
-impl Control {
-    fn encode(&self) -> [u8; CONTROL] {
-        let mut b = [0; CONTROL];
-        b[..8].copy_from_slice(MAGIC);
-        b[8] = self.mode as u8;
-        b[9] = self.stage;
-        b[10] = self.member_len;
-        b[11] = u8::from(self.cache_started);
-        b[12..14].copy_from_slice(&self.index.to_le_bytes());
-        self.source
-            .encode_checkpoint((&mut b[16..528]).try_into().unwrap());
-        b[528..656].copy_from_slice(&self.member);
-        b[656..664].copy_from_slice(&self.offset.to_le_bytes());
-        b[664..696].copy_from_slice(&self.frame);
-        b[696..728].copy_from_slice(&self.key);
-        if let Some(stamp) = self.stamp {
-            stamp.encode_checkpoint((&mut b[728..808]).try_into().unwrap());
-        }
-        b[808..840].copy_from_slice(&self.digest);
-        for (at, id) in [(840, self.parent), (856, self.directory)] {
-            if let Some(id) = id {
-                let (a, c) = id.fixed_words();
-                b[at..at + 8].copy_from_slice(&a.to_le_bytes());
-                b[at + 8..at + 16].copy_from_slice(&c.to_le_bytes());
-            }
-        }
-        b[872..872 + stream::CURSOR_BYTES].copy_from_slice(&self.cursor);
-        let digest = Sha256::digest(&b[..CONTROL - 32]);
-        b[CONTROL - 32..].copy_from_slice(&digest);
-        b
-    }
-    fn decode(b: &[u8]) -> Result<Self, FixedControlError> {
-        if b.len() != CONTROL
-            || &b[..8] != MAGIC
-            || Sha256::digest(&b[..CONTROL - 32])[..] != b[CONTROL - 32..]
-            || b[8] > 1
-            || b[9] > RESET
-            || b[10] > 128
-            || b[11] > 1
-            || b[14..16]
-                .iter()
-                .chain(b[872 + stream::CURSOR_BYTES..CONTROL - 32].iter())
-                .any(|v| *v != 0)
-        {
-            return Err(invalid());
-        }
-        let id = |at: usize| {
-            let a = u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
-            let c = u64::from_le_bytes(b[at + 8..at + 16].try_into().unwrap());
-            if a == 0 && c == 0 {
-                None
-            } else {
-                Some(FileIdentity::from_fixed_words(a, c))
-            }
-        };
-        let result = Self {
-            mode: if b[8] == 0 {
-                LegacyNativeScope::ManagedGeneration
-            } else {
-                LegacyNativeScope::DefaultDirect
-            },
-            stage: b[9],
-            cache_started: b[11] != 0,
-            member_len: b[10],
-            index: u16::from_le_bytes(b[12..14].try_into().unwrap()),
-            source: LegacyClosedVersion::decode_checkpoint(b[16..528].try_into().unwrap())?,
-            member: b[528..656].try_into().unwrap(),
-            offset: u64::from_le_bytes(b[656..664].try_into().unwrap()),
-            frame: b[664..696].try_into().unwrap(),
-            key: b[696..728].try_into().unwrap(),
-            stamp: if b[728..808].iter().all(|x| *x == 0) {
-                None
-            } else {
-                Some(FixedFileStamp::decode_checkpoint(
-                    b[728..808].try_into().unwrap(),
-                )?)
-            },
-            digest: b[808..840].try_into().unwrap(),
-            parent: id(840),
-            directory: id(856),
-            cursor: b[872..872 + stream::CURSOR_BYTES].try_into().unwrap(),
-        };
-        if result.member[usize::from(result.member_len)..]
-            .iter()
-            .any(|b| *b != 0)
-            || result.mode == LegacyNativeScope::ManagedGeneration
-                && !valid_generation_component(&result.member[..usize::from(result.member_len)])
-        {
-            return Err(invalid());
-        }
-        Ok(result)
-    }
-}
-pub(crate) fn is_native_payload(bytes: &[u8]) -> bool {
-    bytes.starts_with(MAGIC)
-}
-pub(crate) fn native_payload_mode(bytes: &[u8]) -> Result<LegacyNativeScope, FixedControlError> {
-    Control::decode(bytes).map(|control| control.mode)
-}
 enum Action {
     Recover,
     Enroll,
@@ -300,29 +189,22 @@ fn scope_box(
     artifact: &std::path::Path,
     memory: &CleanupMemory,
 ) -> Result<MemoryBox<PreparedLegacyScope>, FixedControlError> {
-    let prepared = match mode {
-        LegacyNativeScope::ManagedGeneration => source::prepare_legacy_scope(
-            target,
-            binding,
-            LegacyScope::ManagedGeneration {
-                storage_root: storage,
-                generation_root: member,
-            },
-            false,
-            memory,
-        )?,
-        LegacyNativeScope::DefaultDirect => source::prepare_legacy_scope(
-            target,
-            binding,
+    let direct;
+    let scope = match mode {
+        LegacyNativeScope::ManagedGeneration => LegacyScope::ManagedGeneration {
+            storage_root: storage,
+            generation_root: member,
+        },
+        LegacyNativeScope::DefaultDirect => {
+            direct = super::inventory::default_direct(target);
             LegacyScope::DefaultDirect {
-                pair: &super::inventory::default_direct(target),
+                pair: &direct,
                 artifact_root: artifact,
-            },
-            true,
-            memory,
-        )?,
+            }
+        }
     };
-    Ok(prepared)
+    let freeze_cache = mode == LegacyNativeScope::DefaultDirect;
+    source::prepare_legacy_scope(target, binding, scope, freeze_cache, memory)
 }
 // Presence is an advisory early exit only. Existing bytes still go through
 // the complete rooted cohort observer before they can supply any permission.
@@ -346,51 +228,6 @@ pub(crate) fn prepare_root_cohort_boxed(
     memory: &CleanupMemory,
 ) -> Result<Option<MemoryBox<AcceptedLegacyRootCohort>>, FixedControlError> {
     source::observe_accepted_root_cohort_boxed(target, binding, memory)
-}
-// Advisory selection runs off-permit and retains only the smallest eligible
-// name. The selected source still needs the full enrollment and mutation proofs.
-fn select_generation_name(
-    generations: &RootedDirectory,
-    root: FileIdentity,
-    current: &[u8],
-    active_source: Option<LegacyClosedVersion>,
-    name: &mut [u8; 128],
-    len: &mut usize,
-    cancel: &dyn Fn() -> bool,
-) -> Result<(), std::io::Error> {
-    let mut scratch = [0; 4096];
-    generations.visit_entries(&mut scratch, &mut |entry| {
-        if cancel() {
-            return Err(std::io::ErrorKind::Interrupted.into());
-        }
-        if !entry.starts_with(b"gen-") || entry.len() > 128 || !valid_generation_component(entry) {
-            return Ok(());
-        }
-        if entry[4..] == *current {
-            return Ok(());
-        }
-        let dir = match generations.open_directory_readonly(entry) {
-            Ok(d) => d,
-            Err(_) => return Ok(()),
-        };
-        if active_source
-            .is_some_and(|s| s.root_identity() != root || s.member_identity() != dir.identity())
-        {
-            return Ok(());
-        }
-        match dir.open_readonly_file(b".generation-origin") {
-            Ok(_) => return Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        }
-        if *len == 0 || entry < &name[..*len] {
-            name.fill(0);
-            name[..entry.len()].copy_from_slice(entry);
-            *len = entry.len();
-        }
-        Ok(())
-    })?;
-    Ok(())
 }
 #[inline(never)]
 fn select_job(
