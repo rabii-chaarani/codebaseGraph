@@ -1,5 +1,6 @@
-mod confirmation;
+pub(super) mod confirmation;
 mod coordination;
+mod enrollment;
 mod pending;
 
 use super::PreparedLegacyScope;
