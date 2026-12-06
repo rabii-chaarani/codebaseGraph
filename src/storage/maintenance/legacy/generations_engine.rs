@@ -5,10 +5,10 @@ use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::layout::managed::current::read_current;
 use crate::storage::maintenance::collection::candidate::CandidateReport;
 use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
+use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
 use crate::storage::maintenance::legacy::guard::LegacyPhase;
 use crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name_for;
-use crate::storage::maintenance::{CursorAddress, MaintenanceCursor, WorkCategory};
-use sha2::{Digest, Sha256};
+use crate::storage::maintenance::MaintenanceCursor;
 use std::fs::File;
 use std::path::PathBuf;
 use {
@@ -21,7 +21,6 @@ use {
     crate::storage::maintenance::collection::budget::CleanupMemory,
     crate::storage::maintenance::collection::budget::MemoryBox,
     crate::storage::maintenance::collection::budget::MutationGrant,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
 };
 use {
     crate::storage::maintenance::legacy::association::LegacyAssociation,
@@ -32,7 +31,6 @@ use {
 use {
     crate::storage::maintenance::legacy::bootstrap as source,
     crate::storage::maintenance::legacy::bootstrap::AcceptedLegacyRootCohort,
-    crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion,
     crate::storage::maintenance::legacy::bootstrap::LegacyScope,
     crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
     crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
@@ -40,9 +38,6 @@ use {
 use {
     crate::storage::maintenance::legacy::stream,
     crate::storage::maintenance::legacy::stream::CommittedLegacyStreamStep,
-    crate::storage::maintenance::legacy::stream::LegacyFrameKind,
-    crate::storage::maintenance::legacy::stream::LegacyStreamAction,
-    crate::storage::maintenance::legacy::stream::LegacyStreamFrame,
     crate::storage::maintenance::legacy::stream::LegacyStreamHeader,
     crate::storage::maintenance::legacy::stream::LegacyStreamReplay,
     crate::storage::maintenance::legacy::stream::PreparedLegacyStreamStep,
@@ -61,6 +56,7 @@ use {
 mod actions;
 mod advisory;
 mod control;
+mod custody;
 mod member;
 mod plan;
 mod recognition;
@@ -70,6 +66,7 @@ use actions::MetadataAction;
 use advisory::select_generation_name;
 pub(crate) use control::codec::{is_native_payload, native_payload_mode};
 use control::Control;
+use custody::{completed_cursor, read_custody};
 #[cfg(test)]
 use recognition::search::recognize_search;
 use recognition::{hash, recognize_leaf};
@@ -120,6 +117,11 @@ fn pending() -> CandidateReport {
 pub(crate) enum LegacyNativeScope {
     ManagedGeneration,
     DefaultDirect,
+}
+impl LegacyNativeScope {
+    fn is_direct(self) -> bool {
+        self == Self::DefaultDirect
+    }
 }
 #[derive(Default)]
 pub(crate) struct LegacyNativePreparationState {
@@ -188,6 +190,21 @@ pub(crate) struct LegacyNativeWork {
 impl LegacyNativeWork {
     pub(crate) fn requires_legacy_confirmation(&self) -> bool {
         false
+    }
+
+    fn prepare_completion(
+        job: MemoryBox<Job>,
+        memory: &CleanupMemory,
+    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
+        work(job, Action::Complete, memory)
+    }
+
+    fn prepare_custody(
+        job: MemoryBox<Job>,
+        step: MemoryBox<PreparedLegacyStreamStep>,
+        memory: &CleanupMemory,
+    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
+        work(job, Action::Custody(step), memory)
     }
 }
 fn work(
@@ -292,106 +309,6 @@ pub(crate) fn prepare_work(
     plan::job(&preparation, state, job, metadata)
 }
 
-#[inline(never)]
-fn prepare_retiring_job(
-    target: &MaintenanceTarget,
-    job: MemoryBox<Job>,
-    metadata: MemoryBox<PreparedPrivateMetadata>,
-    version: LegacyClosedVersion,
-    memory: &CleanupMemory,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    if version.phase() == LegacyPhase::Removed && job.mode == LegacyNativeScope::DefaultDirect {
-        return work(job, Action::Complete, memory);
-    }
-    let header = metadata
-        .payload()
-        .and_then(|p| LegacyStreamHeader::decode(p).ok());
-    let header = header.ok_or_else(invalid)?;
-    let original = if header.done() || header.pending() {
-        header.before_native_cohort()?
-    } else {
-        let replay = LegacyStreamReplay::new(
-            &metadata,
-            &header.source_version().ok_or_else(invalid)?,
-            header.context_digest(),
-            memory,
-        )?;
-        let cp = replay.checkpoint()?;
-        if cp.as_slice().len() != 3968 || &cp.as_slice()[..8] != b"CGLGNCP1" {
-            return Err(invalid());
-        }
-        let original = LegacyStreamHeader::decode(&cp.as_slice()[8..2056])?;
-        validate_native_payload(cp.as_slice(), &job, version, &original)?;
-        return install_control(job, metadata, original, header.chain_digest(), memory);
-    };
-    if !version.same_job_source(&original.source_version().ok_or_else(invalid)?) {
-        return Err(invalid());
-    }
-    let _replay = LegacyStreamReplay::from_header(&metadata, original, memory)?;
-    let payload = native_payload(&job, version, original, memory)?;
-    let frame = LegacyStreamFrame::new(
-        LegacyFrameKind::NativeCohort,
-        original.context_digest(),
-        original.sequence(),
-        original.chain_digest(),
-        payload.as_slice(),
-        memory,
-    )?;
-    let action = if header.pending() {
-        LegacyStreamAction::FinishAppend(frame)
-    } else {
-        LegacyStreamAction::BeginAppend(frame)
-    };
-    let step =
-        stream::prepare_legacy_stream_step(target, &metadata.origin_scope(), action, memory)?;
-    work(job, Action::Custody(step), memory)
-}
-
-#[inline(never)]
-fn native_payload(
-    job: &Job,
-    version: LegacyClosedVersion,
-    original: LegacyStreamHeader,
-    memory: &CleanupMemory,
-) -> Result<ReservedBytes, FixedControlError> {
-    let mut payload = memory
-        .reserve(3968)
-        .map_err(FixedControlError::Resource)?
-        .bytes(3968)
-        .map_err(FixedControlError::Resource)?;
-    let b = payload.as_mut_slice();
-    b.fill(0);
-    b[..8].copy_from_slice(b"CGLGNCP1");
-    original.encode((&mut b[8..2056]).try_into().unwrap());
-    version.encode_checkpoint((&mut b[2056..2568]).try_into().unwrap());
-    b[2568] = job.mode as u8;
-    b[2569] = job.member_len;
-    b[2576..2704].copy_from_slice(&job.member_name);
-    let digest = Sha256::digest(&b[..3936]);
-    b[3936..].copy_from_slice(&digest);
-    Ok(payload)
-}
-fn validate_native_payload(
-    b: &[u8],
-    job: &Job,
-    version: LegacyClosedVersion,
-    original: &LegacyStreamHeader,
-) -> Result<(), FixedControlError> {
-    if b.len() != 3968
-        || &b[..8] != b"CGLGNCP1"
-        || b[2568] != job.mode as u8
-        || b[2569] != job.member_len
-        || b[2576..2704] != job.member_name
-        || Sha256::digest(&b[..3936])[..] != b[3936..]
-        || !version.same_job_source(&LegacyClosedVersion::decode_checkpoint(
-            b[2056..2568].try_into().unwrap(),
-        )?)
-        || !version.same_job_source(&original.source_version().ok_or_else(invalid)?)
-    {
-        return Err(invalid());
-    }
-    Ok(())
-}
 fn control_update(
     metadata: &PreparedPrivateMetadata,
     control: &Control,
@@ -406,105 +323,6 @@ fn control_update(
         )?,
         memory,
     )
-}
-fn completed_cursor(
-    job: &Job,
-    original: &LegacyStreamHeader,
-    installation: [u8; 32],
-) -> Result<[u8; stream::CURSOR_BYTES], FixedControlError> {
-    let mut cursor =
-        MaintenanceCursor::decode(original.cursor(), installation).map_err(|_| invalid())?;
-    let mut address = job.member_name;
-    let category = if job.mode == LegacyNativeScope::ManagedGeneration {
-        WorkCategory::LegacyNative
-    } else {
-        let name = job
-            .scope
-            .database_path()
-            .file_name()
-            .ok_or_else(invalid)?
-            .as_encoded_bytes();
-        if name.len() > 128 {
-            return Err(invalid());
-        }
-        address.fill(0);
-        address[..name.len()].copy_from_slice(name);
-        WorkCategory::DefaultDirect
-    };
-    cursor.inspected(category, CursorAddress(address));
-    Ok(cursor.encode())
-}
-fn install_control(
-    job: MemoryBox<Job>,
-    metadata: MemoryBox<PreparedPrivateMetadata>,
-    original: LegacyStreamHeader,
-    frame: [u8; 32],
-    memory: &CleanupMemory,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    let control = Control {
-        mode: job.mode,
-        stage: INSPECT,
-        cache_started: false,
-        index: 0,
-        source: job.owner.as_ref().unwrap().closed_version(),
-        member: job.member_name,
-        member_len: job.member_len,
-        offset: original.committed_end(),
-        frame,
-        key: [0; 32],
-        stamp: None,
-        digest: [0; 32],
-        parent: None,
-        directory: None,
-        cursor: completed_cursor(&job, &original, metadata.origin_scope().incarnation)?,
-    };
-    let update = control_update(&metadata, &control, memory)?;
-    actions::metadata(job, metadata, update, None, memory)
-}
-/// The only accepted tail is the exact single committed NativeCohort frame.
-/// Extra bytes are never truncated, including on apparently completed jobs.
-#[inline(never)]
-fn read_custody(
-    metadata: &PreparedPrivateMetadata,
-    control: &Control,
-    job: &Job,
-    memory: &CleanupMemory,
-) -> Result<LegacyStreamHeader, FixedControlError> {
-    if metadata.stream_len() != control.offset.checked_add(4096).ok_or_else(invalid)? {
-        return Err(invalid());
-    }
-    let mut bytes = memory
-        .reserve(4096)
-        .map_err(FixedControlError::Resource)?
-        .bytes(4096)
-        .map_err(FixedControlError::Resource)?;
-    metadata.read_stream_exact(control.offset, bytes.as_mut_slice())?;
-    let b = bytes.as_slice();
-    if &b[..8] != b"CGLGFR01"
-        || b[8] != 7
-        || b[9..16].iter().any(|x| *x != 0)
-        || u64::from_le_bytes(b[56..64].try_into().unwrap()) != 3968
-        || Sha256::digest(&b[..4064])[..] != b[4064..]
-        || b[4064..] != control.frame
-    {
-        return Err(invalid());
-    }
-    let original = LegacyStreamHeader::decode(&b[104..2152])?;
-    validate_native_payload(
-        &b[96..4064],
-        job,
-        job.owner.as_ref().unwrap().closed_version(),
-        &original,
-    )?;
-    if original.committed_end() != control.offset
-        || b[16..48] != original.context_digest()
-        || b[64..96] != original.chain_digest()
-        || u64::from_le_bytes(b[48..56].try_into().unwrap()) != original.sequence()
-    {
-        return Err(invalid());
-    }
-    LegacyStreamReplay::from_header(metadata, original, memory)?;
-    Ok(original)
 }
 fn leaf_name(job: &Job, index: u16) -> Result<Vec<u8>, FixedControlError> {
     let index = usize::from(index);
@@ -551,6 +369,14 @@ fn managed_runs_empty(root: &RootedDirectory) -> Result<bool, FixedControlError>
     }
 }
 impl Job {
+    fn closed_version(&self) -> LegacyClosedVersion {
+        self.owner.as_ref().unwrap().closed_version()
+    }
+
+    fn direct_retirement_completed(&self) -> bool {
+        self.mode.is_direct() && self.closed_version().phase() == LegacyPhase::Removed
+    }
+
     fn refresh_current(&mut self) -> Result<(), FixedControlError> {
         if self.mode == LegacyNativeScope::DefaultDirect {
             return Ok(());

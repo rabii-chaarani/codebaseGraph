@@ -1,6 +1,7 @@
 use super::*;
 
 mod control_wire;
+mod custody_wire;
 mod search_wire;
 
 #[test]
