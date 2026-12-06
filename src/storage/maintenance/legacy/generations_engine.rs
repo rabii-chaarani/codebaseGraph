@@ -8,7 +8,6 @@ use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirma
 use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
 use crate::storage::maintenance::legacy::guard::LegacyPhase;
 use crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name_for;
-use crate::storage::maintenance::MaintenanceCursor;
 use std::fs::File;
 use std::path::PathBuf;
 use {
@@ -66,7 +65,6 @@ use actions::MetadataAction;
 use advisory::select_generation_name;
 pub(crate) use control::codec::{is_native_payload, native_payload_mode};
 use control::Control;
-use custody::{completed_cursor, read_custody};
 #[cfg(test)]
 use recognition::search::recognize_search;
 use recognition::{hash, recognize_leaf};
@@ -409,171 +407,6 @@ fn lease(
     FixedLockedFile::try_lock(member.open_existing(b"lease.lock")?, LockMode::Exclusive)?
         .map(Some)
         .ok_or(FixedControlError::Invalid(FixedControlProblem::Busy))
-}
-#[inline(never)]
-fn prepare_control(
-    target: &MaintenanceTarget,
-    domain: &ReferenceDomain,
-    mut job: MemoryBox<Job>,
-    metadata: MemoryBox<PreparedPrivateMetadata>,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    let mut control = Control::decode(metadata.payload().ok_or_else(invalid)?)?;
-    let version = job.owner.as_ref().unwrap().closed_version();
-    if control.mode != job.mode
-        || !version.same_job_source(&control.source)
-        || control.member != job.member_name
-        || control.member_len != job.member_len
-    {
-        return Err(invalid());
-    }
-    let already_reset = control.stage == RESET
-        && version.phase() == LegacyPhase::Removed
-        && metadata.stream_len() == 0;
-    let original = if already_reset {
-        None
-    } else {
-        Some(read_custody(&metadata, &control, &job, memory)?)
-    };
-    if let Some(original) = original.as_ref() {
-        if completed_cursor(&job, original, metadata.origin_scope().incarnation)? != control.cursor
-        {
-            return Err(invalid());
-        }
-    }
-    MaintenanceCursor::decode(&control.cursor, metadata.origin_scope().incarnation)
-        .map_err(|_| invalid())?;
-    job.refresh_current()?;
-    if control.stage == RESET {
-        if version.phase() != LegacyPhase::Removed {
-            return Err(invalid());
-        }
-        let cursor = &control.cursor;
-        let update = boxed(
-            admission::prepare_metadata_control(
-                &metadata.origin_scope(),
-                metadata.committed().ok_or_else(invalid)?,
-                cursor,
-                memory,
-            )?,
-            memory,
-        )?;
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update,
-                    reset: Some(if already_reset {
-                        0
-                    } else {
-                        control.offset + 4096
-                    }),
-                },
-                memory,
-            )?),
-            memory,
-        );
-    }
-    if version.phase() == LegacyPhase::Removed {
-        control.stage = RESET;
-        let update = control_update(&metadata, &control, memory)?;
-        return actions::metadata(job, metadata, update, None, memory);
-    }
-    if version.phase() != LegacyPhase::Retiring {
-        return Err(invalid());
-    }
-    if control.stage == FINISH {
-        prepare_transition(&mut job, LegacyPhase::Removed, memory)?;
-        return work(job, Action::Finish, memory);
-    }
-    if control.stage == ROOT {
-        return prepare_root(job, metadata, control, memory);
-    }
-    if control.index == CACHE {
-        return prepare_cache(
-            target,
-            domain,
-            job,
-            metadata,
-            control,
-            original.ok_or_else(invalid)?,
-            memory,
-            cancel,
-        );
-    }
-    if usize::from(control.index) >= NAMES.len() {
-        control.stage = if job.mode == LegacyNativeScope::ManagedGeneration {
-            ROOT
-        } else {
-            INSPECT
-        };
-        if job.mode == LegacyNativeScope::DefaultDirect {
-            control.index = CACHE;
-            control.key = [0; 32];
-            control.cache_started = false;
-        }
-        let update = control_update(&metadata, &control, memory)?;
-        return actions::metadata(job, metadata, update, None, memory);
-    }
-    if job.mode == LegacyNativeScope::DefaultDirect && matches!(control.index, 2 | 3 | 12 | 13) {
-        control.index += 1;
-        let update = control_update(&metadata, &control, memory)?;
-        return actions::metadata(job, metadata, update, None, memory);
-    }
-    let member = RootedDirectory::open_readonly_root(&job.member, version.member_identity())?;
-    let name = leaf_name(&job, control.index)?;
-    let mut file = optional_file(&member, &name)?;
-    if control.stage == INSPECT {
-        if let Some(file) = file.as_mut() {
-            let stamp = FixedFileStamp::capture(file, FixedControlKind::File)?;
-            recognize_leaf(&job, control.index, file, stamp, memory)?;
-            control.digest = hash(file, stamp, memory, cancel)?;
-            control.stamp = Some(stamp);
-            control.stage = UNLINK;
-        } else {
-            control.index += 1;
-        }
-        let update = control_update(&metadata, &control, memory)?;
-        return actions::metadata(job, metadata, update, None, memory);
-    }
-    if let Some(file) = file.as_mut() {
-        let stamp = control.stamp.ok_or_else(invalid)?;
-        stamp.recheck(file)?;
-        if hash(file, stamp, memory, cancel)? != control.digest {
-            return Err(invalid());
-        }
-    }
-    let mut next = Control::decode(&control.encode())?;
-    next.stage = INSPECT;
-    next.index += 1;
-    next.stamp = None;
-    next.digest = [0; 32];
-    let update = control_update(&metadata, &next, memory)?;
-    let invalidation = if job.mode == LegacyNativeScope::ManagedGeneration {
-        Some(boxed(
-            admission::prepare_scoped_invalidation(domain, memory)?,
-            memory,
-        )?)
-    } else {
-        None
-    };
-    work(
-        job,
-        Action::Leaf(boxed(
-            LeafAction {
-                metadata,
-                update,
-                control,
-                name,
-                file,
-                invalidation,
-            },
-            memory,
-        )?),
-        memory,
-    )
 }
 fn key_name(key: [u8; 32]) -> [u8; 64] {
     let mut out = [0; 64];

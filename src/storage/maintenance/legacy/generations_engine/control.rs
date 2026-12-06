@@ -4,6 +4,7 @@ use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
 use crate::storage::maintenance::legacy::stream::CURSOR_BYTES;
 
 pub(super) mod codec;
+pub(super) mod prepare;
 
 const MAGIC: &[u8; 8] = b"CGLGEN01";
 const BYTES: usize = 2048;
@@ -25,4 +26,10 @@ pub(super) struct Control {
     pub(super) parent: Option<FileIdentity>,
     pub(super) directory: Option<FileIdentity>,
     pub(super) cursor: [u8; CURSOR_BYTES],
+}
+
+impl Control {
+    fn is_reset(&self) -> bool {
+        self.stage == super::RESET
+    }
 }

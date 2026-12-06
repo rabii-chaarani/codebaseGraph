@@ -1,11 +1,11 @@
 use super::*;
 use crate::storage::maintenance::legacy::generations_engine::custody::{
-    native_payload, validate_native_payload,
+    completed_cursor, native_payload, validate_native_payload,
 };
 use crate::storage::maintenance::legacy::guard::checksum;
 use crate::storage::maintenance::legacy::stream::{self, LegacyFrameKind};
 use crate::storage::maintenance::lifecycle::admission::tests::Fixture;
-use crate::storage::maintenance::{CursorAddress, WorkCategory};
+use crate::storage::maintenance::{CursorAddress, MaintenanceCursor, WorkCategory};
 
 const INSTALLATION: [u8; 32] = [4; 32];
 
