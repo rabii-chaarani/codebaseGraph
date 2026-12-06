@@ -21,7 +21,7 @@ fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
             .as_nanos()
     ));
     use crate::storage::{
-        layout::{managed::ManagedLayout, root::create_fresh_reference_root},
+        layout::{create_fresh_reference_root, managed::ManagedLayout},
         locks::{open_locked, LockMode},
         maintenance_ownership::{
             initialize_fresh_reference_domain, ReferenceDomain, ReferenceMutation,

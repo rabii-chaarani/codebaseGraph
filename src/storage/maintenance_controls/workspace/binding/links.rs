@@ -1,4 +1,5 @@
-use super::{WorkspaceBinding, WorkspaceDirectoryIncarnation};
+use super::super::directory::WorkspaceDirectoryIncarnation;
+use super::WorkspaceBinding;
 use crate::storage::maintenance_controls::{identity_from, identity_into};
 
 pub(super) fn write(bytes: &mut [u8; 512], binding: &WorkspaceBinding) {

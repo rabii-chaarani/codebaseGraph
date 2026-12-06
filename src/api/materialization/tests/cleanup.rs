@@ -24,7 +24,7 @@ use std::path::Path;
 
 #[test]
 fn dc_epoch_manifest_finalization_advances_tracked_reference_domain() {
-    use crate::storage::layout::{managed::ManagedLayout, root::create_fresh_reference_root};
+    use crate::storage::layout::{create_fresh_reference_root, managed::ManagedLayout};
     use crate::storage::locks::{open_locked, LockMode};
     use crate::storage::maintenance_ownership::{
         initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation,

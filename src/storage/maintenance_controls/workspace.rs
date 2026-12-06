@@ -1,6 +1,10 @@
 pub(super) mod binding;
 pub(super) mod control;
+pub(super) mod directory;
 pub(super) mod domain;
 pub(super) mod metadata;
 pub(super) mod output;
+pub(super) mod registration;
+pub(super) mod startup;
 pub(super) mod terminal;
+mod writers;

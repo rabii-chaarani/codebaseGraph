@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::NativeError;
-use crate::storage::layout::root::{create_fresh_reference_root, FreshReferenceRoot};
+use crate::storage::layout::{create_fresh_reference_root, root::FreshReferenceRoot};
 use crate::storage::locks::{open_locked, LockMode, WriterLease};
 
 use super::{reference_epoch, ReferenceDomain};

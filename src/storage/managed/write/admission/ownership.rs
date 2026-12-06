@@ -1,7 +1,7 @@
 mod artifact;
 
 use crate::error::NativeError;
-use crate::storage::layout::root::create_fresh_reference_root;
+use crate::storage::layout::create_fresh_reference_root;
 use crate::storage::locks::WriterLease;
 use crate::storage::maintenance_ownership::{initialize_fresh_reference_domain, ReferenceDomain};
 use crate::storage::managed::ManagedStore;

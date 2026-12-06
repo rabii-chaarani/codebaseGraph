@@ -188,7 +188,7 @@ impl ManagedFixture {
         use super::super::maintenance_ownership::initialize_fresh_reference_domain;
         let root = TestRoot::new();
         let layout = super::super::layout::managed::ManagedLayout::new(root.0.join("storage"));
-        let fresh = super::super::layout::root::create_fresh_reference_root(layout.storage_root())
+        let fresh = super::super::layout::create_fresh_reference_root(layout.storage_root())
             .unwrap()
             .unwrap();
         layout.ensure_roots().unwrap();
@@ -343,7 +343,7 @@ fn dc_references_source_change_during_scan_cannot_prove_absence() {
 #[test]
 fn dc_references_direct_current_and_recovery_manifest_preservation() {
     use super::super::inventory::DirectPair;
-    use super::super::layout::{direct::DirectLayout, root::create_fresh_reference_root};
+    use super::super::layout::{create_fresh_reference_root, direct::DirectLayout};
     use super::super::locks::{open_locked, LockMode};
     use super::super::maintenance_ownership::{
         initialize_fresh_reference_domain, observe_reference_epoch, ArtifactUseLease,

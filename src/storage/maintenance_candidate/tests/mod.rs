@@ -135,9 +135,7 @@ fn retirement_control_roundtrip_does_not_certify_whole_pass() {
 #[cfg(target_os = "macos")]
 #[test]
 fn terminal_receipt_selection_reaches_late_directory_after_child_receipt_veto() {
-    use super::super::layout::{
-        generation::managed_generation_id, root::create_fresh_reference_root,
-    };
+    use super::super::layout::{create_fresh_reference_root, generation::managed_generation_id};
     use super::super::maintenance_admission::tests::Fixture;
     use super::super::maintenance_controls::{
         self as controls, WorkspaceCreatedDirectory, WorkspaceDisposition, WorkspaceRegistration,

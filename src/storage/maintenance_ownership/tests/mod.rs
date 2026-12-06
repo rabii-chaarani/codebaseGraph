@@ -78,7 +78,7 @@ fn acquired(admission: MaintenanceAdmission<'_>) -> MaintenanceLease<'_> {
 
 fn tracked_domain(fixture: &Fixture, name: &str) -> (ManagedLayout, ReferenceDomain) {
     let layout = ManagedLayout::new(fixture.root.join(name));
-    let fresh = super::super::layout::root::create_fresh_reference_root(layout.storage_root())
+    let fresh = super::super::layout::create_fresh_reference_root(layout.storage_root())
         .unwrap()
         .unwrap();
     layout.ensure_roots().unwrap();
@@ -676,7 +676,7 @@ fn dc_s2_cache_consumer_missing_guard_never_creates_or_attests_caller_owned_root
 fn dc_epoch_initial_creator_excludes_fresh_coverage_until_effects_finish() {
     let fixture = Fixture::new();
     let layout = ManagedLayout::new(fixture.root.join("creator-domain"));
-    let fresh = super::super::layout::root::create_fresh_reference_root(layout.storage_root())
+    let fresh = super::super::layout::create_fresh_reference_root(layout.storage_root())
         .unwrap()
         .unwrap();
     let producer = ReferenceMutation::begin_producing(&layout.artifacts_root()).unwrap();
@@ -701,7 +701,7 @@ fn dc_epoch_initial_creator_excludes_fresh_coverage_until_effects_finish() {
 fn dc_epoch_new_cache_cannot_initialize_old_reference_domain() {
     let fixture = Fixture::new();
     assert!(
-        super::super::layout::root::create_fresh_reference_root(fixture.layout.storage_root())
+        super::super::layout::create_fresh_reference_root(fixture.layout.storage_root())
             .unwrap()
             .is_none()
     );

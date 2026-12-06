@@ -613,7 +613,7 @@ fn create_worker_workspace(
         "worker-{build_id}-{}-{sequence}",
         std::process::id()
     ));
-    let fresh = crate::storage::layout::root::create_fresh_reference_root(&workspace)
+    let fresh = crate::storage::layout::create_fresh_reference_root(&workspace)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "worker workspace already exists".to_string())?;
     let worker_owner = match (domain.as_ref(), mutation, _startup.as_ref()) {

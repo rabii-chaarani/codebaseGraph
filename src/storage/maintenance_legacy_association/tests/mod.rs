@@ -1,5 +1,5 @@
 use super::super::layout::{
-    generation::managed_generation_id, managed::ManagedLayout, root::create_fresh_reference_root,
+    create_fresh_reference_root, generation::managed_generation_id, managed::ManagedLayout,
 };
 use super::super::locks::{open_locked, path_identity, LockMode};
 use super::super::maintenance_ownership::{

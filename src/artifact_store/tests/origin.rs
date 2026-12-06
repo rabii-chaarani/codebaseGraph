@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 fn tracked_origin_fixture(label: &str) -> (PathBuf, PathBuf) {
     use crate::storage::{
-        layout::{managed::ManagedLayout, root::create_fresh_reference_root},
+        layout::{create_fresh_reference_root, managed::ManagedLayout},
         locks::{open_locked, LockMode},
         maintenance_ownership::{initialize_fresh_reference_domain, ReferenceDomain},
     };

@@ -1,7 +1,6 @@
 use crate::error::NativeError;
 use crate::storage::layout::{
-    generation::managed_generation_id,
-    root::{create_fresh_reference_root, FreshReferenceRoot},
+    create_fresh_reference_root, generation::managed_generation_id, root::FreshReferenceRoot,
 };
 use std::{fs, path::Path};
 

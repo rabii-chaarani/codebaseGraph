@@ -325,7 +325,7 @@ mod tests {
         let state = root.join("state");
         fs::create_dir_all(&source).unwrap();
         fs::write(source.join("lib.rs"), "pub fn guarded() {}\n").unwrap();
-        let fresh = crate::storage::layout::root::create_fresh_reference_root(&state)
+        let fresh = crate::storage::layout::create_fresh_reference_root(&state)
             .unwrap()
             .unwrap();
         let layout = crate::storage::layout::managed::ManagedLayout::new(&state);

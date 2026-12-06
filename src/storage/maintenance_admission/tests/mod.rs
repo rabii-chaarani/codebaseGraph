@@ -9,7 +9,7 @@ fn private_metadata_owner_keeps_preparation_images_in_charged_boxes() {
         let _: &super::MemoryBox<super::BoundConfiguration> = &value._binding;
     };
 }
-use super::super::layout::{generation::managed_generation_id, root::create_fresh_reference_root};
+use super::super::layout::{create_fresh_reference_root, generation::managed_generation_id};
 use super::super::locks::{open_locked, try_open_existing_locked};
 use super::super::maintenance_ownership::{
     initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation, ReferenceMutation,

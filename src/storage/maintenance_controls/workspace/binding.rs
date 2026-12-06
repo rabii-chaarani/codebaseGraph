@@ -1,14 +1,11 @@
+use super::directory::WorkspaceDirectoryIncarnation;
 use crate::storage::locks::FileIdentity;
 
 mod decode;
 mod encode;
 mod links;
+pub(super) mod parent;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(in super::super) struct WorkspaceDirectoryIncarnation {
-    pub(in super::super) identity: FileIdentity,
-    pub(in super::super) nonce: [u8; 32],
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in super::super) struct WorkspaceBinding {
     pub(in super::super) root: FileIdentity,
