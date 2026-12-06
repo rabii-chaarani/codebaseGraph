@@ -1,4 +1,4 @@
-mod contents;
+pub(super) mod contents;
 mod creators;
 mod seal;
 

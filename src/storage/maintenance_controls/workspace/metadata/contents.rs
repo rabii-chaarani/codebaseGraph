@@ -3,7 +3,7 @@ use crate::storage::locks::read_fixed_range;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 
-pub(super) fn hash(file: &File, len: u64, hash: &mut Sha256) -> Result<(), NativeError> {
+pub(in super::super) fn hash(file: &File, len: u64, hash: &mut Sha256) -> Result<(), NativeError> {
     let mut bytes = [0u8; 8192];
     let mut offset = 0u64;
     while offset < len {
