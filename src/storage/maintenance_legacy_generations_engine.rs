@@ -23,9 +23,8 @@ use super::maintenance_legacy_bootstrap::{
 };
 use super::maintenance_legacy_guard::LegacyPhase;
 use super::maintenance_legacy_stream::{
-    self as stream, AssociationSourceProgress, CommittedLegacyStreamStep, LegacyFrameKind,
-    LegacyStreamAction, LegacyStreamFrame, LegacyStreamHeader, LegacyStreamReplay,
-    PreparedLegacyStreamStep,
+    self as stream, CommittedLegacyStreamStep, LegacyFrameKind, LegacyStreamAction,
+    LegacyStreamFrame, LegacyStreamHeader, LegacyStreamReplay, PreparedLegacyStreamStep,
 };
 use super::maintenance_ownership::{ReferenceDomain, ReferenceEpoch};
 use super::maintenance_scheduler::LegacyQuiescenceConfirmation;
@@ -34,11 +33,14 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 
+mod actions;
 mod advisory;
 mod control;
 mod member;
+mod plan;
 mod selection;
 
+use actions::MetadataAction;
 use advisory::select_generation_name;
 pub(crate) use control::codec::{is_native_payload, native_payload_mode};
 use control::Control;
@@ -129,11 +131,6 @@ enum Action {
     Root(MemoryBox<RootAction>),
     Finish,
     Complete,
-}
-struct MetadataAction {
-    metadata: MemoryBox<PreparedPrivateMetadata>,
-    update: MemoryBox<PreparedControlUpdate>,
-    reset: Option<u64>,
 }
 struct LeafAction {
     metadata: MemoryBox<PreparedPrivateMetadata>,
@@ -261,144 +258,8 @@ pub(crate) fn prepare_work(
     let Some(job) = selection::select_or_resume(&search, domain, state, &metadata)? else {
         return Ok(None);
     };
-    prepare_job(
-        target, domain, expected, state, job, metadata, memory, cancel,
-    )
-}
-#[inline(never)]
-// Keep prepared scope, metadata and immutable source proofs separate across the bounded off-permit stage.
-#[allow(clippy::too_many_arguments)]
-fn prepare_job(
-    target: &MaintenanceTarget,
-    domain: &ReferenceDomain,
-    expected: &ReferenceEpoch,
-    state: &mut LegacyNativePreparationState,
-    mut job: MemoryBox<Job>,
-    metadata: MemoryBox<PreparedPrivateMetadata>,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    let recovering = {
-        let job = &mut *job;
-        job.scope
-            .refresh_publication_recovery(memory, job.owner.as_ref())?
-    };
-    if recovering {
-        return work(job, Action::Recover, memory);
-    }
-    if job.owner.is_none() {
-        if job.mode == LegacyNativeScope::ManagedGeneration {
-            let root = RootedDirectory::open_readonly_root(
-                &job.storage,
-                locks::path_identity(&job.storage).map_err(|_| invalid())?,
-            )?;
-            let current = read_current(&root).map_err(|_| invalid())?;
-            if !managed_runs_empty(&root)? {
-                state.job = Some(job);
-                return Ok(None);
-            }
-            if job.member_name[4..usize::from(job.member_len)]
-                == current.0[..usize::from(current.1)]
-            {
-                return Err(invalid());
-            }
-            job.current = Some(current.2);
-        }
-        job.scope.refresh_enrollment_preparation(memory)?;
-        return work(job, Action::Enroll, memory);
-    }
-    refresh_current(&mut job)?;
-    let version = job.owner.as_ref().unwrap().closed_version();
-    if let Some(recovery) = admission::prepare_metadata_recovery(&metadata, memory)? {
-        if !metadata.payload().is_some_and(is_native_payload) {
-            state.job = Some(job);
-            return Ok(None);
-        }
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update: boxed(recovery, memory)?,
-                    reset: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
-    }
-    if metadata.payload().is_some_and(is_native_payload) {
-        return prepare_control(target, domain, job, metadata, memory, cancel);
-    }
-    if version.phase() == LegacyPhase::Removed && job.mode == LegacyNativeScope::DefaultDirect {
-        return work(job, Action::Complete, memory);
-    }
-    if version.phase() == LegacyPhase::Preparing {
-        drop(metadata);
-        return prepare_association_job(target, domain, expected, state, job, memory, cancel);
-    }
-    prepare_retiring_job(target, job, metadata, version, memory)
-}
-
-#[allow(clippy::too_many_arguments)]
-#[inline(never)]
-fn prepare_association_job(
-    target: &MaintenanceTarget,
-    domain: &ReferenceDomain,
-    expected: &ReferenceEpoch,
-    state: &mut LegacyNativePreparationState,
-    mut job: MemoryBox<Job>,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    let version = job.owner.as_ref().ok_or_else(invalid)?.closed_version();
-    if job.proof.is_some() {
-        prepare_transition(&mut job, LegacyPhase::Retiring, memory)?;
-        return work(job, Action::Retire, memory);
-    }
-    let request = stream::AssociationRequest {
-        target,
-        scope: stream::association::context::AssociationScope {
-            domain,
-            expected,
-            artifact_root_path: job.scope.artifact_root(),
-            repository_root: &target.repository_root,
-            owner: job.owner.as_ref(),
-            backup: None,
-        },
-        memory,
-        cancel,
-    };
-    let files = if state.association.needs_source_handles() {
-        let root = RootedDirectory::open_readonly_root(
-            job.scope.artifact_root(),
-            version.cache_identity(),
-        )?;
-        Some((
-            File::open(job.scope.database_path())?,
-            File::open(job.scope.manifest_path())?,
-            root,
-        ))
-    } else {
-        None
-    };
-    let progress = stream::prepare_association_source(request, files, &mut state.association)?;
-    match progress {
-        AssociationSourceProgress::Pending => {
-            state.job = Some(job);
-            Ok(None)
-        }
-        AssociationSourceProgress::Step(step) => work(job, Action::Association(step), memory),
-        AssociationSourceProgress::Complete {
-            association,
-            database,
-            manifest,
-        } => {
-            job.proof = Some((association, database, manifest));
-            prepare_transition(&mut job, LegacyPhase::Retiring, memory)?;
-            work(job, Action::Retire, memory)
-        }
-    }
+    let preparation = plan::Preparation::new(target, domain, expected, memory, cancel);
+    plan::job(&preparation, state, job, metadata)
 }
 
 #[inline(never)]
@@ -409,6 +270,9 @@ fn prepare_retiring_job(
     version: LegacyClosedVersion,
     memory: &CleanupMemory,
 ) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
+    if version.phase() == LegacyPhase::Removed && job.mode == LegacyNativeScope::DefaultDirect {
+        return work(job, Action::Complete, memory);
+    }
     let header = metadata
         .payload()
         .and_then(|p| LegacyStreamHeader::decode(p).ok());
@@ -565,18 +429,7 @@ fn install_control(
         cursor: completed_cursor(&job, &original, metadata.origin_scope().incarnation)?,
     };
     let update = control_update(&metadata, &control, memory)?;
-    work(
-        job,
-        Action::Metadata(boxed(
-            MetadataAction {
-                metadata,
-                update,
-                reset: None,
-            },
-            memory,
-        )?),
-        memory,
-    )
+    actions::metadata(job, metadata, update, None, memory)
 }
 /// The only accepted tail is the exact single committed NativeCohort frame.
 /// Extra bytes are never truncated, including on apparently completed jobs.
@@ -667,20 +520,27 @@ fn managed_runs_empty(root: &RootedDirectory) -> Result<bool, FixedControlError>
         Err(error) => Err(error.into()),
     }
 }
-fn refresh_current(job: &mut Job) -> Result<(), FixedControlError> {
-    if job.mode == LegacyNativeScope::DefaultDirect {
-        return Ok(());
+impl Job {
+    fn refresh_current(&mut self) -> Result<(), FixedControlError> {
+        if self.mode == LegacyNativeScope::DefaultDirect {
+            return Ok(());
+        }
+        let root = RootedDirectory::open_readonly_root(
+            &self.storage,
+            self.owner
+                .as_ref()
+                .unwrap()
+                .closed_version()
+                .root_identity(),
+        )?;
+        let current = read_current(&root).map_err(|_| invalid())?;
+        if self.member_name[4..usize::from(self.member_len)] == current.0[..usize::from(current.1)]
+        {
+            return Err(invalid());
+        }
+        self.current = Some(current.2);
+        Ok(())
     }
-    let root = RootedDirectory::open_readonly_root(
-        &job.storage,
-        job.owner.as_ref().unwrap().closed_version().root_identity(),
-    )?;
-    let current = read_current(&root).map_err(|_| invalid())?;
-    if job.member_name[4..usize::from(job.member_len)] == current.0[..usize::from(current.1)] {
-        return Err(invalid());
-    }
-    job.current = Some(current.2);
-    Ok(())
 }
 
 fn lease(
@@ -731,7 +591,7 @@ fn prepare_control(
         metadata.origin_scope().incarnation,
     )
     .map_err(|_| invalid())?;
-    refresh_current(&mut job)?;
+    job.refresh_current()?;
     if control.stage == RESET {
         if version.phase() != LegacyPhase::Removed {
             return Err(invalid());
@@ -766,18 +626,7 @@ fn prepare_control(
     if version.phase() == LegacyPhase::Removed {
         control.stage = RESET;
         let update = control_update(&metadata, &control, memory)?;
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update,
-                    reset: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
+        return actions::metadata(job, metadata, update, None, memory);
     }
     if version.phase() != LegacyPhase::Retiring {
         return Err(invalid());
@@ -813,34 +662,12 @@ fn prepare_control(
             control.cache_started = false;
         }
         let update = control_update(&metadata, &control, memory)?;
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update,
-                    reset: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
+        return actions::metadata(job, metadata, update, None, memory);
     }
     if job.mode == LegacyNativeScope::DefaultDirect && matches!(control.index, 2 | 3 | 12 | 13) {
         control.index += 1;
         let update = control_update(&metadata, &control, memory)?;
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update,
-                    reset: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
+        return actions::metadata(job, metadata, update, None, memory);
     }
     let member = RootedDirectory::open_readonly_root(&job.member, version.member_identity())?;
     let name = leaf_name(&job, control.index)?;
@@ -856,18 +683,7 @@ fn prepare_control(
             control.index += 1;
         }
         let update = control_update(&metadata, &control, memory)?;
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update,
-                    reset: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
+        return actions::metadata(job, metadata, update, None, memory);
     }
     if let Some(file) = file.as_mut() {
         let stamp = control.stamp.ok_or_else(invalid)?;
@@ -1234,18 +1050,7 @@ fn prepare_cache(
     {
         control.stage = FINISH;
         let update = control_update(&metadata, &control, memory)?;
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update,
-                    reset: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
+        return actions::metadata(job, metadata, update, None, memory);
     }
     if control.stage == UNLINK {
         let file = match cache_directory(&job, &control) {
@@ -1299,18 +1104,7 @@ fn prepare_cache(
     let Some(cert) = selected else {
         control.stage = FINISH;
         let update = control_update(&metadata, &control, memory)?;
-        return work(
-            job,
-            Action::Metadata(boxed(
-                MetadataAction {
-                    metadata,
-                    update,
-                    reset: None,
-                },
-                memory,
-            )?),
-            memory,
-        );
+        return actions::metadata(job, metadata, update, None, memory);
     };
     control.key = cert.key();
     control.cache_started = true;
@@ -1333,18 +1127,7 @@ fn prepare_cache(
         }
     }
     let update = control_update(&metadata, &control, memory)?;
-    work(
-        job,
-        Action::Metadata(boxed(
-            MetadataAction {
-                metadata,
-                update,
-                reset: None,
-            },
-            memory,
-        )?),
-        memory,
-    )
+    actions::metadata(job, metadata, update, None, memory)
 }
 #[inline(never)]
 fn prepare_root(
