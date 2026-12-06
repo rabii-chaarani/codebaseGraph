@@ -1,40 +1,30 @@
 //! Historical native cohorts. A sealed full association is retained verbatim
 //! until actual source completion; no decoded bytes construct producer origin.
-use super::engine::{staging_metadata, staging_origin};
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::layout::managed::current::read_current;
 use crate::storage::maintenance::collection::candidate::CandidateReport;
-use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
+#[cfg(test)]
 use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
-use crate::storage::maintenance::legacy::guard::LegacyPhase;
 #[cfg(test)]
 use crate::storage::maintenance::legacy::stream::LegacyStreamHeader;
 use std::fs::File;
 use std::path::PathBuf;
 use {
-    crate::storage::locks, crate::storage::locks::FixedControlError,
-    crate::storage::locks::FixedControlProblem, crate::storage::locks::FixedFileStamp,
-    crate::storage::locks::FixedLockedFile, crate::storage::locks::LockMode,
-    crate::storage::locks::RootedDirectory,
+    crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem,
+    crate::storage::locks::FixedFileStamp, crate::storage::locks::FixedLockedFile,
 };
 use {
     crate::storage::maintenance::collection::budget::CleanupMemory,
     crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MutationGrant,
 };
 use {
     crate::storage::maintenance::legacy::association::LegacyAssociation,
     crate::storage::maintenance::legacy::association::SelectedBackupAssociationState,
 };
 use {
-    crate::storage::maintenance::legacy::bootstrap as source,
     crate::storage::maintenance::legacy::bootstrap::AcceptedLegacyRootCohort,
-    crate::storage::maintenance::legacy::bootstrap::LegacyScope,
     crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
     crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
 };
 use {
-    crate::storage::maintenance::legacy::stream,
     crate::storage::maintenance::legacy::stream::CommittedLegacyStreamStep,
     crate::storage::maintenance::legacy::stream::PreparedLegacyStreamStep,
 };
@@ -42,29 +32,44 @@ use {
     crate::storage::maintenance::lifecycle::admission,
     crate::storage::maintenance::lifecycle::admission::PreparedControlUpdate,
     crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
 };
 
 mod actions;
 mod advisory;
 mod control;
 mod custody;
+mod effect;
+#[cfg(test)]
+use effect::leaf::cache::open_cache_under_guard;
 mod member;
 mod plan;
 mod recognition;
 mod selection;
+mod work;
 
+#[cfg(test)]
+use crate::storage::{locks, locks::RootedDirectory};
 use actions::MetadataAction;
 use advisory::select_generation_name;
 pub(crate) use control::codec::{is_native_payload, native_payload_mode};
+use control::update::control_update;
 use control::Control;
+pub(crate) use effect::finish::finish_work;
+use effect::guard::lease;
+use member::current::check_current_facts;
+use member::names::{key_name, leaf_name};
+use member::optional::optional_file;
+use member::runs::managed_runs_empty;
+pub(crate) use plan::cohort::prepare_root_cohort_boxed;
+use plan::cohort::root_cohort_control_exists;
+pub(crate) use plan::entry::prepare_work;
+use plan::transition::prepare_transition;
 #[cfg(test)]
 use recognition::search::recognize_search;
 use recognition::{hash, recognize_leaf};
+#[cfg(test)]
+use selection::authority::observation::source::scope::scope_box;
+use work::work;
 
 const INSPECT: u8 = 0;
 const UNLINK: u8 = 1;
@@ -94,20 +99,6 @@ fn invalid() -> FixedControlError {
 fn boxed<T>(value: T, memory: &CleanupMemory) -> Result<MemoryBox<T>, FixedControlError> {
     MemoryBox::new(value, memory).map_err(FixedControlError::Resource)
 }
-fn prepare_transition(
-    job: &mut Job,
-    next: LegacyPhase,
-    memory: &CleanupMemory,
-) -> Result<(), FixedControlError> {
-    job.scope
-        .prepare_transition(job.owner.as_ref().ok_or_else(invalid)?, next, memory)
-}
-fn pending() -> CandidateReport {
-    CandidateReport {
-        pending: true,
-        ..CandidateReport::default()
-    }
-}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LegacyNativeScope {
     ManagedGeneration,
@@ -118,20 +109,12 @@ impl LegacyNativeScope {
         self == Self::DefaultDirect
     }
 }
+/// Preparation state held by the worker between mutation permits.
+/// The parked job can retain the verified database and manifest handles.
 #[derive(Default)]
 pub(crate) struct LegacyNativePreparationState {
     job: Option<MemoryBox<Job>>,
     association: SelectedBackupAssociationState,
-}
-impl LegacyNativePreparationState {
-    pub(crate) fn clear(&mut self) {
-        self.association.clear();
-        drop(self.job.take());
-    }
-    pub(crate) fn has_parked_payloads(&self) -> bool {
-        !self.association.needs_source_handles()
-            || self.job.as_ref().is_some_and(|j| j.proof.is_some())
-    }
 }
 struct Job {
     mode: LegacyNativeScope,
@@ -182,721 +165,10 @@ pub(crate) struct LegacyNativeWork {
     report: CandidateReport,
     done: bool,
 }
-impl LegacyNativeWork {
-    pub(crate) fn requires_legacy_confirmation(&self) -> bool {
-        false
-    }
-
-    fn prepare_completion(
-        job: MemoryBox<Job>,
-        memory: &CleanupMemory,
-    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
-        work(job, Action::Complete, memory)
-    }
-
-    fn prepare_root(
-        job: MemoryBox<Job>,
-        action: RootAction,
-        memory: &CleanupMemory,
-    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
-        work(job, Action::Root(boxed(action, memory)?), memory)
-    }
-
-    fn prepare_leaf(
-        job: MemoryBox<Job>,
-        action: LeafAction,
-        memory: &CleanupMemory,
-    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
-        work(job, Action::Leaf(boxed(action, memory)?), memory)
-    }
-
-    fn prepare_custody(
-        job: MemoryBox<Job>,
-        step: MemoryBox<PreparedLegacyStreamStep>,
-        memory: &CleanupMemory,
-    ) -> Result<Option<MemoryBox<Self>>, FixedControlError> {
-        work(job, Action::Custody(step), memory)
-    }
-}
-fn work(
-    job: MemoryBox<Job>,
-    action: Action,
-    memory: &CleanupMemory,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    boxed(
-        LegacyNativeWork {
-            job: Some(job),
-            action,
-            memory: memory.clone(),
-            committed: None,
-            report: pending(),
-            done: false,
-        },
-        memory,
-    )
-    .map(Some)
-}
-#[inline(never)]
-fn scope_box(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    mode: LegacyNativeScope,
-    storage: &std::path::Path,
-    member: &std::path::Path,
-    artifact: &std::path::Path,
-    memory: &CleanupMemory,
-) -> Result<MemoryBox<PreparedLegacyScope>, FixedControlError> {
-    let direct;
-    let scope = match mode {
-        LegacyNativeScope::ManagedGeneration => LegacyScope::ManagedGeneration {
-            storage_root: storage,
-            generation_root: member,
-        },
-        LegacyNativeScope::DefaultDirect => {
-            direct = crate::storage::inventory::default_direct(target);
-            LegacyScope::DefaultDirect {
-                pair: &direct,
-                artifact_root: artifact,
-            }
-        }
-    };
-    let freeze_cache = mode == LegacyNativeScope::DefaultDirect;
-    source::prepare_legacy_scope(target, binding, scope, freeze_cache, memory)
-}
-// Presence is an advisory early exit only. Existing bytes still go through
-// the complete rooted cohort observer before they can supply any permission.
-#[inline(never)]
-fn root_cohort_control_exists(domain: &ReferenceDomain) -> Result<bool, FixedControlError> {
-    let path = domain.artifact_root().parent().ok_or_else(invalid)?;
-    let root = RootedDirectory::open_readonly_root(
-        path,
-        locks::path_identity(path).map_err(|_| invalid())?,
-    )?;
-    match root.open_readonly_file(crate::storage::maintenance::legacy::guard::ADMIN_STATE) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error.into()),
-    }
-}
-#[inline(never)]
-pub(crate) fn prepare_root_cohort_boxed(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    memory: &CleanupMemory,
-) -> Result<Option<MemoryBox<AcceptedLegacyRootCohort>>, FixedControlError> {
-    source::observe_accepted_root_cohort_boxed(target, binding, memory)
-}
-/// Preparation and all retained payload disposal run on the joined worker,
-/// outside the execution permit. Each returned work owns at most one payload
-/// validation, or the association job's actual native pair.
-#[allow(clippy::too_many_arguments)]
-#[inline(never)]
-pub(crate) fn prepare_work(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    domain: &ReferenceDomain,
-    expected: &ReferenceEpoch,
-    mode: LegacyNativeScope,
-    state: &mut LegacyNativePreparationState,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<Option<MemoryBox<LegacyNativeWork>>, FixedControlError> {
-    if cancel() {
-        return Err(invalid());
-    }
-    let origin = staging_origin(target, domain, expected, memory)?;
-    let metadata = staging_metadata(target, &origin, memory)?;
-    let search = selection::Search {
-        target,
-        binding,
-        mode,
-        memory,
-        cancel,
-    };
-    let Some(job) = selection::select_or_resume(&search, domain, state, &metadata)? else {
-        return Ok(None);
-    };
-    let preparation = plan::Preparation::new(target, domain, expected, memory, cancel);
-    plan::job(&preparation, state, job, metadata)
-}
-
-fn control_update(
-    metadata: &PreparedPrivateMetadata,
-    control: &Control,
-    memory: &CleanupMemory,
-) -> Result<MemoryBox<PreparedControlUpdate>, FixedControlError> {
-    boxed(
-        admission::prepare_metadata_control(
-            &metadata.origin_scope(),
-            metadata.committed().ok_or_else(invalid)?,
-            &control.encode(),
-            memory,
-        )?,
-        memory,
-    )
-}
-fn leaf_name(job: &Job, index: u16) -> Result<Vec<u8>, FixedControlError> {
-    let index = usize::from(index);
-    if index >= NAMES.len() {
-        return Err(invalid());
-    }
-    if job.mode == LegacyNativeScope::ManagedGeneration || index == 1 || index >= 12 {
-        return Ok(NAMES[index].to_vec());
-    }
-    let base = job
-        .scope
-        .database_path()
-        .file_name()
-        .ok_or_else(invalid)?
-        .as_encoded_bytes();
-    let mut name = base.to_vec();
-    if index != 0 {
-        name.extend_from_slice(&NAMES[index][b"graph.ldb".len()..]);
-    }
-    Ok(name)
-}
-fn optional_file(root: &RootedDirectory, name: &[u8]) -> Result<Option<File>, FixedControlError> {
-    match root.open_readonly_file(name) {
-        Ok(file) => Ok(Some(file)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.into()),
-    }
-}
-fn managed_runs_empty(root: &RootedDirectory) -> Result<bool, FixedControlError> {
-    let runs = match root.open_directory_readonly(b"runs") {
-        Ok(runs) => runs,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error.into()),
-    };
-    let mut empty = true;
-    let mut scratch = [0; 4096];
-    match runs.visit_entries(&mut scratch, &mut |_| {
-        empty = false;
-        Err(std::io::ErrorKind::WouldBlock.into())
-    }) {
-        Ok(()) => Ok(empty),
-        Err(error) if !empty && error.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
-        Err(error) => Err(error.into()),
-    }
-}
-impl Job {
-    fn closed_version(&self) -> LegacyClosedVersion {
-        self.owner.as_ref().unwrap().closed_version()
-    }
-
-    fn direct_retirement_completed(&self) -> bool {
-        self.mode.is_direct() && self.closed_version().phase() == LegacyPhase::Removed
-    }
-
-    fn refresh_current(&mut self) -> Result<(), FixedControlError> {
-        if self.mode == LegacyNativeScope::DefaultDirect {
-            return Ok(());
-        }
-        let root = RootedDirectory::open_readonly_root(
-            &self.storage,
-            self.owner
-                .as_ref()
-                .unwrap()
-                .closed_version()
-                .root_identity(),
-        )?;
-        let current = read_current(&root).map_err(|_| invalid())?;
-        if self.member_name[4..usize::from(self.member_len)] == current.0[..usize::from(current.1)]
-        {
-            return Err(invalid());
-        }
-        self.current = Some(current.2);
-        Ok(())
-    }
-}
-
-fn lease(
-    member: &RootedDirectory,
-    mode: LegacyNativeScope,
-) -> Result<Option<FixedLockedFile>, FixedControlError> {
-    if mode == LegacyNativeScope::DefaultDirect {
-        return Ok(None);
-    }
-    FixedLockedFile::try_lock(member.open_existing(b"lease.lock")?, LockMode::Exclusive)?
-        .map(Some)
-        .ok_or(FixedControlError::Invalid(FixedControlProblem::Busy))
-}
-fn key_name(key: [u8; 32]) -> [u8; 64] {
-    let mut out = [0; 64];
-    for (i, b) in key.iter().enumerate() {
-        out[i * 2] = b"0123456789abcdef"[(b >> 4) as usize];
-        out[i * 2 + 1] = b"0123456789abcdef"[(b & 15) as usize];
-    }
-    out
-}
 struct ControlLeaf {
     name: Vec<u8>,
     stamp: FixedFileStamp,
     file: Option<File>,
 }
-fn check_current_facts(
-    mode: LegacyNativeScope,
-    current: Option<FixedFileStamp>,
-    root: &RootedDirectory,
-) -> Result<(), FixedControlError> {
-    if mode == LegacyNativeScope::ManagedGeneration {
-        current
-            .ok_or_else(invalid)?
-            .recheck(&root.open_readonly_file(b"active.json")?)?;
-    }
-    Ok(())
-}
-fn publish_owned(
-    action: &mut MetadataAction,
-    root_use: &FixedLockedFile,
-    grant: &mut MutationGrant,
-) -> Result<(), FixedControlError> {
-    admission::with_reserved_private_metadata_owned_root(
-        &mut action.metadata,
-        root_use,
-        grant,
-        action.update.effects(),
-        &mut |mutation, grant| {
-            if let Some(len) = action.reset {
-                mutation.reset_stream(len, grant)?;
-            }
-            mutation.publish_control(&action.update, grant)
-        },
-    )?;
-    Ok(())
-}
-impl LegacyNativeWork {
-    #[inline(never)]
-    pub(crate) fn advance(
-        &mut self,
-        grant: &mut MutationGrant,
-        _confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
-    ) -> Result<CandidateReport, FixedControlError> {
-        let job: &mut Job = self.job.as_mut().ok_or_else(invalid)?;
-        let memory = &self.memory;
-        let mode = job.mode;
-        let current = job.current;
-        match &mut self.action {
-            Action::Recover => {
-                if !job
-                    .scope
-                    .recover_publication(job.owner.as_mut(), grant, memory)?
-                {
-                    return Err(invalid());
-                }
-                self.report.mutated_entries = 1;
-            }
-            Action::Complete => {
-                grant.check()?;
-                if !job.owner.as_ref().unwrap().is_current(memory)? {
-                    return Err(invalid());
-                }
-                self.done = true;
-                self.report.pending = false;
-            }
-            Action::Enroll => {
-                let mut apply = |authority: &source::LegacyEnrollmentAuthority<'_>,
-                                 _grant: &mut MutationGrant| {
-                    check_current_facts(mode, current, authority.directory())?;
-                    let _lease = lease(authority.member_directory(), mode)?;
-                    Ok(())
-                };
-                let outcome = if let Some(cap) = job.cohort.as_ref() {
-                    source::with_legacy_enrollment_in_cohort(
-                        &mut job.scope,
-                        cap,
-                        grant,
-                        memory,
-                        &mut apply,
-                    )
-                } else {
-                    source::with_legacy_enrollment_automatic(
-                        &mut job.scope,
-                        job.automatic.as_mut().ok_or_else(invalid)?,
-                        grant,
-                        memory,
-                        &mut apply,
-                    )
-                };
-                match outcome {
-                    Ok((_, owner)) => job.owner = Some(owner),
-                    Err(FixedControlError::Invalid(FixedControlProblem::Busy))
-                        if job.scope.enrollment_pending() => {}
-                    Err(error) => return Err(error),
-                }
-                self.report.mutated_entries = 1;
-            }
-            Action::Association(step) => {
-                self.committed = Some(step.advance(grant)?);
-                self.report.mutated_entries = 1;
-            }
-            Action::Retire => {
-                let (association, _, _) = job.proof.as_ref().ok_or_else(invalid)?;
-                // The owner and full association pin the actual pair. Transition
-                // is durable before any native-cohort intent can be selected.
-                source::begin_legacy_retirement(
-                    &mut job.scope,
-                    job.owner.as_mut().ok_or_else(invalid)?,
-                    association,
-                    grant,
-                    memory,
-                )?;
-                self.report.mutated_entries = 1;
-            }
-            Action::Custody(step) => {
-                let owned = mode == LegacyNativeScope::ManagedGeneration;
-                if owned {
-                    grant.take_entries(step.effects())?;
-                }
-                self.committed = Some(source::with_closed_source(
-                    &mut job.scope,
-                    job.owner.as_ref().ok_or_else(invalid)?,
-                    grant,
-                    memory,
-                    &mut |authority, grant| {
-                        check_current_facts(mode, current, authority.directory())?;
-                        let _lease = lease(authority.member_directory(), mode)?;
-                        if owned {
-                            step.advance_with_owned_root(authority.artifact_use_guard(), grant)
-                        } else {
-                            step.advance(grant)
-                        }
-                    },
-                )?);
-                self.report.mutated_entries = 1;
-            }
-            Action::Metadata(action) => {
-                let action: &mut MetadataAction = action;
-                if job.owner.as_ref().unwrap().closed_version().phase() == LegacyPhase::Removed {
-                    if !job.owner.as_ref().unwrap().is_current(memory)? {
-                        return Err(invalid());
-                    }
-                    let effects = action.update.effects() + usize::from(action.reset.is_some()) * 2;
-                    admission::with_private_metadata(
-                        &mut action.metadata,
-                        grant,
-                        effects,
-                        &mut |mutation, grant| {
-                            if let Some(len) = action.reset {
-                                mutation.reset_stream(len, grant)?;
-                            }
-                            mutation.publish_control(&action.update, grant)
-                        },
-                    )?;
-                } else {
-                    let same_root = action.metadata.origin_scope().root
-                        == job
-                            .owner
-                            .as_ref()
-                            .unwrap()
-                            .closed_version()
-                            .cache_identity();
-                    if same_root {
-                        grant.take_entries(action.update.effects())?;
-                    }
-                    source::with_closed_source(
-                        &mut job.scope,
-                        job.owner.as_ref().unwrap(),
-                        grant,
-                        memory,
-                        &mut |authority, grant| {
-                            check_current_facts(mode, current, authority.directory())?;
-                            let _lease = lease(authority.member_directory(), mode)?;
-                            if same_root {
-                                publish_owned(action, authority.artifact_use_guard(), grant)
-                            } else {
-                                admission::with_private_metadata(
-                                    &mut action.metadata,
-                                    grant,
-                                    action.update.effects(),
-                                    &mut |mutation, grant| {
-                                        mutation.publish_control(&action.update, grant)
-                                    },
-                                )?;
-                                Ok(())
-                            }
-                        },
-                    )?;
-                }
-                self.report.mutated_entries = 1;
-                if action.reset.is_some() {
-                    self.done = true;
-                    self.report.pending = false;
-                }
-            }
-            Action::Leaf(action) => {
-                advance_leaf(job, action, grant, memory, &mut self.report)?;
-            }
-            Action::Root(action) => {
-                advance_root(job, action, grant, memory, &mut self.report)?;
-            }
-            Action::Finish => {
-                source::finish_legacy_retirement(
-                    &mut job.scope,
-                    job.owner.as_mut().unwrap(),
-                    grant,
-                    memory,
-                )?;
-                self.report.mutated_entries = 1;
-            }
-        }
-        Ok(self.report)
-    }
-}
-fn open_cache_under_guard(
-    root: &RootedDirectory,
-    key: &[u8; 64],
-    control: &Control,
-) -> Result<Option<(RootedDirectory, RootedDirectory)>, FixedControlError> {
-    let shard = match root.open_directory(&key[..2]) {
-        Ok(d) => d,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    if Some(shard.identity()) != control.parent {
-        return Err(invalid());
-    }
-    let directory = match shard.open_directory(key) {
-        Ok(d) => d,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    if Some(directory.identity()) != control.directory {
-        return Err(invalid());
-    }
-    Ok(Some((shard, directory)))
-}
-#[inline(never)]
-fn advance_leaf(
-    job: &mut Job,
-    action: &mut LeafAction,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-    report: &mut CandidateReport,
-) -> Result<(), FixedControlError> {
-    let mode = job.mode;
-    let current = job.current;
-    let control = &action.control;
-    let name = &action.name;
-    let key = key_name(control.key);
-    let same_root = action.metadata.origin_scope().root
-        == job
-            .owner
-            .as_ref()
-            .unwrap()
-            .closed_version()
-            .cache_identity();
-    // Reserve the atomic effect unit before admitting the actual source kernel.
-    let effects = action.update.effects() + 5;
-    if same_root {
-        grant.take_entries(effects)?;
-    }
-    source::with_closed_source(
-        &mut job.scope,
-        job.owner.as_ref().unwrap(),
-        grant,
-        memory,
-        &mut |authority, grant| {
-            check_current_facts(mode, current, authority.directory())?;
-            let _lease = lease(authority.member_directory(), mode)?;
-            let cache = if control.index == CACHE {
-                open_cache_under_guard(authority.artifact_directory(), &key, control)?
-            } else {
-                None
-            };
-            let parent = cache
-                .as_ref()
-                .map(|(_, d)| d)
-                .unwrap_or(authority.member_directory());
-            let mutate = |grant: &mut MutationGrant| -> Result<(), FixedControlError> {
-                if let Some(file) = action.file.as_ref() {
-                    let stamp = control.stamp.ok_or_else(invalid)?;
-                    stamp.recheck(file)?;
-                    stamp.recheck(&parent.open_readonly_file(name)?)?;
-                    grant.check_time()?;
-                    parent.unlink_file(name, stamp.identity())?;
-                    parent.sync_namespace()?;
-                } else if (control.index != CACHE || cache.is_some())
-                    && optional_file(parent, name)?.is_some()
-                {
-                    return Err(invalid());
-                }
-                if let Some((shard, directory)) = &cache {
-                    // Empty-only disposal preserves every unrecognized neighbor.
-                    grant.check_time()?;
-                    match shard.remove_empty_directory(&key, directory.identity()) {
-                        Ok(()) => shard.sync_namespace()?,
-                        Err(e) if locks::is_directory_not_empty(&e) => {}
-                        Err(e) => return Err(e.into()),
-                    }
-                }
-                Ok(())
-            };
-            if let Some(invalidation) = action.invalidation.as_mut() {
-                admission::with_scoped_reference_invalidation_owned_root(
-                    invalidation,
-                    authority.artifact_use_guard(),
-                    grant,
-                    0,
-                    &mut |_, _| Ok(()),
-                    &mut |_, grant| {
-                        mutate(grant)?;
-                        admission::with_reserved_private_metadata_owned_root(
-                            &mut action.metadata,
-                            authority.artifact_use_guard(),
-                            grant,
-                            action.update.effects(),
-                            &mut |metadata, grant| metadata.publish_control(&action.update, grant),
-                        )?;
-                        Ok(())
-                    },
-                )?;
-            } else if same_root {
-                mutate(grant)?;
-                admission::with_reserved_private_metadata_owned_root(
-                    &mut action.metadata,
-                    authority.artifact_use_guard(),
-                    grant,
-                    action.update.effects(),
-                    &mut |metadata, grant| metadata.publish_control(&action.update, grant),
-                )?;
-            } else {
-                grant.take_entries(5)?;
-                mutate(grant)?;
-                admission::with_private_metadata(
-                    &mut action.metadata,
-                    grant,
-                    action.update.effects(),
-                    &mut |metadata, grant| metadata.publish_control(&action.update, grant),
-                )?;
-            }
-            Ok(())
-        },
-    )?;
-    report.mutated_entries = 1;
-    if action.file.is_some() {
-        report.reclaimed_entries = 1;
-        report.reclaimed_bytes = control.stamp.ok_or_else(invalid)?.len();
-    }
-    Ok(())
-}
-#[inline(never)]
-fn advance_root(
-    job: &mut Job,
-    action: &mut RootAction,
-    grant: &mut MutationGrant,
-    memory: &CleanupMemory,
-    report: &mut CandidateReport,
-) -> Result<(), FixedControlError> {
-    let mode = job.mode;
-    let current = job.current;
-    let member = job
-        .owner
-        .as_ref()
-        .unwrap()
-        .closed_version()
-        .member_identity();
-    grant.take_entries(action.update.effects() + 12)?;
-    source::with_legacy_root_completion(
-        &mut job.scope,
-        job.owner.as_ref().unwrap(),
-        grant,
-        memory,
-        &mut |authority, grant| {
-            check_current_facts(mode, current, authority.directory())?;
-            let directory = authority
-                .member_parent()
-                .open_directory(authority.member_name())?;
-            if directory.identity() != member {
-                return Err(invalid());
-            }
-            for (index, leaf) in action.controls.iter_mut().enumerate() {
-                if let Some(leaf) = leaf {
-                    leaf.stamp
-                        .recheck(&directory.open_readonly_file(&leaf.name)?)?;
-                    let guard = FixedLockedFile::try_lock(
-                        leaf.file.take().ok_or_else(invalid)?,
-                        LockMode::Exclusive,
-                    )?
-                    .ok_or(FixedControlError::Invalid(FixedControlProblem::Busy))?;
-                    action.held[index] = Some(guard);
-                }
-            }
-            let mut scratch = [0; 4096];
-            let mut count = 0;
-            directory.visit_entries(&mut scratch, &mut |entry| {
-                count += 1;
-                if count > 5 || !action.controls.iter().flatten().any(|c| c.name == entry) {
-                    return Err(std::io::ErrorKind::InvalidData.into());
-                }
-                Ok(())
-            })?;
-            for leaf in action.controls.iter().flatten() {
-                grant.check_time()?;
-                directory.unlink_file(&leaf.name, leaf.stamp.identity())?;
-            }
-            directory.sync_namespace()?;
-            grant.check_time()?;
-            authority
-                .member_parent()
-                .remove_empty_directory(authority.member_name(), member)?;
-            authority.member_parent().sync_namespace()?;
-            admission::with_reserved_private_metadata_owned_root(
-                &mut action.metadata,
-                authority.artifact_use_guard().ok_or_else(invalid)?,
-                grant,
-                action.update.effects(),
-                &mut |metadata, grant| metadata.publish_control(&action.update, grant),
-            )?;
-            Ok(())
-        },
-    )?;
-    report.mutated_entries = 1;
-    report.reclaimed_entries = 1;
-    Ok(())
-}
-/// ACK and disposal are deliberately outside both execution and role permits.
-pub(crate) fn finish_work(
-    work: &mut LegacyNativeWork,
-    state: &mut LegacyNativePreparationState,
-) -> Result<(), FixedControlError> {
-    if matches!(work.action, Action::Association(_)) {
-        if let Some(committed) = work.committed.take() {
-            stream::finish_association_source_step(&mut state.association, committed)?;
-        }
-    } else {
-        let _ = work.committed.take();
-    }
-    let mut job = work.job.take().ok_or_else(invalid)?;
-    if matches!(work.action, Action::Recover) && job.owner.is_none() {
-        let version = source::observe_legacy_source_version(&mut job.scope, &work.memory)?
-            .ok_or_else(invalid)?;
-        job.owner = Some(source::reopen_legacy_source_owner(
-            &mut job.scope,
-            &version,
-            &work.memory,
-        )?);
-    }
-    if matches!(work.action, Action::Retire)
-        || (matches!(work.action, Action::Recover)
-            && job.owner.as_ref().is_some_and(|owner| {
-                matches!(
-                    owner.closed_version().phase(),
-                    LegacyPhase::Retiring | LegacyPhase::Removed
-                )
-            }))
-    {
-        drop(job.proof.take());
-        state.association.clear();
-    }
-    if work.done {
-        state.association.clear();
-        drop(job);
-    } else {
-        state.job = Some(job);
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests;

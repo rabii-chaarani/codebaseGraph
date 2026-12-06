@@ -6,7 +6,7 @@ use {
 
 mod enrollment;
 mod prepare;
-mod source;
+pub(in super::super::super) mod source;
 
 pub(super) use prepare::prepare;
 

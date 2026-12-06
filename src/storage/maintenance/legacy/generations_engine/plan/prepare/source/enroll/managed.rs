@@ -1,6 +1,6 @@
 use super::{FixedControlError, Job};
-use crate::storage::layout::managed::current::read_current;
 use crate::storage::locks::{path_identity, RootedDirectory};
+use crate::storage::maintenance::legacy::generations_engine::member::current::read_active;
 use {
     crate::storage::maintenance::legacy::generations_engine::invalid,
     crate::storage::maintenance::legacy::generations_engine::managed_runs_empty,
@@ -11,7 +11,7 @@ pub(super) fn ready(job: &mut Job) -> Result<bool, FixedControlError> {
         &job.storage,
         path_identity(&job.storage).map_err(|_| invalid())?,
     )?;
-    let (current, len, stamp) = read_current(&root).map_err(|_| invalid())?;
+    let (current, len, stamp) = read_active(&root)?;
     if !managed_runs_empty(&root)? {
         return Ok(false);
     }

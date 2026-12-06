@@ -4,7 +4,7 @@ use crate::storage::maintenance::collection::budget::CleanupMemory;
 use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
 
 mod active;
-mod authority;
+pub(super) mod authority;
 mod discovery;
 mod site;
 

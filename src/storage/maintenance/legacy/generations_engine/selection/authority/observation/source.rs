@@ -1,7 +1,8 @@
 use super::{ActiveSource, MemoryBox, ObservedScope, PreparedLegacyScope, Search, Site};
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance::legacy::bootstrap::observe_legacy_source_version;
-use crate::storage::maintenance::legacy::generations_engine::scope_box;
+pub(in crate::storage::maintenance::legacy::generations_engine) mod scope;
+use scope::scope_box;
 
 pub(super) fn observe(
     search: &Search<'_>,

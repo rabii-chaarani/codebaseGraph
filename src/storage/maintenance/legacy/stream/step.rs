@@ -2,7 +2,7 @@ pub(super) mod action;
 pub(super) mod metadata;
 pub(super) mod owned;
 mod prepare;
-mod result;
+pub(in crate::storage::maintenance::legacy) mod result;
 
 pub(crate) use action::LegacyStreamAction;
 pub(crate) use metadata::prepare_legacy_stream_step;

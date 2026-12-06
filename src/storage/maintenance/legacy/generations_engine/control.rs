@@ -5,6 +5,7 @@ use crate::storage::maintenance::legacy::stream::CURSOR_BYTES;
 
 pub(super) mod codec;
 pub(super) mod prepare;
+pub(super) mod update;
 
 const MAGIC: &[u8; 8] = b"CGLGEN01";
 const BYTES: usize = 2048;

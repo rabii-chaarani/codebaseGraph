@@ -1,10 +1,10 @@
 use super::{observe::ObservedLeaf, BoundJob, WorkResult};
+use crate::storage::maintenance::legacy::generations_engine::control::update::after_leaf_unlink;
 use crate::storage::maintenance::legacy::generations_engine::{
     boxed, LeafAction, LegacyNativeWork,
 };
 
 mod invalidation;
-mod next;
 pub(in super::super) mod proof;
 
 pub(super) fn prepare(bound: BoundJob<'_, '_>, mut observation: ObservedLeaf) -> WorkResult {
@@ -14,7 +14,7 @@ pub(super) fn prepare(bound: BoundJob<'_, '_>, mut observation: ObservedLeaf) ->
         &bound.verified.control,
         observation.file.as_mut(),
     )?;
-    let update = next::update(&bound)?;
+    let update = after_leaf_unlink(&bound.metadata, &bound.verified.control, memory)?;
     let invalidation = invalidation::prepare(&bound)?;
     let action = LeafAction {
         metadata: bound.metadata,
