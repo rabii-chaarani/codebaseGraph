@@ -280,6 +280,72 @@ fn dc_native_catalog_rejects_nonbuiltin_type_duplicate_table_and_bad_suffix() {
     suffix[end - 8..end].copy_from_slice(&1u64.to_le_bytes());
     assert!(trace_native_catalog43(suffix.as_slice(), &memory, &mut |_| Ok(())).is_err());
 }
+
+fn catalog_with_index(entry_name: &str, index_name: &str) -> Vec<u8> {
+    let mut catalog = catalog_fixture();
+    // The fixture ends with six empty sets, starting with the index set.
+    let set = catalog.len() - 6 * 16;
+    let mut index = Vec::new();
+    put64(&mut index, 1);
+    put64(&mut index, 1);
+    index.push(42);
+    put_text(&mut index, entry_name);
+    put64(&mut index, 0);
+    index.push(0);
+    put_text(&mut index, "HASH");
+    put64(&mut index, 12);
+    put_text(&mut index, index_name);
+    put64(&mut index, 1);
+    put32(&mut index, 0);
+    put64(&mut index, 0);
+    drop(catalog.splice(set..set + 16, index));
+    catalog
+}
+
+#[test]
+fn dc_native_catalog_index_binds_table_property_and_names() {
+    let memory = CleanupMemory::new(1024 * 1024).unwrap();
+    let catalog = catalog_with_index("12_pk_Table12_id", "pk_Table12_id");
+    let bytes = wrap_catalog(&catalog, &[]);
+    let mut indexes = 0;
+    let facts = trace_native_catalog43(bytes.as_slice(), &memory, &mut |event| {
+        if let NativeCatalogEvent::Index {
+            entry,
+            table,
+            property,
+            name,
+            kind,
+        } = event
+        {
+            assert_eq!((entry, table, property), (0, 12, 0));
+            assert_eq!(
+                &bytes[name.start as usize..name.end as usize],
+                b"pk_Table12_id"
+            );
+            assert_eq!(&bytes[kind.start as usize..kind.end as usize], b"HASH");
+            indexes += 1;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(indexes, 1);
+    assert_eq!(facts.indexes, 1);
+
+    for (entry, name, tag) in [
+        ("12_pk_Table12_id", "pk_Table21_id", 84),
+        ("21_pk_Table12_id", "pk_Table12_id", 85),
+    ] {
+        let bytes = wrap_catalog(&catalog_with_index(entry, name), &[]);
+        assert!(matches!(
+            trace_native_catalog43(bytes.as_slice(), &memory, &mut |event| {
+                assert!(!matches!(event, NativeCatalogEvent::Index { .. }));
+                Ok(())
+            }),
+            Err(NativeUnknown::UnsupportedField { tag: failure, .. }) if failure == tag
+        ));
+    }
+}
+
 fn metadata_descriptor(bytes: &mut Vec<u8>, values: u64, tag: u8) {
     put32(bytes, u32::MAX);
     put32(bytes, 0);
