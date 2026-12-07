@@ -643,3 +643,20 @@ fn canonical_live_producer_is_nonblocking_and_preparation_does_not_spend_grant()
     )
     .is_ok());
 }
+
+#[test]
+fn canonical_ready_rejects_worker_state_that_appears_after_preparation() {
+    let f = Fixture::new();
+    let mut prepared = f.prepared();
+    let before = f.epoch().counter();
+    fs::write(f.layout.worker_state_path(), b"new worker state").unwrap();
+    let result = with_prepared_canonical(
+        &mut prepared,
+        &mut MutationGrant::start(),
+        0,
+        &mut |_, _| panic!("worker state appeared before effects"),
+    );
+    assert!(result.is_err());
+    assert_eq!(f.epoch().counter(), before);
+    f.unlocked();
+}
