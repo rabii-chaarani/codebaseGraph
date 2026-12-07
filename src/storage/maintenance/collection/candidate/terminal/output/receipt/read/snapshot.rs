@@ -1,7 +1,7 @@
 mod split;
 use super::super as receipt;
 use super::{Receipt, Snapshot};
-use crate::storage::locks;
+use crate::storage::locks::created_file_nonce;
 use crate::storage::maintenance::collection::candidate::terminal::output::context::Context;
 use crate::storage::maintenance::collection::candidate::terminal::scope::workspace_scope_matches;
 use crate::storage::maintenance::collection::candidate::{io, CandidateError, CandidateReport};
@@ -22,7 +22,7 @@ impl Receipt {
                 }
             };
         let expected_nonce = receipt::nonce(&origin);
-        if locks::created_file_nonce(&self.file).map_err(io)? != Some(expected_nonce) {
+        if created_file_nonce(&self.file).map_err(io)? != Some(expected_nonce) {
             report.unknown = true;
             return Ok(None);
         }

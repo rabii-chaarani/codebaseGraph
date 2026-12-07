@@ -2,7 +2,7 @@ mod allocate;
 mod wire;
 
 use super::super::CandidateError;
-use super::{locks, PreparedGenerationCompletion};
+use super::{FileIdentity, PreparedGenerationCompletion};
 use crate::storage::maintenance::collection::budget::CleanupMemory;
 use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
 use crate::storage::maintenance::lifecycle::controls::CommitFact;
@@ -10,8 +10,8 @@ use crate::storage::maintenance::MaintenanceCursor;
 pub(crate) fn prepare_generation_completion(
     scope: &RootOriginBinding,
     before: CommitFact,
-    managed: locks::FileIdentity,
-    removed: locks::FileIdentity,
+    managed: FileIdentity,
+    removed: FileIdentity,
     cohort_digest: [u8; 32],
     cursor: &MaintenanceCursor,
     memory: &CleanupMemory,

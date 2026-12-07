@@ -1,10 +1,10 @@
-use super::{locks, MaintenanceCursor};
+use super::{FileIdentity, MaintenanceCursor};
 
 pub(super) const SIZE: usize = 72 + crate::storage::maintenance::CURSOR_BYTES;
 
 pub(super) fn encode(
-    managed: locks::FileIdentity,
-    removed: locks::FileIdentity,
+    managed: FileIdentity,
+    removed: FileIdentity,
     cohort_digest: [u8; 32],
     cursor: &MaintenanceCursor,
 ) -> [u8; SIZE] {

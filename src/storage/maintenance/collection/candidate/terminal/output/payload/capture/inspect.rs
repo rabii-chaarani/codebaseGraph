@@ -1,7 +1,7 @@
 mod digest;
 
 use super::super::Facts;
-use crate::storage::locks;
+use crate::storage::locks::created_file_nonce;
 use crate::storage::locks::{FixedControlKind, FixedFileStamp};
 use crate::storage::maintenance::collection::candidate::{admission, io, CandidateError};
 use crate::storage::maintenance::lifecycle::origin::WorkspaceOriginFacts;
@@ -25,7 +25,7 @@ pub(super) fn payload_facts(
     };
     let stamp = FixedFileStamp::capture(file, kind).map_err(admission)?;
     if stamp.identity() != origin.binding.output
-        || locks::created_file_nonce(file).map_err(io)? != Some(origin.binding.operation)
+        || created_file_nonce(file).map_err(io)? != Some(origin.binding.operation)
     {
         return Ok(None);
     }

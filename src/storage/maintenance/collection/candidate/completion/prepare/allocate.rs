@@ -1,5 +1,5 @@
 use super::super::super::admission;
-use super::{locks, CandidateError, CleanupMemory, PreparedGenerationCompletion};
+use super::{CandidateError, CleanupMemory, FileIdentity, PreparedGenerationCompletion};
 use crate::storage::maintenance::collection::budget::MemoryBox;
 use crate::storage::maintenance::lifecycle::admission::{
     prepare_metadata_control, PreparedControlUpdate, RootOriginBinding,
@@ -7,8 +7,8 @@ use crate::storage::maintenance::lifecycle::admission::{
 use crate::storage::maintenance::lifecycle::controls::CommitFact;
 
 pub(super) fn completion(
-    managed: locks::FileIdentity,
-    removed: locks::FileIdentity,
+    managed: FileIdentity,
+    removed: FileIdentity,
     cohort_digest: [u8; 32],
     update: PreparedControlUpdate,
     memory: &CleanupMemory,

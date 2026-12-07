@@ -1,7 +1,7 @@
 mod origin;
 
 use super::super::receipt::nonce;
-use crate::storage::locks;
+use crate::storage::locks::created_file_nonce;
 use crate::storage::maintenance::collection::candidate::terminal::output::selection::Search;
 use crate::storage::maintenance::collection::candidate::terminal::scope::workspace_scope_matches;
 use crate::storage::maintenance::collection::candidate::CandidateReport;
@@ -18,7 +18,7 @@ impl Search<'_, '_> {
         let Some((file, fact)) = self.read_origin(entry) else {
             return Ok(false);
         };
-        if locks::created_file_nonce(&file)? != Some(nonce(&fact)) {
+        if created_file_nonce(&file)? != Some(nonce(&fact)) {
             report.unknown = true;
             return Ok(false);
         }
