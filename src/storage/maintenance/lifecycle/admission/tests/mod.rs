@@ -660,3 +660,24 @@ fn canonical_ready_rejects_worker_state_that_appears_after_preparation() {
     assert_eq!(f.epoch().counter(), before);
     f.unlocked();
 }
+
+#[test]
+fn legacy_confirmation_checkpoint_rejects_unflagged_cache_identity() {
+    use sha2::{Digest, Sha256};
+    let f = Fixture::new();
+    let facts = capture_legacy_confirmation_source(&f.target, &f.memory).unwrap();
+    assert!(facts.caches[0].is_none());
+    let mut encoded = [0; 512];
+    facts.encode_checkpoint(&mut encoded);
+    assert_eq!(
+        LegacyConfirmationSource::decode_checkpoint(&encoded).unwrap(),
+        facts
+    );
+    encoded[176] = 17;
+    let digest = Sha256::digest(&encoded[..480]);
+    encoded[480..].copy_from_slice(&digest);
+    assert!(matches!(
+        LegacyConfirmationSource::decode_checkpoint(&encoded),
+        Err(AdmissionError::Invalid(Problem::InvalidRecord))
+    ));
+}
