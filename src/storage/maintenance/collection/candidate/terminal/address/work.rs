@@ -7,7 +7,7 @@ pub(in crate::storage::maintenance::collection::candidate) fn terminal_work_addr
     target: &MaintenanceTarget,
 ) -> Option<CursorAddress> {
     let root = match work {
-        Work::Terminal(work) => work.ready.root(),
+        Work::Terminal(work) => work.root(),
         Work::WorkspaceRoot { removal, .. } => removal.root(),
         _ => return None,
     };

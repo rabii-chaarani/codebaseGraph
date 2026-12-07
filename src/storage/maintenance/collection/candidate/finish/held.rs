@@ -11,7 +11,7 @@ pub(super) fn release(selected: &mut Work) {
             let _observed_own_transition = post_rename.take();
             drop(held_file.take());
         }
-        Work::Terminal(work) => drop(work.held_payload.take()),
+        Work::Terminal(work) => work.release_payload(),
         _ => {}
     }
 }

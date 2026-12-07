@@ -1,7 +1,7 @@
 mod decode;
 
 use super::super::super::key::lower_hex;
-use super::super::super::workspace_scope_matches;
+use super::super::scope::workspace_scope_matches;
 use super::{CleanupMemory, FileIdentity, RootedDirectory, WorkspaceOriginScope};
 
 pub(super) fn address(name: &[u8]) -> bool {
