@@ -283,3 +283,53 @@ fn terminal_receipt_selection_reaches_late_directory_after_child_receipt_veto() 
     );
     assert!(parent_path.is_dir());
 }
+
+#[test]
+fn candidate_control_rejects_retirement_leaf_from_another_scope() {
+    use crate::storage::maintenance::collection::journal::{RetirementLeaf, RetirementStage};
+    use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
+    use crate::storage::maintenance::MaintenanceCursor;
+
+    let id = locks::FileIdentity::from_fixed_words(7, 11);
+    let scope = RootOriginBinding {
+        root: id,
+        coordination: id,
+        cohort: id,
+        publication_binding: id,
+        incarnation: [8; 32],
+    };
+    let leaf = RetirementLeaf {
+        stage: RetirementStage::AppendIntent,
+        source_epoch: 91,
+        stage_generation: 0,
+        stream_offset: 0,
+        key: [0xab; 32],
+        directory: id,
+        payload: id,
+        receipt: id,
+        scope: RootOriginBinding {
+            cohort: locks::FileIdentity::from_fixed_words(9, 13),
+            ..scope
+        },
+        operation: [9; 32],
+        byte_len: 10,
+        digest: [17; 32],
+        directory_created: true,
+        receipt_digest: [19; 32],
+        source_kind: 0,
+        source_name: [0; 134],
+    };
+    let control = Control {
+        leaf: Some(leaf),
+        cursor: MaintenanceCursor::new(scope.incarnation),
+    };
+    let encoded = control.encode();
+    assert!(matches!(
+        idle_control_cursor(&encoded, leaf.scope),
+        Ok(None)
+    ));
+    assert!(matches!(
+        idle_control_cursor(&encoded, scope),
+        Err(CandidateError::Stale)
+    ));
+}
