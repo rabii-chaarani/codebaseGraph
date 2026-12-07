@@ -45,3 +45,26 @@ fn backup_names_do_not_supply_origin_or_guess_other_formats() {
         assert!(BackupAddress::parse(name.as_bytes()).is_none(), "{name}");
     }
 }
+
+#[test]
+fn backup_payload_digest_rejects_another_payload_of_the_same_size() {
+    let id = crate::storage::layout::generation::managed_generation_id();
+    let path = std::env::temp_dir().join(format!("backup-payload-{id}"));
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .unwrap();
+    std::fs::write(&path, b"original").unwrap();
+    let digest = Sha256::digest(b"original").into();
+    assert!(verify_digest(&file, 8, digest, &|| false).is_ok());
+    std::fs::write(&path, b"replaced").unwrap();
+    let outcome = verify_digest(&file, 8, digest, &|| false);
+    drop(file);
+    std::fs::remove_file(path).unwrap();
+    assert!(matches!(
+        outcome,
+        Err(FixedControlError::Invalid(FixedControlProblem::Changed))
+    ));
+}

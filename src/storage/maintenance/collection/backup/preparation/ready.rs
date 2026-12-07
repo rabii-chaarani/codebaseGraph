@@ -8,9 +8,10 @@ use crate::storage::maintenance::lifecycle::controls::RecoveryStep;
 mod canonical;
 mod metadata;
 
-pub(super) struct Handles {
-    pub(super) canonical: MemoryBox<PreparedCanonical>,
-    pub(super) metadata: MemoryBox<PreparedPrivateMetadata>,
+pub(in crate::storage::maintenance::collection::backup) struct Handles {
+    pub(in crate::storage::maintenance::collection::backup) canonical: MemoryBox<PreparedCanonical>,
+    pub(in crate::storage::maintenance::collection::backup) metadata:
+        MemoryBox<PreparedPrivateMetadata>,
 }
 
 #[inline(never)]
