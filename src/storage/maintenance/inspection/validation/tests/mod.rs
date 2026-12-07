@@ -805,3 +805,19 @@ fn dc_validation_sparse_lookup_work_and_forced_collision_probe() {
         .insert("map-only-extra".into(), "N".into());
     assert!(!joined(&extra, 1, true));
 }
+
+#[test]
+fn dc_validation_artifact_schema_rejects_duplicate_format_version() {
+    let memory = CleanupMemory::new(65536).unwrap();
+    let wire = envelope(&partition(vec![node("n1", "Function")], vec![]));
+    let mut ignore = |_| Ok(());
+    assert!(scan_artifact(wire.as_slice(), &memory, &mut ignore).is_ok());
+    let wire = String::from_utf8(wire).unwrap();
+    let body = wire.strip_prefix('{').unwrap();
+    let duplicate = format!(r#"{{"format_version":2,{body}"#);
+    assert_ne!(duplicate, wire);
+    assert!(matches!(
+        scan_artifact(duplicate.as_bytes(), &memory, &mut ignore),
+        Err(ValidationIssue::NonProducer)
+    ));
+}
