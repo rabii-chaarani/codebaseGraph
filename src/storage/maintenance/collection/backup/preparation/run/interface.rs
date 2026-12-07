@@ -3,7 +3,8 @@ use crate::storage::maintenance::collection::backup::{
     ReferenceDomain, ReferenceEpoch,
 };
 
-use super::{run, Outcome, Request};
+use super::super::{Outcome, Request};
+use super::run;
 
 /// Prepare source association and checksums before entering the mutation permit.
 /// The record is recoverable intent, never an origin receipt for old bytes.
@@ -17,7 +18,7 @@ pub(crate) fn prepare_work(
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
 ) -> Outcome {
-    run::run(
+    run(
         &Request {
             target,
             domain,

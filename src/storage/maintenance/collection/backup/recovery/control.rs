@@ -1,3 +1,4 @@
+mod address;
 mod publish;
 mod reset;
 mod wire;

@@ -1,12 +1,12 @@
-use crate::storage::maintenance::collection::backup::{BackupWork, FixedControlError, MemoryBox};
-
-mod interface;
-mod ready;
+mod outcome;
+pub(super) mod ready;
 mod request;
+mod restore;
 mod run;
 mod selection;
+mod state;
 
-pub(crate) use interface::prepare_work;
 use request::Request;
+pub(crate) use run::prepare_work;
 
-type Outcome = Result<Option<MemoryBox<BackupWork>>, FixedControlError>;
+use outcome::Outcome;
