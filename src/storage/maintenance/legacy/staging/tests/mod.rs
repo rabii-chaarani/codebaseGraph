@@ -269,3 +269,33 @@ fn dc_staging_wire_keeps_canonical_chunk_and_reserved_association_bytes() {
         Err(StagingIssue::Unknown)
     ));
 }
+
+#[test]
+fn dc_staging_projection_rejects_the_other_connector_role() {
+    let fixture = crate::storage::maintenance::lifecycle::admission::tests::Fixture::new();
+    let directory = fixture.target.state_root.join("native-staging");
+    std::fs::create_dir(&directory).unwrap();
+    let path = directory.as_path();
+    let name = "from_contains__repository__contains.csv";
+    let bytes = |role| {
+        format!("from_id,to_id,role\r\nRepository:0123456789abcdef0123,edge:0123456789abcdef0123,{role}\r\n")
+    };
+    let root =
+        RootedDirectory::open_readonly_root(path, locks::path_identity(path).unwrap()).unwrap();
+    let memory = CleanupMemory::new(1024 * 1024).unwrap();
+    std::fs::write(path.join(name), bytes("source")).unwrap();
+    let mut good = StagingProjection::new(&root, name.as_bytes(), [7; 32], &memory).unwrap();
+    assert!(good
+        .advance(&root, &memory, &|| false)
+        .unwrap()
+        .unwrap()
+        .rows[0]
+        .is_some());
+    drop(good);
+    std::fs::write(path.join(name), bytes("target")).unwrap();
+    let mut wrong = StagingProjection::new(&root, name.as_bytes(), [7; 32], &memory).unwrap();
+    assert!(matches!(
+        wrong.advance(&root, &memory, &|| false),
+        Err(StagingIssue::Unknown)
+    ));
+}
