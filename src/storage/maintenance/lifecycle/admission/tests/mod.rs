@@ -5,8 +5,8 @@ fn private_metadata_owner_keeps_preparation_images_in_charged_boxes() {
     assert!(std::mem::size_of::<super::PreparedPrivateMetadata>() <= 2048);
     let _boxed_fields = |value: &super::PreparedPrivateMetadata| {
         let _: &super::MemoryBox<super::FixedControlScratch> = &value.scratch;
-        let _: &super::MemoryBox<super::PreparedEpoch> = &value._epoch;
-        let _: &super::MemoryBox<super::BoundConfiguration> = &value._binding;
+        let _: &super::MemoryBox<super::PreparedEpoch> = &value._retained._epoch;
+        let _: &super::MemoryBox<super::BoundConfiguration> = &value._retained._binding;
     };
 }
 use super::*;
@@ -680,4 +680,25 @@ fn legacy_confirmation_checkpoint_rejects_unflagged_cache_identity() {
         LegacyConfirmationSource::decode_checkpoint(&encoded),
         Err(AdmissionError::Invalid(Problem::InvalidRecord))
     ));
+}
+
+#[test]
+fn private_metadata_does_not_overwrite_a_different_partial_prefix() {
+    let f = Fixture::new();
+    let path = f.layout.artifacts_root().join(".publication.stream");
+    let original = [8; 39];
+    fs::write(&path, original).unwrap();
+    let origin = f.prepared().origin_scope();
+    let mut prepared = prepare_private_metadata(&f.target, &origin, &f.memory).unwrap();
+    let result = with_private_metadata(
+        &mut prepared,
+        &mut MutationGrant::start(),
+        3,
+        &mut |mutation, grant| mutation.append_frame(0, &[7; 512], grant),
+    );
+    assert!(matches!(
+        result,
+        Err(AdmissionError::Invalid(Problem::Changed))
+    ));
+    assert_eq!(fs::read(path).unwrap(), original);
 }

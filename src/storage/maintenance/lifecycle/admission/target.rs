@@ -1,3 +1,7 @@
+mod observe;
+
+pub(crate) use observe::observe_maintenance_binding;
+
 mod duplicate;
 mod prepare;
 mod recheck;
