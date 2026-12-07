@@ -1,5 +1,5 @@
 use crate::error::NativeError;
-use crate::storage::maintenance_ownership::DatabaseUseLease;
+use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
 use lbug::{Connection, Database, SystemConfig};
 use std::{
     ops::Deref,

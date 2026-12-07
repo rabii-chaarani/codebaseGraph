@@ -102,7 +102,7 @@ impl CodebaseGraphApi<ApiCore> {
                 std::sync::Arc<crate::coordinator::ExecutionDispatcher>,
             >,
         >,
-        unavailable: Option<crate::storage::maintenance_scheduler::DriverError>,
+        unavailable: Option<crate::storage::maintenance::collection::scheduler::DriverError>,
     ) -> (Self, Option<RefreshRuntime>) {
         let runtime = refresh.map(|config| {
             start_refresh_service_with_maintenance(

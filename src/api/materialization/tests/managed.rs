@@ -172,7 +172,7 @@ fn managed_native_postreconcile_active_change_remains_primary() {
 #[test]
 fn bounded_measurement_counts_actual_native_graph_and_active_cache_without_following_foreign_link()
 {
-    use crate::storage::maintenance_budget::CleanupMemory;
+    use crate::storage::maintenance::collection::budget::CleanupMemory;
     let (root, options, _) = committed_artifact_fixture(true);
     let outside = unique_temp_dir("measure-outside");
     fs::create_dir_all(&outside).unwrap();

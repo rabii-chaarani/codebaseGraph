@@ -310,11 +310,13 @@ fn artifact_cleanup_rejects_symlinked_entries() {
 
 #[test]
 fn dc_s3_artifact_producing_guard_covers_write_reuse_replace_and_failure() {
-    use crate::storage::layout::{create_fresh_reference_root, ManagedLayout};
+    use crate::storage::layout::{create_fresh_reference_root, managed::ManagedLayout};
     use crate::storage::locks::{open_locked, LockMode};
-    use crate::storage::maintenance_ownership::{
-        initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation,
-        ReferenceDomain,
+    use {
+        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
+        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
+        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
     };
     let root = unique_temp_dir("cleanup-s3-real-artifact-epoch");
     fs::create_dir_all(&root).unwrap();

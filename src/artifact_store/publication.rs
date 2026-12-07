@@ -41,7 +41,9 @@ impl ArtifactStore {
         // Hold actual root/use and reference activity through every producer
         // write, publication, equality check and exact-created-leaf cleanup.
         let mutation =
-            crate::storage::maintenance_ownership::ReferenceMutation::begin_producing(&self.root)?;
+            crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_producing(
+                &self.root,
+            )?;
         partition
             .validate_raw_rows()
             .map_err(NativeError::InvalidInput)?;
@@ -51,8 +53,11 @@ impl ArtifactStore {
                 partition.entry.path
             )));
         }
-        use crate::storage::maintenance_controls::try_begin_root_publication;
-        use crate::storage::maintenance_origin::{OriginWriter, ORIGIN_NAME};
+        use crate::storage::maintenance::lifecycle::controls::try_begin_root_publication;
+        use {
+            crate::storage::maintenance::lifecycle::origin::OriginWriter,
+            crate::storage::maintenance::lifecycle::origin::ORIGIN_NAME,
+        };
         let root = RootedDirectory::open(&self.root, path_identity(&self.root)?)?;
         let mut capability =
             trace_origin_result!("capability", mutation.artifact_root_producer_capability())
@@ -210,7 +215,7 @@ impl ArtifactStore {
                             let Some(lease) = publication.as_ref() else {
                                 return Err(error.into());
                             };
-                            if !crate::storage::maintenance_origin::observe_published_origin_without_payload(
+                            if !crate::storage::maintenance::lifecycle::origin::observe_published_origin_without_payload(
                                 lease, &root, &directory, key_bytes,
                             )? {
                                 return Err(error.into());
@@ -343,7 +348,7 @@ fn verify_created_shape(
         let expected = if name == ENVELOPE_FILE_NAME.as_bytes() {
             found_payload = true;
             Some(payload)
-        } else if name == crate::storage::maintenance_origin::ORIGIN_NAME {
+        } else if name == crate::storage::maintenance::lifecycle::origin::ORIGIN_NAME {
             found_receipt = true;
             receipt
         } else {
@@ -378,7 +383,10 @@ fn cleanup_created(
 ) {
     let _ = temp.unlink_file(ENVELOPE_FILE_NAME.as_bytes(), payload);
     if let Some(receipt) = receipt {
-        let _ = temp.unlink_file(crate::storage::maintenance_origin::ORIGIN_NAME, receipt);
+        let _ = temp.unlink_file(
+            crate::storage::maintenance::lifecycle::origin::ORIGIN_NAME,
+            receipt,
+        );
     }
     let _ = temp.sync_namespace();
     let _ = root.remove_empty_directory(name, temp.identity());

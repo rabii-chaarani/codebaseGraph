@@ -29,7 +29,7 @@ impl RefreshState {
             .clone();
         if let Some(maintenance) = maintenance {
             maintenance.request(
-                crate::storage::maintenance_scheduler::Trigger::Completion,
+                crate::storage::maintenance::collection::scheduler::Trigger::Completion,
                 false,
             );
         }

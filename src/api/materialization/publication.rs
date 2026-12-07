@@ -8,7 +8,7 @@ use super::validation::validate_candidate_bundle;
 use crate::api::context::RepositoryIdentity;
 use crate::protocol::{NativeSyntaxMaterializationRequest, NativeSyntaxMaterializationResponse};
 use crate::storage::direct::DirectWriteSession;
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::managed::{ManagedReadSnapshot, ManagedStore, ManagedWriteSession};
 use crate::storage::run_workspace::{RunPhase, RunWorkspace};
 #[cfg(test)]
@@ -24,7 +24,7 @@ pub(super) fn finalize_materialization(
     // Finalization occurs after the public pipeline's guard is released.
     // The execution/session and scoped run remain active through all effects.
     let _reference_mutation =
-        crate::storage::maintenance_ownership::ReferenceMutation::begin_existing(
+        crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_existing(
             execution.artifact_root(),
         )
         .map_err(|error| error.to_string())?;
@@ -270,7 +270,7 @@ fn publish_managed(
             published: &published_generation,
         };
         if let Err(error) =
-            crate::storage::maintenance_generations::seal_verified_generation(&verified)
+            crate::storage::maintenance::lifecycle::generations::seal_verified_generation(&verified)
         {
             janitor.record_generation_disposition_failure(error);
         }

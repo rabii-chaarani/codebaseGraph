@@ -4,7 +4,9 @@ use super::report::{append_cleanup_error, append_cleanup_errors};
 use crate::api::contracts::RepoSelector;
 use crate::protocol::NativeManifest;
 use crate::storage::direct::{DirectStore, DirectWriteSession};
-use crate::storage::layout::{DirectLayout, RepositoryLayout, DIRECT_DB_SIDECAR_SUFFIXES};
+use crate::storage::layout::{
+    direct::DirectLayout, sidecars::DIRECT_DB_SIDECAR_SUFFIXES, RepositoryLayout,
+};
 use crate::storage::managed::{GraphStorage, ManagedStore, ManagedWriteSession, StorageMode};
 use crate::storage::run_workspace::{RunPhase, RunWorkspace};
 use std::fs;
@@ -211,7 +213,7 @@ pub(super) fn prepare_storage_execution(
                 None
             };
             let reference_domain =
-                crate::storage::maintenance_ownership::ReferenceDomain::direct(&layout)
+                crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::direct(&layout)
                     .map_err(|error| error.to_string())?;
             let mut workspace = RunWorkspace::create_scoped(
                 RepositoryLayout::new(&runtime.state_dir)

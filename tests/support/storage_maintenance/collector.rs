@@ -8,9 +8,9 @@ use crate::api::{
 };
 use crate::coordinator::ExecutionDispatcher;
 use crate::protocol::{MaintenanceSummary, NativeManifest, NativeSyntaxMaterializationResponse};
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
 use crate::storage::maintenance::{start_controller, MAINTENANCE_MEMORY_BYTES};
-use crate::storage::maintenance_budget::CleanupMemory;
 use crate::storage::managed::ManagedStore;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -596,7 +596,7 @@ fn drain(root: &FixtureRoot) {
 
 #[test]
 fn dc_s5_empty_terminal_workspace_removal_fits_actual_grants() {
-    use crate::storage::maintenance_ownership::ReferenceDomain;
+    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
     use crate::storage::run_workspace::RunWorkspace;
     let root = FixtureRoot::new();
     root.write_revision(0);
@@ -620,17 +620,23 @@ fn dc_s5_empty_terminal_workspace_removal_fits_actual_grants() {
 
 #[test]
 fn dc_s5_terminal_absent_barrier_rejects_appeared_entries_under_real_dispatcher() {
-    use crate::storage::maintenance_admission::{prepare_target_binding, PreparedTargetBinding};
-    use crate::storage::maintenance_budget::MemoryBox;
-    use crate::storage::maintenance_controls::{
-        prepare_terminal_workspace_boxed, with_terminal_workspace,
-    };
-    use crate::storage::maintenance_ownership::ReferenceDomain;
-    use crate::storage::maintenance_scheduler::{
-        with_claimed_legacy_confirmation, AttemptOutcome, TargetBinding,
-    };
+    use crate::storage::maintenance::collection::budget::MemoryBox;
+    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
     use std::cell::RefCell;
     use std::sync::atomic::AtomicBool;
+    use {
+        crate::storage::maintenance::collection::scheduler::with_claimed_legacy_confirmation,
+        crate::storage::maintenance::collection::scheduler::AttemptOutcome,
+        crate::storage::maintenance::collection::scheduler::TargetBinding,
+    };
+    use {
+        crate::storage::maintenance::lifecycle::admission::prepare_target_binding,
+        crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
+    };
+    use {
+        crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed,
+        crate::storage::maintenance::lifecycle::controls::with_terminal_workspace,
+    };
 
     let root = FixtureRoot::new();
     root.write_revision(0);
@@ -902,11 +908,13 @@ fn dc_s5_publication_durability_failure_retains_real_evidence_and_recovers_witho
     let recovery = store.recover_for_read().unwrap();
     assert_eq!(recovery.recovery.publishing_recovered, 1);
     assert!(recovery.janitor.first_issue.is_none(), "{recovery:?}");
-    let domain = crate::storage::maintenance_ownership::ReferenceDomain::managed(&layout).unwrap();
+    let domain =
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(&layout)
+            .unwrap();
     let memory = CleanupMemory::new(MAINTENANCE_MEMORY_BYTES).unwrap();
     for run in &recovering_runs {
         assert!(run.exists(), "read recovery removed retained payload");
-        crate::storage::maintenance_controls::prepare_terminal_workspace_boxed(
+        crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
             run, &domain, &memory,
         )
         .unwrap();
@@ -1096,8 +1104,11 @@ fn dc_s5_genuine_multileaf_staging_without_terminal_authority_is_preserved() {
 
 #[test]
 fn dc_s5_former_default_direct_is_retired_and_explicit_rebuild_creates_fresh_incarnation() {
-    use crate::storage::layout::{DirectLayout, DIRECT_DB_SIDECAR_SUFFIXES};
-    use crate::storage::maintenance_retirement::{observe_direct, DirectDisposition};
+    use crate::storage::layout::{direct::DirectLayout, sidecars::DIRECT_DB_SIDECAR_SUFFIXES};
+    use {
+        crate::storage::maintenance::lifecycle::retirement::observe_direct,
+        crate::storage::maintenance::lifecycle::retirement::DirectDisposition,
+    };
     let root = FixtureRoot::new();
     root.write_revision(0);
     materialize(&root, "full").unwrap();
@@ -1216,7 +1227,10 @@ fn dc_s5_foreign_leaf_stays_at_its_original_path_when_owned_neighbor_is_unrefere
 
 #[test]
 fn dc_s5_artifact_use_lease_defers_obsolete_key_until_release() {
-    use crate::storage::maintenance_ownership::{ArtifactUseLease, ReferenceDomain};
+    use {
+        crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    };
     let root = FixtureRoot::new();
     root.write_revision(0);
     install(&root).unwrap();
@@ -1255,8 +1269,11 @@ fn dc_s5_artifact_use_lease_defers_obsolete_key_until_release() {
 #[cfg(unix)]
 #[test]
 fn dc_s5_permission_failure_is_reported_and_retry_without_edit_reclaims_owned_key() {
-    use crate::storage::maintenance_ownership::{ArtifactUseLease, ReferenceDomain};
     use std::os::unix::fs::PermissionsExt;
+    use {
+        crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    };
     // A process with DAC override cannot exercise this permission boundary.
     assert_ne!(
         unsafe { libc::geteuid() },
@@ -1395,7 +1412,10 @@ fn prepare_canonical_fixture_registry(storage: &Path, active: &str) {
 }
 
 fn capture_receipt_diagnostics(root: &FixtureRoot, artifact_root: &Path, key: &str) -> PathBuf {
-    use crate::storage::maintenance_ownership::{observe_reference_epoch, ReferenceDomain};
+    use {
+        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    };
     let domain = ReferenceDomain::managed(&ManagedLayout::new(
         artifact_root.parent().unwrap().to_owned(),
     ));
@@ -1646,8 +1666,13 @@ fn dc_s5_canonical_only_real_producer_spare_key_is_collected_without_source_edit
     fixture.finish();
 }
 
-fn canonical_fault_resume(point: crate::storage::maintenance_candidate::CandidateFault) {
-    use crate::storage::maintenance_candidate::{arm_candidate_fault, CandidateFault};
+fn canonical_fault_resume(
+    point: crate::storage::maintenance::collection::candidate::CandidateFault,
+) {
+    use {
+        crate::storage::maintenance::collection::candidate::arm_candidate_fault,
+        crate::storage::maintenance::collection::candidate::CandidateFault,
+    };
     let mut fixture = CanonicalFixture::new();
     let guard = arm_candidate_fault(&fixture.artifact_root, point).unwrap();
     let mut last = None;
@@ -1717,12 +1742,14 @@ fn canonical_fault_resume(point: crate::storage::maintenance_candidate::Candidat
 
 #[test]
 fn dc_s5_canonical_only_durable_detach_interruption_resumes_without_source_edit() {
-    canonical_fault_resume(crate::storage::maintenance_candidate::CandidateFault::AfterDetach);
+    canonical_fault_resume(
+        crate::storage::maintenance::collection::candidate::CandidateFault::AfterDetach,
+    );
 }
 #[test]
 fn dc_s5_canonical_only_payload_unlink_interruption_resumes_without_source_edit() {
     canonical_fault_resume(
-        crate::storage::maintenance_candidate::CandidateFault::AfterPayloadUnlink,
+        crate::storage::maintenance::collection::candidate::CandidateFault::AfterPayloadUnlink,
     );
 }
 
@@ -1788,11 +1815,13 @@ fn observed_directory_paths(root: &Path) -> std::collections::BTreeMap<(u64, u64
 
 #[test]
 fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_without_edit() {
-    use crate::storage::maintenance_origin::{
-        decode_workspace_output_origin, WorkspaceOriginPhase, WORKSPACE_ORIGIN_FRAME_BYTES,
-    };
-    use crate::storage::maintenance_ownership::ReferenceDomain;
+    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
     use crate::storage::run_workspace::RunWorkspace;
+    use {
+        crate::storage::maintenance::lifecycle::origin::decode_workspace_output_origin,
+        crate::storage::maintenance::lifecycle::origin::WorkspaceOriginPhase,
+        crate::storage::maintenance::lifecycle::origin::WORKSPACE_ORIGIN_FRAME_BYTES,
+    };
     let root = FixtureRoot::new();
     root.write_revision(0);
     let mut source = fs::read_to_string(root.path().join("src/lib.rs")).unwrap();
@@ -1924,7 +1953,7 @@ fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_with
                     assert_eq!(
                         crate::storage::locks::created_file_nonce(&file).unwrap(),
                         Some(
-                            crate::storage::maintenance_controls::workspace_receipt_nonce(
+                            crate::storage::maintenance::lifecycle::controls::workspace_receipt_nonce(
                                 bound.binding.incarnation,
                                 bound.binding.parent,
                                 bound.binding.output,
@@ -2017,12 +2046,13 @@ fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_with
 #[test]
 fn dc_s5_real_containment_fifo_retires_with_pin_receipt_and_terminal_root() {
     use crate::process_lifecycle::{OutputMode, PreparedChild, SpawnSpec};
-    use crate::storage::maintenance_origin::{
-        decode_workspace_output_origin, WORKSPACE_ORIGIN_FRAME_BYTES,
-    };
-    use crate::storage::maintenance_ownership::ReferenceDomain;
+    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
     use crate::storage::run_workspace::RunWorkspace;
     use std::os::unix::fs::FileTypeExt;
+    use {
+        crate::storage::maintenance::lifecycle::origin::decode_workspace_output_origin,
+        crate::storage::maintenance::lifecycle::origin::WORKSPACE_ORIGIN_FRAME_BYTES,
+    };
 
     let root = FixtureRoot::new();
     root.write_revision(0);
@@ -2073,7 +2103,9 @@ fn dc_s5_real_containment_fifo_retires_with_pin_receipt_and_terminal_root() {
             assert_eq!(bytes.len(), WORKSPACE_ORIGIN_FRAME_BYTES);
             let pin = registry.join(
                 std::str::from_utf8(
-                    &crate::storage::maintenance_controls::workspace_fifo_pin_name(&fact.binding),
+                    &crate::storage::maintenance::lifecycle::controls::workspace_fifo_pin_name(
+                        &fact.binding,
+                    ),
                 )
                 .unwrap(),
             );
@@ -2226,8 +2258,11 @@ fn backup_control_stage(root: &FixtureRoot) -> Option<u8> {
         .unwrap()
         .maintenance_target(&memory)
         .unwrap();
-    crate::storage::maintenance_backup::backup_control_stage_for_test(target.target(), &memory)
-        .unwrap()
+    crate::storage::maintenance::collection::backup::backup_control_stage_for_test(
+        target.target(),
+        &memory,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -2306,8 +2341,13 @@ fn dc_s5_real_referenced_historical_backup_preserves_foreign_canonical() {
     );
 }
 
-fn referenced_backup_fault_resume(point: crate::storage::maintenance_backup::BackupFault) {
-    use crate::storage::maintenance_backup::{arm_backup_fault, BackupFault};
+fn referenced_backup_fault_resume(
+    point: crate::storage::maintenance::collection::backup::BackupFault,
+) {
+    use {
+        crate::storage::maintenance::collection::backup::arm_backup_fault,
+        crate::storage::maintenance::collection::backup::BackupFault,
+    };
     let fixture = ReferencedBackupFixture::new();
     let artifact_root = fixture.backup.parent().unwrap().parent().unwrap();
     let guard = arm_backup_fault(
@@ -2384,19 +2424,19 @@ fn referenced_backup_fault_resume(point: crate::storage::maintenance_backup::Bac
 #[test]
 fn dc_s5_real_referenced_backup_creator_sync_interruption_resumes_without_edit() {
     referenced_backup_fault_resume(
-        crate::storage::maintenance_backup::BackupFault::AfterCreatorSync,
+        crate::storage::maintenance::collection::backup::BackupFault::AfterCreatorSync,
     );
 }
 
 #[test]
 fn dc_s5_real_referenced_backup_payload_restore_interruption_resumes_without_edit() {
     referenced_backup_fault_resume(
-        crate::storage::maintenance_backup::BackupFault::AfterPayloadRestore,
+        crate::storage::maintenance::collection::backup::BackupFault::AfterPayloadRestore,
     );
 }
 
 fn wait_for_real_preparation(
-    guard: &crate::storage::maintenance_candidate::CandidateFaultGuard,
+    guard: &crate::storage::maintenance::collection::candidate::CandidateFaultGuard,
     owner: &crate::coordinator::CoordinatorClient,
     root: &FixtureRoot,
 ) {
@@ -2559,9 +2599,12 @@ fn create_genuine_future_cache(root: &FixtureRoot, storage: &Path) -> (String, S
 #[test]
 fn dc_s5_real_mcp_and_writer_progress_during_preparation_and_changed_epoch_blocks_stale_effect() {
     use crate::coordinator::{CoordinatorApiConfig, CoordinatorClient};
-    use crate::storage::maintenance_candidate::arm_preparation_pause;
-    use crate::storage::maintenance_ownership::{
-        observe_reference_epoch, EpochObservation, ReferenceDomain, ReferenceMutation,
+    use crate::storage::maintenance::collection::candidate::arm_preparation_pause;
+    use {
+        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
+        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
     };
     let root = FixtureRoot::new();
     root.write_revision(0);
@@ -2730,7 +2773,7 @@ fn dc_s5_real_mcp_and_writer_progress_during_preparation_and_changed_epoch_block
 #[test]
 fn dc_s5_real_owner_cancel_joins_paused_preparation_before_fixture_reuse() {
     use crate::coordinator::{CoordinatorApiConfig, CoordinatorClient};
-    use crate::storage::maintenance_candidate::arm_preparation_pause;
+    use crate::storage::maintenance::collection::candidate::arm_preparation_pause;
     let mut fixture = CanonicalFixture::new();
     let guard = arm_preparation_pause(&fixture.artifact_root).unwrap();
     let owner = CoordinatorClient::connect_or_start(CoordinatorApiConfig::new(
@@ -2777,15 +2820,17 @@ fn dc_s5_real_owner_cancel_joins_paused_preparation_before_fixture_reuse() {
 }
 
 fn assert_root_migration_accepted(root: &FixtureRoot) {
-    use crate::storage::maintenance_legacy_bootstrap as legacy;
+    use crate::storage::maintenance::legacy::bootstrap as legacy;
     let memory = CleanupMemory::new(MAINTENANCE_MEMORY_BYTES).unwrap();
     let target = RepositoryIdentity::capture(&selector(root))
         .unwrap()
         .maintenance_target(&memory)
         .unwrap();
-    let binding =
-        crate::storage::maintenance_admission::prepare_target_binding(target.target(), &memory)
-            .unwrap();
+    let binding = crate::storage::maintenance::lifecycle::admission::prepare_target_binding(
+        target.target(),
+        &memory,
+    )
+    .unwrap();
     let (storage, active, _) = committed(root);
     let generation = ManagedLayout::new(&storage).generation(&active).unwrap();
     let mut scope = legacy::prepare_legacy_scope(
@@ -2817,14 +2862,14 @@ fn public_maintenance(root: &FixtureRoot, confirm_legacy_quiescence: bool) -> Va
 
 fn copy_actual_legacy_orphan(
     root: &FixtureRoot,
-) -> crate::storage::maintenance_legacy_staging::CopiedOrphanStagingFixture {
+) -> crate::storage::maintenance::legacy::staging::CopiedOrphanStagingFixture {
     root.write_revision(0);
     install(root).unwrap();
     // Copy immediately after the actual public producer, before extra health
     // entries can advance modern terminal GC. Only real public COPY/JSON files
     // are copied; the helper creates no DB, compact manifest or modern receipt.
     let storage = root.path().join(".codebaseGraph/storage");
-    let copied = crate::storage::maintenance_legacy_staging::copy_public_orphan_staging_fixture(
+    let copied = crate::storage::maintenance::legacy::staging::copy_public_orphan_staging_fixture(
         root.path(),
         &storage,
     )
@@ -3033,13 +3078,15 @@ fn dc_s5_existing_old_current_managed_store_requires_one_confirmation_then_retir
         .unwrap()
         .maintenance_target(&memory)
         .unwrap();
-    let binding =
-        crate::storage::maintenance_admission::prepare_target_binding(target.target(), &memory)
-            .unwrap();
-    let mut scope = crate::storage::maintenance_legacy_bootstrap::prepare_legacy_scope(
+    let binding = crate::storage::maintenance::lifecycle::admission::prepare_target_binding(
+        target.target(),
+        &memory,
+    )
+    .unwrap();
+    let mut scope = crate::storage::maintenance::legacy::bootstrap::prepare_legacy_scope(
         target.target(),
         &binding,
-        crate::storage::maintenance_legacy_bootstrap::LegacyScope::ManagedAdministration {
+        crate::storage::maintenance::legacy::bootstrap::LegacyScope::ManagedAdministration {
             storage_root: &storage,
             generation_root: &active_root,
         },
@@ -3153,7 +3200,7 @@ fn dc_s5_real_copied_orphan_staging_requires_confirmation_then_retires_without_s
         // Every later public entry restarts with the default false input.
         last = public_maintenance(&root, false);
         let observed =
-            crate::storage::maintenance_legacy_staging::observe_accepted_staging_job(root.path())
+            crate::storage::maintenance::legacy::staging::observe_accepted_staging_job(root.path())
                 .unwrap();
         if let Some(observed) = observed {
             assert_eq!(observed.member, directory_identity);

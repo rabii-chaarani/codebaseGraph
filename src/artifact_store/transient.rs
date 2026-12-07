@@ -42,7 +42,10 @@ impl TransientPartition {
         partition: &GraphPartition,
     ) -> Result<Self, NativeError> {
         use crate::process_lifecycle::FreshLifecycleFile;
-        use crate::storage::{locks, maintenance_controls::WorkspaceControlFile};
+        use {
+            crate::storage::locks,
+            crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile,
+        };
         validate_artifact_key(key)?;
         let parent = locks::path_identity(staging)?;
         let mut operation = [0; 32];
@@ -66,7 +69,7 @@ impl TransientPartition {
         owner.nonce = match &output {
             WorkspaceControlFile::Tracked(tracked) => {
                 let _ =
-                    crate::storage::maintenance_origin::record_created_workspace_control(tracked);
+                    crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(tracked);
                 Some(tracked.origin_binding().operation)
             }
             WorkspaceControlFile::Plain(fresh) => {

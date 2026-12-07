@@ -23,12 +23,14 @@ pub fn execute_materialization_pipeline(
 ) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
     // Keep use ownership over scan, artifact persistence, sidecar construction,
     // native helper lifetimes and final result assembly.
-    let _artifact_use = crate::storage::maintenance_ownership::ArtifactUseLease::acquire_shared(
-        &request.resolved_artifact_root(),
-    )?;
-    let _database_use = crate::storage::maintenance_ownership::DatabaseUseLease::acquire_shared(
-        Path::new(&request.db_path),
-    )?;
+    let _artifact_use =
+        crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease::acquire_shared(
+            &request.resolved_artifact_root(),
+        )?;
+    let _database_use =
+        crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
+            Path::new(&request.db_path),
+        )?;
     let mut phase_timings = BTreeMap::new();
     let scan_started = Instant::now();
     let scan = scan::scan_sources(request)?;
@@ -317,9 +319,12 @@ mod tests {
 
     #[test]
     fn dc_s2_public_pipeline_keeps_use_guards_through_final_result_assembly() {
-        use crate::storage::maintenance_ownership::{ArtifactUseLease, DatabaseUseLease};
         use std::sync::mpsc;
         use std::time::Duration;
+        use {
+            crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease,
+            crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease,
+        };
         let root = unique_temp_dir("codebase-graph-s2-public-operation");
         let source = root.join("repo");
         let state = root.join("state");
@@ -328,7 +333,7 @@ mod tests {
         let fresh = crate::storage::layout::create_fresh_reference_root(&state)
             .unwrap()
             .unwrap();
-        let layout = crate::storage::layout::ManagedLayout::new(&state);
+        let layout = crate::storage::layout::managed::ManagedLayout::new(&state);
         layout.ensure_roots().unwrap();
         let writer = crate::storage::locks::open_locked(
             layout.writer_lock_path(),
@@ -336,20 +341,26 @@ mod tests {
         )
         .unwrap();
         let domain =
-            crate::storage::maintenance_ownership::ReferenceDomain::managed(&layout).unwrap();
+            crate::storage::maintenance::lifecycle::ownership::ReferenceDomain::managed(&layout)
+                .unwrap();
         assert!(
-            crate::storage::maintenance_ownership::initialize_fresh_reference_domain(
+            crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain(
                 &domain, &fresh, &writer
             )
             .unwrap()
         );
         drop(writer);
-        let before = match crate::storage::maintenance_ownership::observe_reference_epoch(&domain)
+        let before =
+            match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(
+                &domain,
+            )
             .unwrap()
-        {
-            crate::storage::maintenance_ownership::EpochObservation::Verified(epoch) => epoch,
-            other => panic!("{other:?}"),
-        };
+            {
+                crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(
+                    epoch,
+                ) => epoch,
+                other => panic!("{other:?}"),
+            };
         let mut request = request(&source, &state, None, Vec::new());
         request.artifact_root = layout.artifacts_root().to_string_lossy().into_owned();
         let artifact = request.resolved_artifact_root();
@@ -368,8 +379,9 @@ mod tests {
         ready_rx.recv_timeout(Duration::from_secs(60)).unwrap();
         assert!(artifact.is_dir());
         assert!(matches!(
-            crate::storage::maintenance_ownership::observe_reference_epoch(&domain).unwrap(),
-            crate::storage::maintenance_ownership::EpochObservation::Pending(_)
+            crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(&domain)
+                .unwrap(),
+            crate::storage::maintenance::lifecycle::ownership::EpochObservation::Pending(_)
         ));
         assert!(ArtifactUseLease::try_exclusive(&artifact)
             .unwrap()
@@ -385,12 +397,17 @@ mod tests {
         assert!(DatabaseUseLease::try_exclusive(&database)
             .unwrap()
             .is_some());
-        let after = match crate::storage::maintenance_ownership::observe_reference_epoch(&domain)
+        let after =
+            match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(
+                &domain,
+            )
             .unwrap()
-        {
-            crate::storage::maintenance_ownership::EpochObservation::Verified(epoch) => epoch,
-            other => panic!("{other:?}"),
-        };
+            {
+                crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(
+                    epoch,
+                ) => epoch,
+                other => panic!("{other:?}"),
+            };
         assert!(after.counter() > before.counter());
         fs::remove_dir_all(root).unwrap();
     }

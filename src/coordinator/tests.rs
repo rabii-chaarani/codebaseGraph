@@ -23,7 +23,7 @@ use crate::api::{
     ApiError, ExecutionContext, OperationInvocation, OperationResponse, RefreshCancellation,
     RefreshServiceConfig, RepoSelector,
 };
-use crate::storage::layout::ManagedLayout;
+use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use std::fs;
 use std::io::Write;
@@ -36,8 +36,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[test]
 fn managed_coordinator_acquisition_preserves_real_fresh_root_enrollment() {
-    use crate::storage::maintenance_ownership::{
-        observe_reference_epoch, EpochObservation, ReferenceDomain,
+    use {
+        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
+        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
+        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
     };
     let root = fs::canonicalize(temp_dir("managed-first-acquisition")).unwrap();
     let state = root.join(".codebaseGraph");
@@ -849,13 +851,24 @@ fn maintenance_panic_releases_slot_without_resurrecting_stopped_admission() {
 // Uses the actual ExecutionDispatcher, not a parallel scheduler occupancy flag.
 mod joined_maintenance_driver {
     use super::*;
-    use crate::storage::maintenance_budget::{CleanupMemory, MutationGrant, ReservedBytes};
-    use crate::storage::maintenance_scheduler::{
-        AttemptOutcome, Cancellation, DriverError, DriverLiveness, MaintenanceDriver,
-        MaintenanceRuntime, RequestDisposition, TargetBinding, Trigger,
-    };
     use std::rc::Rc;
     use std::sync::mpsc::{self, Receiver, Sender};
+    use {
+        crate::storage::maintenance::collection::budget::CleanupMemory,
+        crate::storage::maintenance::collection::budget::MutationGrant,
+        crate::storage::maintenance::collection::budget::ReservedBytes,
+    };
+    use {
+        crate::storage::maintenance::collection::scheduler::AttemptOutcome,
+        crate::storage::maintenance::collection::scheduler::Cancellation,
+        crate::storage::maintenance::collection::scheduler::DriverError,
+        crate::storage::maintenance::collection::scheduler::DriverLiveness,
+        crate::storage::maintenance::collection::scheduler::MaintenanceDriver,
+        crate::storage::maintenance::collection::scheduler::MaintenanceRuntime,
+        crate::storage::maintenance::collection::scheduler::RequestDisposition,
+        crate::storage::maintenance::collection::scheduler::TargetBinding,
+        crate::storage::maintenance::collection::scheduler::Trigger,
+    };
 
     struct Work {
         dispose_entered: Sender<()>,
@@ -903,7 +916,9 @@ mod joined_maintenance_driver {
             _: &Work,
             grant: &mut MutationGrant,
             confirmation: Option<
-                &crate::storage::maintenance_scheduler::LegacyQuiescenceConfirmation<'_>,
+                &crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation<
+                    '_,
+                >,
             >,
         ) -> Result<AttemptOutcome, DriverError> {
             grant.take_entry().unwrap();
@@ -1072,7 +1087,11 @@ mod joined_maintenance_driver {
             &mut self,
             _: &Self::Work,
             _: &mut MutationGrant,
-            _: Option<&crate::storage::maintenance_scheduler::LegacyQuiescenceConfirmation<'_>>,
+            _: Option<
+                &crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation<
+                    '_,
+                >,
+            >,
         ) -> Result<AttemptOutcome, DriverError> {
             assert!(self.dispatcher.active());
             Ok(AttemptOutcome::Complete)
@@ -1098,7 +1117,7 @@ mod joined_maintenance_driver {
                 self.disposed.load(Ordering::Acquire),
                 "old prepared work survived into required recovery"
             );
-            use crate::storage::maintenance_scheduler::MaintenanceAdmission;
+            use crate::storage::maintenance::collection::scheduler::MaintenanceAdmission;
             let dispatcher = Arc::clone(&self.dispatcher);
             let entered = dispatcher.run_recovery(&mut || {
                 assert!(
@@ -1254,7 +1273,7 @@ mod joined_maintenance_driver {
         acquired: Sender<()>,
         release: Mutex<Receiver<()>>,
     }
-    impl crate::storage::maintenance_scheduler::MaintenanceAdmission for GateAdmission {
+    impl crate::storage::maintenance::collection::scheduler::MaintenanceAdmission for GateAdmission {
         type Permit = MaintenanceExecutionPermit;
         fn try_acquire(&self) -> Option<Self::Permit> {
             let permit = self.dispatcher.try_acquire_maintenance()?;

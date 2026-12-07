@@ -3,9 +3,10 @@
 
 use super::faults::{managed_fault, ManagedFault};
 use super::generation::{
-    ensure_directory_without_symlinks, unix_time_ms, GenerationRetirement, MANAGED_SCHEMA_VERSION,
+    bundle::ensure_directory_without_symlinks, unix_time_ms, GenerationRetirement,
+    MANAGED_SCHEMA_VERSION,
 };
-use super::publication::RunResolution;
+use super::publication::transaction::RunResolution;
 use super::recovery::RecoveryMode;
 use super::reports::{
     ManagedCleanupReport, ManagedJanitorReport, ManagedJanitorStage, ManagedReconciliation,
@@ -15,12 +16,15 @@ use super::ManagedStore;
 use crate::error::NativeError;
 use crate::storage::atomic::{sync_dir, write_json_atomically};
 use crate::storage::containment::probe_registry;
-use crate::storage::layout::GenerationPaths;
+use crate::storage::layout::generation::GenerationPaths;
 use crate::storage::locks::{try_open_locked, LockMode, WriterLease};
-use crate::storage::maintenance_ownership::{ReferenceDomain, ReferenceMutation};
 use crate::storage::run_workspace::{ensure_persisted_cleanup_allowed, remove_run_root_confined};
 use std::fs;
 use std::path::Path;
+use {
+    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+};
 
 impl ManagedStore {
     pub(crate) fn cleanup(&self) -> Result<ManagedCleanupReport, NativeError> {

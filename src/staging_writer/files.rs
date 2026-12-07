@@ -58,15 +58,19 @@ pub(crate) fn copy_path(path: &Path) -> String {
 /// token may produce Origin; ordinary caller-owned or preexisting paths retain
 /// their historical File::create behavior without being adopted.
 pub(super) enum StagingOutputFile {
-    Tracked(Box<crate::storage::maintenance_controls::WorkspaceOutputFile>),
+    Tracked(Box<crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile>),
     Plain(File),
 }
 impl StagingOutputFile {
     pub(super) fn create(path: &Path) -> Result<Self, NativeError> {
-        match crate::storage::maintenance_controls::WorkspaceOutputFile::create_new(path) {
+        match crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile::create_new(
+            path,
+        ) {
             Ok(Some(output)) => {
                 let _ =
-                    crate::storage::maintenance_origin::record_created_workspace_output(&output);
+                    crate::storage::maintenance::lifecycle::origin::record_created_workspace_output(
+                        &output,
+                    );
                 Ok(Self::Tracked(Box::new(output)))
             }
             Ok(None) | Err(_) => Ok(Self::Plain(File::create(path)?)),
@@ -78,7 +82,7 @@ impl StagingOutputFile {
                 // Keep the actual completed-output guards through receipt
                 // publication. Failure preserves the primary staging result;
                 // the unproven output remains ineligible for collection.
-                let _ = crate::storage::maintenance_origin::record_completed_workspace_output(
+                let _ = crate::storage::maintenance::lifecycle::origin::record_completed_workspace_output(
                     &completed,
                 );
             }
@@ -109,10 +113,14 @@ pub(super) fn finish_output(mut writer: BufWriter<StagingOutputFile>) -> Result<
 /// Only an actual exclusive directory-creation token may attest namespace
 /// birth. Existing/unregistered paths preserve primary creation behavior.
 pub(super) fn create_staging_directory(path: &Path) -> Result<(), NativeError> {
-    match crate::storage::maintenance_controls::WorkspaceCreatedDirectory::create_new(path) {
+    match crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedDirectory::create_new(
+        path,
+    ) {
         Ok(Some(created)) => {
             let _ =
-                crate::storage::maintenance_origin::record_created_workspace_directory(&created);
+                crate::storage::maintenance::lifecycle::origin::record_created_workspace_directory(
+                    &created,
+                );
             Ok(())
         }
         Ok(None) | Err(_) => Ok(std::fs::create_dir_all(path)?),
