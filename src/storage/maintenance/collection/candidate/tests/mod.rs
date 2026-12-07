@@ -333,3 +333,42 @@ fn candidate_control_rejects_retirement_leaf_from_another_scope() {
         Err(CandidateError::Stale)
     ));
 }
+
+#[test]
+fn candidate_stream_verifies_the_exact_initial_leaf_record() {
+    use crate::storage::maintenance::collection::journal::{RetirementLeaf, RetirementStage};
+    use crate::storage::maintenance::lifecycle::admission::tests::Fixture;
+    let fixture = Fixture::new();
+    let scope = fixture.prepared().origin_scope();
+    let id = scope.root;
+    let path = fixture.layout.artifacts_root();
+    let root = RootedDirectory::open_readonly_root(&path, id).unwrap();
+    let mut leaf = RetirementLeaf {
+        stage: RetirementStage::AppendIntent,
+        source_epoch: 91,
+        stage_generation: 0,
+        stream_offset: 0,
+        key: [0xab; 32],
+        directory: id,
+        payload: id,
+        receipt: id,
+        scope,
+        operation: [9; 32],
+        byte_len: 10,
+        digest: [17; 32],
+        directory_created: true,
+        receipt_digest: [19; 32],
+        source_kind: 0,
+        source_name: [0; 134],
+    };
+
+    std::fs::write(path.join(".publication.stream"), stream_frame(&leaf)).unwrap();
+    leaf.stage = RetirementStage::Detached;
+    leaf.stage_generation = 2;
+    assert!(verify_stream(&root, &leaf).is_ok());
+    leaf.operation[0] ^= 1;
+    assert!(matches!(
+        verify_stream(&root, &leaf),
+        Err(CandidateError::InvalidEvidence)
+    ));
+}
