@@ -372,3 +372,27 @@ fn candidate_stream_verifies_the_exact_initial_leaf_record() {
         Err(CandidateError::InvalidEvidence)
     ));
 }
+
+#[test]
+fn terminal_workspace_parent_rejects_a_replaced_ancestor() {
+    use crate::storage::maintenance::lifecycle::admission::tests::Fixture;
+    let fixture = Fixture::new();
+    let workspace = fixture.target.state_root.join("workspace-path");
+    std::fs::create_dir_all(workspace.join("parent/child")).unwrap();
+    let root =
+        RootedDirectory::open_readonly_root(&workspace, locks::path_identity(&workspace).unwrap())
+            .unwrap();
+    let wanted = locks::path_identity(&workspace.join("parent/child")).unwrap();
+    let path = find_workspace_parent(&root, wanted, &fixture.memory, &|| false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        workspace_parent(&root, &path).unwrap().unwrap().identity(),
+        wanted
+    );
+    std::fs::rename(workspace.join("parent"), workspace.join("moved")).unwrap();
+    std::fs::create_dir_all(workspace.join("parent/child")).unwrap();
+    assert!(
+        matches!(workspace_parent(&root, &path), Err(error) if error.kind() == std::io::ErrorKind::InvalidData)
+    );
+}
