@@ -1,8 +1,9 @@
 use super::super::super::{
-    CandidateError, CandidateReport, CleanupMemory, MemoryBox, PreparedCandidate, RefCell, Work,
+    CandidateError, CandidateReport, CleanupMemory, MemoryBox, PreparedCandidate, Work,
 };
 use super::super::request::Request;
 use super::{reserve, Ready};
+use std::cell::RefCell;
 
 impl Ready {
     pub(in crate::storage::maintenance::collection::candidate::preparation) fn reserve(
