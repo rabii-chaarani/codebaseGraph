@@ -1,14 +1,14 @@
 use super::{File, NAME};
 use std::{io, os::fd::AsRawFd};
 
-pub(super) fn store(file: &File, nonce: &[u8; 32], flags: libc::c_int) -> io::Result<()> {
+pub(super) fn store(file: &File, bytes: &[u8], flags: libc::c_int) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     let result = unsafe {
         libc::fsetxattr(
             file.as_raw_fd(),
             NAME.as_ptr(),
-            nonce.as_ptr().cast(),
-            nonce.len(),
+            bytes.as_ptr().cast(),
+            bytes.len(),
             0,
             flags,
         )
@@ -18,8 +18,8 @@ pub(super) fn store(file: &File, nonce: &[u8; 32], flags: libc::c_int) -> io::Re
         libc::fsetxattr(
             file.as_raw_fd(),
             NAME.as_ptr(),
-            nonce.as_ptr().cast(),
-            nonce.len(),
+            bytes.as_ptr().cast(),
+            bytes.len(),
             flags,
         )
     };

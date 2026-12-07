@@ -196,11 +196,11 @@ fn directory_queries_align_nested_byte_scratch_and_remove_pinned_empty_names() {
         std::io::ErrorKind::NotFound
     );
 }
-struct Fixture {
+pub(super) struct Fixture {
     root: PathBuf,
 }
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let root = std::env::temp_dir().join(format!(
             "cleanup-rooted-{}",
             crate::storage::layout::generation::managed_generation_id()
@@ -208,7 +208,7 @@ impl Fixture {
         fs::create_dir(&root).unwrap();
         Self { root }
     }
-    fn anchor(&self) -> RootedDirectory {
+    pub(super) fn anchor(&self) -> RootedDirectory {
         RootedDirectory::open(&self.root, path_identity(&self.root).unwrap()).unwrap()
     }
 }
@@ -224,12 +224,19 @@ fn dc_nonce_promotion_requires_the_exact_existing_creation_tag() {
     let root = fixture.anchor();
     let mut file = root.create_new(b"source-state").unwrap();
     std::io::Write::write_all(&mut file, b"unchanged source payload").unwrap();
-    let original = [17; 32];
-    let promoted = [29; 32];
+    let sample_nonce = || {
+        let mut nonce = [0; 32];
+        getrandom::fill(&mut nonce).unwrap();
+        nonce
+    };
+    let original = sample_nonce();
+    let promoted = sample_nonce();
+    let mut wrong = original;
+    wrong[0] ^= 1;
     assert!(replace_created_file_nonce(&file, &original, &promoted).is_err());
     assert_eq!(created_file_nonce(&file).unwrap(), None);
     set_created_file_nonce(&file, &original).unwrap();
-    assert!(replace_created_file_nonce(&file, &[18; 32], &promoted).is_err());
+    assert!(replace_created_file_nonce(&file, &wrong, &promoted).is_err());
     assert_eq!(created_file_nonce(&file).unwrap(), Some(original));
     replace_created_file_nonce(&file, &original, &promoted).unwrap();
     assert_eq!(created_file_nonce(&file).unwrap(), Some(promoted));
@@ -237,7 +244,7 @@ fn dc_nonce_promotion_requires_the_exact_existing_creation_tag() {
         fs::read(fixture.root.join("source-state")).unwrap(),
         b"unchanged source payload"
     );
-    assert!(replace_created_file_nonce(&file, &original, &[31; 32]).is_err());
+    assert!(replace_created_file_nonce(&file, &original, &wrong).is_err());
     assert_eq!(created_file_nonce(&file).unwrap(), Some(promoted));
 }
 #[test]

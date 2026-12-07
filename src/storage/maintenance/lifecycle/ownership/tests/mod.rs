@@ -587,7 +587,9 @@ fn dc_s2_factory_partial_names_are_never_repaired_or_retried_on_acquisition() {
     let root = fixture.root.join("partial-factory");
     fs::create_dir(&root).unwrap();
     let lock = open_locked(root.join(".use.lock"), LockMode::Exclusive).unwrap();
-    lock.initialize_creation_incarnation([9; 32]).unwrap();
+    let mut incarnation = [0; 32];
+    getrandom::fill(&mut incarnation).unwrap();
+    lock.initialize_creation_incarnation(incarnation).unwrap();
     let anchor =
         crate::storage::locks::RootedDirectory::open(&root, directory_identity(&root).unwrap())
             .unwrap();
@@ -599,7 +601,7 @@ fn dc_s2_factory_partial_names_are_never_repaired_or_retried_on_acquisition() {
     let fresh = FreshPublicationRoot {
         anchor: &anchor,
         root_use: &lock,
-        incarnation: [9; 32],
+        incarnation,
     };
     let mut scratch = PublicationFactoryScratch::new();
     assert!(initialize_publication_controls(&fresh, &mut scratch).is_err());
