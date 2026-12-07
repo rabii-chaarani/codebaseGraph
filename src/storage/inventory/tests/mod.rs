@@ -4,8 +4,12 @@ use super::paths::real_path_with_metadata;
 use super::roles::repository_name;
 use super::*;
 use fs2::FileExt;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+#[cfg(unix)]
+use std::collections::BTreeSet;
 use std::fs::{self, File};
+#[cfg(windows)]
+use std::path::Component;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);

@@ -1,4 +1,6 @@
-use super::reference_adapter::{claim_maintenance_with_owned, resources_overlap, MaintenanceLease};
+#[cfg(target_os = "linux")]
+use super::reference_adapter::resources_overlap;
+use super::reference_adapter::{claim_maintenance_with_owned, MaintenanceLease};
 use super::*;
 use crate::storage::atomic::write_json_atomically;
 use crate::storage::inventory::{default_direct, DirectPair, MaintenanceTarget};

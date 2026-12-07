@@ -5,6 +5,7 @@ mod outcome;
 mod paths;
 mod registry;
 
+#[cfg(any(unix, test))]
 pub(crate) use self::descriptor::probe_descriptor;
 #[cfg(any(test, windows))]
 pub(crate) use self::descriptor::windows_job_name;
