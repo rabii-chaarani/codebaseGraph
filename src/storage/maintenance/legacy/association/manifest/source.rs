@@ -1,5 +1,8 @@
-use super::{fields::Fields, scan, CleanupMemory, File, LegacyIssue, Span};
-use crate::storage::maintenance::legacy::association::{FileSource, Scanner};
+use super::{fields::Fields, scan};
+use crate::storage::maintenance::legacy::association::{
+    CleanupMemory, FileSource, LegacyIssue, Scanner, Span,
+};
+use std::fs::File;
 
 pub(super) fn read(
     file: &File,

@@ -10,14 +10,5 @@ pub(super) fn emit(
     edges: bool,
 ) -> Result<(), LegacyIssue> {
     let entry = entry.ok_or(LegacyIssue::Unknown)?;
-    scanner.selected_array(
-        value,
-        edges,
-        entry,
-        binding.stamp,
-        binding.repository,
-        binding.label,
-        rows.ordinal,
-        rows.emit,
-    )
+    scanner.selected_array(value, edges, entry, binding, rows)
 }

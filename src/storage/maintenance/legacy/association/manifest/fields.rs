@@ -1,6 +1,6 @@
-use super::{LegacyIssue, Span};
 use crate::storage::maintenance::collection::json::JsonToken;
 use crate::storage::maintenance::legacy::association::Scanner;
+use crate::storage::maintenance::legacy::association::{LegacyIssue, Span};
 
 mod values;
 

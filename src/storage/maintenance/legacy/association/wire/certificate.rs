@@ -3,6 +3,7 @@ use sha2::{Digest, Sha256};
 
 mod decode;
 mod encode;
+mod facts;
 
 pub(in crate::storage::maintenance::legacy::association) fn chain_certificate(
     chain: &mut [u8; 32],

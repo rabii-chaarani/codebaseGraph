@@ -1,5 +1,6 @@
 use super::*;
 use crate::protocol::{NativeManifest, NativeSyntaxMaterializationRequest};
+use crate::storage::maintenance::inspection::native_projection as native;
 use {
     crate::storage::layout::create_fresh_reference_root,
     crate::storage::layout::generation::managed_generation_id,
@@ -625,4 +626,39 @@ fn dc_legacy_durable_checkpoint_resumes_after_one_payload_without_relabeling_epo
             )
         }
     }
+}
+
+#[test]
+fn dc_legacy_manifest_cursor_checks_saved_key_order_after_restart() {
+    let f = Fixture::new();
+    let wire = std::fs::read(&f.manifest).unwrap();
+    let manifest: serde_json::Value = serde_json::from_slice(&wire).unwrap();
+    let files = manifest["files"].as_object().unwrap();
+    assert_eq!(files.len(), 2);
+    let mut entries: Vec<_> = files.iter().collect();
+    entries.sort_by(|a, b| b.0.cmp(a.0));
+    let [(last_key, last_row), (first_key, first_row)] = entries.as_slice() else {
+        unreachable!()
+    };
+    let reversed = format!(
+        "{{{}:{last_row},{}:{first_row}}}",
+        serde_json::to_string(last_key).unwrap(),
+        serde_json::to_string(first_key).unwrap()
+    );
+    let path = f.root.join("reversed-files.json");
+    std::fs::write(&path, &reversed).unwrap();
+    let file = File::open(path).unwrap();
+    let memory = CleanupMemory::new(32768).unwrap();
+    let range = Span {
+        start: 0,
+        end: reversed.len() as u64,
+    };
+    let mut cursor = ManifestCursor::new(&file, range, &memory).unwrap();
+    assert!(cursor.next(&file, &memory, &|| false).unwrap().is_some());
+    let mut resumed =
+        ManifestCursor::resume(&file, range, cursor.next_offset, cursor.previous, &memory).unwrap();
+    assert!(matches!(
+        resumed.next(&file, &memory, &|| false),
+        Err(LegacyIssue::Unknown)
+    ));
 }
