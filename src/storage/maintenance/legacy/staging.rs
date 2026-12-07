@@ -1,10 +1,28 @@
 //! Bounded recognition of historical COPY/JSON staging without a DB/manifest.
 //! Row/schema/source facts never authorize mutation or legacy enrollment.
+mod leaf;
+mod profile;
+
+pub(crate) use leaf::{prepare_staging_leaf, PreparedStagingLeaf};
+mod wire;
+
+use profile::{is_edge_table, table_name};
+pub(crate) use profile::{staging_profile, StagingPayloadKind, StagingProfile};
+use wire::extend_chain;
+#[cfg(test)]
+use wire::{finish, STAGING_CHECKPOINT_BYTES, STAGING_PAYLOAD_BYTES};
+pub(crate) use wire::{
+    StagingAssociation, StagingPayloadCertificate, StagingProjectionCheckpoint, StagingRowWitness,
+    STAGING_ROW_BYTES,
+};
+
+use crate::storage::locks;
+#[cfg(test)]
+use crate::storage::locks::FileIdentity;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, Read};
 use {
-    crate::storage::locks, crate::storage::locks::FileIdentity,
     crate::storage::locks::FixedControlKind, crate::storage::locks::FixedFileStamp,
     crate::storage::locks::RootedDirectory,
 };
@@ -69,225 +87,6 @@ fn file_stamp(file: &File) -> Result<FixedFileStamp, StagingIssue> {
 fn recheck(stamp: FixedFileStamp, file: &File) -> Result<(), StagingIssue> {
     stamp.recheck(file).map_err(|_| StagingIssue::Changed)
 }
-fn extend_chain(chain: &mut [u8; 32], bytes: &[u8]) {
-    let mut hash = Sha256::new();
-    hash.update(b"CGLegacyStagingRowChain01");
-    hash.update(*chain);
-    hash.update(bytes);
-    *chain = hash.finalize().into();
-}
-fn hash(bytes: &[u8]) -> [u8; 32] {
-    Sha256::digest(bytes).into()
-}
-fn put64(out: &mut [u8], value: u64) {
-    out[..8].copy_from_slice(&value.to_le_bytes());
-}
-fn get64(bytes: &[u8]) -> u64 {
-    u64::from_le_bytes(bytes[..8].try_into().unwrap())
-}
-fn put_id(out: &mut [u8], id: FileIdentity) {
-    let (a, b) = id.fixed_words();
-    put64(out, a);
-    put64(&mut out[8..], b);
-}
-fn get_id(bytes: &[u8]) -> FileIdentity {
-    FileIdentity::from_fixed_words(get64(bytes), get64(&bytes[8..]))
-}
-fn finish(out: &mut [u8]) {
-    let at = out.len() - 32;
-    let digest = hash(&out[..at]);
-    out[at..].copy_from_slice(&digest);
-}
-fn checked(bytes: &[u8]) -> bool {
-    bytes.len() >= 32 && hash(&bytes[..bytes.len() - 32]) == bytes[bytes.len() - 32..]
-}
-
-/// Pinned producer table spellings. Classification selects a parser only;
-/// recognized origin additionally requires full bundle/source association.
-const NODES: [&str; 37] = [
-    "APIEndpoint",
-    "Assignment",
-    "CallExpression",
-    "Class",
-    "ClassAttribute",
-    "Component",
-    "Constant",
-    "ControlFlowBlock",
-    "Decorator",
-    "Dependency",
-    "DocumentationChunk",
-    "DocumentationSource",
-    "ExceptionFlow",
-    "ExportDeclaration",
-    "Expression",
-    "File",
-    "Function",
-    "ImportDeclaration",
-    "InstanceAttribute",
-    "Literal",
-    "Method",
-    "Module",
-    "Parameter",
-    "Property",
-    "Query",
-    "Reference",
-    "Repository",
-    "ReturnType",
-    "Route",
-    "Scope",
-    "SecretRef",
-    "SourceRoot",
-    "Symbol",
-    "SyntaxCapture",
-    "TypeAlias",
-    "TypeAnnotation",
-    "Variable",
-];
-const EDGES: [&str; 25] = [
-    "Assigns",
-    "Calls",
-    "Contains",
-    "Declares",
-    "DecoratedBy",
-    "Defines",
-    "DependsOn",
-    "DerivedFrom",
-    "Documents",
-    "EvidencedBy",
-    "ExecutesQuery",
-    "Exports",
-    "Exposes",
-    "Handles",
-    "HasParameter",
-    "HasReturnType",
-    "HasScope",
-    "HasTypeAnnotation",
-    "Imports",
-    "Raises",
-    "References",
-    "ResolvesTo",
-    "RoutesTo",
-    "SyntaxChild",
-    "UsesSecret",
-];
-fn table_name(index: u8) -> Option<&'static str> {
-    if index < 37 {
-        NODES.get(index as usize).copied()
-    } else {
-        EDGES.get(usize::from(index) - 37).copied()
-    }
-}
-fn stem_equal(raw: &[u8], table: &str) -> bool {
-    raw.len() == table.len()
-        && raw
-            .iter()
-            .zip(table.bytes())
-            .all(|(a, b)| *a == b.to_ascii_lowercase())
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StagingPayloadKind {
-    Node,
-    Edge,
-    Connector,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct StagingProfile {
-    pub(crate) kind: StagingPayloadKind,
-    pub(crate) table: u8,
-    pub(crate) from: u8,
-    pub(crate) to: u8,
-    pub(crate) chunk: u64,
-}
-/// Exact flat producer filenames/chunking. Unknown names remain protected.
-pub(crate) fn staging_profile(name: &[u8]) -> Option<StagingProfile> {
-    if name.is_empty()
-        || name.len() > 255
-        || name
-            .iter()
-            .any(|b| !b.is_ascii_alphanumeric() && !matches!(b, b'_' | b'.'))
-    {
-        return None;
-    }
-    let (mut stem, csv) = if let Some(s) = name.strip_suffix(b".json") {
-        (s, false)
-    } else {
-        let stem = name.strip_suffix(b".csv")?;
-        (stem, true)
-    };
-    let mut chunk = 0u64;
-    if let Some(at) = stem.windows(2).rposition(|s| s == b"__") {
-        let tail = &stem[at + 2..];
-        if tail.len() >= 6 && tail.iter().all(u8::is_ascii_digit) {
-            if tail.len() > 6 && tail[0] == b'0' {
-                return None;
-            }
-            for b in tail {
-                chunk = chunk
-                    .checked_mul(10u64)?
-                    .checked_add(u64::from(*b - b'0'))?;
-            }
-            if chunk == 0 {
-                return None;
-            }
-            stem = &stem[..at];
-        }
-    }
-    if !csv {
-        for index in 0..62 {
-            let table = table_name(index)?;
-            if stem_equal(stem, table) {
-                return Some(StagingProfile {
-                    kind: if index < 37 {
-                        StagingPayloadKind::Node
-                    } else {
-                        StagingPayloadKind::Edge
-                    },
-                    table: index,
-                    from: 0,
-                    to: 0,
-                    chunk,
-                });
-            }
-        }
-        return None;
-    }
-    for (edge, relation) in EDGES.iter().enumerate() {
-        for (side, prefix) in [(0, b"from_".as_slice()), (1, b"to_".as_slice())] {
-            let Some(rest) = stem.strip_prefix(prefix) else {
-                continue;
-            };
-            let relation_len = relation.len();
-            if rest.len() <= relation_len + 2
-                || !stem_equal(&rest[..relation_len], relation)
-                || &rest[relation_len..relation_len + 2] != b"__"
-            {
-                continue;
-            }
-            let endpoints = &rest[relation_len + 2..];
-            let at = endpoints.windows(2).position(|v| v == b"__")?;
-            let (a, b) = (&endpoints[..at], &endpoints[at + 2..]);
-            for from in 0..62 {
-                let from_name = table_name(from)?;
-                if !stem_equal(a, from_name) {
-                    continue;
-                }
-                for to in 0..62 {
-                    if stem_equal(b, table_name(to)?) {
-                        return Some(StagingProfile {
-                            kind: StagingPayloadKind::Connector,
-                            table: (62 + side * 25 + edge) as u8,
-                            from,
-                            to,
-                            chunk,
-                        });
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
 struct Source<'a> {
     file: &'a File,
     len: u64,
@@ -348,150 +147,6 @@ impl Read for Sequential<'_> {
             .checked_add(n as u64)
             .ok_or(io::ErrorKind::InvalidData)?;
         Ok(n)
-    }
-}
-
-pub(crate) const STAGING_ROW_BYTES: usize = 768;
-pub(crate) const STAGING_PAYLOAD_BYTES: usize = 768;
-/// Self-contained locator: no borrowed file cursor or unbounded FD registry.
-/// These rows are not replayable until their complete payload certificate and
-/// matching witness-chain digest have been durably committed by the caller.
-#[derive(Clone, Copy)]
-pub(crate) struct StagingRowWitness {
-    pub(crate) profile: StagingProfile,
-    pub(crate) parent: FileIdentity,
-    pub(crate) name: [u8; 255],
-    pub(crate) name_len: u8,
-    pub(crate) stamp: FixedFileStamp,
-    pub(crate) ordinal: u64,
-    /// JSON: id,label,kind,path,canonical,source,target,content_hash.
-    /// CSV: from_id,to_id,role, then empty spans. CSV spans are raw ASCII.
-    pub(crate) fields: [Span; 8],
-}
-impl StagingRowWitness {
-    pub(crate) fn encode(&self, out: &mut [u8; STAGING_ROW_BYTES]) {
-        out.fill(0);
-        out[..8].copy_from_slice(b"CGLGSR01");
-        out[8] = match self.profile.kind {
-            StagingPayloadKind::Node => 0,
-            StagingPayloadKind::Edge => 1,
-            StagingPayloadKind::Connector => 2,
-        };
-        out[9] = self.profile.table;
-        out[10] = self.profile.from;
-        out[11] = self.profile.to;
-        out[12] = self.name_len;
-        put64(&mut out[16..], self.profile.chunk);
-        out[32..287].copy_from_slice(&self.name);
-        put_id(&mut out[288..304], self.parent);
-        self.stamp
-            .encode_checkpoint((&mut out[304..384]).try_into().unwrap());
-        put64(&mut out[384..], self.ordinal);
-        for (i, s) in self.fields.iter().enumerate() {
-            put64(&mut out[400 + i * 16..], s.start);
-            put64(&mut out[408 + i * 16..], s.end);
-        }
-        finish(out);
-    }
-    pub(crate) fn decode(bytes: &[u8; STAGING_ROW_BYTES]) -> Result<Self, StagingIssue> {
-        if &bytes[..8] != b"CGLGSR01"
-            || !checked(bytes)
-            || bytes[13..16]
-                .iter()
-                .chain(bytes[24..32].iter())
-                .chain(bytes[287..288].iter())
-                .chain(bytes[392..400].iter())
-                .chain(bytes[528..736].iter())
-                .any(|b| *b != 0)
-        {
-            return Err(StagingIssue::Unknown);
-        }
-        let len = usize::from(bytes[12]);
-        if len == 0 || bytes[32 + len..287].iter().any(|b| *b != 0) {
-            return Err(StagingIssue::Unknown);
-        }
-        let profile = staging_profile(&bytes[32..32 + len]).ok_or(StagingIssue::Unknown)?;
-        if bytes[8]
-            != match profile.kind {
-                StagingPayloadKind::Node => 0,
-                StagingPayloadKind::Edge => 1,
-                StagingPayloadKind::Connector => 2,
-            }
-            || bytes[9] != profile.table
-            || bytes[10] != profile.from
-            || bytes[11] != profile.to
-            || get64(&bytes[16..]) != profile.chunk
-        {
-            return Err(StagingIssue::Unknown);
-        }
-        let stamp = FixedFileStamp::decode_checkpoint((&bytes[304..384]).try_into().unwrap())
-            .map_err(|_| StagingIssue::Changed)?;
-        let mut fields = [Span::default(); 8];
-        for (i, s) in fields.iter_mut().enumerate() {
-            s.start = get64(&bytes[400 + i * 16..]);
-            s.end = get64(&bytes[408 + i * 16..]);
-            if s.start > s.end || s.end > stamp.len() {
-                return Err(StagingIssue::Unknown);
-            }
-        }
-        Ok(Self {
-            profile,
-            parent: get_id(&bytes[288..304]),
-            name: bytes[32..287].try_into().unwrap(),
-            name_len: bytes[12],
-            stamp,
-            ordinal: get64(&bytes[384..]),
-            fields,
-        })
-    }
-}
-#[derive(Clone, Copy)]
-pub(crate) struct StagingPayloadCertificate {
-    row: StagingRowWitness,
-    pub(crate) digest: [u8; 32],
-    pub(crate) rows: u64,
-    pub(crate) witness_chain: [u8; 32],
-    pub(crate) source_context: [u8; 32],
-}
-impl StagingPayloadCertificate {
-    pub(crate) fn witness_address(&self) -> &StagingRowWitness {
-        &self.row
-    }
-    pub(crate) fn encode(&self, out: &mut [u8; STAGING_PAYLOAD_BYTES]) {
-        self.row.encode(out);
-        out[..8].copy_from_slice(b"CGLGSP01");
-        out[400..528].fill(0);
-        out[400..432].copy_from_slice(&self.digest);
-        put64(&mut out[432..], self.rows);
-        out[440..472].copy_from_slice(&self.witness_chain);
-        out[472..504].copy_from_slice(&self.source_context);
-        finish(out);
-    }
-    pub(crate) fn decode(bytes: &[u8; STAGING_PAYLOAD_BYTES]) -> Result<Self, StagingIssue> {
-        if &bytes[..8] != b"CGLGSP01" || !checked(bytes) || bytes[504..736].iter().any(|b| *b != 0)
-        {
-            return Err(StagingIssue::Unknown);
-        }
-        let mut row = *bytes;
-        row[..8].copy_from_slice(b"CGLGSR01");
-        row[400..528].fill(0);
-        finish(&mut row);
-        let row = StagingRowWitness::decode(&row)?;
-        if row.ordinal != 0 {
-            return Err(StagingIssue::Unknown);
-        }
-        Ok(Self {
-            row,
-            digest: bytes[400..432].try_into().unwrap(),
-            rows: get64(&bytes[432..]),
-            witness_chain: bytes[440..472].try_into().unwrap(),
-            source_context: bytes[472..504].try_into().unwrap(),
-        })
-    }
-    pub(crate) fn certificate_digest(&self) -> [u8; 32] {
-        let mut bytes = [0; STAGING_PAYLOAD_BYTES];
-        self.encode(&mut bytes);
-        hash(&bytes)
     }
 }
 
@@ -1032,7 +687,7 @@ fn id_literal(bytes: &[u8], table: u8) -> bool {
     let Some(table) = table_name(table) else {
         return false;
     };
-    let prefix = if EDGES.contains(&table) {
+    let prefix = if is_edge_table(table) {
         b"edge".as_slice()
     } else {
         table.as_bytes()
@@ -1181,117 +836,12 @@ fn validate_connector(
     })
 }
 
-/// Real program payload fixture only. This copies actual successful public
-/// producer COPY/JSON outputs; no receipt, authority, DB or manifest is made up.
-#[cfg(test)]
-pub(crate) struct CopiedOrphanStagingFixture {
-    pub(crate) directory: std::path::PathBuf,
-    pub(crate) payloads: Vec<std::path::PathBuf>,
-}
-#[cfg(test)]
-pub(crate) fn copy_public_orphan_staging_fixture(
-    repository: &std::path::Path,
-    storage: &std::path::Path,
-) -> Result<CopiedOrphanStagingFixture, String> {
-    let runs = std::fs::read_dir(storage.join("runs")).map_err(|e| e.to_string())?;
-    let staging = runs
-        .filter_map(Result::ok)
-        .map(|entry| entry.path().join("staging"))
-        .find(|path| {
-            path.join("repository.json").is_file()
-                && path.join("sourceroot.json").is_file()
-                && path.join("file.json").is_file()
-        })
-        .ok_or("actual public producer COPY fixture was not retained")?;
-    let directory = repository.join(".codebaseGraph/native-staging");
-    std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
-    let mut payloads = Vec::new();
-    for entry in std::fs::read_dir(staging).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else { continue };
-        if staging_profile(name.as_bytes()).is_some() {
-            let target = directory.join(name);
-            std::fs::copy(entry.path(), &target).map_err(|e| e.to_string())?;
-            payloads.push(target);
-        }
-    }
-    payloads.sort();
-    if payloads.is_empty() {
-        return Err("actual public COPY bundle was empty".into());
-    }
-    if directory.join("graph.ldb").exists()
-        || directory.join("manifest.json").exists()
-        || directory.join(".origin-registry").exists()
-    {
-        return Err("fixture unexpectedly contains DB/manifest/modern registry".into());
-    }
-    Ok(CopiedOrphanStagingFixture {
-        directory,
-        payloads,
-    })
-}
-
-/// Tiny real producer payload for transport-only tests. Invoke before capturing
-/// target/source bindings: the fallback public producer legitimately advances E.
-/// This single row file is intentionally NOT a complete association/GC proof.
-#[cfg(test)]
-/// Noncreating fixture observation of the actual administrative source record;
-/// it grants no authority and does not acquire an owner or consume confirmation.
-#[cfg(test)]
-pub(crate) struct LegacyStagingJobObservation {
-    pub(crate) member: FileIdentity,
-    pub(crate) version: u64,
-    pub(crate) job: [u8; 32],
-}
-#[cfg(test)]
-pub(crate) fn observe_accepted_staging_job(
-    repository: &std::path::Path,
-) -> Result<Option<LegacyStagingJobObservation>, String> {
-    use crate::storage::maintenance::legacy::guard;
-    let path = repository.join(".codebaseGraph");
-    let root = RootedDirectory::open_readonly_root(
-        &path,
-        locks::path_identity(&path).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    let open = |name: &[u8]| -> Result<Option<File>, String> {
-        match root.open_readonly_file(name) {
-            Ok(file) => Ok(Some(file)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
-    };
-    let (Some(gate), Some(state)) = (open(guard::STAGING_GATE)?, open(guard::STAGING_STATE)?)
-    else {
-        return Ok(None);
-    };
-    let observed = guard::observe_files_named(&root, &gate, &state, guard::STAGING_OWNER)
-        .map_err(|e| format!("actual staging source observation: {e:?}"))?;
-    if observed.binding.kind != guard::LegacyScopeKind::NativeStaging
-        || observed.binding.repository
-            != locks::path_identity(repository).map_err(|e| e.to_string())?
-        || observed.record.database.is_some()
-        || observed.record.manifest.is_some()
-    {
-        return Err("staging source binding differs from actual fixture".into());
-    }
-    if !matches!(
-        observed.record.phase,
-        guard::LegacyPhase::Preparing | guard::LegacyPhase::Retiring | guard::LegacyPhase::Removed
-    ) || observed.record.job == [0; 32]
-    {
-        return Ok(None);
-    }
-    Ok(Some(LegacyStagingJobObservation {
-        member: observed.record.member,
-        version: observed.record.version,
-        job: observed.record.job,
-    }))
-}
-
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::fixtures::{
+    copy_public_orphan_staging_fixture, observe_accepted_staging_job, CopiedOrphanStagingFixture,
+};
 
 #[derive(Clone, Copy)]
 pub(crate) enum StagingReplayEvent {
@@ -1314,6 +864,7 @@ struct ReplaySummary {
     rows: u64,
     digest: [u8; 32],
 }
+
 fn same_address(a: &StagingRowWitness, b: &StagingRowWitness) -> bool {
     a.parent == b.parent
         && a.name_len == b.name_len
@@ -2007,74 +1558,6 @@ impl<R: ReplayStagingCertificates + ?Sized> validation::ReplayWitnesses
     }
 }
 
-/// Complete source/schema/endpoint/support association facts. This is neither
-/// legacy quiescence nor a mutation capability. A durable cohort prefix retains
-/// the certificate set before the first leaf is retired.
-#[derive(Clone, Copy)]
-pub(crate) struct StagingAssociation {
-    root: FileIdentity,
-    repository: FileIdentity,
-    source_context: [u8; 32],
-    summary: ReplaySummary,
-}
-impl StagingAssociation {
-    pub(crate) fn root_identity(&self) -> FileIdentity {
-        self.root
-    }
-    pub(crate) fn repository_identity(&self) -> FileIdentity {
-        self.repository
-    }
-    pub(crate) fn source_context(&self) -> [u8; 32] {
-        self.source_context
-    }
-    pub(crate) fn payload_count(&self) -> u64 {
-        self.summary.payloads
-    }
-    pub(crate) fn row_count(&self) -> u64 {
-        self.summary.rows
-    }
-    pub(crate) fn certificate_set_digest(&self) -> [u8; 32] {
-        self.summary.digest
-    }
-    pub(crate) fn encode(&self, out: &mut [u8; 512]) {
-        out.fill(0);
-        out[..8].copy_from_slice(b"CGSTGA01");
-        put_id(&mut out[16..32], self.root);
-        put_id(&mut out[32..48], self.repository);
-        out[48..80].copy_from_slice(&self.source_context);
-        out[80..112].copy_from_slice(&self.summary.digest);
-        put64(&mut out[112..], self.summary.payloads);
-        put64(&mut out[120..], self.summary.rows);
-        put64(&mut out[128..], 1);
-        finish(out);
-    }
-    /// Decodes retained facts only. The caller must authenticate the exact
-    /// completed private cohort/source context before using them for admission.
-    pub(crate) fn decode(bytes: &[u8; 512]) -> Result<Self, StagingIssue> {
-        if &bytes[..8] != b"CGSTGA01"
-            || !checked(bytes)
-            || get64(&bytes[128..]) != 1
-            || bytes[8..16]
-                .iter()
-                .chain(bytes[136..480].iter())
-                .any(|b| *b != 0)
-            || get64(&bytes[112..]) == 0
-            || get64(&bytes[120..]) == 0
-        {
-            return Err(StagingIssue::Unknown);
-        }
-        Ok(Self {
-            root: get_id(&bytes[16..32]),
-            repository: get_id(&bytes[32..48]),
-            source_context: bytes[48..80].try_into().unwrap(),
-            summary: ReplaySummary {
-                payloads: get64(&bytes[112..]),
-                rows: get64(&bytes[120..]),
-                digest: bytes[80..112].try_into().unwrap(),
-            },
-        })
-    }
-}
 fn known_payload_count(
     root: &RootedDirectory,
     cancel: &dyn Fn() -> bool,
@@ -2236,116 +1719,8 @@ fn associate_staging_inner<R: ReplayStagingCertificates + ?Sized>(
     })
 }
 
-pub(crate) const STAGING_CHECKPOINT_BYTES: usize = 768;
 pub(crate) const STAGING_ROWS_PER_BATCH: usize = 4;
-/// Row-boundary progress, never a completed payload certificate. The portable
-/// chain is over committed fixed row records, not an opaque sha2 object image.
-#[derive(Clone, Copy)]
-pub(crate) struct StagingProjectionCheckpoint {
-    row: StagingRowWitness,
-    source_context: [u8; 32],
-    next: u64,
-    rows: u64,
-    chain: [u8; 32],
-    previous: [Span; 3],
-    stage: u8,
-}
-impl StagingProjectionCheckpoint {
-    pub(crate) fn payload_name(&self) -> &[u8] {
-        &self.row.name[..usize::from(self.row.name_len)]
-    }
-    pub(crate) fn finished(&self) -> bool {
-        self.stage == 2
-    }
-    pub(crate) fn encode(&self, out: &mut [u8; STAGING_CHECKPOINT_BYTES]) {
-        out.fill(0);
-        out[..8].copy_from_slice(b"CGSTGP01");
-        out[8] = self.stage;
-        out[9] = self.row.name_len;
-        out[10] = match self.row.profile.kind {
-            StagingPayloadKind::Node => 0,
-            StagingPayloadKind::Edge => 1,
-            StagingPayloadKind::Connector => 2,
-        };
-        out[11] = self.row.profile.table;
-        out[12] = self.row.profile.from;
-        out[13] = self.row.profile.to;
-        put64(&mut out[16..], self.row.profile.chunk);
-        put64(&mut out[24..], self.next);
-        out[32..287].copy_from_slice(&self.row.name);
-        put_id(&mut out[288..304], self.row.parent);
-        self.row
-            .stamp
-            .encode_checkpoint((&mut out[304..384]).try_into().unwrap());
-        out[384..416].copy_from_slice(&self.source_context);
-        put64(&mut out[416..], self.rows);
-        out[424..456].copy_from_slice(&self.chain);
-        for (i, s) in self.previous.iter().enumerate() {
-            put64(&mut out[456 + i * 16..], s.start);
-            put64(&mut out[464 + i * 16..], s.end);
-        }
-        finish(out);
-    }
-    pub(crate) fn decode(bytes: &[u8; STAGING_CHECKPOINT_BYTES]) -> Result<Self, StagingIssue> {
-        if &bytes[..8] != b"CGSTGP01"
-            || !checked(bytes)
-            || bytes[8] > 2
-            || bytes[14..16]
-                .iter()
-                .chain(bytes[287..288].iter())
-                .chain(bytes[504..736].iter())
-                .any(|b| *b != 0)
-        {
-            return Err(StagingIssue::Unknown);
-        }
-        let mut address = *bytes;
-        address[..8].copy_from_slice(b"CGLGSR01");
-        address[8] = bytes[10];
-        address[9] = bytes[11];
-        address[10] = bytes[12];
-        address[11] = bytes[13];
-        address[12] = bytes[9];
-        address[13..16].fill(0);
-        address[24..32].fill(0);
-        address[384..736].fill(0);
-        finish(&mut address);
-        let row = StagingRowWitness::decode(&address)?;
-        let next = get64(&bytes[24..]);
-        let rows = get64(&bytes[416..]);
-        let mut previous = [Span::default(); 3];
-        for (i, s) in previous.iter_mut().enumerate() {
-            s.start = get64(&bytes[456 + i * 16..]);
-            s.end = get64(&bytes[464 + i * 16..]);
-            if s.start > s.end || s.end > row.stamp.len() {
-                return Err(StagingIssue::Unknown);
-            }
-        }
-        if next > row.stamp.len()
-            || (rows == 0
-                && (next != 0 || bytes[8] != 0 || previous.iter().any(|s| *s != Span::default())))
-            || (bytes[8] > 0 && next != row.stamp.len())
-        {
-            return Err(StagingIssue::Unknown);
-        }
-        Ok(Self {
-            row,
-            source_context: bytes[384..416].try_into().unwrap(),
-            next,
-            rows,
-            chain: bytes[424..456].try_into().unwrap(),
-            previous,
-            stage: bytes[8],
-        })
-    }
-    pub(crate) fn digest(&self) -> [u8; 32] {
-        let mut b = [0; STAGING_CHECKPOINT_BYTES];
-        self.encode(&mut b);
-        hash(&b)
-    }
-    pub(crate) fn source_context(&self) -> [u8; 32] {
-        self.source_context
-    }
-}
+
 pub(crate) struct StagingProjectionBatch {
     pub(crate) rows: [Option<StagingRowWitness>; STAGING_ROWS_PER_BATCH],
     pub(crate) checkpoint: StagingProjectionCheckpoint,
@@ -2687,173 +2062,4 @@ fn project_csv(
         cp.stage = 1;
     }
     Ok(())
-}
-
-/// Advisory per-leaf preparation from the actual completed rooted cohort reader.
-/// Raw parsed certificates cannot construct this owner or its membership token.
-pub(crate) struct PreparedStagingLeaf {
-    _payload: File,
-    association: StagingAssociation,
-    certificate: StagingPayloadCertificate,
-    original: crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion,
-    current: crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion,
-    _floor: crate::storage::maintenance::collection::budget::MemoryReservation,
-}
-pub(crate) fn prepare_staging_leaf(
-    cohort: &crate::storage::maintenance::collection::candidate::LegacyStagingCohortLeaf,
-    owner: &crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    root: &RootedDirectory,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<
-    crate::storage::maintenance::collection::budget::MemoryBox<PreparedStagingLeaf>,
-    StagingIssue,
-> {
-    if cancel() {
-        return Err(StagingIssue::Cancelled);
-    }
-    let floor = memory.reserve(
-        std::mem::size_of::<PreparedStagingLeaf>() * 3
-            + std::mem::size_of::<StagingPayloadCertificate>() * 3
-            + 16384,
-    )?;
-    let association = *cohort.association();
-    let certificate = *cohort.certificate();
-    let original = *cohort.original_source();
-    let current = owner.closed_version();
-    if original.phase() != crate::storage::maintenance::legacy::guard::LegacyPhase::Preparing
-        || current.phase() != crate::storage::maintenance::legacy::guard::LegacyPhase::Retiring
-        || !current.same_job_source(&original)
-        || original.context_digest() != association.source_context
-        || certificate.source_context != association.source_context
-        || certificate.row.parent != association.root
-        || root.identity() != association.root
-        || !owner
-            .is_current(memory)
-            .map_err(|_| StagingIssue::Changed)?
-    {
-        return Err(StagingIssue::Changed);
-    }
-    let file =
-        root.open_readonly_file(&certificate.row.name[..usize::from(certificate.row.name_len)])?;
-    recheck(certificate.row.stamp, &file)?;
-    let source = Source {
-        file: &file,
-        len: certificate.row.stamp.len(),
-    };
-    let mut sha = Sha256::new();
-    let mut offset = 0u64;
-    let mut bytes = [0; 4096];
-    while offset < source.len {
-        if cancel() {
-            return Err(StagingIssue::Cancelled);
-        }
-        let n = source.read_at(offset, &mut bytes)?;
-        if n == 0 {
-            return Err(StagingIssue::Changed);
-        }
-        sha.update(&bytes[..n]);
-        offset = offset.checked_add(n as u64).ok_or(StagingIssue::Unknown)?;
-    }
-    if <[u8; 32]>::from(sha.finalize()) != certificate.digest {
-        return Err(StagingIssue::Changed);
-    }
-    recheck(certificate.row.stamp, &file)?;
-    recheck(
-        certificate.row.stamp,
-        &root.open_readonly_file(&certificate.row.name[..usize::from(certificate.row.name_len)])?,
-    )?;
-    if !owner
-        .is_current(memory)
-        .map_err(|_| StagingIssue::Changed)?
-        || !owner.closed_version().same_job_source(&current)
-    {
-        return Err(StagingIssue::Changed);
-    }
-    if cancel() {
-        return Err(StagingIssue::Cancelled);
-    }
-    crate::storage::maintenance::collection::budget::MemoryBox::new(
-        PreparedStagingLeaf {
-            _payload: file,
-            association,
-            certificate,
-            original,
-            current,
-            _floor: floor,
-        },
-        memory,
-    )
-    .map_err(StagingIssue::Resource)
-}
-/// This borrowed hot frame exists only while the actual closed-source gate and
-/// retained source owner exclude producers for this exact incarnation/job.
-pub(crate) struct StagingLeafMutation<'a> {
-    parent: &'a RootedDirectory,
-    leaf: &'a StagingRowWitness,
-}
-impl StagingLeafMutation<'_> {
-    pub(crate) fn source_parent(&self) -> &RootedDirectory {
-        self.parent
-    }
-    pub(crate) fn name(&self) -> &[u8] {
-        &self.leaf.name[..usize::from(self.leaf.name_len)]
-    }
-    pub(crate) fn payload_identity(&self) -> FileIdentity {
-        self.leaf.stamp.identity()
-    }
-}
-impl PreparedStagingLeaf {
-    pub(crate) fn with_admitted<R>(
-        &self,
-        scope: &mut crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope,
-        owner: &crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-        grant: &mut crate::storage::maintenance::collection::budget::MutationGrant,
-        caller_callback_entries: usize,
-        memory: &CleanupMemory,
-        apply: &mut impl FnMut(
-            &StagingLeafMutation<'_>,
-            &mut crate::storage::maintenance::collection::budget::MutationGrant,
-        ) -> Result<R, locks::FixedControlError>,
-    ) -> Result<R, locks::FixedControlError> {
-        use crate::storage::maintenance::legacy::guard::LegacyPhase;
-        use locks::{FixedControlError as Error, FixedControlProblem as Problem};
-        // Complete caller effects are reserved before any source-role opens.
-        // The actual scope helper charges its own observations independently.
-        grant.take_entries(
-            2usize
-                .checked_add(caller_callback_entries)
-                .ok_or(Error::Resource(ResourceLimit::ArithmeticOverflow))?,
-        )?;
-        crate::storage::maintenance::legacy::bootstrap::with_closed_staging_source(
-            scope,
-            owner,
-            grant,
-            memory,
-            &mut |authority, grant| {
-                let actual = authority.closed_version();
-                if actual.phase() != LegacyPhase::Retiring
-                    || !actual.same_job_source(&self.current)
-                    || !actual.same_job_source(&self.original)
-                    || authority.staging_directory().identity() != self.association.root
-                {
-                    return Err(Error::Invalid(Problem::Changed));
-                }
-                grant.check_time()?;
-                let parent = authority.staging_directory();
-                let file = parent.open_readonly_file(
-                    &self.certificate.row.name[..usize::from(self.certificate.row.name_len)],
-                )?;
-                self.certificate.row.stamp.recheck(&file)?;
-                grant.check_time()?;
-                apply(
-                    &StagingLeafMutation {
-                        parent,
-                        leaf: &self.certificate.row,
-                    },
-                    grant,
-                )
-            },
-        )
-    }
 }

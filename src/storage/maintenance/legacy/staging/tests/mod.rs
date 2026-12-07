@@ -1,3 +1,5 @@
+pub(super) mod fixtures;
+
 use super::*;
 use crate::api::{execute_materialization, MaterializeOptions};
 struct FixtureReplay(Vec<StagingReplayEvent>);
@@ -238,4 +240,32 @@ fn dc_staging_filenames_select_only_exact_known_profiles() {
     assert!(staging_profile(b"foreign.json").is_none());
     assert!(staging_profile(b"from_contains__repository__contains.csv").is_some());
     assert!(staging_profile(b"to_contains__contains__file__000001.csv").is_some());
+}
+
+#[test]
+fn dc_staging_wire_keeps_canonical_chunk_and_reserved_association_bytes() {
+    let highest = staging_profile(b"file__18446744073709551615.json").unwrap();
+    assert_eq!(highest.chunk, u64::MAX);
+    assert!(staging_profile(b"file__18446744073709551616.json").is_none());
+    assert!(staging_profile(b"file__0000001.json").is_none());
+
+    let association = StagingAssociation {
+        root: FileIdentity::from_fixed_words(11, 12),
+        repository: FileIdentity::from_fixed_words(15, 16),
+        source_context: [23; 32],
+        summary: ReplaySummary {
+            payloads: 2,
+            rows: 3,
+            digest: [27; 32],
+        },
+    };
+    let mut proof = [0; 512];
+    association.encode(&mut proof);
+    assert!(StagingAssociation::decode(&proof).is_ok());
+    proof[136] = 1;
+    finish(&mut proof);
+    assert!(matches!(
+        StagingAssociation::decode(&proof),
+        Err(StagingIssue::Unknown)
+    ));
 }
