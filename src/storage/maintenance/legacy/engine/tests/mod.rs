@@ -31,3 +31,27 @@ fn legacy_bootstrap_active_pointer_requires_producer_schema() {
         ))
     ));
 }
+
+#[test]
+fn legacy_staging_next_payload_is_strictly_after_acknowledged_name() {
+    let fixture = Fixture::new();
+    let directory = fixture.target.state_root.join("native-staging");
+    fs::create_dir(&directory).unwrap();
+    for name in [
+        "z_foreign.json",
+        "file.json",
+        "function.json",
+        "repository.json",
+    ] {
+        fs::write(directory.join(name), b"[]").unwrap();
+    }
+    let root =
+        RootedDirectory::open_readonly_root(&directory, locks::path_identity(&directory).unwrap())
+            .unwrap();
+    let (chosen, len) = next_staging_payload(&root, None).unwrap();
+    assert_eq!(&chosen[..len], b"file.json");
+    let (chosen, len) = next_staging_payload(&root, Some(b"file.json")).unwrap();
+    assert_eq!(&chosen[..len], b"function.json");
+    let (_, len) = next_staging_payload(&root, Some(b"repository.json")).unwrap();
+    assert_eq!(len, 0);
+}
