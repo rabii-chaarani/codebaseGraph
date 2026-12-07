@@ -1,4 +1,5 @@
 mod address;
+pub(in crate::storage::maintenance) mod backup;
 mod geometry;
 mod positions;
 mod relationships;

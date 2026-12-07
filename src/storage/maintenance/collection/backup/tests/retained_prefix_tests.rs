@@ -88,6 +88,12 @@ fn dc_backup_restore_control_preserves_sealed_prefix_and_legacy_zero_fields() {
     let mut corrupt = encoded;
     corrupt[1928] ^= 1;
     assert!(RestoreControl::decode(&corrupt).is_err());
+    control.source_receipt = Some(stamp);
+    let mut missing_receipt_flag = control.encode();
+    missing_receipt_flag[1832] = 0;
+    let digest = Sha256::digest(&missing_receipt_flag[..2016]);
+    missing_receipt_flag[2016..].copy_from_slice(&digest);
+    assert!(RestoreControl::decode(&missing_receipt_flag).is_err());
     drop(file);
     std::fs::remove_file(path).unwrap();
 }

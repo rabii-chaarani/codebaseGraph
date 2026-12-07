@@ -1,5 +1,5 @@
 pub(super) mod frame;
-pub(super) mod header;
+pub(in crate::storage::maintenance) mod header;
 pub(in crate::storage::maintenance::legacy::stream) mod position;
 pub(in crate::storage::maintenance::legacy::stream) mod state;
 pub(super) mod wire;

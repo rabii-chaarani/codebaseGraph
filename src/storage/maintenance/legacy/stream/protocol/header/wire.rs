@@ -1,4 +1,4 @@
-pub(in crate::storage::maintenance::legacy::stream) mod read;
+pub(in crate::storage::maintenance) mod read;
 
 use crate::storage::locks::FixedControlError;
 use {
