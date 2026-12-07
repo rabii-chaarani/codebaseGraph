@@ -299,3 +299,55 @@ fn dc_staging_projection_rejects_the_other_connector_role() {
         Err(StagingIssue::Unknown)
     ));
 }
+
+#[test]
+fn dc_staging_replay_rejects_a_matching_chain_with_wrong_row_ordinal() {
+    let fixture = crate::storage::maintenance::lifecycle::admission::tests::Fixture::new();
+    let path = fixture.target.state_root.join("native-staging");
+    std::fs::create_dir(&path).unwrap();
+    let name = "from_contains__repository__contains.csv";
+    std::fs::write(path.join(name), b"from_id,to_id,role\r\nRepository:0123456789abcdef0123,edge:0123456789abcdef0123,source\r\n").unwrap();
+    let root =
+        RootedDirectory::open_readonly_root(&path, locks::path_identity(&path).unwrap()).unwrap();
+    let memory = CleanupMemory::new(1024 * 1024).unwrap();
+    let mut row = None;
+    let context = [7; 32];
+    let mut certificate = validate_staging_payload(
+        &root,
+        name.as_bytes(),
+        context,
+        &memory,
+        &|| false,
+        &mut |value| {
+            row = Some(*value);
+            Ok(())
+        },
+    )
+    .unwrap();
+    let mut row = row.unwrap();
+    let replay = FixtureReplay(vec![
+        StagingReplayEvent::Payload(certificate),
+        StagingReplayEvent::Row(row),
+        StagingReplayEvent::EndPayload,
+    ]);
+    assert_eq!(
+        replay_checked(&root, context, &replay, &memory, &|| false, &mut |_| Ok(()))
+            .unwrap()
+            .rows,
+        1
+    );
+    row.ordinal = 2;
+    let mut bytes = [0; STAGING_ROW_BYTES];
+    row.encode(&mut bytes);
+    certificate.witness_chain = [0; 32];
+    extend_chain(&mut certificate.witness_chain, &bytes);
+    let replay = FixtureReplay(vec![
+        StagingReplayEvent::Payload(certificate),
+        StagingReplayEvent::Row(row),
+        StagingReplayEvent::EndPayload,
+    ]);
+    assert!(matches!(
+        replay_checked(&root, context, &replay, &memory, &|| false, &mut |_| Ok(())),
+        Err(StagingIssue::Unknown)
+    ));
+}

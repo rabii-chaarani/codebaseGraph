@@ -1,5 +1,3 @@
-mod digest;
-
 use super::super::super::{recheck, Source, StagingIssue, StagingPayloadCertificate};
 use crate::storage::locks::RootedDirectory;
 use std::fs::File;
@@ -17,7 +15,7 @@ pub(super) fn open_verified(
         file: &file,
         len: row.stamp.len(),
     };
-    if digest::payload(&source, cancel)? != certificate.digest {
+    if super::super::super::source_digest::payload(&source, cancel)? != certificate.digest {
         return Err(StagingIssue::Changed);
     }
     recheck(row.stamp, &file)?;

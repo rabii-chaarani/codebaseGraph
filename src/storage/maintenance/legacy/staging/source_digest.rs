@@ -1,7 +1,7 @@
-use super::super::super::super::{ByteSource, Source, StagingIssue};
+use super::{ByteSource, Source, StagingIssue};
 use sha2::{Digest, Sha256};
 
-pub(super) fn payload(
+pub(in crate::storage::maintenance::legacy::staging) fn payload(
     source: &Source<'_>,
     cancel: &dyn Fn() -> bool,
 ) -> Result<[u8; 32], StagingIssue> {
