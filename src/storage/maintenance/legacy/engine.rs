@@ -1,10 +1,20 @@
 //! Joined-worker legacy orchestration. Only prebound short work enters the real
 //! execution permit; source/profile preparation and disposal remain offpermit.
+mod bootstrap;
+mod native;
+mod state;
+mod work;
+
+#[cfg(test)]
+use bootstrap::active::active_generation;
+pub(crate) use bootstrap::prepare_bootstrap_work;
+pub(crate) use native::prepare_native_work;
+pub(crate) use work::finish_work;
+
 use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::maintenance::collection::candidate::CandidateReport;
 use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
 use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::name::ORIGIN_NAME;
-use std::io::Read;
 use std::path::PathBuf;
 use {
     crate::storage::locks, crate::storage::locks::FixedControlError,
@@ -54,288 +64,33 @@ pub(crate) struct LegacyPreparationState {
     staging: Option<MemoryBox<StagingJob>>,
     native: crate::storage::maintenance::legacy::generations_engine::LegacyNativePreparationState,
 }
-impl LegacyPreparationState {
-    pub(crate) fn clear(&mut self) {
-        self.interest = false;
-        self.operator_required = false;
-        self.request_metadata = None;
-        drop(self.staging.take());
-        self.native.clear();
-    }
-    pub(crate) fn needs_operator(&self) -> bool {
-        self.operator_required
-    }
-    pub(crate) fn set_request_metadata(
-        &mut self,
-        metadata: Option<(
-            u64,
-            Option<crate::storage::maintenance::lifecycle::admission::LegacyConfirmationSource>,
-        )>,
-    ) {
-        self.request_metadata = metadata;
-    }
-    pub(crate) fn has_parked_payloads(&self) -> bool {
-        self.native.has_parked_payloads()
-    }
-    pub(crate) fn set_legacy_interest(&mut self, interest: bool) {
-        self.interest |= interest;
-    }
-}
 enum Action {
     Native(MemoryBox<crate::storage::maintenance::legacy::generations_engine::LegacyNativeWork>),
     Pending,
     Staging(MemoryBox<StagingWork>),
-    Enrollment {
-        scope: MemoryBox<PreparedLegacyScope>,
-        owner: Option<LegacySourceOwner>,
-        needs_confirmation: bool,
-    },
-    Administration {
-        scope: MemoryBox<PreparedLegacyScope>,
-        coverage: Option<
-            MemoryBox<crate::storage::maintenance::lifecycle::ownership::PreparedLegacyCoverage>,
-        >,
-        needs_confirmation: bool,
-        owner: Option<LegacySourceOwner>,
-        covered: bool,
-    },
+    Enrollment(EnrollmentWork),
+    Administration(AdministrativeWork),
 }
+struct EnrollmentWork {
+    scope: MemoryBox<PreparedLegacyScope>,
+    owner: Option<LegacySourceOwner>,
+    needs_confirmation: bool,
+}
+struct AdministrativeWork {
+    enrollment: EnrollmentWork,
+    coverage: Option<
+        MemoryBox<crate::storage::maintenance::lifecycle::ownership::PreparedLegacyCoverage>,
+    >,
+    covered: bool,
+}
+
+type Preparation = Result<Option<MemoryBox<LegacyWork>>, FixedControlError>;
+
 pub(crate) struct LegacyWork {
     action: Action,
     memory: CleanupMemory,
     report: CandidateReport,
     _floor: MemoryReservation,
-}
-impl LegacyWork {
-    pub(crate) fn requires_legacy_confirmation(&self) -> bool {
-        match &self.action {
-            Action::Native(work) => work.requires_legacy_confirmation(),
-            Action::Pending => false,
-            Action::Staging(_) => false,
-            Action::Enrollment {
-                needs_confirmation, ..
-            } => *needs_confirmation,
-            Action::Administration {
-                needs_confirmation, ..
-            } => *needs_confirmation,
-        }
-    }
-    pub(crate) fn advance(
-        &mut self,
-        grant: &mut MutationGrant,
-        confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
-    ) -> Result<CandidateReport, FixedControlError> {
-        match &mut self.action {
-            Action::Native(work) => work.advance(grant, confirmation),
-            Action::Pending => Ok(self.report),
-            Action::Staging(work) => {
-                work.advance(&self.memory, grant)?;
-                self.report.pending = true;
-                self.report.mutated_entries = 1;
-                Ok(self.report)
-            }
-            Action::Enrollment {
-                scope,
-                owner,
-                needs_confirmation,
-            } => {
-                if *needs_confirmation && confirmation.is_none() {
-                    return Err(invalid());
-                }
-                let outcome = source::with_legacy_enrollment(
-                    scope,
-                    confirmation,
-                    grant,
-                    &self.memory,
-                    &mut |_, _| Ok(()),
-                );
-                match outcome {
-                    Ok((_, actual_owner)) => *owner = Some(actual_owner),
-                    Err(FixedControlError::Invalid(FixedControlProblem::Busy))
-                        if scope.enrollment_pending() => {}
-                    Err(e) => return Err(e),
-                };
-                self.report.pending = true;
-                self.report.mutated_entries = 1;
-                Ok(self.report)
-            }
-            Action::Administration {
-                scope,
-                coverage,
-                needs_confirmation,
-                owner,
-                covered,
-            } => {
-                if *needs_confirmation && confirmation.is_none() {
-                    return Err(invalid());
-                }
-                let outcome = source::with_legacy_enrollment(
-                    scope,
-                    confirmation,
-                    grant,
-                    &self.memory,
-                    &mut |authority, grant| {
-                        if let Some(coverage) = coverage.as_mut() {
-                            coverage.advance(authority, grant)
-                        } else {
-                            Ok(false)
-                        }
-                    },
-                );
-                match outcome {
-                    Ok((done, actual_owner)) => {
-                        *owner = Some(actual_owner);
-                        *covered = done;
-                    }
-                    Err(FixedControlError::Invalid(FixedControlProblem::Busy))
-                        if scope.enrollment_pending() => {}
-                    Err(e) => return Err(e),
-                };
-                self.report.pending = !*covered;
-                self.report.mutated_entries = 1;
-                Ok(self.report)
-            }
-        }
-    }
-}
-#[inline(never)]
-fn active_generation(
-    target: &MaintenanceTarget,
-    memory: &CleanupMemory,
-) -> Result<Option<(PathBuf, PathBuf)>, FixedControlError> {
-    let _floor = memory.reserve(32768).map_err(FixedControlError::Resource)?;
-    let configured =
-        crate::storage::maintenance::inspection::projection::project_binding(target, memory)
-            .map_err(|_| invalid())?;
-    if configured.direct.is_some() {
-        return Ok(None);
-    }
-    let storage = configured.storage;
-    let root = RootedDirectory::open_readonly_root(
-        &storage,
-        locks::path_identity(&storage).map_err(|_| invalid())?,
-    )?;
-    let mut pointer = match root.open_readonly_file(b"active.json") {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    let stamp = FixedFileStamp::capture(&pointer, FixedControlKind::File)?;
-    if stamp.len() > 1024 {
-        return Err(invalid());
-    }
-    let mut bytes = [0; 1024];
-    pointer.read_exact(&mut bytes[..stamp.len() as usize])?;
-    let active: crate::storage::managed::ActiveGeneration =
-        serde_json::from_slice(&bytes[..stamp.len() as usize]).map_err(|_| invalid())?;
-    if active.schema_version != 2 {
-        return Err(invalid());
-    }
-    crate::storage::layout::generation::validate_generation_id(&active.generation_id)
-        .map_err(|_| invalid())?;
-    stamp.recheck(&pointer)?;
-    stamp.recheck(&root.open_readonly_file(b"active.json")?)?;
-    let generation = crate::storage::layout::managed::ManagedLayout::new(&storage)
-        .generation(&active.generation_id)
-        .map_err(|_| invalid())?
-        .root()
-        .to_owned();
-    Ok(Some((storage, generation)))
-}
-/// Runs before observing E: original stores may have no E/cohort controls yet.
-/// Initial confirmation is consumed solely by this actual administrative role.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn prepare_bootstrap_work(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    state: &mut LegacyPreparationState,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-    legacy_interest: bool,
-) -> Result<Option<MemoryBox<LegacyWork>>, FixedControlError> {
-    if cancel() {
-        return Ok(None);
-    }
-    state.interest |= legacy_interest;
-    state.operator_required = discover_operator_interest(target, memory, cancel)?;
-    if crate::storage::maintenance::legacy::generations_engine::prepare_root_cohort_boxed(
-        target, binding, memory,
-    )?
-    .is_some()
-    {
-        state.operator_required = false;
-        if let Some(work) = prepare_default_enrollment(target, binding, state, memory)? {
-            return Ok(Some(work));
-        }
-        if !state.interest {
-            return Ok(None);
-        }
-    }
-    let Some((storage, generation)) = active_generation(target, memory)? else {
-        return Ok(None);
-    };
-    let mut scope = source::prepare_legacy_scope(
-        target,
-        binding,
-        LegacyScope::ManagedAdministration {
-            storage_root: &storage,
-            generation_root: &generation,
-        },
-        false,
-        memory,
-    )?;
-    scope.prepare_enrollment_metadata(state.request_metadata, memory)?;
-    let accepted = scope.has_accepted_job(memory)?;
-    if accepted {
-        state.operator_required = false;
-    }
-    if !state.interest && !accepted {
-        return Ok(None);
-    }
-    let domain = ReferenceDomain::managed(&crate::storage::layout::managed::ManagedLayout::new(
-        &storage,
-    ))
-    .ok();
-    let root_use = std::fs::File::open(storage.join("artifacts/.use.lock"));
-    let has_header = match root_use {
-        Ok(file) => locks::read_coordination_incarnation(&file)
-            .map_err(|_| invalid())?
-            .is_some(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(e) => return Err(e.into()),
-    };
-    let coverage = if let Some(domain) = domain.as_ref().filter(|_| has_header) {
-        Some(
-            crate::storage::maintenance::lifecycle::ownership::prepare_legacy_coverage(
-                domain, memory,
-            )?,
-        )
-    } else {
-        None
-    };
-    let floor = memory
-        .reserve(std::mem::size_of::<LegacyWork>() + 8192)
-        .map_err(FixedControlError::Resource)?;
-    MemoryBox::new(
-        LegacyWork {
-            action: Action::Administration {
-                scope,
-                coverage,
-                needs_confirmation: state.interest || !accepted,
-                owner: None,
-                covered: false,
-            },
-            memory: memory.clone(),
-            report: CandidateReport {
-                pending: true,
-                ..CandidateReport::default()
-            },
-            _floor: floor,
-        },
-        memory,
-    )
-    .map(Some)
-    .map_err(FixedControlError::Resource)
 }
 pub(crate) fn is_legacy_payload(payload: &[u8]) -> bool {
     payload.starts_with(b"CGLEG001") || payload.starts_with(b"CGLGEN01")
@@ -409,109 +164,6 @@ pub(crate) fn prepare_work(
         memory,
         cancel,
     )
-}
-/// Called only after the execution permit and claimed request pins are released.
-pub(crate) fn finish_work(
-    work: &mut LegacyWork,
-    state: &mut LegacyPreparationState,
-) -> Result<(), FixedControlError> {
-    match &mut work.action {
-        Action::Native(native) => {
-            crate::storage::maintenance::legacy::generations_engine::finish_work(
-                native,
-                &mut state.native,
-            )?;
-        }
-        Action::Pending => {}
-        Action::Staging(work) => work.finish(state)?,
-        Action::Enrollment {
-            owner,
-            needs_confirmation,
-            scope,
-            ..
-        } => {
-            if owner.is_some() || scope.has_accepted_job(&work.memory)? {
-                state.interest = false;
-                *needs_confirmation = false;
-            }
-            drop(owner.take());
-        }
-        Action::Administration {
-            owner,
-            needs_confirmation,
-            scope,
-            ..
-        } => {
-            if owner.is_some() || scope.has_accepted_job(&work.memory)? {
-                state.interest = false;
-                *needs_confirmation = false;
-            }
-            drop(owner.take());
-        }
-    }
-    Ok(())
-}
-
-/// This phase consumes request-time source pins before any native/cache proof
-/// job is opened. Durable Preparing is the only continuation after the claim.
-#[inline(never)]
-fn prepare_default_enrollment(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    state: &mut LegacyPreparationState,
-    memory: &CleanupMemory,
-) -> Result<Option<MemoryBox<LegacyWork>>, FixedControlError> {
-    let pair = crate::storage::inventory::default_direct(target);
-    if !pair.database.is_file() || !pair.manifest.is_file() {
-        return Ok(None);
-    }
-    let conventional = target.state_root.join("artifacts");
-    let keyed = crate::storage::layout::direct::DirectLayout::new(&pair.database, &pair.manifest)
-        .artifact_root_path();
-    let artifact = if conventional.is_dir() {
-        conventional
-    } else {
-        keyed
-    };
-    if !artifact.is_dir() {
-        return Ok(None);
-    }
-    let mut scope = source::prepare_legacy_scope(
-        target,
-        binding,
-        LegacyScope::DefaultDirect {
-            pair: &pair,
-            artifact_root: &artifact,
-        },
-        true,
-        memory,
-    )?;
-    scope.prepare_enrollment_metadata(state.request_metadata, memory)?;
-    scope.has_accepted_job(memory)?;
-    if !state.interest {
-        return Ok(None);
-    }
-    let floor = memory
-        .reserve(std::mem::size_of::<LegacyWork>() + 8192)
-        .map_err(FixedControlError::Resource)?;
-    MemoryBox::new(
-        LegacyWork {
-            action: Action::Enrollment {
-                scope,
-                owner: None,
-                needs_confirmation: true,
-            },
-            memory: memory.clone(),
-            report: CandidateReport {
-                pending: true,
-                ..CandidateReport::default()
-            },
-            _floor: floor,
-        },
-        memory,
-    )
-    .map(Some)
-    .map_err(FixedControlError::Resource)
 }
 pub(crate) struct LegacyStagingCohortLeaf {
     association: crate::storage::maintenance::legacy::staging::StagingAssociation,
@@ -1427,127 +1079,5 @@ impl LegacyStagingCohortDone {
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(never)]
-pub(crate) fn prepare_native_work(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    domain: &ReferenceDomain,
-    expected: &ReferenceEpoch,
-    state: &mut LegacyPreparationState,
-    mode: crate::storage::maintenance::legacy::generations_engine::LegacyNativeScope,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<Option<MemoryBox<LegacyWork>>, FixedControlError> {
-    let work = crate::storage::maintenance::legacy::generations_engine::prepare_work(
-        target,
-        binding,
-        domain,
-        expected,
-        mode,
-        &mut state.native,
-        memory,
-        cancel,
-    )?;
-    let action = if let Some(work) = work {
-        Action::Native(work)
-    } else if state.native.has_parked_payloads() {
-        Action::Pending
-    } else {
-        return Ok(None);
-    };
-    let floor = memory
-        .reserve(std::mem::size_of::<LegacyWork>() + 8192)
-        .map_err(FixedControlError::Resource)?;
-    MemoryBox::new(
-        LegacyWork {
-            action,
-            memory: memory.clone(),
-            report: CandidateReport {
-                pending: true,
-                ..CandidateReport::default()
-            },
-            _floor: floor,
-        },
-        memory,
-    )
-    .map(Some)
-    .map_err(FixedControlError::Resource)
-}
-
-/// Names/context are advisory discovery only. No bytes or scope flag here can
-/// construct a source owner, origin fact, or an eligibility capability.
-#[inline(never)]
-fn discover_operator_interest(
-    target: &MaintenanceTarget,
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<bool, FixedControlError> {
-    let _floor = memory.reserve(65536).map_err(FixedControlError::Resource)?;
-    let configured =
-        crate::storage::maintenance::inspection::projection::project_binding(target, memory)
-            .map_err(|_| invalid())?;
-    if configured.direct.is_some() {
-        return Ok(false);
-    }
-    let staging = target.state_root.join("native-staging");
-    if let Ok(id) = locks::path_identity(&staging) {
-        let root = RootedDirectory::open_readonly_root(&staging, id)?;
-        let mut found = false;
-        let mut scratch = [0; 4096];
-        root.visit_entries(&mut scratch, &mut |name| {
-            if !cancel()
-                && staging::staging_profile(name).is_some()
-                && root.open_readonly_file(name).is_ok()
-            {
-                found = true;
-            }
-            Ok(())
-        })?;
-        if found {
-            return Ok(true);
-        }
-    }
-    if cancel() {
-        return Ok(false);
-    }
-    let pair = crate::storage::inventory::default_direct(target);
-    if pair.database.is_file()
-        && pair.manifest.is_file()
-        && crate::storage::maintenance::lifecycle::ownership::prepare_automatic_direct(
-            &pair.database,
-            &pair.manifest,
-            memory,
-        )?
-        .is_none()
-    {
-        return Ok(true);
-    }
-    let generations = configured.storage.join("generations");
-    let Some(identity) = locks::path_identity(&generations).ok() else {
-        return Ok(false);
-    };
-    let root = RootedDirectory::open_readonly_root(&generations, identity)?;
-    let mut found = false;
-    let mut scratch = [0; 4096];
-    root.visit_entries(&mut scratch, &mut |name| {
-        if cancel() || !name.starts_with(b"gen-") || name.len() > 132 {
-            return Ok(());
-        }
-        let Ok(text) = std::str::from_utf8(&name[4..]) else {
-            return Ok(());
-        };
-        if crate::storage::layout::generation::validate_generation_id(text).is_err() {
-            return Ok(());
-        }
-        let Ok(member) = root.open_directory_readonly(name) else {
-            return Ok(());
-        };
-        let database = member.open_readonly_file(b"graph.ldb").is_ok();
-        let manifest = member.open_readonly_file(b"manifest.json").is_ok();
-        if database && manifest && member.open_readonly_file(ORIGIN_NAME).is_err() {
-            found = true;
-        }
-        Ok(())
-    })?;
-    Ok(found)
-}
+#[cfg(test)]
+mod tests;
