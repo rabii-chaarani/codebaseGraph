@@ -7,6 +7,7 @@ use super::Walker;
 
 mod facts;
 mod index;
+mod input;
 mod values;
 
 use facts::Facts;
@@ -31,9 +32,8 @@ fn scan(
     cancel: &dyn Fn() -> bool,
     keys: &mut KeyIndex,
 ) -> io::Result<bool> {
-    let source = file.try_clone()?;
-    let mut reader =
-        MaintenanceJsonReader::new(file, memory).map_err(|_| io::ErrorKind::InvalidData)?;
+    let mut reader = MaintenanceJsonReader::new(input::Input::new(&file), memory)
+        .map_err(|_| io::ErrorKind::InvalidData)?;
     let mut facts = Facts::new();
     while let Some(token) = reader
         .next_token()
@@ -42,7 +42,7 @@ fn scan(
         if cancel() {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        facts.observe(token, &source, keys);
+        facts.observe(token, &file, keys);
     }
     reader.finish().map_err(|_| io::ErrorKind::InvalidData)?;
     Ok(facts.complete())

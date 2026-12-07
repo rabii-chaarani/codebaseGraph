@@ -5,9 +5,8 @@ use {
     crate::storage::maintenance::collection::json::TokenKind,
 };
 
+use super::input::positional;
 use super::KeyIndex;
-
-mod positional;
 
 pub(super) fn artifact_key(file: &File, token: JsonToken, keys: &mut KeyIndex) -> bool {
     match token.kind {

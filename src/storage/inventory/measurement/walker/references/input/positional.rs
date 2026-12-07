@@ -1,7 +1,11 @@
 use std::fs::File;
 use std::io;
 
-pub(super) fn read(file: &File, offset: u64, output: &mut [u8]) -> io::Result<usize> {
+pub(in crate::storage::inventory::measurement::walker::references) fn read(
+    file: &File,
+    offset: u64,
+    output: &mut [u8],
+) -> io::Result<usize> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::FileExt;
