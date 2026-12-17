@@ -284,220 +284,20 @@ struct ResolvedPageTarget {
     display_path: String,
 }
 
-fn resolve_repositories(
-    repositories: Vec<RepositoryRoot>,
-) -> Result<BTreeMap<String, ResolvedRepositoryRoot>, AuthoringError> {
-    let mut resolved = BTreeMap::new();
-    for repository in repositories {
-        if repository.id.trim().is_empty() {
-            return Err(AuthoringError::invalid_request(
-                "repository id must not be blank",
-            ));
-        }
-        let root_path = canonicalize_existing_directory(
-            &repository.root_path,
-            repository.root_path.to_string_lossy().as_ref(),
-        )?;
-        resolved.insert(
-            repository.id.clone(),
-            ResolvedRepositoryRoot {
-                id: repository.id,
-                root_path,
-            },
-        );
-    }
-    Ok(resolved)
-}
-
-fn resolve_bundles(
-    repositories: &BTreeMap<String, ResolvedRepositoryRoot>,
-    bundles: Vec<BundleRoot>,
-) -> Result<BTreeMap<String, ResolvedBundleRoot>, AuthoringError> {
-    let mut resolved = BTreeMap::new();
-    for bundle in bundles {
-        if bundle.id.trim().is_empty() {
-            return Err(AuthoringError::invalid_request(
-                "bundle id must not be blank",
-            ));
-        }
-        let repository = repositories.get(&bundle.repository_id).ok_or_else(|| {
-            AuthoringError::invalid_request(format!(
-                "repository `{}` is not configured",
-                bundle.repository_id
-            ))
-        })?;
-        let root_path = if bundle.root_path.is_absolute() {
-            canonicalize_existing_directory(
-                &bundle.root_path,
-                bundle.root_path.to_string_lossy().as_ref(),
-            )?
-        } else {
-            let display = normalize_directory_path(&bundle.root_path.to_string_lossy())?;
-            let resolved_path = resolve_path_within_root(&repository.root_path, &display, false)?;
-            canonicalize_existing_directory(&resolved_path, &display)?
-        };
-
-        if !root_path.starts_with(&repository.root_path) {
-            return Err(AuthoringError::path_outside_repository(&bundle.id));
-        }
-
-        let bundle_path = path_relative_to(&repository.root_path, &root_path)?;
-        resolved.insert(
-            bundle.id.clone(),
-            ResolvedBundleRoot {
-                id: bundle.id,
-                repository_id: bundle.repository_id,
-                root_path,
-                bundle_path,
-            },
-        );
-    }
-    Ok(resolved)
-}
-
-fn canonicalize_existing_directory(path: &Path, display: &str) -> Result<PathBuf, AuthoringError> {
-    let canonical = path
-        .canonicalize()
-        .map_err(|error| AuthoringError::io("resolve directory", display, error))?;
-    let metadata = fs::metadata(&canonical)
-        .map_err(|error| AuthoringError::io("inspect directory", display, error))?;
-    if !metadata.is_dir() {
-        return Err(AuthoringError::invalid_request(format!(
-            "`{display}` is not a directory"
-        )));
-    }
-    Ok(canonical)
-}
-
-fn normalize_directory_path(input: &str) -> Result<String, AuthoringError> {
-    let segments = normalize_relative_path(input, false)?;
-    Ok(segments.join("/"))
-}
-
-fn resolve_page_target(
-    bundle_root: &Path,
-    page_path: &str,
-) -> Result<ResolvedPageTarget, AuthoringError> {
-    let mut segments = normalize_relative_path(page_path, true)?;
-    let last = segments
-        .pop()
-        .ok_or_else(|| AuthoringError::invalid_request("page path must not be blank"))?;
-    let file_name = normalize_markdown_file_name(&last)?;
-    segments.push(file_name);
-    let display_path = segments.join("/");
-    reject_reserved_target(&display_path)?;
-    let absolute_path = resolve_path_within_root(bundle_root, &display_path, true)?;
-    Ok(ResolvedPageTarget {
-        absolute_path,
-        display_path,
-    })
-}
-
-fn normalize_relative_path(
-    input: &str,
-    allow_file_name: bool,
-) -> Result<Vec<String>, AuthoringError> {
-    if input.trim().is_empty() {
-        return Err(AuthoringError::invalid_request("path must not be blank"));
-    }
-
-    let path = Path::new(input);
-    if path.is_absolute() {
-        return Err(AuthoringError::path_outside_repository(input));
-    }
-
-    let mut segments = Vec::new();
-    for component in path.components() {
-        match component {
-            Component::Normal(value) => segments.push(value.to_string_lossy().to_string()),
-            Component::CurDir if allow_file_name => {}
-            Component::CurDir
-            | Component::ParentDir
-            | Component::RootDir
-            | Component::Prefix(_) => {
-                return Err(AuthoringError::path_outside_repository(input));
-            }
-        }
-    }
-
-    if segments.is_empty() {
-        return Err(AuthoringError::invalid_request("path must not be blank"));
-    }
-    Ok(segments)
-}
-
-fn normalize_markdown_file_name(file_name: &str) -> Result<String, AuthoringError> {
-    if file_name.is_empty() {
-        return Err(AuthoringError::invalid_request(
-            "page path must not be blank",
-        ));
-    }
-
-    let path = Path::new(file_name);
-    match path.extension().and_then(|value| value.to_str()) {
-        None => Ok(format!("{file_name}.md")),
-        Some(ext) if ext.eq_ignore_ascii_case("md") => Ok(file_name.to_string()),
-        Some(_) => Err(AuthoringError::invalid_request(
-            "page paths must end with `.md` or omit the extension",
-        )),
-    }
-}
-
-fn reject_reserved_target(path: &str) -> Result<(), AuthoringError> {
-    let file_name = Path::new(path)
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if matches!(file_name.as_str(), "index.md" | "log.md") {
-        return Err(AuthoringError::invalid_request(format!(
-            "`{path}` is a reserved OKF source path"
-        )));
-    }
-    Ok(())
-}
-
-fn resolve_path_within_root(
-    root: &Path,
-    relative_path: &str,
-    reject_final_symlink: bool,
-) -> Result<PathBuf, AuthoringError> {
-    let mut current = root.to_path_buf();
-    let path = Path::new(relative_path);
-    for (index, component) in path.components().enumerate() {
-        let Component::Normal(name) = component else {
-            return Err(AuthoringError::path_outside_repository(relative_path));
-        };
-        current.push(name);
-        match fs::symlink_metadata(&current) {
-            Ok(metadata) if metadata.file_type().is_symlink() => {
-                if reject_final_symlink && index == path.components().count() - 1 {
-                    return Err(AuthoringError::path_outside_repository(relative_path));
-                }
-                let canonical = current
-                    .canonicalize()
-                    .map_err(|error| AuthoringError::io("resolve symlink", relative_path, error))?;
-                if !canonical.starts_with(root) {
-                    return Err(AuthoringError::path_outside_repository(relative_path));
-                }
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(AuthoringError::io("inspect path", relative_path, error));
-            }
-        }
-    }
-    Ok(current)
-}
-
-fn path_relative_to(root: &Path, child: &Path) -> Result<String, AuthoringError> {
-    let relative = child.strip_prefix(root).map_err(|_| {
-        AuthoringError::invalid_request("configured bundle root is not inside its repository root")
-    })?;
-    Ok(relative.to_string_lossy().replace('\\', "/"))
-}
-
+mod containment;
+mod directory;
+mod names;
+mod repositories;
+mod roots;
+mod segments;
+mod symlink;
+mod target;
+use containment::resolve_path_within_root;
+use directory::canonicalize_existing_directory;
+use repositories::resolve_repositories;
+use roots::resolve_bundles;
+use segments::normalize_directory_path;
+use target::resolve_page_target;
 fn bundle_frontmatter(request: &CreateBundleRequest) -> BTreeMap<String, YamlValue> {
     let mut frontmatter = BTreeMap::new();
     frontmatter.insert(
@@ -608,3 +408,6 @@ fn default_title_from_path(path: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+#[cfg(test)]
+mod tests;
