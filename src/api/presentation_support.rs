@@ -1,124 +1,12 @@
-pub(crate) fn serialize_schema_block(payload: &serde_json::Value) -> String {
-    let node_types = value_array(payload, "node_types");
-    let relation_types = value_array(payload, "relation_types");
-    let parser_mappings = value_array(payload, "parser_node_mappings");
-    let search_indexes = value_array(payload, "search_indexes");
-    let profiles = payload
-        .get("context_profiles")
-        .and_then(serde_json::Value::as_object)
-        .map(serde_json::Map::len)
-        .unwrap_or_default();
-    let query_helpers = value_array(payload, "query_helpers");
-    let mut lines = vec![format!(
-        "schema {} version={} nodes={} relations={} parser_mappings={} indexes={} profiles={} helpers={}",
-        block_value(value_str(payload, "ontology")),
-        block_value(value_str(payload, "version")),
-        node_types.len(),
-        relation_types.len(),
-        parser_mappings.len(),
-        search_indexes.len(),
-        profiles,
-        query_helpers.len()
-    )];
-    if !node_types.is_empty() {
-        lines.push(format!("node_types {}", csv_names(node_types)));
-    }
-    if !relation_types.is_empty() {
-        lines.push(format!("relation_types {}", csv_names(relation_types)));
-    }
-    for index in search_indexes {
-        lines.push(format!(
-            "index {} layer={} node_types={} fields={}",
-            block_value(value_str(index, "name")),
-            block_value(value_str(index, "layer")),
-            csv_values(index.get("node_types")),
-            csv_values(index.get("fields"))
-        ));
-    }
-    if let Some(context_profiles) = payload
-        .get("context_profiles")
-        .and_then(serde_json::Value::as_object)
-    {
-        for (name, profile) in context_profiles {
-            let relations = csv_values(profile.get("relations"));
-            if relations.is_empty() {
-                lines.push(format!("profile {}", block_value(name)));
-            } else {
-                lines.push(format!(
-                    "profile {} relations={relations}",
-                    block_value(name)
-                ));
-            }
-        }
-    }
-    format!("{}\n", lines.join("\n"))
-}
-
-pub(crate) fn serialize_query_helpers_block(payload: &serde_json::Value) -> String {
-    let helpers = value_array(payload, "query_helpers");
-    let mut lines = vec![format!("query_helpers count={}", helpers.len())];
-    for helper in helpers {
-        append_query_spec_lines(&mut lines, helper, "");
-    }
-    format!("{}\n", lines.join("\n"))
-}
-
-pub(crate) fn serialize_architecture_queries_block(payload: &serde_json::Value) -> String {
-    let groups = value_array(payload, "groups");
-    let mut lines = vec![format!(
-        "architecture_queries workflow={} execution_tool={} groups={}",
-        block_value(value_str(payload, "workflow")),
-        block_value(value_str(payload, "execution_tool")),
-        groups.len()
-    )];
-    let recommended_order = csv_values(payload.get("recommended_order"));
-    if !recommended_order.is_empty() {
-        lines.push(format!("recommended_order {recommended_order}"));
-    }
-    for group in groups {
-        lines.push(format!(
-            "group {} goal={}",
-            block_value(value_str(group, "name")),
-            block_value(value_str(group, "goal"))
-        ));
-        for query in value_array(group, "queries") {
-            append_query_spec_lines(&mut lines, query, "  ");
-        }
-    }
-    format!("{}\n", lines.join("\n"))
-}
-
-pub(crate) fn serialize_syntax_block(payload: &serde_json::Value) -> String {
-    let node_types = value_array(payload, "node_types");
-    let capture_mappings = value_array(payload, "capture_mappings");
-    let mut lines = vec![format!(
-        "syntax language={} grammar_version={} nodes={} capture_mappings={}",
-        block_value(value_str(payload, "language")),
-        block_value(value_str(payload, "grammar_version")),
-        node_types.len(),
-        capture_mappings.len()
-    )];
-    let roots = csv_values(payload.get("root_node_types"));
-    if !roots.is_empty() {
-        lines.push(format!("root_node_types {roots}"));
-    }
-    for node in node_types {
-        let fields = node
-            .get("fields")
-            .and_then(serde_json::Value::as_object)
-            .map(|fields| fields.keys().cloned().collect::<Vec<_>>().join(","))
-            .unwrap_or_default();
-        if fields.is_empty() {
-            lines.push(format!("node {}", block_value(value_str(node, "type"))));
-        } else {
-            lines.push(format!(
-                "node {} fields={fields}",
-                block_value(value_str(node, "type"))
-            ));
-        }
-    }
-    format!("{}\n", lines.join("\n"))
-}
+#[path = "presentation_support/schema.rs"]
+mod schema;
+pub(crate) use schema::*;
+#[path = "presentation_support/helpers.rs"]
+mod helpers;
+pub(crate) use helpers::*;
+#[path = "presentation_support/syntax.rs"]
+mod syntax;
+pub(crate) use syntax::*;
 
 pub(crate) fn serialize_health_block(payload: &serde_json::Value) -> String {
     let mut lines = vec![format!(
@@ -747,4 +635,11 @@ fn block_value(value: &str) -> String {
     } else {
         serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn syntax_block_lists_fields() {
+    let node = serde_json::json!({"type":"method","fields":{"body":{}}});
+    assert_eq!(syntax::describe(&node), "node method fields=body");
 }
