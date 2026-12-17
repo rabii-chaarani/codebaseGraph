@@ -37,103 +37,16 @@ struct InstallPlan {
     needs_local_daemon: bool,
 }
 
+mod daemon;
 mod endpoint;
+mod execute;
+mod hooks;
+mod http;
 mod policy;
 mod prepare;
-impl InstallPlan {
-    fn run(mut self, request: &McpInstallRequest, runtime: &RepoRuntime) -> Result<Value, String> {
-        if request.dry_run {
-            let daemon = self.start_daemon(request.daemon_port, true)?;
-            let hooks = self.reconcile_hooks(request, runtime, true)?;
-            return Ok(install_payload(self.preflight, daemon, hooks));
-        }
-
-        let config = runtime
-            .config_path
-            .as_deref()
-            .map(|path| snapshot_file(path).map(|previous| (path, previous)))
-            .transpose()?;
-        let hooks = snapshot_agent_hook_files_for_selection(
-            &request.agent_hooks,
-            &request.client,
-            &runtime.repo_root,
-        )?;
-        self.write_http_config(request, runtime)?;
-        let registrations = snapshot_mcp_registration_files_for_request(request, &self.descriptor)?;
-        let rollback = InstallRollback {
-            config,
-            hooks,
-            registrations,
-            native_registration: request.client_config_path.is_none(),
-        };
-        let daemon = match self.start_daemon(request.daemon_port, false) {
-            Ok(daemon) => daemon,
-            Err(error) => {
-                let _ = rollback.restore_config();
-                return Err(error);
-            }
-        };
-        let result = install_mcp_endpoint(&self.descriptor, &self.endpoint, &self.options)
-            .and_then(|payload| {
-                self.reconcile_hooks(request, runtime, false)
-                    .map(|hooks| (payload, hooks))
-            });
-        match result {
-            Ok((payload, hooks)) => Ok(install_payload(payload, daemon, hooks)),
-            Err(error) => Err(rollback.finish(
-                error,
-                daemon.as_ref(),
-                self.descriptor.setup_config_path.as_deref(),
-            )),
-        }
-    }
-
-    fn write_http_config(
-        &mut self,
-        request: &McpInstallRequest,
-        runtime: &RepoRuntime,
-    ) -> Result<(), String> {
-        if self.transport == McpTransport::HttpDaemon {
-            let path = runtime
-                .config_path
-                .as_deref()
-                .expect("HTTP config path was validated");
-            ensure_http_config(path, &runtime.repo_root, request.daemon_port, false)?;
-            self.descriptor = descriptor_for(request, runtime)?;
-        }
-        Ok(())
-    }
-
-    fn start_daemon(&self, port: Option<u16>, dry_run: bool) -> Result<Option<Value>, String> {
-        if !self.needs_local_daemon {
-            return Ok(None);
-        }
-        let path = self
-            .descriptor
-            .setup_config_path
-            .as_deref()
-            .ok_or_else(|| "managed MCP daemon requires a setup config path".to_string())?;
-        ensure_managed_daemon(path, port, dry_run).map(Some)
-    }
-
-    fn reconcile_hooks(
-        &self,
-        request: &McpInstallRequest,
-        runtime: &RepoRuntime,
-        dry_run: bool,
-    ) -> Result<Value, String> {
-        reconcile_agent_hooks_for_mcp_install(
-            &request.agent_hooks,
-            &request.client,
-            &runtime.repo_root,
-            runtime.config_path.as_deref(),
-            dry_run,
-            true,
-            Some(&self.descriptor.command),
-        )
-    }
-}
-
+mod result;
+mod snapshot;
+use result::install_payload;
 fn descriptor_for(
     request: &McpInstallRequest,
     runtime: &RepoRuntime,
@@ -143,12 +56,6 @@ fn descriptor_for(
         runtime.config_path.clone(),
         Some(runtime.repo_root.clone()),
     )
-}
-
-fn install_payload(registration: Value, daemon: Option<Value>, hooks: Value) -> Value {
-    let mut payload = attach_daemon_payload(registration, daemon);
-    payload["agent_hooks"] = hooks;
-    payload
 }
 
 struct InstallRollback<'a> {
@@ -175,4 +82,16 @@ fn rollback_keeps_primary_first() {
 fn hooks_require_daemon_even_for_stdio() {
     assert!(policy::local(McpTransport::Stdio, "codex", true));
     assert!(!policy::local(McpTransport::Stdio, "codex", false));
+}
+
+#[cfg(test)]
+#[test]
+fn install_response_includes_hooks() {
+    let value = result::install_payload(
+        serde_json::json!({}),
+        None,
+        serde_json::json!({"action":"updated"}),
+    );
+    assert_eq!(value["agent_hooks"]["action"], "updated");
+    assert!(value["daemon"].is_null());
 }
