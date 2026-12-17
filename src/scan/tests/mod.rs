@@ -496,3 +496,12 @@ fn missing_manifest_forces_rebuild_even_if_digest_check_is_skipped() {
     assert!(diff.force_rebuild);
     assert!(diff.deleted.is_empty());
 }
+
+#[test]
+fn unsupported_snapshot_skips_io_and_preserves_relative_name() {
+    let snapshot =
+        discovery::snapshot(Path::new("absent.unknown"), "absent.unknown".into(), None).unwrap();
+    assert_eq!(snapshot.path, "absent.unknown");
+    assert_eq!(snapshot.byte_len, 0);
+    assert!(snapshot.content_hash.is_empty());
+}
