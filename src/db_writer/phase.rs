@@ -34,37 +34,7 @@ thread_local! {
 // thread, restore nested scopes, and restore on unwind as well as normal exit.
 struct PhaseWorkspaceScope(Option<PathBuf>);
 
-impl Drop for PhaseWorkspaceScope {
-    fn drop(&mut self) {
-        PHASE_WORKSPACE_ROOT.with(|slot| *slot.borrow_mut() = self.0.take());
-    }
-}
-
-pub(crate) fn with_phase_workspace_root<T>(root: PathBuf, execute: impl FnOnce() -> T) -> T {
-    let previous = PHASE_WORKSPACE_ROOT.with(|slot| slot.replace(Some(root)));
-    let _scope = PhaseWorkspaceScope(previous);
-    execute()
-}
-
-pub(crate) fn phase_has_parent_workspace() -> bool {
-    PHASE_PARENT_RUN.with(|slot| slot.borrow().is_some())
-}
-
 struct PhaseParentScope(Option<crate::storage::run_workspace::ParentRunScope>);
-impl Drop for PhaseParentScope {
-    fn drop(&mut self) {
-        PHASE_PARENT_RUN.with(|slot| *slot.borrow_mut() = self.0.take());
-    }
-}
-pub(crate) fn with_phase_workspace_scope<T>(
-    root: PathBuf,
-    parent: Option<crate::storage::run_workspace::ParentRunScope>,
-    execute: impl FnOnce() -> T,
-) -> T {
-    let previous = PHASE_PARENT_RUN.with(|slot| slot.replace(parent));
-    let _parent = PhaseParentScope(previous);
-    with_phase_workspace_root(root, execute)
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct LadybugWritePhaseRequest {
@@ -95,43 +65,8 @@ pub(super) enum LadybugWritePhase {
     },
 }
 
-impl LadybugWritePhaseRequest {
-    pub(super) fn new(
-        db_path: impl Into<PathBuf>,
-        max_num_threads: u64,
-        phase: LadybugWritePhase,
-    ) -> Self {
-        Self {
-            version: PHASE_PROTOCOL_VERSION,
-            db_path: db_path.into(),
-            max_num_threads,
-            phase,
-        }
-    }
-}
-
-pub(crate) fn register_phase_worker_executable(path: PathBuf) {
-    let _ = PHASE_WORKER_EXECUTABLE.set(path);
-}
-
-pub(super) fn phase_worker_available() -> bool {
-    PHASE_WORKER_EXECUTABLE.get().is_some()
-}
-
-pub(super) fn run_isolated_phase(request: &LadybugWritePhaseRequest) -> Result<u64, NativeError> {
-    let _database_use =
-        crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
-            &request.db_path,
-        )?;
-    let executable = PHASE_WORKER_EXECUTABLE.get().ok_or_else(|| {
-        NativeError::InvalidInput("Ladybug phase worker executable is not registered".to_string())
-    })?;
-
-    let request = binding::absolute(request)?;
-    let inherited = process_lifecycle::inherited_containment().map_err(NativeError::Database)?;
-    let registry_root = binding::registry(inherited)?;
-    launch::run(&request, executable, inherited, registry_root)
-}
+mod run;
+pub(super) use run::run_isolated_phase;
 mod binding;
 mod inherited;
 mod launch;
@@ -151,45 +86,6 @@ struct PhaseWorkspaceOwner {
     owner: crate::storage::locks::LockedFile,
     mutation: crate::storage::maintenance::lifecycle::ownership::ReferenceMutation<'static>,
     _parent: crate::storage::run_workspace::ParentRunScope,
-}
-impl PhaseWorkspaceOwner {
-    fn finish_if_empty(self) {
-        let _ = self.registration.terminal(
-            &self.owner,
-            &self.mutation,
-            crate::storage::maintenance::lifecycle::controls::WorkspaceDisposition::AbortedNotPublished,
-        );
-    }
-}
-
-fn cleanup_phase_files(request_path: &Path, stderr_path: &Path) {
-    let _ = fs::remove_file(request_path);
-    let _ = fs::remove_file(stderr_path);
-}
-
-fn traced_phase_command(
-    executable: &Path,
-    _request: &LadybugWritePhaseRequest,
-    _request_path: &Path,
-) -> Result<Command, NativeError> {
-    #[cfg(target_os = "macos")]
-    if let Some(trace_root) = std::env::var_os("CODEBASE_GRAPH_PHASE_TIMING_DIR") {
-        let trace_root = PathBuf::from(trace_root);
-        fs::create_dir_all(&trace_root)?;
-        let request_name = _request_path
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or("ladybug-phase");
-        let trace_path = trace_root.join(format!(
-            "{}-{}.time",
-            request_name,
-            _request.phase.trace_label()
-        ));
-        let mut command = Command::new("/usr/bin/time");
-        command.arg("-l").arg("-o").arg(trace_path).arg(executable);
-        return Ok(command);
-    }
-    Ok(Command::new(executable))
 }
 
 mod protocol;
@@ -251,124 +147,34 @@ use tail::read_error_tail;
 #[cfg(test)]
 use tail::read_error_tail_from;
 use utf8::{truncate_utf8_head, truncate_utf8_tail};
-#[cfg(target_os = "macos")]
-impl LadybugWritePhase {
-    fn trace_label(&self) -> String {
-        let label = match self {
-            Self::Schema { .. } => "schema",
-            Self::Copy { statement, .. } => copy_target(statement),
-            Self::Index { table } => table,
-            Self::PostCopy { .. } => "post-copy",
-        };
-        label
-            .chars()
-            .map(|character| {
-                if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
-                    character
-                } else {
-                    '_'
-                }
-            })
-            .collect()
-    }
-}
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-#[test]
-fn utf8_truncation_does_not_split_codepoints() {
-    assert_eq!(utf8::truncate_utf8_head("a水", 2), "a");
-    assert_eq!(utf8::truncate_utf8_tail("水a", 2), "a");
-}
 
-#[cfg(all(test, debug_assertions))]
-#[test]
-fn copy_source_decodes_tab_escape() {
-    assert_eq!(escape::unescape('t'), '\t');
-}
-
-#[cfg(all(test, debug_assertions))]
-#[test]
-fn allocation_rejects_oversized_values() {
-    assert!(allocation::size("536870913").is_err());
-}
-
-#[cfg(test)]
-#[test]
-fn phase_protocol_rejects_next_version() {
-    assert!(protocol::validate_phase_protocol(PHASE_PROTOCOL_VERSION + 1).is_err());
-}
-
-#[cfg(test)]
-#[test]
-fn plain_request_creation_refuses_existing_files() {
-    let dir = std::env::temp_dir().join(format!(
-        "cbg-writer-output-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir(&dir).unwrap();
-    let path = dir.as_path().join("request");
-    fs::write(&path, b"original").unwrap();
-    let request = LadybugWritePhaseRequest::new(
-        "db",
-        1,
-        LadybugWritePhase::Index {
-            table: "File".into(),
-        },
-    );
-    assert!(!output::create(&path, &request, false).unwrap());
-    assert_eq!(fs::read(path).unwrap(), b"original");
-    fs::remove_dir_all(dir).unwrap();
-}
 mod plain;
-
-#[cfg(test)]
-#[test]
-fn local_request_path_includes_sequence() {
-    let location = request::local(Path::new("root"), 42);
-    assert!(location
-        .path
-        .ends_with(format!(".ladybug-phase-{}-42.json", std::process::id())));
-    assert!(location.owner.is_none());
-}
 
 mod parent;
 
 #[cfg(test)]
 #[test]
-fn bound_workspace_survives_cleanup() {
-    let dir = std::env::temp_dir().join(format!(
-        "cbg-writer-guard-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir(&dir).unwrap();
-    let workspace = dir.as_path();
-    let marker = workspace.join(".workspace.binding");
-    fs::write(&marker, b"bound").unwrap();
-    Paths {
-        workspace,
-        request: &workspace.join("request"),
-        stderr: &workspace.join("stderr"),
-    }
-    .cleanup();
-    assert!(marker.exists());
-    fs::remove_dir_all(dir).unwrap();
+fn workspace_scope_restores_previous_root() {
+    let root = PathBuf::from("outer");
+    scope::with_phase_workspace_root(root.clone(), || {
+        scope::with_phase_workspace_root("inner".into(), || {});
+        PHASE_WORKSPACE_ROOT.with(|slot| assert_eq!(slot.borrow().as_ref(), Some(&root)));
+    });
 }
 
+mod command;
+#[cfg(target_os = "macos")]
+mod label;
+mod owner;
+mod scope;
+mod settings;
+use command::traced_phase_command;
+use owner::cleanup_phase_files;
 #[cfg(test)]
-#[test]
-fn registry_workspace_uses_request_parent() {
-    assert_eq!(
-        launch::workspace_path(Path::new("root/request.json"), true),
-        Path::new("root")
-    );
-}
+use scope::with_phase_workspace_root;
+pub(crate) use scope::{phase_has_parent_workspace, with_phase_workspace_scope};
+pub(super) use settings::phase_worker_available;
+pub(crate) use settings::register_phase_worker_executable;
