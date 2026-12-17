@@ -213,3 +213,15 @@ fn verification_rejects_non_string_arguments_before_registration() {
     assert_eq!(result["ok"], false);
     assert!(result.to_string().contains("args were not strings"));
 }
+#[test]
+fn legacy_registration_needs_a_bundle_not_a_plain_directory() {
+    let root = unique_temp_dir("missing_index");
+    let args = vec!["mcp".to_string(), root.to_string_lossy().into_owned()];
+    assert!(super::legacy::configured_bundle_path(&args).is_err());
+    fs::write(root.join("index.md"), "ok").unwrap();
+    assert_eq!(
+        super::legacy::configured_bundle_path(&args).unwrap(),
+        root.canonicalize().unwrap()
+    );
+    fs::remove_dir_all(root).unwrap();
+}
