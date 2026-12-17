@@ -103,100 +103,21 @@ pub(super) fn setup_mcp_config(
     Ok(attach_daemon_payload(result, daemon))
 }
 
-pub(super) fn uninstall_server_name(
-    repo_root: &Path,
-    config_path: &Path,
-) -> Result<String, String> {
-    if config_path.exists() {
-        let config = read_json_file(config_path)?;
-        if let Some(name) = config
-            .pointer("/mcp/server_name")
-            .and_then(serde_json::Value::as_str)
-            .filter(|value| !value.trim().is_empty())
-        {
-            return Ok(name.to_string());
-        }
-    }
-    Ok(build_mcp_descriptor(
-        None,
-        Some(config_path.to_path_buf()),
-        Some(repo_root.to_path_buf()),
-    )?
-    .name)
-}
-
-pub(super) fn uninstall_mcp_clients(
-    mcp_client: &str,
-    client_config_path: Option<&Path>,
-    repo_root: &Path,
-    config_path: &Path,
-    server_name: &str,
-    dry_run: bool,
-) -> Result<Vec<serde_json::Value>, String> {
-    let clients = if mcp_client == "all" {
-        supported_mcp_clients()
-            .iter()
-            .copied()
-            .map(str::to_string)
-            .collect::<Vec<_>>()
-    } else {
-        vec![mcp_client.to_string()]
-    };
-
-    clients
-        .into_iter()
-        .map(|client| {
-            uninstall_mcp_client(
-                &client,
-                client_config_path,
-                repo_root,
-                config_path,
-                server_name,
-                dry_run,
-            )
-        })
-        .collect()
-}
-
-fn uninstall_mcp_client(
-    client: &str,
-    client_config_path: Option<&Path>,
-    repo_root: &Path,
-    config_path: &Path,
-    server_name: &str,
-    dry_run: bool,
-) -> Result<serde_json::Value, String> {
-    if matches!(client, "copilot-studio" | "microsoft-copilot") {
-        return Ok(json!({
-            "action": "skipped",
-            "reason": "manual_metadata",
-            "client": client,
-            "server_name": server_name,
-        }));
-    }
-
-    let scope = if client == "claude-project" {
-        "project"
-    } else {
-        "local"
-    };
-    let descriptor = build_mcp_descriptor(
-        Some(server_name.to_string()),
-        Some(config_path.to_path_buf()),
-        Some(repo_root.to_path_buf()),
-    )?;
-    let target = resolve_mcp_target(
-        client,
-        scope,
-        &descriptor,
-        client_config_path.map(Path::to_path_buf),
-    )?;
-    remove_mcp_server(server_name, &McpClientRemovalOptions { target, dry_run })
-}
-
+mod name;
+mod remove;
+pub(super) use name::uninstall_server_name;
+pub(super) use remove::uninstall_mcp_clients;
 #[cfg(test)]
 #[test]
 fn project_scope_overrides_local() {
     assert_eq!(selection::scope("claude-project", "local"), "project");
     assert_eq!(selection::scope("codex", "user"), "user");
+}
+
+#[cfg(test)]
+#[test]
+fn manual_clients_skip_removal() {
+    assert!(remove::manual("copilot-studio"));
+    assert!(remove::manual("microsoft-copilot"));
+    assert!(!remove::manual("codex"));
 }
