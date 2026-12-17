@@ -1,3 +1,9 @@
+mod changelog;
+mod version;
+use changelog::changelog_transition;
+pub(crate) use changelog::release_notes;
+use version::parse_version;
+
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
@@ -168,32 +174,6 @@ fn normalize_crlf_pairs(bytes: &[u8]) -> Vec<u8> {
         }
     }
     normalized
-}
-
-pub(super) fn release_notes(changelog: &str, version: &str) -> Result<String, String> {
-    let linked = format!("## [{version}](");
-    let plain = format!("## {version}");
-    let mut matches = 0;
-    let mut collecting = false;
-    let mut notes = Vec::new();
-    for line in changelog.lines() {
-        if line.starts_with("## ") {
-            let selected = line.starts_with(&linked)
-                || line == plain
-                || line.starts_with(&format!("{plain} "));
-            collecting = selected;
-            matches += usize::from(selected);
-        }
-        if collecting {
-            notes.push(line);
-        }
-    }
-    if matches != 1 || notes.iter().skip(1).all(|line| line.trim().is_empty()) {
-        return Err(format!(
-            "expected one nonempty changelog section for {version}"
-        ));
-    }
-    Ok(notes.join("\n").trim().to_string())
 }
 
 pub(super) fn run_ci_mode(args: Vec<String>) -> Result<(), String> {
@@ -1339,143 +1319,6 @@ fn parse_plain(value: &str) -> Result<String, ()> {
         return Err(());
     }
     Ok(inner.to_string())
-}
-
-fn changelog_transition(
-    base: &[u8],
-    head: &[u8],
-    old_version: &str,
-    new_version: &str,
-) -> Result<(), ()> {
-    let base = std::str::from_utf8(base).map_err(|_| ())?;
-    let head = std::str::from_utf8(head).map_err(|_| ())?;
-    let base_headers = headers(base);
-    let head_headers = headers(head);
-    if base_headers.is_empty() || head_headers.len() < 2 {
-        return Err(());
-    }
-    let (base_start, _) = base_headers[0];
-    let (head_start, _) = head_headers[0];
-    let new_heading = &head[head_start..head_headers[0].1];
-    let old_heading = &base[base_start..base_headers[0].1];
-    if base[..base_start] != head[..head_start]
-        || heading_version(new_heading)? != new_version
-        || heading_version(old_heading)? != old_version
-        || heading_comparison(new_heading)? != format!("v{old_version}...v{new_version}")
-    {
-        return Err(());
-    }
-    let previous_start = head_headers[1].0;
-    if base[base_start..] != head[previous_start..] {
-        return Err(());
-    }
-    if head[head_headers[0].1..previous_start].trim().is_empty() {
-        return Err(());
-    }
-    if head_headers[1..]
-        .iter()
-        .any(|(start, end)| header_title_version(&head[*start..*end]) == Some(new_version))
-    {
-        return Err(());
-    }
-    Ok(())
-}
-
-fn headers(text: &str) -> Vec<(usize, usize)> {
-    let mut result = Vec::new();
-    let mut offset = 0;
-    for line in text.split_inclusive('\n') {
-        if line.strip_suffix('\n').unwrap_or(line).starts_with("## [") {
-            result.push((offset, offset + line.len()));
-        }
-        offset += line.len();
-    }
-    result
-}
-
-fn header_title_version(heading: &str) -> Option<&str> {
-    let line = heading.lines().next()?;
-    line.strip_prefix("## [")?
-        .split_once(']')
-        .map(|(version, _)| version)
-}
-
-fn heading_version(heading: &str) -> Result<&str, ()> {
-    let line = heading.lines().next().ok_or(())?;
-    let (version, suffix) = line
-        .strip_prefix("## [")
-        .and_then(|value| value.split_once("]("))
-        .ok_or(())?;
-    let (url, date) = suffix.split_once(") (").ok_or(())?;
-    if !url.starts_with("https://github.com/rabii-chaarani/codebaseGraph/compare/")
-        || !valid_date(date.strip_suffix(')').ok_or(())?)
-    {
-        return Err(());
-    }
-    parse_version(version).ok_or(())?;
-    Ok(version)
-}
-
-fn heading_comparison(heading: &str) -> Result<&str, ()> {
-    let line = heading.lines().next().ok_or(())?;
-    let (_, suffix) = line
-        .strip_prefix("## [")
-        .and_then(|value| value.split_once("]("))
-        .ok_or(())?;
-    let (url, _) = suffix.split_once(") (").ok_or(())?;
-    url.strip_prefix("https://github.com/rabii-chaarani/codebaseGraph/compare/")
-        .ok_or(())
-}
-
-fn valid_date(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 10
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !bytes
-            .iter()
-            .enumerate()
-            .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
-    {
-        return false;
-    }
-    let year = value[..4].parse::<u32>().ok();
-    let month = value[5..7].parse::<u32>().ok();
-    let day = value[8..10].parse::<u32>().ok();
-    let (Some(year), Some(month), Some(day)) = (year, month, day) else {
-        return false;
-    };
-    let days_in_month = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=days_in_month).contains(&day)
-}
-
-fn parse_version(value: &str) -> Option<(u64, u64, u64)> {
-    let mut parts = value.split('.');
-    let parse = |part: &str| {
-        if part.is_empty()
-            || part.len() > 1 && part.starts_with('0')
-            || !part.bytes().all(|byte| byte.is_ascii_digit())
-        {
-            return None;
-        }
-        part.parse::<u64>().ok()
-    };
-    let result = (
-        parse(parts.next()?)?,
-        parse(parts.next()?)?,
-        parse(parts.next()?)?,
-    );
-    if parts.next().is_some() {
-        None
-    } else {
-        Some(result)
-    }
 }
 
 #[cfg(test)]
