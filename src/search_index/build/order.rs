@@ -1,4 +1,5 @@
 use super::*;
+use std::cmp::Ordering;
 impl Ord for Occurrence {
     fn cmp(&self, other: &Self) -> Ordering {
         self.term
