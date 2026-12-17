@@ -42,7 +42,7 @@ mod file;
 mod manual;
 mod preview;
 mod result;
-mod selection;
+use super::selection;
 mod snapshot;
 use crate::api::lifecycle::mcp::types::ResolvedMcpTarget;
 use client::install_mcp_http_client_configuration;

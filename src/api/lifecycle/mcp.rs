@@ -6,3 +6,5 @@ pub(in crate::api::lifecycle) mod metadata;
 pub(in crate::api::lifecycle) mod registry;
 pub(in crate::api::lifecycle) mod target;
 pub(in crate::api::lifecycle) mod types;
+
+mod selection;
