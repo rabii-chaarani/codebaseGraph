@@ -34,3 +34,11 @@ fn docs_paths_require_literal_components_before_filesystem_access() {
     }
     assert!(docs::eligible(Path::new("docs/nested/example.py")));
 }
+#[test]
+fn release_config_requires_both_toml_version_fields() {
+    let mut issues = vec![];
+    let package = serde_json::json!({"type":"toml","path":"crates/k-wiki/Cargo.toml","jsonpath":"$.package.version"});
+    release_config::check_fields(&[package], &mut issues);
+    assert_eq!(issues.len(), 1);
+    assert!(issues[0].contains("$.dependencies['codebase-graph'].version"));
+}
