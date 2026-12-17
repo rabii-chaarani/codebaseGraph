@@ -13,90 +13,19 @@ pub(in crate::api::lifecycle) fn build_mcp_descriptor(
     repo_root: Option<PathBuf>,
 ) -> Result<McpServerDescriptor, String> {
     let resolved_repo_root = repo_root.unwrap_or_else(|| PathBuf::from("."));
-    let config_path = config_path
-        .clone()
-        .unwrap_or_else(|| GraphStatePaths::derive(&resolved_repo_root).config_path);
-    let setup_config = if config_path.exists() {
-        Some(read_json_file(&config_path)?)
-    } else {
-        None
-    };
-    let repo_root = setup_config
-        .as_ref()
-        .and_then(|payload| payload.get("repo_root"))
-        .and_then(serde_json::Value::as_str)
-        .map(expand_path)
-        .unwrap_or_else(|| {
-            config_path
-                .parent()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
-                .unwrap_or(resolved_repo_root.clone())
-        });
-    let repo_name = setup_config
-        .as_ref()
-        .and_then(|payload| payload.get("repo_name"))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| {
-            safe_name(
-                repo_root
-                    .file_name()
-                    .and_then(|value| value.to_str())
-                    .unwrap_or("repository"),
-            )
-        });
-    let name = name.unwrap_or_else(|| format!("codebase_graph_{}", install_safe_name(&repo_name)));
-    let command_from_config = setup_config
-        .as_ref()
-        .and_then(|payload| payload.pointer("/mcp/command"))
-        .and_then(serde_json::Value::as_array)
-        .and_then(|values| {
-            let command: Option<Vec<String>> = values
-                .iter()
-                .map(|value| value.as_str().map(str::to_string))
-                .collect();
-            command.filter(|parts| parts.len() >= 5)
-        });
-    let (command, args) = if let Some(mut parts) = command_from_config {
-        let command = parts.remove(0);
-        (command, parts)
-    } else {
-        (
-            server_command(),
-            vec![
-                "mcp".to_string(),
-                "start".to_string(),
-                "--config".to_string(),
-                config_path.to_string_lossy().to_string(),
-            ],
-        )
-    };
-    let http_url = setup_config
-        .as_ref()
-        .and_then(|payload| payload.pointer("/mcp/http/url"))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("http://127.0.0.1:{}/mcp", stable_daemon_port(&repo_root)));
-    let http_port =
-        daemon_endpoint_port(&http_url).unwrap_or_else(|| stable_daemon_port(&repo_root));
-    let manual_http_metadata = json!({
-        "url": http_url,
-        "start_command": [
-            command,
-            "mcp",
-            "daemon",
-            "start",
-            "--config",
-            config_path.to_string_lossy(),
-            "--port",
-            http_port.to_string()
-        ],
-        "host": "127.0.0.1",
-        "port": http_port,
-        "path": "/mcp",
-        "transport_version": DAEMON_TRANSPORT_VERSION,
-    });
+    let config_path =
+        config_path.unwrap_or_else(|| GraphStatePaths::derive(&resolved_repo_root).config_path);
+    let config = config_path
+        .exists()
+        .then(|| read_json_file(&config_path))
+        .transpose()?;
+    let data = config.as_ref();
+    let repo_root = location::root(data, &config_path, resolved_repo_root);
+    let repo_name = location::name(data, &repo_root);
+    let name =
+        name.unwrap_or_else(|| format!("codebase_graph_{}", name::install_safe_name(&repo_name)));
+    let (command, args) = command::resolve(data, &config_path);
+    let manual_http_metadata = http::metadata(data, &repo_root, &config_path, &command);
     Ok(McpServerDescriptor {
         name,
         command,
@@ -108,18 +37,22 @@ pub(in crate::api::lifecycle) fn build_mcp_descriptor(
         manual_http_metadata: Some(manual_http_metadata),
     })
 }
+mod command;
+mod http;
+mod location;
+mod name;
 
-fn install_safe_name(value: &str) -> String {
-    let normalized: String = value
-        .trim()
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
-                character.to_ascii_lowercase()
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    normalized.trim_matches(['.', '_', '-']).to_string()
+#[cfg(test)]
+#[test]
+fn commands_need_five_string_parts() {
+    assert_eq!(
+        command::configured(Some(&json!({"mcp":{"command":["a","b","c","d"]}}))),
+        None
+    );
+    assert_eq!(
+        command::configured(Some(&json!({"mcp":{"command":["a","b","c","d","e"]}})))
+            .unwrap()
+            .len(),
+        5
+    );
 }
