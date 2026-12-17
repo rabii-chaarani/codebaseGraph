@@ -83,106 +83,13 @@ pub(super) struct Contained {
     pid: u32,
     teardown_attempted: bool,
 }
+
+mod create;
+mod job;
+mod list;
+mod spawn;
+mod startup;
 impl Contained {
-    pub fn spawn(spec: &SpawnSpec, descriptor: &mut BuildDescriptorV2) -> Result<Self, String> {
-        let name = job_name(descriptor)?;
-        let name_wide = wide(OsStr::new(&name))?;
-        let security = owner_security()?;
-        let sa = security.attributes();
-        unsafe {
-            SetLastError(0);
-        }
-        let raw_job = unsafe { CreateJobObjectW(&sa, name_wide.as_ptr()) };
-        let creation_error = unsafe { GetLastError() };
-        let job = Handle::checked(raw_job)?;
-        if creation_error == ERROR_ALREADY_EXISTS {
-            return Err("Windows containment job already exists".into());
-        }
-        let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if unsafe {
-            SetInformationJobObject(
-                job.0,
-                JobObjectExtendedLimitInformation,
-                (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            )
-        } == 0
-        {
-            return Err(last("job kill-on-close"));
-        }
-        descriptor.proof = ContainmentProof::WindowsJob { name: name.clone() };
-        // Recovery must know the job identity before any contained child exists.
-        write_json(&descriptor.lifecycle_dir.join("proof.json"), descriptor)?;
-        let stdin = File::open("NUL").map_err(err)?;
-        let stderr = open_private_append(&spec.stderr_path)?;
-        let stdin = duplicate(stdin.as_raw_handle())?;
-        let stdout = duplicate(std::io::stdout().as_raw_handle())?;
-        let stderr = duplicate(stderr.as_raw_handle())?;
-        let mut handles = [stdin.0, stdout.0, stderr.0];
-        let mut jobs = [job.0];
-        let mut attributes = Attributes::new()?;
-        attributes.set(
-            PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-            handles.as_mut_ptr().cast(),
-            size_of_val(&handles),
-        )?;
-        attributes.set(
-            PROC_THREAD_ATTRIBUTE_JOB_LIST,
-            jobs.as_mut_ptr().cast(),
-            size_of_val(&jobs),
-        )?;
-        let application = wide(spec.program.as_os_str())?;
-        let mut command = quote(spec.program.as_os_str())?;
-        for arg in &spec.args {
-            command.push(b' ' as u16);
-            command.extend(quote(arg)?);
-        }
-        command.push(0);
-        let mut env = environment(&name)?;
-        let mut startup: STARTUPINFOEXW = unsafe { zeroed() };
-        startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
-        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        startup.StartupInfo.hStdInput = stdin.0;
-        startup.StartupInfo.hStdOutput = stdout.0;
-        startup.StartupInfo.hStdError = stderr.0;
-        startup.lpAttributeList = attributes.ptr();
-        let mut pi: PROCESS_INFORMATION = unsafe { zeroed() };
-        // JOB_LIST contains the process from its first instruction; suspension is only
-        // the START gate, never an interval before assignment to containment.
-        if unsafe {
-            CreateProcessW(
-                application.as_ptr(),
-                command.as_mut_ptr(),
-                null(),
-                null(),
-                1,
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
-                env.as_mut_ptr().cast(),
-                null(),
-                &startup.StartupInfo,
-                &mut pi,
-            )
-        } == 0
-        {
-            return Err(last("create contained process"));
-        }
-        let contained = Self {
-            job,
-            process: Handle(pi.hProcess),
-            thread: Some(Handle(pi.hThread)),
-            pid: pi.dwProcessId,
-            teardown_attempted: false,
-        };
-        let mut member = 0;
-        if unsafe { IsProcessInJob(contained.process.0, contained.job.0, &mut member) } == 0 {
-            return Err(last("verify contained process membership"));
-        }
-        if member == 0 {
-            return Err("created process is not in its containment job".into());
-        }
-        Ok(contained)
-    }
     pub fn id(&self) -> u32 {
         self.pid
     }
@@ -317,5 +224,6 @@ pub(super) fn run_exec(_path: &Path) -> Result<(), String> {
     )
 }
 
+mod command;
 #[cfg(test)]
 mod tests;

@@ -261,3 +261,9 @@ fn missing_launch_blocks_guardian() {
 fn windows_arguments_reject_embedded_nul() {
     assert!(windows_argument::quoted_units(vec![65, 0, 66]).is_err());
 }
+
+#[test]
+fn windows_membership_requires_positive_confirmation() {
+    assert!(windows_membership::membership(0).is_err());
+    assert!(windows_membership::membership(1).is_ok());
+}

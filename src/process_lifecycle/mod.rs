@@ -172,3 +172,6 @@ mod tests;
 
 #[cfg(any(windows, test))]
 mod windows_argument;
+
+#[cfg(any(windows, test))]
+mod windows_membership;
