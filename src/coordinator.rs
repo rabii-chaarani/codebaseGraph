@@ -27,5 +27,4 @@ const COORDINATOR_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_DEADLINE_MILLIS: u64 = 900;
 
 #[cfg(test)]
-#[path = "coordinator/tests.rs"]
 mod tests;
