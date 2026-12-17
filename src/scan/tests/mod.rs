@@ -1,4 +1,10 @@
+use super::spool::{copy_snapshot, spool_stable_source, SOURCE_SNAPSHOT_DIRECTORY};
 use super::*;
+use crate::hash;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[test]
 fn snapshot_hashing_keeps_the_exclusive_creator_open_until_publication() {
@@ -504,4 +510,22 @@ fn unsupported_snapshot_skips_io_and_preserves_relative_name() {
     assert_eq!(snapshot.path, "absent.unknown");
     assert_eq!(snapshot.byte_len, 0);
     assert!(snapshot.content_hash.is_empty());
+}
+
+#[test]
+fn stable_source_reuses_identical_snapshot_and_rejects_collision() {
+    let root = unique_temp_dir("snapshot-collision");
+    fs::create_dir_all(&root).unwrap();
+    let source = root.join("source.rs");
+    fs::write(&source, "original").unwrap();
+    let digest = hash::sha256_file(&source).unwrap();
+    let spool = || spool_stable_source(&source, &root, "source.rs", &digest);
+    let published = spool().unwrap();
+    assert_eq!(spool().unwrap(), published);
+    fs::write(&published.0, "collision").unwrap();
+    assert!(
+        matches!(spool(), Err(NativeError::InvalidInput(message)) if message.contains("collision"))
+    );
+    assert_eq!(fs::read(&published.0).unwrap(), b"collision");
+    fs::remove_dir_all(root).unwrap();
 }
