@@ -153,96 +153,11 @@ pub(super) fn render_hermes_config(
     })
 }
 
-pub(super) fn remove_hermes_config(
-    existing: Option<&str>,
-    server_name: &str,
-) -> Result<RemovedNativeConfig, String> {
-    let Some(existing) = existing else {
-        return Ok(RemovedNativeConfig {
-            text: String::new(),
-            action: "unchanged".to_string(),
-            previous: serde_json::Value::Null,
-            payload: json!(""),
-        });
-    };
-    let (mut managed, _) = parse_hermes_endpoint_entries(existing)?;
-    let previous = managed.remove(server_name);
-    let action = if previous.is_some() {
-        "removed".to_string()
-    } else {
-        "unchanged".to_string()
-    };
-    let patch = if managed.is_empty() {
-        String::new()
-    } else {
-        hermes_yaml_block_from_endpoint_entries(&managed)
-    };
-    let text = if previous.is_some() {
-        if patch.is_empty() {
-            remove_marked_block(existing).0
-        } else {
-            upsert_marked_block(existing, &patch).0
-        }
-    } else {
-        existing.to_string()
-    };
-    Ok(RemovedNativeConfig {
-        text,
-        action,
-        previous: previous
-            .map(|entry| match entry {
-                ManagedHermesEndpoint::Stdio(entry) => {
-                    json!({"command": entry.command, "args": entry.args})
-                }
-                ManagedHermesEndpoint::Http { url } => json!({"url": url}),
-            })
-            .unwrap_or(serde_json::Value::Null),
-        payload: json!(existing),
-    })
-}
-
-pub(super) fn rename_hermes_registration(
-    existing: &str,
-    source_name: &str,
-    destination_name: &str,
-) -> Result<RenamedNativeConfig, String> {
-    let (mut managed, _) = parse_hermes_managed_entries(existing)?;
-    let Some(registration) = managed.get(source_name).cloned() else {
-        return Ok(RenamedNativeConfig {
-            text: existing.to_string(),
-            action: "unchanged".to_string(),
-            registration: None,
-        });
-    };
-    let action = if let Some(destination) = managed.get(destination_name) {
-        if destination != &registration {
-            return Err(format!(
-                "refusing to rename MCP server {source_name}: destination {destination_name} has a different command or args"
-            ));
-        }
-        "deduplicated"
-    } else {
-        managed.insert(destination_name.to_string(), registration.clone());
-        "renamed"
-    };
-    managed.remove(source_name);
-    let patch = if managed.is_empty() {
-        String::new()
-    } else {
-        hermes_yaml_block_from_entries(&managed)
-    };
-    let text = if patch.is_empty() {
-        remove_marked_block(existing).0
-    } else {
-        upsert_marked_block(existing, &patch).0
-    };
-    Ok(RenamedNativeConfig {
-        text,
-        action: action.to_string(),
-        registration: Some(registration),
-    })
-}
-
+mod edit;
+mod remove;
+mod rename;
+pub(super) use remove::*;
+pub(super) use rename::*;
 pub(in crate::api::lifecycle) fn hermes_yaml_block_from_entries(
     entries: &BTreeMap<String, ManagedStdioEntry>,
 ) -> String {
@@ -265,4 +180,15 @@ pub(in crate::api::lifecycle) fn hermes_yaml_block_from_entries(
 
 pub(in crate::api::lifecycle) fn yaml_scalar(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(test)]
+#[test]
+fn removed_http_entry_preserves_url() {
+    assert_eq!(
+        edit::previous(Some(ManagedHermesEndpoint::Http {
+            url: "example".into()
+        })),
+        json!({"url":"example"})
+    );
 }
