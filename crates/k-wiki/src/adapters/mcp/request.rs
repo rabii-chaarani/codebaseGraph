@@ -12,12 +12,7 @@ where
     let request = request_for_tool(tool_name, arguments)?;
     let response = api
         .execute_operation(&request)
-        .map_err(|error| TransportError {
-            code: error.code,
-            message: error.message,
-            details: error.details,
-            retryable: error.retryable,
-        })?;
+        .map_err(TransportError::from)?;
     let structured = serde_json::to_value(&response)
         .map_err(|_| TransportError::new("invalid_request", "response could not be serialized"))?;
     let text = serde_json::to_string(&response)

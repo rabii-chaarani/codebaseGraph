@@ -42,12 +42,7 @@ where
             (status, Json(response)).into_response()
         }
         Err(error) => {
-            let transport_error = TransportError {
-                code: error.code,
-                message: error.message,
-                details: error.details,
-                retryable: error.retryable,
-            };
+            let transport_error = TransportError::from(error);
             safe_error_response(&transport_error).into_response()
         }
     }
