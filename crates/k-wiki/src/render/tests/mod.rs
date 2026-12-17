@@ -21,3 +21,14 @@ fn navigation_escapes_label_and_target() {
     assert!(panel.contains("&lt;item&gt;"));
     assert!(panel.contains("/?a&amp;b"));
 }
+#[test]
+fn manifest_asset_preserves_output_and_pretty_json() {
+    let m = RouteManifest::default();
+    let route = RouteTarget {
+        route: "/m".into(),
+        output_path: "m".into(),
+    };
+    let a = manifest::manifest_asset(&m, route).unwrap();
+    assert_eq!(a.bytes, serde_json::to_vec_pretty(&m).unwrap());
+    assert_eq!(a.output_path, PathBuf::from("m"));
+}
