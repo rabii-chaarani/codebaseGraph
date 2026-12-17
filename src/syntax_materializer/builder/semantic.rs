@@ -1,3 +1,6 @@
+mod assignment;
+mod target;
+mod value;
 use super::{NativeBuilder, Owner};
 use crate::syntax_materializer::{
     assignment_target_label, assignment_target_table, call_value_child, empty_metadata,
@@ -22,91 +25,6 @@ impl NativeBuilder {
             capture.label = label;
         }
         self.emit_import(&capture, owner, syntax_id)
-    }
-
-    pub(in crate::syntax_materializer) fn emit_tree_assignment(
-        &mut self,
-        nodes: &NativeSyntaxArena<'_>,
-        node: TreeNodeRef<'_>,
-        owner: &Owner,
-        syntax_id: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let capture = tree_capture(node);
-        let label = if self.language == "python" {
-            "Assignment"
-        } else {
-            &capture.label
-        };
-        let assignment = self.semantic_node(
-            "Assignment",
-            &capture,
-            label,
-            &owner.node_id,
-            &owner.qualified_name,
-            None,
-        );
-        self.connect_owner(owner, &assignment)?;
-        self.derived_from(&assignment.id, syntax_id)?;
-
-        if let Some(target_label) = assignment_target_label(nodes, node) {
-            let target_table = assignment_target_table(&target_label, owner, &capture.node_type);
-            let target = self.semantic_node(
-                target_table,
-                &capture,
-                &target_label,
-                &owner.node_id,
-                &owner.qualified_name,
-                None,
-            );
-            self.connect_owner(owner, &target)?;
-            self.edge_if_allowed(
-                "Defines",
-                &owner.node_id,
-                &target.id,
-                &format!("defines_{}", target_table.to_lowercase()),
-                empty_metadata(),
-            )?;
-            self.edge_if_allowed(
-                "Assigns",
-                &assignment.id,
-                &target.id,
-                "assignment_target",
-                empty_metadata(),
-            )?;
-            self.derived_from(&target.id, syntax_id)?;
-            if let Some(annotation) = json_field_label(node, "annotation") {
-                let type_node = self.emit_type_annotation_label(
-                    &annotation,
-                    &capture,
-                    &target.id,
-                    &target.qualified_name,
-                )?;
-                self.edge_if_allowed(
-                    "HasTypeAnnotation",
-                    &target.id,
-                    &type_node.id,
-                    "assignment_annotation",
-                    empty_metadata(),
-                )?;
-            }
-        }
-
-        if let Some(value_id) = call_value_child(nodes, node) {
-            let Some(value_node) = nodes.get_node(value_id) else {
-                return Ok(assignment);
-            };
-            let call_capture = tree_capture(value_node);
-            let call_syntax_id = self.syntax_capture(&call_capture);
-            let call = self.emit_call(&call_capture, owner, &call_syntax_id)?;
-            self.edge_if_allowed(
-                "Assigns",
-                &assignment.id,
-                &call.id,
-                "assignment_value",
-                empty_metadata(),
-            )?;
-        }
-        Ok(assignment)
     }
 
     pub(in crate::syntax_materializer) fn emit_tree_parameters(
@@ -571,4 +489,11 @@ impl NativeBuilder {
         }
         Some(self.symbol_node(reference_label))
     }
+}
+
+#[cfg(test)]
+#[test]
+fn assignment_labels_are_language_specific() {
+    assert_eq!(assignment::label("python", "x"), "Assignment");
+    assert_eq!(assignment::label("rust", "x"), "x");
 }
