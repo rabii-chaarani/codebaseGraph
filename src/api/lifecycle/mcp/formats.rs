@@ -29,86 +29,12 @@ pub(in crate::api::lifecycle) mod hermes_syntax;
 pub(in crate::api::lifecycle) mod json_config;
 pub(in crate::api::lifecycle) mod model;
 
-pub(super) fn inspect_client_endpoint_registration(
-    adapter: &str,
-    existing: &str,
-    server_name: &str,
-) -> Result<Option<McpServerRegistration>, String> {
-    let http_url = match adapter {
-        "codex" => {
-            find_toml_block(existing, server_name).and_then(|block| parse_toml_http_url(&block))
-        }
-        "hermes" => parse_hermes_endpoint_entries(existing)?
-            .0
-            .get(server_name)
-            .and_then(|entry| match entry {
-                ManagedHermesEndpoint::Http { url } => Some(url.clone()),
-                ManagedHermesEndpoint::Stdio(_) => None,
-            }),
-        "claude" | "claude-project" | "lmstudio" | "github-copilot" | "openclaw" | "generic" => {
-            let payload = if existing.trim().is_empty() {
-                json!({})
-            } else {
-                serde_json::from_str(existing)
-                    .map_err(|error| format!("MCP config must contain a JSON object: {error}"))?
-            };
-            json_container(&payload, &json_adapter_root_path(adapter))?
-                .and_then(|container| container.get(server_name))
-                .and_then(|entry| entry.get("url"))
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string)
-        }
-        other => return Err(format!("Unsupported MCP client adapter: {other}")),
-    };
-    if let Some(url) = http_url {
-        return Ok(Some(McpServerRegistration {
-            command: String::new(),
-            args: Vec::new(),
-            url: Some(url),
-            transport: "streamable_http".to_string(),
-        }));
-    }
-    inspect_client_registration(adapter, existing, server_name).map(|entry| {
-        entry.map(|entry| McpServerRegistration {
-            command: entry.command,
-            args: entry.args,
-            url: None,
-            transport: "stdio".to_string(),
-        })
-    })
-}
-
-fn inspect_client_registration(
-    adapter: &str,
-    existing: &str,
-    server_name: &str,
-) -> Result<Option<ManagedStdioEntry>, String> {
-    match adapter {
-        "codex" => find_toml_block(existing, server_name)
-            .map(|block| parse_toml_stdio_entry(&block))
-            .transpose(),
-        "hermes" => parse_hermes_managed_entries(existing)
-            .map(|(entries, _)| entries.get(server_name).cloned()),
-        "claude" | "claude-project" | "lmstudio" | "github-copilot" | "openclaw" | "generic" => {
-            let payload = if existing.trim().is_empty() {
-                json!({})
-            } else {
-                serde_json::from_str::<serde_json::Value>(existing)
-                    .map_err(|error| format!("MCP config must contain a JSON object: {error}"))?
-            };
-            let root_path = json_adapter_root_path(adapter);
-            let Some(container) = json_container(&payload, &root_path)? else {
-                return Ok(None);
-            };
-            container
-                .get(server_name)
-                .map(parse_json_stdio_entry)
-                .transpose()
-        }
-        other => Err(format!("Unsupported MCP client adapter: {other}")),
-    }
-}
-
+mod command;
+mod inspect;
+mod lookup;
+mod urls;
+use command::inspect_client_registration;
+pub(super) use inspect::inspect_client_endpoint_registration;
 pub(super) fn rename_client_registration(
     adapter: &str,
     existing: &str,
@@ -348,4 +274,14 @@ fn apply_legacy_cleanup(
         "removed": removed,
         "text": current,
     }))
+}
+
+#[cfg(test)]
+#[test]
+fn http_inspection_finds_nested_servers() {
+    let data = r#"{"mcp":{"servers":{"test":{"url":"endpoint"}}}}"#;
+    assert_eq!(
+        lookup::url("openclaw", data, "test").unwrap().as_deref(),
+        Some("endpoint")
+    );
 }
