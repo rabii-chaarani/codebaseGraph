@@ -29,7 +29,7 @@ The frozen-file identity above is not a commit identity or full qualification cl
 
 - [Diagnosis and final decision options](diagnosis/diagnosis.md), [bounded recommendation](diagnosis/recommendation.md).
 - Native Darwin socket-timeout probe: [source](diagnosis/darwin_socket_timeout.rs), [result](diagnosis/darwin_socket_timeout.txt).
-- Authenticated delayed acknowledgment probe: [source](diagnosis/authenticated_delayed_ack.rs), [result](diagnosis/authenticated_delayed_ack.txt). These standalone probes explain the IO mechanism; they are not product acceptance tests.
+- Authenticated delayed acknowledgment probe: [source](diagnosis/authenticated_delayed_ack.rs.txt), [result](diagnosis/authenticated_delayed_ack.txt). These standalone probes explain the IO mechanism; they are not product acceptance tests.
 - Original failed [job metadata](original-ci/job-123951179128.json), [run metadata](original-ci/run-41013561222.json), and [exact bounded failure-log tail](original-ci/failure-tail.log). Original source: [run41013561222/job123951179128](https://github.com/rabii-chaarani/codebaseGraph/actions/runs/41013561222/job/123951179128). The tail starts at archive validation; compilation noise is omitted.
 - Actual-product [baseline regression failure](implementation/start-ack-baseline-failure.txt), [final focused output](implementation/final-test-logs.txt), [source diff](implementation/source-diff.patch), [source SHA256](implementation/source-sha256.txt). Backend reported delayed-ACK regressions2/2 and lifecycle module8/8; these are Backend execution, not independent final verification.
 
