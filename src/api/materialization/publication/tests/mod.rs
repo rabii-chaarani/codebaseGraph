@@ -9,3 +9,15 @@ fn retirement_failure_marks_direct_pending() {
     assert_eq!(r.storage_format, "direct");
     assert_eq!(r.maintenance.unwrap().errors, ["retry"]);
 }
+
+#[test]
+fn deferred_recovery_keeps_maintenance_pending() {
+    let mut j = ManagedJanitorReport {
+        observation_complete: true,
+        ..Default::default()
+    };
+    status::defer(&mut j);
+    assert!(!j.observation_complete);
+    assert!(j.pending);
+    assert_eq!(j.deferred_reason, Some("managed_recovery_deferred"));
+}
