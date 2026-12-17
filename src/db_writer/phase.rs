@@ -407,92 +407,15 @@ fn write_phase_request(
 ) -> Result<PathBuf, NativeError> {
     write_phase_request_owned(request, registry_root).map(|(path, _)| path)
 }
-fn write_phase_request_owned(
-    request: &LadybugWritePhaseRequest,
-    registry_root: Option<&Path>,
-) -> Result<(PathBuf, Option<PhaseWorkspaceOwner>), NativeError> {
-    let parent = match registry_root {
-        Some(root) => root,
-        None => request.db_path.parent().ok_or_else(|| {
-            NativeError::InvalidInput(format!(
-                "candidate database path has no parent: {}",
-                request.db_path.display()
-            ))
-        })?,
-    };
-    fs::create_dir_all(parent)?;
-    for _ in 0..16 {
-        let sequence = PHASE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let mut phase_owner = None;
-        let path = if registry_root.is_some() {
-            let workspace = parent.join(format!("phase-{}-{sequence}", std::process::id()));
-            let parent_scope =
-                PHASE_PARENT_RUN.with(|slot| slot.borrow().as_ref().map(|parent| parent.retain()));
-            let mutation = parent_scope
-                .as_ref()
-                .map(|parent| {
-                    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_in_domain(
-                        parent.domain(),
-                    )
-                })
-                .transpose()?;
-            let _startup = parent_scope
-                .as_ref()
-                .map(|parent| {
-                    crate::storage::locks::open_shared_coordination(
-                        &parent.domain().workspace_startup_path(),
-                    )
-                })
-                .transpose()?;
-            let Some(fresh) = crate::storage::layout::create_fresh_reference_root(&workspace)?
-            else {
-                continue;
-            };
-            if let (Some(parent), Some(mutation)) = (parent_scope, mutation) {
-                let directory =
-                    crate::storage::locks::RootedDirectory::open(&workspace, fresh.identity())?;
-                let owner = crate::storage::locks::create_new_coordination_in(
-                    &directory,
-                    b"lease.lock",
-                    &workspace.join("lease.lock"),
-                )?;
-                if let Some(registration) =
-                    crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration::create_with_parent(
-                        &fresh,
-                        parent.domain(),
-                        &mutation,
-                        &owner,
-                        3,
-                        Some(&parent),
-                    )
-                    .ok()
-                    .flatten()
-                {
-                    phase_owner = Some(PhaseWorkspaceOwner {
-                        registration,
-                        owner,
-                        mutation,
-                        _parent: parent,
-                    });
-                }
-            }
-            workspace.join("request.json")
-        } else {
-            parent.join(format!(
-                ".ladybug-phase-{}-{sequence}.json",
-                std::process::id()
-            ))
-        };
 
-        if output::create(&path, request, phase_owner.is_some())? {
-            return Ok((path, phase_owner));
-        }
-    }
-    Err(NativeError::InvalidInput(
-        "could not allocate a unique Ladybug phase request path".to_string(),
-    ))
+struct Location {
+    path: PathBuf,
+    owner: Option<PhaseWorkspaceOwner>,
 }
-
+mod register;
+mod request;
+mod workspace;
+use request::write_phase_request_owned;
 mod diagnostic;
 mod tail;
 mod utf8;
@@ -576,3 +499,15 @@ fn plain_request_creation_refuses_existing_files() {
     fs::remove_dir_all(dir).unwrap();
 }
 mod plain;
+
+#[cfg(test)]
+#[test]
+fn local_request_path_includes_sequence() {
+    let location = request::local(Path::new("root"), 42);
+    assert!(location
+        .path
+        .ends_with(format!(".ladybug-phase-{}-42.json", std::process::id())));
+    assert!(location.owner.is_none());
+}
+
+mod parent;
