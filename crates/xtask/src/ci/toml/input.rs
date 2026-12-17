@@ -1,9 +1,9 @@
 use super::{assignment, fields, TomlTarget};
 use crate::ci::generated::checked_text;
 
-pub(super) fn read(bytes: &[u8], target: TomlTarget) -> Result<fields::Fields, ()> {
+pub(super) fn read(bytes: &[u8], target: TomlTarget) -> Result<fields::ManifestFields, ()> {
     let text = checked_text(bytes)?;
-    let mut fields = fields::Fields::default();
+    let mut fields = fields::ManifestFields::default();
     let mut offset = 0;
     for raw in text.split_inclusive('\n') {
         let line = raw.strip_suffix('\n').unwrap_or(raw);
