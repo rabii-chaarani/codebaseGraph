@@ -216,3 +216,12 @@ fn masking_rejects_overlapping_ranges_even_when_files_match() {
     let spans = [Span { start: 0, end: 3 }, Span { start: 2, end: 4 }];
     assert!(!masked_equal(b"1234", &spans, b"1234", &spans));
 }
+
+#[test]
+fn package_version_span_accounts_for_indentation_and_unicode_comments() {
+    use crate::ci::toml::{recognize_toml, TomlTarget};
+    let bytes = "# naïve\n[package]\n name = \"graph\"\n   version  =   \"2.4.6\"\n".as_bytes();
+    let versions = recognize_toml(bytes, TomlTarget::Package, "graph").unwrap();
+    let span = versions[0].1;
+    assert_eq!(&bytes[span.start..span.end], b"2.4.6");
+}
