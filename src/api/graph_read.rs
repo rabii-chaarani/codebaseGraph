@@ -35,148 +35,26 @@ mod backend;
 mod row;
 use backend::*;
 
-pub(crate) fn execute_graph_context(
-    db_path: &Path,
-    node_id: &str,
-    node_type: &str,
-    options: &GraphSearchRequest,
-) -> Result<Vec<serde_json::Value>, String> {
-    if options.context_limit == 0 || options.budget == 0 {
-        return Ok(Vec::new());
-    }
-    let db = open_ladybug_database_with_config(db_path, SystemConfig::default().read_only(true))
-        .map_err(|error| error.to_string())?;
-    let conn =
-        Connection::new(&db).map_err(|error| format!("failed to connect to graph: {error}"))?;
-    let schema = metadata_payload(GRAPH_SCHEMA_JSON)?;
-    let (relations, depth_limit) = if options.layer == "syntax" {
-        (syntax_context_relations(), options.max_depth.unwrap_or(1))
-    } else {
-        let profile = schema
-            .get("context_profiles")
-            .and_then(|profiles| profiles.get(&options.profile))
-            .ok_or_else(|| format!("Unknown context profile: {}", options.profile))?;
-        let semantic_relations = profile
-            .get("relations")
-            .and_then(serde_json::Value::as_array)
-            .ok_or_else(|| format!("Context profile {} has no relations", options.profile))?;
-        (
-            context_relations(options, semantic_relations),
-            options.max_depth.unwrap_or_else(|| {
-                profile
-                    .get("max_depth")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(1) as usize
-            }),
-        )
-    };
-    if depth_limit == 0 {
-        return Ok(Vec::new());
-    }
-    let mut context = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut frontier = vec![(node_id.to_string(), node_type.to_string(), 0_usize)];
-    while let Some((current_id, current_type, depth)) = frontier.first().cloned() {
-        frontier.remove(0);
-        if depth >= depth_limit || context.len() >= options.context_limit {
-            continue;
-        }
-        for relation in &relations {
-            for direction in ["outgoing", "incoming"] {
-                let remaining = options.context_limit.saturating_sub(context.len());
-                if remaining == 0 {
-                    return Ok(order_context_rows(context, options));
-                }
-                let neighbors = query_relation_neighbors(
-                    &conn,
-                    &schema,
-                    &current_id,
-                    &current_type,
-                    relation,
-                    direction,
-                    remaining,
-                )?;
-                for neighbor in neighbors {
-                    let neighbor_id = value_str(&neighbor, "id").to_string();
-                    let neighbor_type = value_str(&neighbor, "type").to_string();
-                    if neighbor_id.is_empty() || neighbor_type.is_empty() {
-                        continue;
-                    }
-                    let dedupe_key =
-                        format!("{direction}:{relation}:{neighbor_type}:{neighbor_id}");
-                    if !seen.insert(dedupe_key) {
-                        continue;
-                    }
-                    if depth + 1 < depth_limit {
-                        frontier.push((neighbor_id, neighbor_type, depth + 1));
-                    }
-                    context.push(neighbor);
-                    if context.len() >= options.context_limit {
-                        return Ok(order_context_rows(context, options));
-                    }
-                }
-            }
-        }
-    }
-    Ok(order_context_rows(context, options))
+mod context;
+pub(crate) use context::execute_graph_context;
+mod accept;
+mod profile;
+mod walk;
+#[derive(Default)]
+struct Traversal {
+    context: Vec<serde_json::Value>,
+    seen: BTreeSet<String>,
+    frontier: std::collections::VecDeque<(String, String, usize)>,
 }
-
-fn order_context_rows(
-    mut context: Vec<serde_json::Value>,
-    options: &GraphSearchRequest,
-) -> Vec<serde_json::Value> {
-    if options.layer != "semantic" {
-        context.sort_by(|left, right| {
-            let left_syntax_child = value_str(left, "relation") == "SyntaxChild";
-            let right_syntax_child = value_str(right, "relation") == "SyntaxChild";
-            match (left_syntax_child, right_syntax_child) {
-                (true, true) => left
-                    .get("child_index")
-                    .and_then(serde_json::Value::as_i64)
-                    .cmp(&right.get("child_index").and_then(serde_json::Value::as_i64))
-                    .then_with(|| value_str(left, "id").cmp(value_str(right, "id"))),
-                (true, false) => std::cmp::Ordering::Less,
-                (false, true) => std::cmp::Ordering::Greater,
-                (false, false) => std::cmp::Ordering::Equal,
-            }
-        });
-    }
-    context
-}
+mod order;
+use order::*;
 
 mod layers;
 use layers::*;
 mod selection;
 use selection::*;
-fn context_relations(
-    options: &GraphSearchRequest,
-    semantic_relations: &[serde_json::Value],
-) -> Vec<String> {
-    let semantic_relations = semantic_relations
-        .iter()
-        .filter_map(serde_json::Value::as_str)
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    match options.layer.as_str() {
-        "hybrid" => {
-            let mut relations = semantic_relations;
-            for relation in syntax_context_relations() {
-                if !relations.contains(&relation) {
-                    relations.push(relation);
-                }
-            }
-            relations
-        }
-        _ => semantic_relations,
-    }
-}
-
-fn syntax_context_relations() -> Vec<String> {
-    ["SyntaxChild", "EvidencedBy", "DerivedFrom"]
-        .into_iter()
-        .map(str::to_string)
-        .collect()
-}
+mod relations;
+use relations::*;
 
 mod query;
 mod results;
@@ -257,68 +135,3 @@ use priority::*;
 mod payload;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-#[test]
-fn syntax_capture_has_lower_priority_than_symbol() {
-    assert_eq!(priority::entity_priority_score("SyntaxCapture"), 0.1);
-    assert_eq!(priority::entity_priority_score("Symbol"), 0.25);
-}
-
-#[cfg(test)]
-#[test]
-fn backend_rows_keep_rank_and_column_order() {
-    let hit = SearchHitRow::from_row(
-        &[Value::String("abc".into()), Value::String("label".into())],
-        "File".into(),
-        1.25,
-        3,
-        "semantic".into(),
-    );
-    assert_eq!(
-        (
-            hit.id.as_str(),
-            hit.label.as_str(),
-            hit.score,
-            hit.index_order
-        ),
-        ("abc", "label", 1.25, 3)
-    );
-    assert_eq!(hit.line_start, None);
-}
-
-#[cfg(test)]
-#[test]
-fn fts_skips_non_string_node_types() {
-    let index = json!({"node_types":["File",null,"Function"]});
-    assert_eq!(
-        layers::node_types(&index).collect::<Vec<_>>(),
-        ["File", "Function"]
-    );
-}
-
-#[cfg(test)]
-#[test]
-fn graph_json_preserves_large_int_as_text() {
-    assert_eq!(
-        json_value::json_safe_value(Value::Int128(i128::MAX)),
-        json!(i128::MAX.to_string())
-    );
-    assert_eq!(count_value::value_to_u64(&Value::Int8(-1)), None);
-}
-
-#[cfg(test)]
-#[test]
-fn graph_rows_report_truncation_on_extra_row_only() {
-    for n in [1, 2] {
-        let rows = (0..n).map(|_| vec![Value::Int64(3)]);
-        assert_eq!(results::collect(rows, 1), (vec![vec![json!(3)]], n > 1));
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn neighbor_direction_reverses_allowed_types() {
-    let schema = json!({"relation_types":[{"name":"R","source_types":["A"],"target_types":["B"]}]});
-    assert_eq!(targets::types(&schema, "R", "incoming", "B"), ["A"]);
-    assert!(targets::types(&schema, "R", "outgoing", "B").is_empty());
-}
