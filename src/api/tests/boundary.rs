@@ -17,7 +17,7 @@ fn sources(root: PathBuf, include_tests: bool) -> Vec<(PathBuf, String)> {
     }
     sources
 }
-fn module_source(module: &str) -> String {
+pub(super) fn module_source(module: &str) -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(module);
     let mut source = std::fs::read_to_string(root.with_extension("rs")).unwrap();
     if root.try_exists().unwrap() {
