@@ -21,7 +21,7 @@ impl Groups {
     }
     pub(super) fn flush_edge(&mut self, out: &mut Outputs<'_>) -> Result<(), NativeError> {
         if let Some((table, id, row)) = self.edge.take() {
-            write_merged_edge(out.edges, out.endpoints, table, id, row)?;
+            connections::write_merged_edge(out.edges, out.endpoints, table, id, row)?;
         }
         Ok(())
     }
