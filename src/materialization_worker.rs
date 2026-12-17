@@ -384,135 +384,16 @@ mod retire;
 use controls::*;
 use lease::*;
 use recovery::recover_orphan_worker;
-struct WorkerWorkspaceOwner {
-    registration: WorkspaceRegistration,
-    owner: crate::storage::locks::LockedFile,
-    mutation: ReferenceMutation<'static>,
-}
-impl WorkerWorkspaceOwner {
-    fn finish_if_empty(self) {
-        let _ = self.registration.terminal(
-            &self.owner,
-            &self.mutation,
-            WorkspaceDisposition::PublishedConsumed,
-        );
-    }
-}
 
-/// Call only before child preparation or after authenticated containment-empty
-/// proof. Unknown teardown paths deliberately retain their Building control.
-fn finish_empty_worker_workspace(owner: Option<WorkerWorkspaceOwner>, workspace: &Path) {
-    if let Some(owner) = owner {
-        owner.finish_if_empty();
-    }
-    cleanup_worker_workspace(workspace);
-}
-
-fn create_worker_workspace(
-    options: &MaterializeOptions,
-    build_id: &str,
-) -> Result<(PathBuf, Option<WorkerWorkspaceOwner>), String> {
-    let domain = match options.storage_root.as_ref() {
-        Some(storage) => ReferenceDomain::managed(&ManagedLayout::new(storage)).ok(),
-        None => options
-            .db
-            .as_ref()
-            .zip(options.manifest.as_ref())
-            .and_then(|(db, manifest)| {
-                ReferenceDomain::direct(&DirectLayout::new(db, manifest)).ok()
-            }),
-    };
-    let mutation = domain
-        .as_ref()
-        .and_then(|domain| ReferenceMutation::begin_in_domain(domain).ok());
-    let _startup = domain.as_ref().and_then(|domain| {
-        crate::storage::locks::open_shared_coordination(&domain.workspace_startup_path()).ok()
-    });
-    let root = worker_workspace_root(options)?;
-    fs::create_dir_all(&root)
-        .map_err(|error| format!("failed to create materialization worker root: {error}"))?;
-    let metadata = fs::symlink_metadata(&root)
-        .map_err(|error| format!("failed to inspect materialization worker root: {error}"))?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-        return Err(format!(
-            "materialization worker root must be a real directory: {}",
-            root.display()
-        ));
-    }
-    let sequence = WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let workspace = root.join(format!(
-        "worker-{build_id}-{}-{sequence}",
-        std::process::id()
-    ));
-    let fresh = crate::storage::layout::create_fresh_reference_root(&workspace)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "worker workspace already exists".to_string())?;
-    let worker_owner = match (domain.as_ref(), mutation, _startup.as_ref()) {
-        (Some(domain), Some(mutation), Some(_)) => {
-            let anchor = crate::storage::locks::RootedDirectory::open(&workspace, fresh.identity())
-                .map_err(|error| error.to_string())?;
-            let owner = crate::storage::locks::create_new_coordination_in(
-                &anchor,
-                b"lease.lock",
-                &workspace.join("lease.lock"),
-            )
-            .map_err(|error| error.to_string())?;
-            WorkspaceRegistration::create(&fresh, domain, &mutation, &owner, 2)
-                .ok()
-                .flatten()
-                .map(|registration| WorkerWorkspaceOwner {
-                    registration,
-                    owner,
-                    mutation,
-                })
-        }
-        _ => None,
-    };
-    Ok((workspace, worker_owner))
-}
-
-fn worker_workspace_root(options: &MaterializeOptions) -> Result<PathBuf, String> {
-    if let Some(storage_root) = options.storage_root.as_ref() {
-        return Ok(PathBuf::from(storage_root).join("workers"));
-    }
-    let db_path = options
-        .db
-        .as_ref()
-        .ok_or_else(|| "materialization worker requires a database path".to_string())?;
-    let manifest_path = options
-        .manifest
-        .as_ref()
-        .ok_or_else(|| "materialization worker requires a manifest path".to_string())?;
-    Ok(DirectLayout::new(db_path, manifest_path).worker_workspace_root_path())
-}
-
-fn write_worker_request(path: &Path, request: &MaterializationWorkerRequest) -> Result<(), String> {
-    process_lifecycle::write_private_json_new(path, request)
-        .map_err(|error| format!("failed to write materialization worker request: {error}"))
-}
-
-fn remove_worker_state(path: &Path, build_id: &str) {
-    let owned = File::open(path)
-        .ok()
-        .and_then(|file| serde_json::from_reader::<_, WorkerState>(BufReader::new(file)).ok())
-        .is_some_and(|state| state.build_id == build_id);
-    if owned {
-        let _ = fs::remove_file(path);
-    }
-}
-
-fn read_worker_result(path: &Path, build_id: &str) -> Result<MaterializationWorkerResult, String> {
-    let result: MaterializationWorkerResult =
-        serde_json::from_reader(BufReader::new(File::open(path).map_err(|error| {
-            format!("failed to open materialization worker result: {error}")
-        })?))
-        .map_err(|error| format!("failed to parse materialization worker result: {error}"))?;
-    if result.version != WORKER_PROTOCOL_VERSION || result.build_id != build_id {
-        return Err("materialization worker result identity is invalid".to_string());
-    }
-    Ok(result)
-}
-
+mod directory;
+mod owner;
+mod paths;
+mod records;
+mod workspace;
+use owner::{finish_empty_worker_workspace, WorkerWorkspaceOwner};
+use paths::worker_workspace_root;
+use records::*;
+use workspace::create_worker_workspace;
 #[derive(Debug, Default, PartialEq, Eq)]
 struct ProgressDrainStats {
     valid_frames: usize,

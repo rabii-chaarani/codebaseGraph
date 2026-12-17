@@ -323,3 +323,16 @@ fn unsupported_worker_state_remains_untrusted() {
     assert!(error.contains("containment_unknown"));
     assert!(error.contains("unsupported or missing worker state version"));
 }
+#[test]
+fn reject_result_for_another_worker_build() {
+    let path = std::env::temp_dir().join(format!("wrong-build-{}", managed_generation_id()));
+    let result = MaterializationWorkerResult {
+        version: WORKER_PROTOCOL_VERSION,
+        build_id: "other".into(),
+        outcome: Err("unrelated".into()),
+    };
+    process_lifecycle::write_private_json_new(&path, &result).unwrap();
+    let error = records::read_worker_result(&path, "expected").unwrap_err();
+    fs::remove_file(path).unwrap();
+    assert!(error.contains("result identity is invalid"));
+}
