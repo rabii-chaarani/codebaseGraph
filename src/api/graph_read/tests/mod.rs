@@ -70,3 +70,78 @@ fn manifest_without_backend_metadata_uses_legacy_ladybug_fts() {
     assert!(results.iter().any(|result| result["id"] == "fn:legacy"));
     fs::remove_dir_all(root).unwrap();
 }
+
+mod checks {
+    use super::super::*;
+
+    #[test]
+    fn syntax_capture_has_lower_priority_than_symbol() {
+        assert_eq!(priority::entity_priority_score("SyntaxCapture"), 0.1);
+        assert_eq!(priority::entity_priority_score("Symbol"), 0.25);
+    }
+
+    #[test]
+    fn backend_rows_keep_rank_and_column_order() {
+        let hit = SearchHitRow::from_row(
+            &[Value::String("abc".into()), Value::String("label".into())],
+            "File".into(),
+            1.25,
+            3,
+            "semantic".into(),
+        );
+        assert_eq!(
+            (
+                hit.id.as_str(),
+                hit.label.as_str(),
+                hit.score,
+                hit.index_order
+            ),
+            ("abc", "label", 1.25, 3)
+        );
+        assert_eq!(hit.line_start, None);
+    }
+
+    #[test]
+    fn fts_skips_non_string_node_types() {
+        let index = json!({"node_types":["File",null,"Function"]});
+        assert_eq!(
+            layers::node_types(&index).collect::<Vec<_>>(),
+            ["File", "Function"]
+        );
+    }
+
+    #[test]
+    fn graph_json_preserves_large_int_as_text() {
+        assert_eq!(
+            json_value::json_safe_value(Value::Int128(i128::MAX)),
+            json!(i128::MAX.to_string())
+        );
+        assert_eq!(count_value::value_to_u64(&Value::Int8(-1)), None);
+    }
+
+    #[test]
+    fn graph_rows_report_truncation_on_extra_row_only() {
+        for n in [1, 2] {
+            let rows = (0..n).map(|_| vec![Value::Int64(3)]);
+            assert_eq!(results::collect(rows, 1), (vec![vec![json!(3)]], n > 1));
+        }
+    }
+
+    #[test]
+    fn neighbor_direction_reverses_allowed_types() {
+        let schema =
+            json!({"relation_types":[{"name":"R","source_types":["A"],"target_types":["B"]}]});
+        assert_eq!(targets::types(&schema, "R", "incoming", "B"), ["A"]);
+        assert!(targets::types(&schema, "R", "outgoing", "B").is_empty());
+    }
+
+    #[test]
+    fn context_deduplicates_per_direction_with_depth_bound() {
+        let mut walk = Traversal::default();
+        for d in ["incoming", "incoming", "outgoing"] {
+            walk.accept(json!({"id":"A","type":"File"}), d, "R", 1, 1);
+        }
+        assert_eq!(walk.context.len(), 2);
+        assert!(walk.frontier.is_empty());
+    }
+}
