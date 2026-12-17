@@ -1,6 +1,6 @@
-use super::{fields::Fields, parse_table};
+use super::{fields::ManifestFields, parse_table};
 
-pub(super) fn enter(fields: &mut Fields, line: &str) -> Result<(), ()> {
+pub(super) fn enter(fields: &mut ManifestFields, line: &str) -> Result<(), ()> {
     let parsed = parse_table(line).ok_or(())?;
     match parsed.as_str() {
         "package" => fields.package_tables += 1,

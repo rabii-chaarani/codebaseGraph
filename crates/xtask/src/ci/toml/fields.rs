@@ -1,7 +1,7 @@
 use super::{parse_quoted, value::parse_dependency, Span, TomlTarget};
 
 #[derive(Default)]
-pub(super) struct Fields {
+pub(super) struct ManifestFields {
     pub table: String,
     pub package_tables: usize,
     pub dependency_tables: usize,
@@ -11,7 +11,7 @@ pub(super) struct Fields {
 }
 
 pub(super) fn set(
-    fields: &mut Fields,
+    fields: &mut ManifestFields,
     target: TomlTarget,
     key: &str,
     value: &str,
