@@ -6,8 +6,22 @@ use crate::adapters::{
     required_arg,
 };
 use std::path::PathBuf;
+mod paths;
+#[derive(Default)]
+struct Paths {
+    root: Option<PathBuf>,
+    config: Option<PathBuf>,
+    db: Option<PathBuf>,
+    manifest: Option<PathBuf>,
+}
 
-#[derive(Debug)]
+mod health;
+mod query;
+mod query_args;
+mod query_output;
+mod query_values;
+
+#[derive(Debug, Default)]
 pub(crate) struct HealthOptions {
     pub(crate) confirm_legacy_quiescence: bool,
     pub(crate) repo_root: Option<PathBuf>,
@@ -18,73 +32,7 @@ pub(crate) struct HealthOptions {
     pub(crate) json: bool,
 }
 
-impl HealthOptions {
-    pub(crate) fn parse(args: &[String]) -> Result<Self, String> {
-        let mut options = Self {
-            confirm_legacy_quiescence: false,
-            repo_root: None,
-            config: None,
-            db: None,
-            manifest: None,
-            help: false,
-            json: false,
-        };
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
-                "-h" | "--help" => {
-                    options.help = true;
-                    index += 1;
-                }
-                "--repo-root" | "--source-root" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--repo-root requires a path".to_string())?;
-                    options.repo_root = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--config" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--config requires a path".to_string())?;
-                    options.config = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--db" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--db requires a path".to_string())?;
-                    options.db = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--manifest" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--manifest requires a path".to_string())?;
-                    options.manifest = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--confirm-legacy-quiescence" => {
-                    options.confirm_legacy_quiescence = true;
-                    index += 1;
-                }
-                "--json" => {
-                    options.json = true;
-                    index += 1;
-                }
-                other => {
-                    return Err(format!(
-                        "unknown check-health option: {other}\n\n{}",
-                        graph_health_help()
-                    ));
-                }
-            }
-        }
-        Ok(options)
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct GraphQueryOptions {
     pub(crate) statement: String,
     pub(crate) parameters: serde_json::Map<String, serde_json::Value>,
@@ -95,141 +43,6 @@ pub(crate) struct GraphQueryOptions {
     pub(crate) manifest: Option<PathBuf>,
     pub(crate) help: bool,
     pub(crate) json: bool,
-}
-
-impl GraphQueryOptions {
-    pub(crate) fn parse(args: &[String]) -> Result<Self, String> {
-        let mut statement = None;
-        let mut parameters = serde_json::Map::new();
-        let mut limit = 100_usize;
-        let mut repo_root = None;
-        let mut config = None;
-        let mut db = None;
-        let mut manifest = None;
-        let mut help = false;
-        let mut json = false;
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
-                "-h" | "--help" => {
-                    help = true;
-                    index += 1;
-                }
-                "--parameters" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--parameters requires a JSON object".to_string())?;
-                    let parsed: serde_json::Value =
-                        serde_json::from_str(value).map_err(|error| {
-                            format!("graph-query --parameters must be a JSON object: {error}")
-                        })?;
-                    parameters = parsed.as_object().cloned().ok_or_else(|| {
-                        "graph-query --parameters must be a JSON object".to_string()
-                    })?;
-                    index += 2;
-                }
-                "--limit" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--limit requires an integer".to_string())?;
-                    limit = value
-                        .parse::<usize>()
-                        .map_err(|error| format!("--limit must be an integer: {error}"))?;
-                    index += 2;
-                }
-                "--repo-root" | "--source-root" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--repo-root requires a path".to_string())?;
-                    repo_root = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--config" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--config requires a path".to_string())?;
-                    config = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--db" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--db requires a path".to_string())?;
-                    db = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--manifest" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--manifest requires a path".to_string())?;
-                    manifest = Some(PathBuf::from(value));
-                    index += 2;
-                }
-                "--json" => {
-                    json = true;
-                    index += 1;
-                }
-                "--pretty" => {
-                    index += 1;
-                }
-                "--output-format" | "--format" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--output-format requires json or block".to_string())?;
-                    if value != "json" && value != "block" {
-                        return Err("--output-format must be json or block".to_string());
-                    }
-                    json = value == "json";
-                    index += 2;
-                }
-                "--context" | "--output" => {
-                    if args.get(index + 1).is_some() {
-                        index += 2;
-                    } else {
-                        return Err(format!("{} requires a value", args[index]));
-                    }
-                }
-                other if other.starts_with('-') => {
-                    return Err(format!(
-                        "unknown graph-query option: {other}\n\n{}",
-                        graph_query_help()
-                    ));
-                }
-                value => {
-                    if statement.is_some() {
-                        return Err("graph-query accepts exactly one statement".to_string());
-                    }
-                    statement = Some(value.to_string());
-                    index += 1;
-                }
-            }
-        }
-        if help {
-            return Ok(Self {
-                statement: String::new(),
-                parameters,
-                limit,
-                repo_root,
-                config,
-                db,
-                manifest,
-                help,
-                json,
-            });
-        }
-        let statement = statement.unwrap_or_default();
-        Ok(Self {
-            statement,
-            parameters,
-            limit,
-            repo_root,
-            config,
-            db,
-            manifest,
-            help,
-            json,
-        })
-    }
 }
 
 #[derive(Debug)]
@@ -607,4 +420,14 @@ mod maintenance_tests {
         assert!(help.contains("stopped and upgraded"));
         assert!(HealthOptions::parse(&["--confirm-legacy-quiescence=true".into()]).is_err());
     }
+}
+#[cfg(test)]
+#[test]
+fn source_alias_uses_root_error() {
+    let args = vec!["--source-root".to_owned()];
+    let mut paths = Paths::default();
+    assert_eq!(
+        paths.consume(&args, 0).unwrap_err(),
+        "--repo-root requires a path"
+    );
 }
