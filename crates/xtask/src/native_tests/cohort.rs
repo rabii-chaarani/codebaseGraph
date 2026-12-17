@@ -1,5 +1,8 @@
 use super::Cohort;
 impl Cohort {
+    pub(super) fn requires_preflight(self, target: super::NativeTarget) -> bool {
+        target == super::NativeTarget::WindowsX86_64 && matches!(self, Self::All | Self::Unit)
+    }
     pub(super) fn parse(value: &str) -> Result<Self, String> {
         [Self::All, Self::Unit, Self::Generation, Self::Integration]
             .into_iter()

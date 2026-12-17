@@ -71,3 +71,15 @@ fn inventory_keeps_library_and_doctest_and_excludes_nonmembers() {
     assert_eq!(rows[0]["cohort"], "unit");
     assert_eq!(rows[1]["kind"], "doctest");
 }
+#[test]
+fn only_first_shard_runs_preflight_and_doctests() {
+    let commands = vec![vec!["--doc".into()], vec!["--".into(), "filter".into()]];
+    for (part, expected) in [(1, commands.clone()), (2, vec![])] {
+        let shard = Shard { part, total: 2 };
+        let path = Path::new("unused");
+        assert_eq!(
+            plan::build(Some(shard), &commands, path, path).unwrap(),
+            expected
+        );
+    }
+}
