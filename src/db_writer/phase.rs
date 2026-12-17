@@ -407,81 +407,15 @@ fn validate_phase_protocol(version: u64) -> Result<(), String> {
 }
 
 #[cfg(debug_assertions)]
-fn wait_for_test_phase_barrier(request_path: &Path) -> Result<(), String> {
-    let Some(directory) = std::env::var_os("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR") else {
-        return Ok(());
-    };
-    let directory = PathBuf::from(directory);
-    fs::create_dir_all(&directory)
-        .map_err(|error| format!("failed to create test phase barrier: {error}"))?;
-    let pid = std::process::id();
-    let readiness = serde_json::json!({ "pid": pid, "request_path": request_path });
-    let ready_path = directory.join(format!("phase-{pid}.json"));
-    let temporary_path = ready_path.with_extension("tmp");
-    fs::write(&temporary_path, readiness.to_string())
-        .and_then(|()| fs::rename(&temporary_path, &ready_path))
-        .map_err(|error| format!("failed to write test phase barrier readiness: {error}"))?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let mut allocation = None;
-    while !directory.join("CONTINUE").exists() {
-        if allocation.is_none() {
-            allocation = allocate_test_phase_memory(&directory, pid)?;
-        }
-        // Keep touched pages live while the real guardian/phase RSS sampler
-        // observes them. The hook never synthesizes a memory-budget result.
-        std::hint::black_box(&allocation);
-        if std::time::Instant::now() >= deadline {
-            return Err(format!(
-                "test phase barrier timed out waiting for {}",
-                directory.join("CONTINUE").display()
-            ));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    Ok(())
-}
-
+mod allocation;
 #[cfg(debug_assertions)]
-fn allocate_test_phase_memory(directory: &Path, pid: u32) -> Result<Option<Vec<u8>>, String> {
-    let mut trigger = None;
-    // A fixture can target the PID from its ready handshake without faulting
-    // a replacement loader that starts before the trigger is removed.
-    for path in [
-        directory.join(format!("ALLOCATE_BYTES-{pid}")),
-        directory.join("ALLOCATE_BYTES"),
-    ] {
-        match fs::read_to_string(path) {
-            Ok(text) => {
-                trigger = Some(text);
-                break;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("failed to read test phase memory trigger: {error}")),
-        }
-    }
-    let Some(text) = trigger else { return Ok(None) };
-    let bytes: usize = text
-        .trim()
-        .parse()
-        .map_err(|error| format!("invalid test phase allocation byte count: {error}"))?;
-    if bytes == 0 || bytes > 512 * 1024 * 1024 {
-        return Err("test phase allocation must be between 1 byte and 512 MiB".into());
-    }
-    let mut allocation = Vec::new();
-    allocation
-        .try_reserve_exact(bytes)
-        .map_err(|error| format!("failed to reserve test phase memory: {error}"))?;
-    allocation.resize(bytes, 1_u8);
-    std::hint::black_box(&allocation);
-    let ready_path = directory.join(format!("phase-{pid}.memory.json"));
-    let temporary_path = ready_path.with_extension("tmp");
-    let readiness = serde_json::json!({ "pid": pid, "bytes": bytes });
-    fs::write(&temporary_path, readiness.to_string())
-        .and_then(|()| fs::rename(&temporary_path, &ready_path))
-        .map_err(|error| format!("failed to write test phase memory readiness: {error}"))?;
-    Ok(Some(allocation))
-}
-
+mod barrier;
+#[cfg(debug_assertions)]
+mod trigger;
+#[cfg(debug_assertions)]
+use allocation::allocate_test_phase_memory;
+#[cfg(debug_assertions)]
+use barrier::wait_for_test_phase_barrier;
 fn execute_phase(request: &LadybugWritePhaseRequest) -> Result<(), NativeError> {
     let database =
         open_ladybug_database_with_threads(&request.db_path, false, request.max_num_threads)?;
@@ -784,4 +718,10 @@ fn utf8_truncation_does_not_split_codepoints() {
 #[test]
 fn copy_source_decodes_tab_escape() {
     assert_eq!(escape::unescape('t'), '\t');
+}
+
+#[cfg(all(test, debug_assertions))]
+#[test]
+fn allocation_rejects_oversized_values() {
+    assert!(allocation::size("536870913").is_err());
 }
