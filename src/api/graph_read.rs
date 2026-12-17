@@ -344,46 +344,8 @@ fn search_layer_includes(requested_layer: &str, index_layer: &str) -> bool {
     requested_layer == "hybrid" || requested_layer == index_layer
 }
 
-fn select_search_hits(
-    options: &GraphSearchRequest,
-    mut semantic_hits: Vec<SearchHitRow>,
-    mut syntax_hits: Vec<SearchHitRow>,
-) -> Vec<SearchHitRow> {
-    sort_search_hits(&mut semantic_hits, &options.query);
-    sort_search_hits(&mut syntax_hits, &options.query);
-    match options.layer.as_str() {
-        "syntax" => syntax_hits.into_iter().take(options.limit).collect(),
-        "hybrid" => {
-            let semantic_count = semantic_hits.len().min(options.limit);
-            semantic_hits
-                .into_iter()
-                .take(semantic_count)
-                .chain(
-                    syntax_hits
-                        .into_iter()
-                        .take(options.limit.saturating_sub(semantic_count)),
-                )
-                .collect()
-        }
-        _ => semantic_hits.into_iter().take(options.limit).collect(),
-    }
-}
-
-fn sort_search_hits(hits: &mut Vec<SearchHitRow>, query: &str) {
-    rank_search_hits(hits, query);
-    hits.sort_by(|left, right| {
-        right
-            .rank_score
-            .partial_cmp(&left.rank_score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| left.index_order.cmp(&right.index_order))
-            .then_with(|| left.path.cmp(&right.path))
-            .then_with(|| left.line_start.cmp(&right.line_start))
-            .then_with(|| left.id.cmp(&right.id))
-    });
-    hits.dedup_by(|left, right| left.id == right.id);
-}
-
+mod selection;
+use selection::*;
 fn context_relations(
     options: &GraphSearchRequest,
     semantic_relations: &[serde_json::Value],
@@ -861,181 +823,18 @@ struct SearchHitRow {
     layer: String,
 }
 
-impl SearchHitRow {
-    fn into_json(self, options: &GraphSearchRequest) -> serde_json::Value {
-        let span = span_json(self.line_start, self.line_end);
-        if options.detail == "slim" {
-            let mut payload = json!({
-                "id": self.id,
-                "type": self.node_type,
-                "label": self.label,
-                "layer": self.layer,
-                "rank_score": self.rank_score,
-            });
-            if !self.path.is_empty() {
-                payload["path"] = json!(self.path);
-            }
-            if !span.as_object().is_none_or(serde_json::Map::is_empty) {
-                payload["span"] = span;
-            }
-            if !self.summary.is_empty() && self.summary != self.label {
-                payload["summary"] = json!(self.summary);
-            }
-            if payload["layer"] == "syntax" {
-                payload["grammar_version"] = json!(self.grammar_version);
-                payload["tree_sitter_node_type"] = json!(self.tree_sitter_node_type);
-            }
-            return payload;
-        }
-        let mut payload = json!({
-            "id": self.id,
-            "type": self.node_type,
-            "label": self.label,
-            "layer": self.layer,
-            "qualified_name": self.qualified_name,
-            "path": self.path,
-            "span": span,
-            "score": self.score,
-            "rank_score": self.rank_score,
-            "score_components": {
-                "fts": self.score,
-                "lexical": lexical_score(&options.query, &self),
-                "entity": entity_priority_score(&self.node_type),
-            },
-            "summary": self.summary,
-            "context": [],
-        });
-        if payload["layer"] == "syntax" {
-            payload["grammar_version"] = json!(self.grammar_version);
-            payload["tree_sitter_node_type"] = json!(self.tree_sitter_node_type);
-        }
-        payload
-    }
-}
-
-fn rank_search_hits(hits: &mut [SearchHitRow], query: &str) {
-    let max_score = hits.iter().map(|hit| hit.score).fold(0.0, f64::max);
-    for hit in hits {
-        let fts_score = if max_score > 0.0 {
-            hit.score / max_score
-        } else {
-            0.0
-        };
-        let lexical = lexical_score(query, hit);
-        hit.rank_score = round6(
-            (0.25 * fts_score) + (0.25 * lexical) + (0.50 * entity_priority_score(&hit.node_type)),
-        );
-    }
-}
-
-fn lexical_score(query: &str, hit: &SearchHitRow) -> f64 {
-    let normalized_query = query.to_ascii_lowercase();
-    if normalized_query.is_empty() {
-        return 0.0;
-    }
-    let label = hit.label.to_ascii_lowercase();
-    let qualified_name = hit.qualified_name.to_ascii_lowercase();
-    let path = hit.path.to_ascii_lowercase();
-    if label == normalized_query || qualified_name == normalized_query {
-        1.0
-    } else if label.contains(&normalized_query) || qualified_name.contains(&normalized_query) {
-        0.8
-    } else if path.contains(&normalized_query) {
-        0.5
-    } else {
-        0.0
-    }
-}
-
-fn entity_priority_score(node_type: &str) -> f64 {
-    match node_type {
-        "Class" | "Function" | "Method" | "Module" | "Variable" | "Parameter" | "Field"
-        | "Enum" | "Interface" | "Trait" | "Struct" => 1.0,
-        "File" | "DocumentationChunk" | "DocumentationSource" => 0.8,
-        "CallExpression" | "Reference" | "ImportDeclaration" | "Assignment" => 0.6,
-        "Symbol" => 0.25,
-        "Dependency" => 0.2,
-        "SyntaxCapture" => 0.1,
-        _ => 0.5,
-    }
-}
-
-fn round6(value: f64) -> f64 {
-    (value * 1_000_000.0).round() / 1_000_000.0
-}
-
+mod ranking;
+use ranking::*;
+mod lexical;
+use lexical::*;
+mod priority;
+use priority::*;
+mod payload;
 #[cfg(test)]
-mod tests {
-    use super::{execute_graph_search, GraphSearchRequest};
-    use crate::api::catalog::schema_statements_from_copy_statements;
-    use crate::db_writer::{write_database, LadybugWriteRequest};
-    use std::fs;
-
-    #[test]
-    fn manifest_without_backend_metadata_uses_legacy_ladybug_fts() {
-        let root = std::env::temp_dir().join(format!(
-            "codebase-graph-legacy-search-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&root).unwrap();
-        let db_path = root.join("graph.ldb");
-        let manifest_path = root.join("manifest.json");
-        let rows_path = root.join("function.json");
-        fs::write(
-            &rows_path,
-            serde_json::to_vec(&[serde_json::json!({
-                "id": "fn:legacy",
-                "label": "LegacySearchTarget",
-                "kind": "function",
-                "language": "rust",
-                "path": "src/legacy.rs",
-                "qualified_name": "LegacySearchTarget",
-                "summary": "legacy search fixture",
-                "text": "legacy search fixture",
-                "metadata": {}
-            })])
-            .unwrap(),
-        )
-        .unwrap();
-        let copy_statements = vec![format!(
-            "COPY `Function` FROM \"{}\";",
-            rows_path.to_string_lossy().replace('\\', "/")
-        )];
-        write_database(LadybugWriteRequest {
-            db_path: db_path.to_string_lossy().to_string(),
-            max_num_threads: 1,
-            defer_hash_indexes: false,
-            include_fts: true,
-            schema_statements: schema_statements_from_copy_statements(true, &copy_statements),
-            copy_statements,
-        })
-        .unwrap();
-        fs::write(
-            &manifest_path,
-            r#"{"schema_version":4,"ontology":"test","parser_version":"test","files":{}}"#,
-        )
-        .unwrap();
-
-        let results = execute_graph_search(
-            &db_path,
-            &manifest_path,
-            &GraphSearchRequest {
-                query: "LegacySearchTarget".to_string(),
-                layer: "semantic".to_string(),
-                limit: 3,
-                profile: "brief".to_string(),
-                budget: 0,
-                context_limit: 0,
-                max_depth: None,
-                detail: "slim".to_string(),
-            },
-        )
-        .unwrap();
-        assert!(results.iter().any(|result| result["id"] == "fn:legacy"));
-        fs::remove_dir_all(root).unwrap();
-    }
+mod tests;
+#[cfg(test)]
+#[test]
+fn syntax_capture_has_lower_priority_than_symbol() {
+    assert_eq!(priority::entity_priority_score("SyntaxCapture"), 0.1);
+    assert_eq!(priority::entity_priority_score("Symbol"), 0.25);
 }
