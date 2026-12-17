@@ -101,3 +101,36 @@ fn query_errors_are_not_suppressed_by_duplicate_ddl_wording() {
     drop(database);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn node_targets_exclude_connector_tables() {
+    assert_eq!(targets::node_table_name("COPY `TO_File` FROM x"), None);
+}
+
+#[test]
+fn indexes_emit_early_table_once() {
+    let mut indexes = Indexes::default();
+    indexes.early.insert("File".into());
+    let copy = "COPY `File` FROM x";
+    assert_eq!(indexes.record(copy).unwrap(), Some("File"));
+    assert_eq!(indexes.record(copy).unwrap(), None);
+}
+
+#[test]
+fn single_chunk_indexes_are_sorted_before_connectors() {
+    let (_, mut input) = request(0);
+    input.copy_statements = ["Z", "A", "TO_R"]
+        .map(|table| format!("COPY `{table}` FROM 'data'"))
+        .into();
+    let mut order = Vec::new();
+    schedule::visit(&input, |step| {
+        order.push(match step {
+            Step::Node(i, _) => format!("N{i}"),
+            Step::Connector(i, _) => format!("C{i}"),
+            Step::Index(name) => name.into(),
+        });
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(order, ["N0", "N1", "A", "Z", "C2"]);
+}
