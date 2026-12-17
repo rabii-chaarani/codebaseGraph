@@ -13,142 +13,24 @@ pub(super) struct Capture {
     pub(super) byte_end: Option<i64>,
     pub(super) fields: Vec<String>,
 }
-pub(super) fn tree_capture(node: TreeNodeRef<'_>) -> Capture {
-    Capture {
-        capture_name: node.capture_name().to_string(),
-        node_type: node.node_type().to_string(),
-        label: tree_label(node),
-        text: node.text().to_string(),
-        line_start: node.line_start(),
-        line_end: node.line_end(),
-        byte_start: node.byte_start(),
-        byte_end: node.byte_end(),
-        fields: node.field_keys(),
-    }
-}
+mod tree;
+pub(super) use tree::{json_field_label, should_derive_root_module, tree_capture};
+mod label;
+pub(super) use label::tree_label;
+mod value;
+pub(super) use value::json_value_label;
+mod children;
+pub(super) use children::semantic_child_ids;
+mod imports;
+pub(super) use imports::import_label;
+mod assignment;
+pub(super) use assignment::{assignment_target_label, call_value_child};
+mod target;
+pub(super) use target::assignment_target_table;
 
-pub(super) fn tree_label(node: TreeNodeRef<'_>) -> String {
-    for key in ["name", "id", "arg", "attr", "module", "path", "function"] {
-        if let Some(label) = node.field_label(key) {
-            if !label.is_empty() {
-                return label;
-            }
-        }
-    }
-    if let Some(label) = node.field_label("value") {
-        if !label.is_empty() {
-            return label;
-        }
-    }
-    let text = node.text().trim();
-    if text.is_empty() {
-        node.node_type().to_string()
-    } else {
-        text.to_string()
-    }
-}
-
-pub(super) fn should_derive_root_module(language: &str, root_node_type: &str) -> bool {
-    !(matches!(root_node_type, "source_file")
-        || (language == "python" && root_node_type == "module")
-        || (language == "markdown" && root_node_type == "Module"))
-}
-
-pub(super) fn json_value_label(value: &Value) -> Option<String> {
-    match value {
-        Value::String(text) => Some(text.trim().to_string()),
-        Value::Number(number) => Some(number.to_string()),
-        Value::Bool(boolean) => Some(boolean.to_string()),
-        Value::Object(object) => {
-            for key in ["id", "name", "arg", "attr", "value"] {
-                if let Some(value) = object.get(key) {
-                    let label = json_value_label(value)?;
-                    if !label.is_empty() {
-                        return Some(label);
-                    }
-                }
-            }
-            None
-        }
-        _ => None,
-    }
-}
-
-pub(super) fn semantic_child_ids(
-    nodes: &NativeSyntaxArena<'_>,
-    parent: TreeNodeRef<'_>,
-    language: &str,
-) -> Vec<usize> {
-    let mut child_ids = Vec::new();
-    for child_id in parent.children {
-        let Some(child) = nodes.get_node(*child_id) else {
-            continue;
-        };
-        if should_inline_child(child, language) {
-            child_ids.extend(semantic_child_ids(nodes, child, language));
-        } else if should_traverse_child(parent, child, language) {
-            child_ids.push(*child_id);
-        }
-    }
-    child_ids
-}
-
-pub(super) fn should_inline_child(child: TreeNodeRef<'_>, language: &str) -> bool {
-    (language == "python" && child.node_type() == "block")
-        || (language == "fortran" && child.node_type() == "variable_declaration")
-}
-
-pub(super) fn should_traverse_child(
-    parent: TreeNodeRef<'_>,
-    child: TreeNodeRef<'_>,
-    language: &str,
-) -> bool {
-    if language == "python" {
-        if parent.node_type() == "attribute" {
-            return json_field_label(parent, "value")
-                .is_some_and(|label| label == tree_label(child));
-        }
-        if matches!(child.node_type(), "parameters" | "decorator") {
-            return false;
-        }
-        if matches!(
-            parent.node_type(),
-            "class_definition" | "function_definition"
-        ) && matches!(child.node_type(), "identifier" | "type" | "type_identifier")
-        {
-            return false;
-        }
-        if matches!(child.node_type(), "identifier" | "type_identifier")
-            && !matches!(parent.node_type(), "assignment" | "call" | "attribute")
-        {
-            return false;
-        }
-    }
-    if child.node_type() == "block" {
-        return true;
-    }
-    if matches!(
-        parent.node_type(),
-        "import_statement" | "import_from_statement" | "import_declaration" | "use_declaration"
-    ) && matches!(
-        child.node_type(),
-        "identifier"
-            | "dotted_name"
-            | "aliased_import"
-            | "import_list"
-            | "string"
-            | "interpreted_string_literal"
-            | "raw_string_literal"
-            | "string_literal"
-    ) {
-        if language == "python" && child.node_type() == "dotted_name" {
-            return true;
-        }
-        return false;
-    }
-    true
-}
-
+mod python;
+mod traverse;
+use traverse::should_traverse_child;
 mod definitions;
 mod expressions;
 mod mapping;
@@ -158,83 +40,6 @@ mod references;
 mod symbols;
 pub(super) use mapping::table_for_capture;
 pub(super) use node_mapping::table_for_node_type;
-pub(super) fn json_field_label(node: TreeNodeRef<'_>, field: &str) -> Option<String> {
-    node.field_label(field)
-}
-
-pub(super) fn import_label(node: TreeNodeRef<'_>) -> Option<String> {
-    let module = json_field_label(node, "module").unwrap_or_default();
-    let names = node
-        .field_value("names")
-        .and_then(|value| value.as_array().cloned())
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|item| json_value_label(&item))
-        .filter(|label| !label.is_empty())
-        .collect::<Vec<_>>();
-    if !module.is_empty() && !names.is_empty() {
-        Some(
-            names
-                .into_iter()
-                .map(|name| format!("{module}.{name}"))
-                .collect::<Vec<_>>()
-                .join(", "),
-        )
-    } else if !module.is_empty() {
-        Some(module)
-    } else if !names.is_empty() {
-        Some(names.join(", "))
-    } else {
-        None
-    }
-}
-
-pub(super) fn assignment_target_label(
-    nodes: &NativeSyntaxArena<'_>,
-    node: TreeNodeRef<'_>,
-) -> Option<String> {
-    json_field_label(node, "target").or_else(|| {
-        node.children
-            .iter()
-            .filter_map(|child_id| nodes.get_node(*child_id))
-            .find(|child| !matches!(child.node_type(), "call" | "call_expression"))
-            .map(tree_label)
-            .filter(|label| !label.is_empty())
-    })
-}
-
-pub(super) fn assignment_target_table(label: &str, owner: &Owner, node_type: &str) -> &'static str {
-    if label.chars().any(|character| character.is_alphabetic())
-        && label
-            .chars()
-            .filter(|character| character.is_alphabetic())
-            .all(|character| character.is_uppercase())
-    {
-        return "Constant";
-    }
-    if owner.table == "Class" {
-        return "ClassAttribute";
-    }
-    if label.contains('.') {
-        return "InstanceAttribute";
-    }
-    if node_type == "AnnAssign" && owner.table == "Class" {
-        return "ClassAttribute";
-    }
-    "Variable"
-}
-
-pub(super) fn call_value_child(
-    nodes: &NativeSyntaxArena<'_>,
-    node: TreeNodeRef<'_>,
-) -> Option<usize> {
-    node.children.iter().copied().find(|child_id| {
-        nodes
-            .get_node(*child_id)
-            .is_some_and(|child| matches!(child.node_type(), "call" | "call_expression"))
-    })
-}
-
 pub(super) fn parameter_child_ids(
     nodes: &NativeSyntaxArena<'_>,
     function_node: TreeNodeRef<'_>,
@@ -496,4 +301,11 @@ pub(super) fn metadata_value_label(value: &Value) -> Option<String> {
 fn captured_references_keep_specific_overrides() {
     assert_eq!(references::lookup("reference.call"), Some("CallExpression"));
     assert_eq!(references::lookup("reference.other"), Some("Reference"));
+}
+
+#[cfg(test)]
+#[test]
+fn python_traversal_skips_parameter_container() {
+    assert!(python::skip("function_definition", "parameters"));
+    assert!(!python::skip("call", "identifier"));
 }
