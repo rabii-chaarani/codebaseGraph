@@ -261,3 +261,8 @@ fn daemon_port_accepts_only_nonzero_u16() {
     assert!(super::config::parse_port("65536").is_err());
     assert_eq!(super::config::parse_port("65535").unwrap(), 65535);
 }
+#[test]
+fn daemon_message_limit_stops_at_utf8_boundary() {
+    assert_eq!(super::state::truncate_utf8("aé", 2), "a");
+    assert_eq!(super::state::truncate_utf8("aé", 3), "aé");
+}
