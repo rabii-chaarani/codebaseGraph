@@ -1,3 +1,4 @@
+mod bulk;
 use super::extensions::preseed_ladybug_extensions;
 use super::phase::{
     phase_worker_available, run_isolated_phase, LadybugWritePhase, LadybugWritePhaseRequest,
@@ -31,40 +32,14 @@ pub fn write_database_with_metrics(
     }
 }
 
-fn write_database_once(request: &LadybugWriteRequest) -> Result<(), NativeError> {
-    prepare_candidate(request)?;
-    let database = open_ladybug_database_with_threads(
-        Path::new(&request.db_path),
-        false,
-        request.max_num_threads,
-    )?;
-    let connection = connect_ladybug_database(&database)?;
-    if request.defer_hash_indexes {
-        connection
-            .query("CALL enable_default_hash_index=false")
-            .map_err(|error| {
-                NativeError::Database(format!(
-                    "failed to disable eager primary-key indexes for bulk load: {error}"
-                ))
-            })?;
-    }
-    let phases = statement_phases(request.include_fts, &request.schema_statements);
-    for statement in phases.pre_copy {
-        run_schema_query(&connection, statement)?;
-    }
-    if request.defer_hash_indexes {
-        execute_deferred_index_copy(&connection, request)?;
-    } else {
-        for (index, statement) in request.copy_statements.iter().enumerate() {
-            execute_copy(&connection, request, index, statement)?;
-        }
-    }
-    for statement in phases.post_copy {
-        run_schema_query(&connection, statement)?;
-    }
-    Ok(())
-}
-
+mod candidate;
+mod direct;
+mod queries;
+mod targets;
+use candidate::prepare_candidate;
+use direct::write_database_once;
+use queries::{create_hash_index, execute_copy, run_schema_query};
+use targets::{copy_target, node_table_name};
 fn write_database_isolated(
     request: &LadybugWriteRequest,
 ) -> Result<LadybugWriteMetrics, NativeError> {
@@ -171,20 +146,6 @@ fn write_database_isolated_with(
     Ok(LadybugWriteMetrics { high_water_bytes })
 }
 
-fn prepare_candidate(request: &LadybugWriteRequest) -> Result<(), NativeError> {
-    preseed_ladybug_extensions(request.include_fts)?;
-    if Path::new(&request.db_path).exists() {
-        return Err(NativeError::InvalidInput(format!(
-            "candidate database path already exists: {}",
-            request.db_path
-        )));
-    }
-    if let Some(parent) = Path::new(&request.db_path).parent() {
-        fs::create_dir_all(parent)?;
-    }
-    Ok(())
-}
-
 fn phase_request(
     request: &LadybugWriteRequest,
     phase: LadybugWritePhase,
@@ -273,181 +234,11 @@ fn tables_requiring_early_index(
     Ok(repeated)
 }
 
-fn create_hash_index(connection: &Connection<'_>, table: &str) -> Result<(), NativeError> {
-    let statement = format!(
-        "CREATE HASH INDEX `pk_{table}_id` IF NOT EXISTS FOR (node:`{table}`) ON (node.id)"
-    );
-    connection.query(&statement).map_err(|error| {
-        NativeError::Database(format!(
-            "failed to build primary-key index for node table {table}: {error}"
-        ))
-    })?;
-    checkpoint(connection, &format!("primary-key index for {table}"))
-}
-
-fn execute_copy(
-    connection: &Connection<'_>,
-    request: &LadybugWriteRequest,
-    index: usize,
-    statement: &str,
-) -> Result<(), NativeError> {
-    connection.query(statement).map_err(|error| {
-        NativeError::Database(format!(
-            "COPY statement {}/{} ({}) failed: {error}",
-            index + 1,
-            request.copy_statements.len(),
-            copy_target(statement)
-        ))
-    })?;
-    checkpoint(
-        connection,
-        &format!(
-            "COPY statement {}/{} ({})",
-            index + 1,
-            request.copy_statements.len(),
-            copy_target(statement)
-        ),
-    )
-}
-
-fn checkpoint(connection: &Connection<'_>, after: &str) -> Result<(), NativeError> {
-    connection.query("CHECKPOINT").map_err(|error| {
-        NativeError::Database(format!("checkpoint after {after} failed: {error}"))
-    })?;
-    Ok(())
-}
-
-fn copy_target(statement: &str) -> &str {
-    statement
-        .trim_start()
-        .strip_prefix("COPY ")
-        .and_then(|copy| copy.split_once(" FROM ").map(|(target, _)| target))
-        .unwrap_or("unknown target")
-}
-
-fn node_table_name(statement: &str) -> Option<&str> {
-    let table = copy_target(statement)
-        .strip_prefix('`')?
-        .strip_suffix('`')?;
-    if table.starts_with("FROM_") || table.starts_with("TO_") {
-        return None;
-    }
-    table
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        .then_some(table)
-}
-
-fn run_schema_query(connection: &Connection<'_>, statement: &str) -> Result<(), NativeError> {
-    connection
-        .query(statement)
-        .map(|_| ())
-        .map_err(|error| NativeError::Database(error.to_string()))
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::RefCell;
-    use std::path::PathBuf;
-
-    fn request(copy_count: usize) -> (PathBuf, LadybugWriteRequest) {
-        let root = std::env::temp_dir().join(format!(
-            "writer-phase-order-{}-{}-{}",
-            std::process::id(),
-            copy_count,
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let mut statements = (0..copy_count)
-            .map(|i| format!("COPY `Thing` FROM 'rows{i}.csv'"))
-            .collect::<Vec<_>>();
-        statements.push("COPY `FROM_Links` FROM 'links.csv'".into());
-        let request = LadybugWriteRequest {
-            db_path: root.join("candidate.lbug").to_string_lossy().to_string(),
-            max_num_threads: 3,
-            defer_hash_indexes: true,
-            include_fts: true,
-            schema_statements: vec![
-                "CREATE NODE TABLE IF NOT EXISTS `Thing`(`id` STRING PRIMARY KEY)".into(),
-                "CALL CREATE_FTS_INDEX('Thing', 'thing', ['id'])".into(),
-            ],
-            copy_statements: statements,
-        };
-        (root, request)
-    }
-
-    #[test]
-    fn isolated_phase_schedule_stops_after_first_error_without_replay() {
-        let successful_schedule = ["schema", "copy0", "index", "copy1", "copy2", "postcopy"];
-        for failure_index in 0..successful_schedule.len() {
-            let (root, request) = request(2);
-            fs::create_dir_all(&root).unwrap();
-            let calls = RefCell::new(Vec::new());
-            let result = write_database_isolated_with(&request, |request, phase| {
-                let ordinal = calls.borrow().len();
-                let phase_request = phase_request(request, phase.clone());
-                let encoded = serde_json::to_value(&phase_request).unwrap();
-                assert!(encoded.get("buffer_pool_bytes").is_none());
-                assert!(encoded.get("worker_memory_bytes").is_none());
-                calls.borrow_mut().push(phase);
-                if ordinal == failure_index {
-                    Err(NativeError::Database(
-                        "first failure: buffer pool is full".into(),
-                    ))
-                } else {
-                    Ok(1)
-                }
-            });
-            assert_eq!(
-                result.unwrap_err().to_string(),
-                "first failure: buffer pool is full"
-            );
-            let phases = calls.into_inner();
-            assert_eq!(phases.len(), failure_index + 1);
-            for (ordinal, phase) in phases.iter().enumerate() {
-                match (successful_schedule[ordinal], phase) {
-                    ("schema", LadybugWritePhase::Schema { .. }) => {}
-                    ("copy0", LadybugWritePhase::Copy { index: 0, .. }) => {}
-                    ("copy1", LadybugWritePhase::Copy { index: 1, .. }) => {}
-                    ("copy2", LadybugWritePhase::Copy { index: 2, .. }) => {}
-                    ("index", LadybugWritePhase::Index { .. }) => {}
-                    ("postcopy", LadybugWritePhase::PostCopy { .. }) => {}
-                    other => panic!("unexpected phase schedule row: {other:?}"),
-                }
-            }
-            let _ = fs::remove_dir_all(root);
-        }
-    }
-
-    #[test]
-    fn query_errors_are_not_suppressed_by_duplicate_ddl_wording() {
-        let root = std::env::temp_dir().join(format!("writer-query-test-{}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
-        let path = root.join("db.lbug");
-        let database = open_ladybug_database_with_threads(&path, false, 1).unwrap();
-        let connection = connect_ladybug_database(&database).unwrap();
-        run_schema_query(
-            &connection,
-            "CREATE NODE TABLE IF NOT EXISTS `Thing`(`id` STRING PRIMARY KEY)",
-        )
-        .unwrap();
-        run_schema_query(
-            &connection,
-            "CREATE NODE TABLE IF NOT EXISTS `Thing`(`id` STRING PRIMARY KEY)",
-        )
-        .unwrap();
-        let error = run_schema_query(
-            &connection,
-            "CREATE NODE TABLE `Thing`(`id` STRING PRIMARY KEY)",
-        )
-        .unwrap_err();
-        let message = error.to_string().to_lowercase();
-        assert!(message.contains("already exists") || message.contains("exists already"));
-        drop(connection);
-        drop(database);
-        fs::remove_dir_all(root).unwrap();
-    }
+#[test]
+fn node_targets_exclude_connector_tables() {
+    assert_eq!(targets::node_table_name("COPY `TO_File` FROM x"), None);
 }
+mod load;
+#[cfg(test)]
+mod tests;
