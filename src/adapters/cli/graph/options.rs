@@ -52,149 +52,20 @@ pub(crate) struct MetadataOutputOptions {
     pub(crate) help: bool,
 }
 
-impl MetadataOutputOptions {
-    pub(crate) fn parse(args: &[String], command_name: &str) -> Result<Self, String> {
-        let mut options = Self {
-            format: "block".to_string(),
-            pretty: false,
-            help: false,
-        };
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
-                "-h" | "--help" => {
-                    options.help = true;
-                    index += 1;
-                }
-                "--format" | "--output-format" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--format requires json or block".to_string())?;
-                    if value != "json" && value != "block" {
-                        return Err("--format must be json or block".to_string());
-                    }
-                    options.format = value.clone();
-                    index += 2;
-                }
-                "--json" => {
-                    options.format = "json".to_string();
-                    index += 1;
-                }
-                "--pretty" => {
-                    options.pretty = true;
-                    index += 1;
-                }
-                other => {
-                    return Err(format!(
-                        "unknown {command_name} option: {other}\n\n{}",
-                        metadata_help(command_name)
-                    ));
-                }
-            }
-        }
-        Ok(options)
-    }
-}
-
+mod architecture;
+mod metadata;
+mod output;
+mod syntax;
 #[derive(Debug)]
 pub(crate) struct ArchitectureQueryOptions {
     pub(in crate::adapters::cli) output: MetadataOutputOptions,
     pub(in crate::adapters::cli) group: Option<String>,
 }
 
-impl ArchitectureQueryOptions {
-    pub(in crate::adapters::cli) fn parse(args: &[String]) -> Result<Self, String> {
-        let mut metadata_args = Vec::new();
-        let mut group = None;
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
-                "--group" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--group requires a group name".to_string())?;
-                    group = Some(value.clone());
-                    index += 2;
-                }
-                _ => {
-                    metadata_args.push(args[index].clone());
-                    index += 1;
-                }
-            }
-        }
-        Ok(Self {
-            output: MetadataOutputOptions::parse(&metadata_args, "codebase-architecture-queries")?,
-            group,
-        })
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct SyntaxCatalogOptions {
     pub(in crate::adapters::cli) language: String,
     pub(in crate::adapters::cli) output: MetadataOutputOptions,
-}
-
-impl SyntaxCatalogOptions {
-    pub(in crate::adapters::cli) fn parse(args: &[String]) -> Result<Self, String> {
-        let mut language = None;
-        let mut format = "block".to_string();
-        let mut pretty = false;
-        let mut help = false;
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
-                "-h" | "--help" => {
-                    help = true;
-                    index += 1;
-                }
-                "--format" | "--output-format" => {
-                    let value = args
-                        .get(index + 1)
-                        .ok_or_else(|| "--format requires json or block".to_string())?;
-                    if value != "json" && value != "block" {
-                        return Err("--format must be json or block".to_string());
-                    }
-                    format = value.clone();
-                    index += 2;
-                }
-                "--json" => {
-                    format = "json".to_string();
-                    index += 1;
-                }
-                "--pretty" => {
-                    pretty = true;
-                    index += 1;
-                }
-                other if other.starts_with('-') => {
-                    return Err(format!(
-                        "unknown syntax option: {other}\n\n{}",
-                        super::super::format::graph_syntax_help()
-                    ));
-                }
-                value => {
-                    if language.replace(value.to_string()).is_some() {
-                        return Err("syntax accepts exactly one language".to_string());
-                    }
-                    index += 1;
-                }
-            }
-        }
-        if !help && language.is_none() {
-            return Err(format!(
-                "syntax requires a language\n\n{}",
-                super::super::format::graph_syntax_help()
-            ));
-        }
-        Ok(Self {
-            language: language.unwrap_or_default(),
-            output: MetadataOutputOptions {
-                format,
-                pretty,
-                help,
-            },
-        })
-    }
 }
 
 #[derive(Debug)]
@@ -430,4 +301,13 @@ fn source_alias_uses_root_error() {
         paths.consume(&args, 0).unwrap_err(),
         "--repo-root requires a path"
     );
+}
+#[cfg(test)]
+#[test]
+fn syntax_format_override_is_ordered() {
+    let mut output = MetadataOutputOptions::block();
+    let args = vec!["--json".into(), "--format".into(), "block".into()];
+    assert_eq!(output.consume(&args, 0).unwrap(), Some(1));
+    assert_eq!(output.consume(&args, 1).unwrap(), Some(2));
+    assert_eq!(output.format, "block");
 }
