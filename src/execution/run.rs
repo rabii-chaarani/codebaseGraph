@@ -1,5 +1,7 @@
+mod events;
 mod metrics;
 mod output;
+mod progress;
 mod summary;
 use super::parallel::build_execution_plan;
 use super::timing::elapsed_seconds;
@@ -71,10 +73,7 @@ fn execute_scanned_materialization(
     let mut parse_seconds = 0.0;
     let mut graph_build_seconds = 0.0;
     let mut staging_seconds = 0.0;
-    // Keep only the latest frame per phase. Long-running MCP builds stream their
-    // progress separately; the materialization result must not retain a history
-    // proportional to the number of source files.
-    let mut progress_events = BTreeMap::new();
+    let mut progress_events = progress::Progress::default();
     let mut planned_entries = BTreeMap::new();
     let mut transient_partitions = Vec::new();
     transient_partitions
@@ -104,14 +103,11 @@ fn execute_scanned_materialization(
                 parsed_paths.insert(result.partition.entry.path.clone());
             }
             if request.progress {
-                progress_events.insert(
-                    "parsed".to_string(),
-                    ProgressEvent {
-                        phase: "parsed".to_string(),
-                        current: index + 1,
-                        total: materialization_total,
-                        path: Some(result.partition.entry.path.clone()),
-                    },
+                progress_events.report(
+                    "parsed",
+                    index,
+                    materialization_total,
+                    &result.partition.entry.path,
                 );
             }
             if let Some(transient) = result.transient {
@@ -161,14 +157,11 @@ fn execute_scanned_materialization(
         drop(transient);
         staging_seconds += elapsed_seconds(staging_started);
         if request.progress {
-            progress_events.insert(
-                "staged".to_string(),
-                ProgressEvent {
-                    phase: "staged".to_string(),
-                    current: index + 1,
-                    total: materialization_total,
-                    path: Some(partition.entry.path.clone()),
-                },
+            progress_events.report(
+                "staged",
+                index,
+                materialization_total,
+                &partition.entry.path,
             );
         }
     }
@@ -204,7 +197,7 @@ fn execute_scanned_materialization(
         staging,
         phase_timings,
     );
-    response.progress_events = progress_events.into_values().collect();
+    response.progress_events = progress_events.0.into_values().collect();
     response.artifacts_reused = artifacts_reused;
     response.artifacts_rebuilt = artifacts_rebuilt;
     response.graph_build_digest = Some(graph_build_digest);
@@ -251,4 +244,15 @@ fn write_metrics_are_empty_until_database_loading() {
     assert!(m.backend.is_none());
     assert!(m.search.is_none());
     assert_eq!((m.spill, m.database), (0, 0));
+}
+#[cfg(test)]
+#[test]
+fn progress_keeps_only_the_last_frame_for_each_phase() {
+    let mut progress = progress::Progress::default();
+    progress.report("parsed", 0, 2, "a");
+    progress.report("parsed", 1, 2, "b");
+    progress.report("staged", 0, 2, "a");
+    assert_eq!(progress.0.len(), 2);
+    assert_eq!(progress.0["parsed"].current, 2);
+    assert_eq!(progress.0["parsed"].path.as_deref(), Some("b"));
 }
