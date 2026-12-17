@@ -283,58 +283,18 @@ fn span_json(line_start: Option<i64>, line_end: Option<i64>) -> serde_json::Valu
     serde_json::Value::Object(span)
 }
 
-fn value_to_string(value: Option<&Value>) -> String {
-    match value {
-        Some(Value::String(value)) => value.clone(),
-        Some(Value::Int64(value)) => value.to_string(),
-        Some(Value::UInt64(value)) => value.to_string(),
-        Some(Value::Int32(value)) => value.to_string(),
-        Some(Value::UInt32(value)) => value.to_string(),
-        Some(Value::Null(_)) | None => String::new(),
-        Some(value) => value.to_string(),
-    }
-}
-
-fn value_to_i64(value: Option<&Value>) -> Option<i64> {
-    match value {
-        Some(Value::Int64(value)) => Some(*value),
-        Some(Value::Int32(value)) => Some(i64::from(*value)),
-        Some(Value::Int16(value)) => Some(i64::from(*value)),
-        Some(Value::Int8(value)) => Some(i64::from(*value)),
-        Some(Value::UInt64(value)) => i64::try_from(*value).ok(),
-        Some(Value::UInt32(value)) => Some(i64::from(*value)),
-        Some(Value::UInt16(value)) => Some(i64::from(*value)),
-        Some(Value::UInt8(value)) => Some(i64::from(*value)),
-        _ => None,
-    }
-}
-
-fn value_to_u64(value: &Value) -> Option<u64> {
-    match value {
-        Value::Int64(value) if *value >= 0 => Some(*value as u64),
-        Value::Int32(value) if *value >= 0 => Some(*value as u64),
-        Value::Int16(value) if *value >= 0 => Some(*value as u64),
-        Value::Int8(value) if *value >= 0 => Some(*value as u64),
-        Value::UInt64(value) => Some(*value),
-        Value::UInt32(value) => Some(u64::from(*value)),
-        Value::UInt16(value) => Some(u64::from(*value)),
-        Value::UInt8(value) => Some(u64::from(*value)),
-        _ => None,
-    }
-}
-
-fn value_to_f64(value: Option<&Value>) -> f64 {
-    match value {
-        Some(Value::Double(value)) => *value,
-        Some(Value::Float(value)) => f64::from(*value),
-        Some(Value::Int64(value)) => *value as f64,
-        Some(Value::UInt64(value)) => *value as f64,
-        Some(Value::Int32(value)) => f64::from(*value),
-        Some(Value::UInt32(value)) => f64::from(*value),
-        _ => 0.0,
-    }
-}
-
+mod text;
+use text::*;
+mod coordinate;
+use coordinate::*;
+mod score;
+use score::*;
+mod count_value;
+use count_value::value_to_u64;
+mod integer;
+mod json_value;
+mod scalar;
+use json_value::json_safe_value;
 fn contains_keyword(statement: &str, keyword: &str) -> bool {
     let uppercase = statement.to_ascii_uppercase();
     let mut search_start = 0;
@@ -393,40 +353,6 @@ fn json_parameter_to_lbug_value(value: &serde_json::Value) -> Result<Value, Stri
         serde_json::Value::Null | serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
             Ok(Value::Json(value.clone()))
         }
-    }
-}
-
-fn json_safe_value(value: Value) -> serde_json::Value {
-    match value {
-        Value::Null(_) => serde_json::Value::Null,
-        Value::Bool(value) => json!(value),
-        Value::Int64(value) => json!(value),
-        Value::Int32(value) => json!(value),
-        Value::Int16(value) => json!(value),
-        Value::Int8(value) => json!(value),
-        Value::UInt64(value) => json!(value),
-        Value::UInt32(value) => json!(value),
-        Value::UInt16(value) => json!(value),
-        Value::UInt8(value) => json!(value),
-        Value::Int128(value) => json!(value.to_string()),
-        Value::Double(value) => serde_json::Number::from_f64(value)
-            .map(serde_json::Value::Number)
-            .unwrap_or_else(|| json!(value.to_string())),
-        Value::Float(value) => serde_json::Number::from_f64(f64::from(value))
-            .map(serde_json::Value::Number)
-            .unwrap_or_else(|| json!(value.to_string())),
-        Value::String(value) => json!(value),
-        Value::Json(value) => value,
-        Value::List(_, values) | Value::Array(_, values) => {
-            serde_json::Value::Array(values.into_iter().map(json_safe_value).collect())
-        }
-        Value::Struct(values) => serde_json::Value::Object(
-            values
-                .into_iter()
-                .map(|(key, value)| (key, json_safe_value(value)))
-                .collect(),
-        ),
-        other => json!(other.to_string()),
     }
 }
 
@@ -648,4 +574,14 @@ fn fts_skips_non_string_node_types() {
         layers::node_types(&index).collect::<Vec<_>>(),
         ["File", "Function"]
     );
+}
+
+#[cfg(test)]
+#[test]
+fn graph_json_preserves_large_int_as_text() {
+    assert_eq!(
+        json_value::json_safe_value(Value::Int128(i128::MAX)),
+        json!(i128::MAX.to_string())
+    );
+    assert_eq!(count_value::value_to_u64(&Value::Int8(-1)), None);
 }
