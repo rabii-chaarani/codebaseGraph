@@ -1,3 +1,6 @@
+mod properties;
+mod scope;
+mod support;
 use super::NativeBuilder;
 use crate::syntax_materializer::{
     empty_metadata, graph_id, imported_name, kind_for, qualified_name, stable_optional_i64,
@@ -6,40 +9,6 @@ use crate::syntax_materializer::{
 use serde_json::{Map, Value};
 
 impl NativeBuilder {
-    pub(in crate::syntax_materializer) fn support_node(
-        &mut self,
-        table: &str,
-        stable_key: &str,
-        label: &str,
-        path: &str,
-    ) -> GraphNodeRow {
-        let mut metadata = empty_metadata();
-        metadata.insert(
-            "canonical_key".to_string(),
-            Value::String(stable_key.to_string()),
-        );
-        let node = GraphNodeRow {
-            id: graph_id(table, stable_key),
-            table: table.to_string(),
-            label: label.to_string(),
-            kind: table.to_lowercase(),
-            language: String::new(),
-            grammar_version: None,
-            path: path.to_string(),
-            qualified_name: String::new(),
-            scope_id: String::new(),
-            line_start: None,
-            line_end: None,
-            byte_start: None,
-            byte_end: None,
-            tree_sitter_node_type: String::new(),
-            capture_name: String::new(),
-            summary: label.to_string(),
-            metadata: Value::Object(metadata),
-        };
-        self.add_node(node)
-    }
-
     pub(in crate::syntax_materializer) fn semantic_node(
         &mut self,
         table: &str,
@@ -60,23 +29,13 @@ impl NativeBuilder {
             label,
         ]
         .join("|");
-        let mut node_metadata = empty_metadata();
-        node_metadata.insert(
-            "canonical_key".to_string(),
-            Value::String(stable_key.clone()),
-        );
+        let mut node_metadata = properties::canonical(&stable_key);
         if let Some(extra) = metadata {
             for (key, value) in extra {
                 node_metadata.insert(key, value);
             }
         }
-        let summary = if matches!(table, "DocumentationSource" | "DocumentationChunk")
-            && !capture.text.trim().is_empty()
-        {
-            capture.text.trim().to_string()
-        } else {
-            label.to_string()
-        };
+        let summary = properties::summary(table, capture, label);
         let node = GraphNodeRow {
             id: graph_id(table, &stable_key),
             table: table.to_string(),
@@ -95,78 +54,6 @@ impl NativeBuilder {
             capture_name: capture.capture_name.clone(),
             summary,
             metadata: Value::Object(node_metadata),
-        };
-        self.add_node(node)
-    }
-
-    pub(in crate::syntax_materializer) fn symbol_node(&mut self, label: &str) -> GraphNodeRow {
-        let stable_key = format!("{}|Symbol|{}", self.path, label.trim());
-        let mut metadata = empty_metadata();
-        metadata.insert(
-            "canonical_key".to_string(),
-            Value::String(stable_key.clone()),
-        );
-        metadata.insert(
-            "resolution".to_string(),
-            Value::String("name_placeholder".to_string()),
-        );
-        let node = GraphNodeRow {
-            id: graph_id("Symbol", &stable_key),
-            table: "Symbol".to_string(),
-            label: label.trim().to_string(),
-            kind: "symbol_reference".to_string(),
-            language: self.language.clone(),
-            grammar_version: None,
-            path: self.path.clone(),
-            qualified_name: label.trim().to_string(),
-            scope_id: String::new(),
-            line_start: None,
-            line_end: None,
-            byte_start: None,
-            byte_end: None,
-            tree_sitter_node_type: String::new(),
-            capture_name: String::new(),
-            summary: label.trim().to_string(),
-            metadata: Value::Object(metadata),
-        };
-        self.add_node(node)
-    }
-
-    pub(in crate::syntax_materializer) fn scope_for(
-        &mut self,
-        owner: &GraphNodeRow,
-    ) -> GraphNodeRow {
-        let stable_key = format!("{}|{}|scope", self.path, owner.id);
-        let mut metadata = empty_metadata();
-        metadata.insert(
-            "canonical_key".to_string(),
-            Value::String(stable_key.clone()),
-        );
-        let node = GraphNodeRow {
-            id: graph_id("Scope", &stable_key),
-            table: "Scope".to_string(),
-            label: format!("{} scope", owner.label),
-            kind: format!("{}_scope", owner.table.to_lowercase()),
-            language: owner.language.clone(),
-            grammar_version: None,
-            path: owner.path.clone(),
-            qualified_name: format!(
-                "{}.<scope>",
-                if owner.qualified_name.is_empty() {
-                    &owner.label
-                } else {
-                    &owner.qualified_name
-                }
-            ),
-            scope_id: owner.id.clone(),
-            line_start: owner.line_start,
-            line_end: owner.line_end,
-            byte_start: owner.byte_start,
-            byte_end: owner.byte_end,
-            tree_sitter_node_type: String::new(),
-            capture_name: String::new(),
-            summary: format!("Scope for {}", owner.label),
-            metadata: Value::Object(metadata),
         };
         self.add_node(node)
     }
@@ -275,4 +162,13 @@ impl NativeBuilder {
         });
         BuiltGraphRows { nodes, edges }
     }
+}
+#[cfg(test)]
+#[test]
+fn scope_name_uses_label_without_qualification() {
+    let row = GraphNodeRow {
+        label: "f".into(),
+        ..Default::default()
+    };
+    assert_eq!(scope::name(&row), "f.<scope>");
 }
