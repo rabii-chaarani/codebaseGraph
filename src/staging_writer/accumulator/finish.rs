@@ -158,61 +158,10 @@ impl StagingAccumulator {
             _legacy_staging: self.legacy_staging.take(),
         })
     }
-
-    fn write_edges(
-        &self,
-        merged_edge_reader: &mut RecordFileReader<MergedEdge>,
-        resolved_stream: &mut SortedStream<ResolvedEndpoint>,
-        edges: &mut JsonTableSink,
-        accepted_edge_ids: &mut SortedSpool<EdgeIdentity>,
-        connectors: &mut SortedSpool<ConnectorRecord>,
-    ) -> Result<(), NativeError> {
-        while let Some(edge) = merged_edge_reader.next()? {
-            let source = take_resolved_endpoint(
-                resolved_stream,
-                &edge.table,
-                &edge.id,
-                EndpointSide::Source,
-            )?;
-            let target = take_resolved_endpoint(
-                resolved_stream,
-                &edge.table,
-                &edge.id,
-                EndpointSide::Target,
-            )?;
-            if !self
-                .relation_constraints
-                .allows(&edge.table, &source.node_type, &target.node_type)
-            {
-                continue;
-            }
-            edges.push(&edge.table, &edge.row)?;
-            accepted_edge_ids.push(&EdgeIdentity {
-                id: edge.id.clone(),
-            })?;
-            connectors.push(&ConnectorRecord {
-                relation: edge.table.clone(),
-                side: EndpointSide::Source,
-                from_type: source.node_type,
-                to_type: edge.table.clone(),
-                from_id: edge.row.source_id.clone(),
-                to_id: edge.id.clone(),
-                role: "source".to_string(),
-            })?;
-            connectors.push(&ConnectorRecord {
-                relation: edge.table.clone(),
-                side: EndpointSide::Target,
-                from_type: edge.table.clone(),
-                to_type: target.node_type,
-                from_id: edge.id,
-                to_id: edge.row.target_id.clone(),
-                role: "target".to_string(),
-            })?;
-        }
-        Ok(())
-    }
 }
-
+mod connections;
+mod pairs;
+mod resolution;
 fn merge_staged_rows(
     raw_stream: &mut SortedStream<RawRecord>,
     nodes: &mut JsonTableSink,
@@ -310,23 +259,17 @@ fn write_merged_edge(
     writer.push(&MergedEdge { table, id, row })
 }
 
-fn take_resolved_endpoint(
-    stream: &mut SortedStream<ResolvedEndpoint>,
-    relation: &str,
-    edge_id: &str,
-    side: EndpointSide,
-) -> Result<ResolvedEndpoint, NativeError> {
-    let endpoint = stream.next()?.ok_or_else(|| {
-        NativeError::InvalidInput(format!(
-            "edge {edge_id} is missing its {} endpoint resolution",
-            side.as_str()
-        ))
-    })?;
-    if endpoint.relation != relation || endpoint.edge_id != edge_id || endpoint.side != side {
-        return Err(NativeError::InvalidInput(format!(
-            "edge {edge_id} has inconsistent {} endpoint resolution",
-            side.as_str()
-        )));
-    }
-    Ok(endpoint)
+#[cfg(test)]
+#[test]
+fn endpoint_resolution_rejects_wrong_side() {
+    let endpoint = ResolvedEndpoint {
+        relation: "r".into(),
+        edge_id: "e".into(),
+        side: EndpointSide::Target,
+        node_type: "T".into(),
+    };
+    assert!(resolution::check(endpoint, "r", "e", EndpointSide::Source)
+        .unwrap_err()
+        .to_string()
+        .contains("inconsistent source"));
 }
