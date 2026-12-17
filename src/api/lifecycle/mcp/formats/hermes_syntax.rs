@@ -195,95 +195,16 @@ pub(in crate::api::lifecycle) fn parse_hermes_managed_entries(
     Ok((entries, Some(block)))
 }
 
-fn validate_hermes_managed_markers(existing: &str) -> Result<(), String> {
-    let mut complete_blocks = 0;
-    for (start_marker, end_marker) in [
-        (
-            "# codebaseGraph MCP servers start",
-            "# codebaseGraph MCP servers end",
-        ),
-        (
-            "# codebaseGraph MCP server start",
-            "# codebaseGraph MCP server end",
-        ),
-    ] {
-        match (existing.find(start_marker), existing.find(end_marker)) {
-            (None, None) => {}
-            (Some(start), Some(end)) if end >= start => complete_blocks += 1,
-            _ => {
-                return Err(
-                    "existing Hermes MCP managed block has missing or out-of-order markers"
-                        .to_string(),
-                );
-            }
-        }
-    }
-    if complete_blocks > 1 {
-        return Err("existing Hermes config contains multiple managed MCP blocks".to_string());
-    }
-    Ok(())
-}
+mod markers;
+use markers::*;
+mod edit;
+pub(super) use edit::*;
 
-fn find_marked_block(existing: &str) -> Option<(usize, usize, &'static str, &'static str)> {
-    [
-        (
-            "# codebaseGraph MCP servers start",
-            "# codebaseGraph MCP servers end",
-        ),
-        (
-            "# codebaseGraph MCP server start",
-            "# codebaseGraph MCP server end",
-        ),
-    ]
-    .into_iter()
-    .find_map(|(start_marker, end_marker)| {
-        let start = existing.find(start_marker)?;
-        let end = existing.find(end_marker)?;
-        Some((start, end, start_marker, end_marker))
-    })
-}
-
-pub(super) fn upsert_marked_block(existing: &str, block: &str) -> (String, Option<String>) {
-    let Some((start, end, _start_marker, end_marker)) = find_marked_block(existing) else {
-        let prefix = existing.trim_end();
-        let separator = if prefix.is_empty() { "" } else { "\n\n" };
-        return (format!("{prefix}{separator}{block}"), None);
-    };
-    if end < start {
-        let prefix = existing.trim_end();
-        let separator = if prefix.is_empty() { "" } else { "\n\n" };
-        return (format!("{prefix}{separator}{block}"), None);
-    }
-    let after_end = end + end_marker.len();
-    let previous = existing[start..after_end].trim_end().to_string();
-    let text = format!(
-        "{}\n\n{}\n\n{}",
-        existing[..start].trim_end(),
-        block.trim_end(),
-        existing[after_end..].trim_start()
+#[cfg(test)]
+#[test]
+fn reversed_markers_fail_validation() {
+    assert!(markers::validate_hermes_managed_markers(
+        "# codebaseGraph MCP servers end\n# codebaseGraph MCP servers start"
     )
-    .trim()
-    .to_string()
-        + "\n";
-    (text, Some(previous))
-}
-
-pub(super) fn remove_marked_block(existing: &str) -> (String, Option<String>) {
-    let Some((start, end, _start_marker, end_marker)) = find_marked_block(existing) else {
-        return (existing.to_string(), None);
-    };
-    if end < start {
-        return (existing.to_string(), None);
-    }
-    let after_end = end + end_marker.len();
-    let previous = existing[start..after_end].trim_end().to_string();
-    let before = existing[..start].trim_end();
-    let after = existing[after_end..].trim_start();
-    let text = match (before.is_empty(), after.is_empty()) {
-        (true, true) => String::new(),
-        (true, false) => format!("{after}\n"),
-        (false, true) => format!("{before}\n"),
-        (false, false) => format!("{before}\n\n{after}"),
-    };
-    (text, Some(previous))
+    .is_err());
 }
