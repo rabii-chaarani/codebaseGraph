@@ -1,4 +1,3 @@
-use super::config::{McpDaemonOptions, McpDaemonSpec};
 use super::probe::{probe_health, request_shutdown, verify_daemon_endpoint_with_root};
 use super::process::{force_stop_process_group, pid_is_alive};
 use super::service::status::PlatformServiceStatus;
@@ -8,6 +7,7 @@ use super::state::{
     read_daemon_state, record_service_failure_if_newer, remove_stale_daemon_state,
     remove_state_if_owned, validate_daemon_identity, McpDaemonState,
 };
+use super::{McpDaemonOptions, McpDaemonSpec};
 use super::{START_TIMEOUT, STOP_TIMEOUT};
 use serde_json::json;
 use std::fs;

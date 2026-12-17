@@ -9,7 +9,7 @@ use self::render::{render_launchd, render_systemd, render_task_scheduler};
 use self::status::{
     inspect_launchd, inspect_systemd, inspect_task_scheduler, PlatformServiceStatus,
 };
-use super::config::McpDaemonSpec;
+use super::McpDaemonSpec;
 use super::STOP_TIMEOUT;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::env;

@@ -255,3 +255,9 @@ fn service_identity_is_stable_through_neutral_boundary() {
     assert_eq!(id, "io.codebasegraph.mcp.1234567890abcdef");
     assert_eq!(id, crate::daemon_service::service_id(fingerprint));
 }
+#[test]
+fn daemon_port_accepts_only_nonzero_u16() {
+    assert!(super::config::parse_port("0").is_err());
+    assert!(super::config::parse_port("65536").is_err());
+    assert_eq!(super::config::parse_port("65535").unwrap(), 65535);
+}
