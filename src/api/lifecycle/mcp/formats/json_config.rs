@@ -1,93 +1,18 @@
-mod destination;
+mod migration;
 use crate::api::lifecycle::mcp::formats::model::{
     descriptor_signature, ManagedStdioEntry, RemovedNativeConfig, RenamedNativeConfig,
     RenderedNativeConfig,
 };
 use crate::api::lifecycle::mcp::types::{McpExistingEntryPolicy, McpServerDescriptor};
+use migration::validate;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-pub(super) fn render_json_http_config(
-    adapter: &str,
-    existing: Option<&str>,
-    descriptor: &McpServerDescriptor,
-    url: &str,
-    headers: &BTreeMap<String, String>,
-) -> Result<RenderedNativeConfig, String> {
-    let mut payload = existing
-        .filter(|text| !text.trim().is_empty())
-        .map(serde_json::from_str::<serde_json::Value>)
-        .transpose()
-        .map_err(|error| format!("MCP config must contain a JSON object: {error}"))?
-        .unwrap_or_else(|| json!({}));
-    if !payload.is_object() {
-        return Err("MCP config must contain a JSON object".to_string());
-    }
-    let entry = http_json_entry(adapter, url, headers);
-    let root_path = json_adapter_root_path(adapter);
-    let previous = json_container_mut(&mut payload, &root_path)?
-        .get(&descriptor.name)
-        .cloned();
-    if previous.as_ref() == Some(&entry) {
-        return Ok(RenderedNativeConfig {
-            text: existing.unwrap_or_default().to_string(),
-            action: "unchanged".to_string(),
-            entry,
-            patch: json!({}),
-            payload,
-            legacy_cleanup: json!({"action": "unchanged", "requested": []}),
-        });
-    }
-    if let Some(previous) = previous.as_ref() {
-        let recognized_stdio = parse_json_stdio_entry(previous)
-            .ok()
-            .is_some_and(|candidate| candidate == descriptor_signature(descriptor));
-        if !recognized_stdio {
-            return Err(format!(
-                "refusing to overwrite existing MCP server {} because it is not the recognized managed stdio entry",
-                descriptor.name
-            ));
-        }
-    }
-    json_container_mut(&mut payload, &root_path)?.insert(descriptor.name.clone(), entry.clone());
-    let text = serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())? + "\n";
-    Ok(RenderedNativeConfig {
-        action: if previous.is_none() {
-            "created"
-        } else {
-            "updated"
-        }
-        .to_string(),
-        text,
-        entry: entry.clone(),
-        patch: json!({"path": root_path, "server_name": descriptor.name, "entry": entry}),
-        payload,
-        legacy_cleanup: json!({"action": "unchanged", "requested": []}),
-    })
-}
-
-fn http_json_entry(
-    adapter: &str,
-    url: &str,
-    headers: &BTreeMap<String, String>,
-) -> serde_json::Value {
-    let mut entry = serde_json::Map::new();
-    match adapter {
-        "lmstudio" => {}
-        "openclaw" => {
-            entry.insert("transport".to_string(), json!("streamable-http"));
-        }
-        _ => {
-            entry.insert("type".to_string(), json!("http"));
-        }
-    }
-    entry.insert("url".to_string(), json!(url));
-    if !headers.is_empty() {
-        entry.insert("headers".to_string(), json!(headers));
-    }
-    serde_json::Value::Object(entry)
-}
-
+mod destination;
+mod endpoint;
+mod http;
+use endpoint::*;
+pub(super) use http::render_json_http_config;
 pub(super) fn render_json_config(
     adapter: &str,
     existing: Option<&str>,
@@ -199,4 +124,18 @@ fn json_loader_preserves_unknown_fields() {
         json!({"extra":1})
     );
     assert!(object::load(Some("[]")).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn http_entry_tracks_client_conventions() {
+    let h = BTreeMap::new();
+    assert_eq!(
+        endpoint::http_json_entry("lmstudio", "url", &h),
+        json!({"url":"url"})
+    );
+    assert_eq!(
+        endpoint::http_json_entry("openclaw", "url", &h)["transport"],
+        "streamable-http"
+    );
 }
