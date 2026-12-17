@@ -163,148 +163,16 @@ pub(super) fn reinstall_state(
     })
 }
 
-fn next_backup_path(repo_root: &Path, state_dir: &Path) -> Result<PathBuf, String> {
-    let parent = repo_root.parent().ok_or_else(|| {
-        format!(
-            "repository root {} must have a parent directory for reinstall backup",
-            repo_root.display()
-        )
-    })?;
-    let repo_name = repo_root
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("repository");
-    for index in 0..1000 {
-        let suffix = if index == 0 {
-            "reinstall-backup".to_string()
-        } else {
-            format!("reinstall-backup-{index}")
-        };
-        let candidate = parent.join(format!("{repo_name}.codebaseGraph.{suffix}"));
-        validate_reinstall_backup_path(repo_root, &candidate)?;
-        if !candidate.exists() {
-            return Ok(candidate);
-        }
-    }
-    Err(format!(
-        "failed to choose reinstall backup path outside repository {} for {}",
-        repo_root.display(),
-        state_dir.display()
-    ))
-}
-
-fn validate_reinstall_backup_path(repo_root: &Path, candidate: &Path) -> Result<(), String> {
-    let repo_root = canonical_or_self(repo_root);
-    let repo_parent = repo_root.parent().ok_or_else(|| {
-        format!(
-            "repository root {} must have a parent directory for reinstall backup",
-            repo_root.display()
-        )
-    })?;
-    let candidate_parent = candidate.parent().ok_or_else(|| {
-        format!(
-            "reinstall backup path must have a parent directory: {}",
-            candidate.display()
-        )
-    })?;
-    if canonical_or_self(candidate_parent) != repo_parent {
-        return Err(format!(
-            "reinstall backup path must be a sibling of repository root {}: {}",
-            repo_root.display(),
-            candidate.display()
-        ));
-    }
-    let repo_name = repo_root
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("repository");
-    if !valid_backup_name(
-        candidate.file_name().and_then(|value| value.to_str()),
-        repo_name,
-    ) {
-        return Err(format!(
-            "reinstall backup path must use the managed backup filename for repository {}: {}",
-            repo_root.display(),
-            candidate.display()
-        ));
-    }
-    if let Ok(metadata) = fs::symlink_metadata(candidate) {
-        if metadata.file_type().is_symlink() {
-            return Err(format!(
-                "refusing to use symlinked reinstall backup path {}",
-                candidate.display()
-            ));
-        }
-    }
-    if candidate.starts_with(&repo_root) {
-        return Err(format!(
-            "reinstall backup path must live outside repository root {}: {}",
-            repo_root.display(),
-            candidate.display()
-        ));
-    }
-    Ok(())
-}
-
-fn remove_backup(repo_root: &Path, path: Option<&Path>) -> Result<(), String> {
-    let Some(path) = path else {
-        return Ok(());
-    };
-    validate_reinstall_backup_path(repo_root, path)?;
-    remove_exact_path(path).map_err(|error| {
-        format!(
-            "failed to remove reinstall backup {} after successful setup: {error}",
-            path.display()
-        )
-    })
-}
-
-fn restore_backup(
-    repo_root: &Path,
-    state_dir: &Path,
-    backup_path: Option<&Path>,
-) -> Result<(), String> {
-    let Some(backup_path) = backup_path else {
-        if state_dir.exists() {
-            remove_partial_state_tree(repo_root, state_dir).map_err(|error| {
-                format!(
-                    "failed to remove partial graph state {} after setup failure: {error}",
-                    state_dir.display()
-                )
-            })?;
-        }
-        return Ok(());
-    };
-    if state_dir.exists() {
-        remove_partial_state_tree(repo_root, state_dir).map_err(|error| {
-            format!(
-                "failed to remove partial graph state {} before restore: {error}",
-                state_dir.display()
-            )
-        })?;
-    }
-    fs::rename(backup_path, state_dir).map_err(|error| {
-        format!(
-            "failed to restore graph state backup {} to {}: {error}",
-            backup_path.display(),
-            state_dir.display()
-        )
-    })
-}
-
-fn valid_backup_name(candidate_name: Option<&str>, repo_name: &str) -> bool {
-    let Some(candidate_name) = candidate_name else {
-        return false;
-    };
-    let prefix = format!("{repo_name}.codebaseGraph.reinstall-backup");
-    if candidate_name == prefix {
-        return true;
-    }
-    candidate_name
-        .strip_prefix(&(prefix + "-"))
-        .is_some_and(|suffix| !suffix.is_empty() && suffix.chars().all(|ch| ch.is_ascii_digit()))
-}
-
+mod choose;
+mod delete;
+mod names;
+mod restore;
+mod sibling;
+mod validate;
+use choose::next_backup_path;
+use delete::remove_backup;
+use restore::restore_backup;
+use validate::validate_reinstall_backup_path;
 pub(super) fn run_reinstall_activation_boundary<Activate, AfterActivate>(
     repo_root: &Path,
     paths: &GraphStatePaths,
@@ -325,4 +193,17 @@ where
     };
     remove_backup(repo_root, backup_path)?;
     after_activate(activation_payload)
+}
+
+#[cfg(test)]
+#[test]
+fn backup_suffix_must_be_numeric() {
+    assert!(names::valid_backup_name(
+        Some("a.codebaseGraph.reinstall-backup-5"),
+        "a"
+    ));
+    assert!(!names::valid_backup_name(
+        Some("a.codebaseGraph.reinstall-backup-a"),
+        "a"
+    ));
 }
