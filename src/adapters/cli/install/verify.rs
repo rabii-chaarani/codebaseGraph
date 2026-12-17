@@ -265,7 +265,7 @@ pub(in crate::adapters::cli) fn verify_client_visibility(
         Ok(path) => path,
         Err(error) => return json!({"ok": false, "error": error}),
     };
-    let executable = match crate::client_process::ClientExecutable::discover(&command[0]) {
+    let executable = match crate::client_process::discover(&command[0]) {
         Ok(Some(executable)) => executable,
         Ok(None) => {
             return json!({"ok": true, "skipped": true, "reason": format!("{} executable not found", command[0])})

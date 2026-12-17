@@ -89,7 +89,7 @@ fn install_mcp_client_configuration(
         .as_ref()
         .filter(|_| can_use_native)
         .and_then(|command| command.first())
-        .map(|program| crate::client_process::ClientExecutable::discover(program))
+        .map(|program| crate::client_process::discover(program))
         .transpose()?
         .flatten();
     // Construct and validate the invocation before reporting a dry run or
