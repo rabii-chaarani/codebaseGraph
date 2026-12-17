@@ -175,3 +175,12 @@ mod windows_argument;
 
 #[cfg(any(windows, test))]
 mod windows_membership;
+
+#[cfg(test)]
+#[test]
+fn windows_identity_rejects_short_job_name() {
+    assert!(windows_identity::check("Global\\codebase-graph-v2-a").is_err());
+}
+
+#[cfg(any(windows, test))]
+mod windows_identity;
