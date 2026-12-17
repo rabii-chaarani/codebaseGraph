@@ -446,167 +446,6 @@ struct LinkIndex<'a> {
     directory_fragments: &'a BTreeMap<String, BTreeSet<String>>,
 }
 
-fn resolve_link(
-    index: &LinkIndex<'_>,
-    current_concept_id: &str,
-    source_directory: &str,
-    source_fragments: &BTreeSet<String>,
-    link: &ParsedLink,
-) -> LinkResolution {
-    let href = link.raw_href.trim();
-    if href.is_empty() {
-        return LinkResolution::Rejected {
-            message: "link target is empty".to_string(),
-        };
-    }
-
-    if href.starts_with("//") {
-        return LinkResolution::External;
-    }
-
-    if let Some(scheme) = link_scheme(href) {
-        return if is_safe_external_scheme(scheme) {
-            LinkResolution::External
-        } else {
-            LinkResolution::Rejected {
-                message: format!("link `{href}` uses rejected scheme `{scheme}`"),
-            }
-        };
-    }
-
-    let (path_part, fragment) = split_fragment(href);
-    let normalized_fragment = fragment
-        .filter(|fragment| !fragment.is_empty())
-        .map(slugify_fragment);
-    let target = if path_part.is_empty() {
-        ResolvedTarget::Concept {
-            concept_id: current_concept_id.to_string(),
-            route_id: concept_route_id(index.bundle_id, current_concept_id),
-        }
-    } else {
-        match resolve_target_path(
-            index.bundle_id,
-            source_directory,
-            &path_part,
-            index.concept_ids,
-            index.directory_paths,
-        ) {
-            Ok(target) => target,
-            Err(ResolvePathError::Traversal) => {
-                return LinkResolution::Rejected {
-                    message: format!("link `{href}` escapes the bundle root"),
-                };
-            }
-            Err(ResolvePathError::Broken { target, message }) => {
-                return LinkResolution::Broken { target, message };
-            }
-        }
-    };
-
-    if let Some(fragment) = normalized_fragment.clone() {
-        let found = match &target {
-            ResolvedTarget::Concept { concept_id, .. } => index
-                .concept_fragments
-                .get(concept_id)
-                .map(|fragments| fragments.contains(&fragment))
-                .unwrap_or_else(|| source_fragments.contains(&fragment)),
-            ResolvedTarget::Directory { route_id } => directory_path_from_route(route_id)
-                .and_then(|path| index.directory_fragments.get(path))
-                .map(|fragments| fragments.contains(&fragment))
-                .unwrap_or(false),
-        };
-
-        if !found {
-            return LinkResolution::Broken {
-                target: Some(target),
-                message: format!("link `{href}` points to missing fragment `{fragment}`"),
-            };
-        }
-    }
-
-    LinkResolution::Resolved(target)
-}
-
-fn resolve_target_path(
-    bundle_id: &str,
-    source_directory: &str,
-    raw_path: &str,
-    concept_ids: &BTreeSet<String>,
-    directory_paths: &BTreeSet<String>,
-) -> Result<ResolvedTarget, ResolvePathError> {
-    let is_absolute = raw_path.starts_with('/');
-    let has_trailing_slash = raw_path.ends_with('/');
-    let base_directory = if is_absolute { "" } else { source_directory };
-    let normalized = normalize_link_path(base_directory, raw_path)?;
-
-    if normalized.is_empty() {
-        return Ok(ResolvedTarget::Directory {
-            route_id: directory_route_id(bundle_id, ""),
-        });
-    }
-
-    if normalized.ends_with("/index.md") || normalized == "index.md" {
-        let directory_path = reserved_document_directory(&normalized);
-        return Ok(ResolvedTarget::Directory {
-            route_id: directory_route_id(bundle_id, &directory_path),
-        });
-    }
-
-    if normalized.ends_with("/log.md") || normalized == "log.md" {
-        let directory_path = reserved_document_directory(&normalized);
-        return Ok(ResolvedTarget::Directory {
-            route_id: directory_route_id(bundle_id, &directory_path),
-        });
-    }
-
-    if let Some(concept_id) = normalized.strip_suffix(".md") {
-        return if concept_ids.contains(concept_id) {
-            Ok(ResolvedTarget::Concept {
-                concept_id: concept_id.to_string(),
-                route_id: concept_route_id(bundle_id, concept_id),
-            })
-        } else {
-            Err(ResolvePathError::Broken {
-                target: Some(ResolvedTarget::Concept {
-                    concept_id: concept_id.to_string(),
-                    route_id: concept_route_id(bundle_id, concept_id),
-                }),
-                message: format!("link `{raw_path}` points to missing concept `{concept_id}`"),
-            })
-        };
-    }
-
-    if concept_ids.contains(&normalized) {
-        return Ok(ResolvedTarget::Concept {
-            concept_id: normalized.clone(),
-            route_id: concept_route_id(bundle_id, &normalized),
-        });
-    }
-
-    if directory_paths.contains(&normalized) || has_trailing_slash {
-        return if directory_paths.contains(&normalized) {
-            Ok(ResolvedTarget::Directory {
-                route_id: directory_route_id(bundle_id, &normalized),
-            })
-        } else {
-            Err(ResolvePathError::Broken {
-                target: Some(ResolvedTarget::Directory {
-                    route_id: directory_route_id(bundle_id, &normalized),
-                }),
-                message: format!("link `{raw_path}` points to missing directory `{normalized}`"),
-            })
-        };
-    }
-
-    Err(ResolvePathError::Broken {
-        target: Some(ResolvedTarget::Concept {
-            concept_id: normalized.clone(),
-            route_id: concept_route_id(bundle_id, &normalized),
-        }),
-        message: format!("link `{raw_path}` points to missing target `{normalized}`"),
-    })
-}
-
 #[derive(Clone, Debug)]
 enum ResolvePathError {
     Traversal,
@@ -668,5 +507,17 @@ mod log_entries;
 use log_entries::*;
 mod log_fields;
 use log_fields::*;
+mod resolution;
+use resolution::*;
+mod lookup;
+use lookup::*;
+mod link_routes;
+use link_routes::*;
+mod link_policy;
+use link_policy::*;
+mod fragments;
+use fragments::*;
+mod resolve;
+use resolve::*;
 #[cfg(test)]
 mod tests;
