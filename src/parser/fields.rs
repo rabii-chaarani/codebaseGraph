@@ -40,145 +40,17 @@ mod literals;
 mod metadata;
 mod modules;
 use metadata::augment_field_metadata;
-pub(super) fn add_python_import_fields(
-    node: Node<'_>,
-    source_bytes: &[u8],
-    fields: &mut BTreeMap<String, Value>,
-) {
-    let text = node_text(node, source_bytes)
-        .map(|value| clean_label(&value))
-        .unwrap_or_default();
-    if node.kind() == "import_from_statement" {
-        if let Some(rest) = text.strip_prefix("from ") {
-            if let Some((module, names)) = rest.split_once(" import ") {
-                let names = names
-                    .split(',')
-                    .filter_map(import_alias_json)
-                    .collect::<Vec<_>>();
-                if !module.trim().is_empty() {
-                    fields.insert("module".to_string(), json!(module.trim()));
-                }
-                if !names.is_empty() {
-                    fields.insert("names".to_string(), Value::Array(names));
-                }
-            }
-        }
-    } else if let Some(names) = text.strip_prefix("import ") {
-        let names = names
-            .split(',')
-            .filter_map(import_alias_json)
-            .collect::<Vec<_>>();
-        if !names.is_empty() {
-            fields.insert("names".to_string(), Value::Array(names));
-        }
-    }
-}
 
-pub(super) fn import_alias_json(raw_name: &str) -> Option<Value> {
-    let name = raw_name
-        .trim()
-        .split_once(" as ")
-        .map(|(left, _)| left)
-        .unwrap_or_else(|| raw_name.trim())
-        .trim();
-    if name.is_empty() {
-        None
-    } else {
-        Some(json!({"type": "alias", "name": name}))
-    }
-}
-
-pub(super) fn syntax_label(node: Node<'_>, source_bytes: &[u8]) -> String {
-    if let Some(name) = node.child_by_field_name("name") {
-        return node_text(name, source_bytes)
-            .map(|value| clean_label(&value))
-            .unwrap_or_default();
-    }
-    if node.kind() == "attribute" {
-        let object = node
-            .child_by_field_name("object")
-            .map(|child| syntax_label(child, source_bytes))
-            .unwrap_or_default();
-        let attribute = node
-            .child_by_field_name("attribute")
-            .and_then(|child| node_text(child, source_bytes))
-            .map(|value| clean_label(&value))
-            .unwrap_or_default();
-        if !object.is_empty() && !attribute.is_empty() {
-            return format!("{object}.{attribute}");
-        }
-        if !attribute.is_empty() {
-            return attribute;
-        }
-    }
-    node_text(node, source_bytes)
-        .map(|value| clean_label(&value))
-        .unwrap_or_default()
-}
-
-pub(super) fn derived_name(node: Node<'_>, source_bytes: &[u8]) -> String {
-    match node.kind() {
-        "function_definition" | "function_declaration" | "field_declaration" | "declaration" => {
-            declarator_name(node.child_by_field_name("declarator"), source_bytes)
-        }
-        "function_declarator" => declarator_name(Some(node), source_bytes),
-        "type_declaration" => first_descendant(node, &["type_spec"])
-            .and_then(|type_spec| type_spec.child_by_field_name("name"))
-            .and_then(|name| node_text(name, source_bytes))
-            .map(|value| clean_label(&value))
-            .unwrap_or_default(),
-        "module" | "subroutine" | "function" => {
-            let statement_type = match node.kind() {
-                "module" => "module_statement",
-                "subroutine" => "subroutine_statement",
-                _ => "function_statement",
-            };
-            first_descendant(node, &[statement_type])
-                .and_then(|statement| {
-                    statement
-                        .child_by_field_name("name")
-                        .or_else(|| first_descendant(statement, &["name"]))
-                })
-                .and_then(|name| node_text(name, source_bytes))
-                .map(|value| clean_label(&value))
-                .unwrap_or_else(|| direct_named_child_text(node, source_bytes, &["identifier"]))
-        }
-        "module_field_func" | "type_def" => {
-            direct_named_child_text(node, source_bytes, &["identifier"])
-        }
-        "package_clause" => {
-            first_descendant_text(node, source_bytes, &["package_identifier", "identifier"])
-        }
-        _ => String::new(),
-    }
-}
-
-fn wat_import_parts(node: Node<'_>, source_bytes: &[u8]) -> (String, String) {
-    let strings = named_children(node)
-        .into_iter()
-        .filter(|child| child.kind() == "string")
-        .filter_map(|child| node_text(child, source_bytes))
-        .map(|value| strip_import_delimiters(&value))
-        .collect::<Vec<_>>();
-    (
-        strings.first().cloned().unwrap_or_default(),
-        strings.get(1).cloned().unwrap_or_default(),
-    )
-}
-
-fn direct_named_child_text(node: Node<'_>, source_bytes: &[u8], node_types: &[&str]) -> String {
-    named_children(node)
-        .into_iter()
-        .find(|child| {
-            node_types
-                .iter()
-                .any(|node_type| child.kind() == *node_type)
-        })
-        .and_then(|child| node_text(child, source_bytes))
-        .map(|value| clean_label(&value))
-        .unwrap_or_default()
-}
-
+mod direct;
+mod names;
+mod python;
+mod syntax;
+mod wat;
+use direct::direct_named_child_text;
+use names::derived_name;
+use python::add_python_import_fields;
+use syntax::syntax_label;
+use wat::wat_import_parts;
 pub(super) fn declarator_name(node: Option<Node<'_>>, source_bytes: &[u8]) -> String {
     let Some(node) = node else {
         return String::new();
@@ -389,4 +261,15 @@ fn assignment_labels_retain_target_and_value() {
     labels::apply(assignment, source, &mut fields);
     assert_eq!(fields["target"], "left");
     assert_eq!(fields["value"], "right");
+}
+#[cfg(test)]
+#[test]
+fn python_aliases_skip_blanks_and_keep_original_names() {
+    assert_eq!(
+        python::aliases(" a as b, , c "),
+        vec![
+            json!({"type":"alias","name":"a"}),
+            json!({"type":"alias","name":"c"})
+        ]
+    );
 }
