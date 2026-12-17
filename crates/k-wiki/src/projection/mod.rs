@@ -388,206 +388,7 @@ impl ProjectionStore {
         fs::create_dir_all(self.state_root().join(SITE_DIR))?;
         Ok(())
     }
-
-    fn write_stage(
-        &self,
-        stage_root: &Path,
-        context: StageWriteContext<'_>,
-    ) -> Result<ProjectionManifest, ProjectionStoreError> {
-        let mut bundle_roots = BTreeMap::new();
-        let mut bundles = BTreeMap::new();
-        let mut dependency_edges = BTreeMap::new();
-        let mut content_hashes = BTreeMap::new();
-        let mut output_hashes = BTreeMap::new();
-
-        for prepared in context.prepared_bundles {
-            let projection_path = format!("{PROJECTIONS_DIR}/{}.json", prepared.bundle_id);
-            let search_path = prepared
-                .search_bytes
-                .as_ref()
-                .map(|_| format!("{SEARCH_DIR}/{}.idx", prepared.bundle_id));
-
-            if let Some(existing) = context
-                .current_manifest
-                .and_then(|manifest| manifest.bundles.get(&prepared.bundle_id))
-                .filter(|existing| existing.content_hash == prepared.content_hash)
-            {
-                copy_if_needed(
-                    self.absolute_generation_artifact_path(
-                        &existing.projection_path,
-                        &context
-                            .current_manifest
-                            .expect("existing bundle requires current manifest")
-                            .generation,
-                    ),
-                    stage_root.join(&projection_path),
-                )?;
-
-                if let Some(existing_search_path) = &existing.search_path {
-                    let target = stage_root.join(
-                        search_path
-                            .as_deref()
-                            .expect("search path should exist when reusing search artifact"),
-                    );
-                    copy_if_needed(
-                        self.absolute_generation_artifact_path(
-                            existing_search_path,
-                            &context
-                                .current_manifest
-                                .expect("existing bundle requires current manifest")
-                                .generation,
-                        ),
-                        target,
-                    )?;
-                }
-            } else {
-                fs::write(
-                    stage_root.join(&projection_path),
-                    &prepared.projection_bytes,
-                )?;
-                if let Some(search_bytes) = &prepared.search_bytes {
-                    let search_path = search_path
-                        .as_deref()
-                        .expect("search path should exist when writing search artifact");
-                    fs::write(stage_root.join(search_path), search_bytes)?;
-                }
-            }
-
-            bundle_roots.insert(prepared.bundle_id.clone(), prepared.root_path.clone());
-            dependency_edges.insert(
-                prepared.bundle_id.clone(),
-                prepared.dependency_index.clone(),
-            );
-            content_hashes.insert(prepared.bundle_id.clone(), prepared.content_hash.clone());
-            output_hashes.insert(prepared.bundle_id.clone(), prepared.output_hash.clone());
-            bundles.insert(
-                prepared.bundle_id.clone(),
-                PublishedBundleArtifact {
-                    bundle_id: prepared.bundle_id.clone(),
-                    root_path: prepared.root_path.clone(),
-                    source_revision: prepared.source_revision.clone(),
-                    projection_path,
-                    search_path: search_path.clone(),
-                    content_hash: prepared.content_hash.clone(),
-                    output_hash: prepared.output_hash.clone(),
-                },
-            );
-        }
-
-        fs::write(stage_root.join(DIAGNOSTICS_FILE), context.diagnostics_bytes)?;
-        let manifest = ProjectionManifest {
-            schema_version: WIKI_SCHEMA_VERSION,
-            generation: context.generation_pointer.clone(),
-            last_successful_generation: context.generation_pointer,
-            generated_at: context.request.generated_at.clone(),
-            okf_version: context.request.okf_version.clone(),
-            source_revision: context.request.source_revision.clone(),
-            build_duration_ms: context.request.build_duration_ms,
-            bundle_roots,
-            bundles,
-            dependency_edges,
-            content_hashes,
-            output_hashes,
-            diagnostics_path: DIAGNOSTICS_FILE.into(),
-            diagnostics_hash: context.diagnostics_hash,
-        };
-
-        fs::write(
-            stage_root.join(MANIFEST_FILE),
-            stable_json_bytes(&manifest)?,
-        )?;
-        Ok(manifest)
-    }
-
-    fn validate_generation(
-        &self,
-        stage_root: &Path,
-        manifest: &ProjectionManifest,
-    ) -> Result<(), ProjectionStoreError> {
-        let manifest_path = stage_root.join(MANIFEST_FILE);
-        if !manifest_path.exists() {
-            return Err(ProjectionStoreError::Validation(format!(
-                "missing stage manifest at {}",
-                manifest_path.display()
-            )));
-        }
-
-        let diagnostics_bytes = fs::read(stage_root.join(&manifest.diagnostics_path))?;
-        if hex_digest(&diagnostics_bytes) != manifest.diagnostics_hash {
-            return Err(ProjectionStoreError::Validation(
-                "diagnostics hash does not match manifest".into(),
-            ));
-        }
-
-        for (bundle_id, bundle) in &manifest.bundles {
-            let projection_bytes = fs::read(stage_root.join(&bundle.projection_path))?;
-            let search_bytes = match &bundle.search_path {
-                Some(path) => Some(fs::read(stage_root.join(path))?),
-                None => None,
-            };
-
-            let content_hash = stable_bundle_hash(
-                &projection_bytes,
-                search_bytes.as_deref(),
-                manifest.dependency_edges.get(bundle_id).ok_or_else(|| {
-                    ProjectionStoreError::Validation(format!(
-                        "missing dependency edges for bundle {bundle_id}"
-                    ))
-                })?,
-            )?;
-            if content_hash != bundle.content_hash {
-                return Err(ProjectionStoreError::Validation(format!(
-                    "content hash mismatch for bundle {bundle_id}"
-                )));
-            }
-
-            let output_hash = stable_output_hash(&projection_bytes, search_bytes.as_deref());
-            if output_hash != bundle.output_hash {
-                return Err(ProjectionStoreError::Validation(format!(
-                    "output hash mismatch for bundle {bundle_id}"
-                )));
-            }
-        }
-
-        Ok(())
-    }
-
-    fn write_cache_entries(
-        &self,
-        manifest: &ProjectionManifest,
-    ) -> Result<(), ProjectionStoreError> {
-        for bundle in manifest.bundles.values() {
-            let entry = BundleCacheEntry {
-                schema_version: manifest.schema_version,
-                bundle_id: bundle.bundle_id.clone(),
-                generation_id: manifest.generation.generation_id.clone(),
-                content_hash: bundle.content_hash.clone(),
-                output_hash: bundle.output_hash.clone(),
-                projection_path: bundle.projection_path.clone(),
-                search_path: bundle.search_path.clone(),
-            };
-            write_json_atomically(
-                self.state_root()
-                    .join(CACHE_DIR)
-                    .join(format!("{}.json", bundle.content_hash)),
-                &entry,
-            )?;
-        }
-        Ok(())
-    }
-
-    fn absolute_generation_artifact_path(
-        &self,
-        relative_path: &str,
-        generation: &GenerationPointer,
-    ) -> PathBuf {
-        self.state_root()
-            .join(GENERATIONS_DIR)
-            .join(&generation.generation_id)
-            .join(relative_path)
-    }
 }
-
 #[derive(Clone)]
 struct PreparedBundle {
     bundle_id: String,
@@ -633,5 +434,14 @@ mod file;
 use file::*;
 mod atomic;
 use atomic::*;
+mod manifest;
+mod stage;
+use manifest::*;
+mod artifact;
+mod copy;
+mod integrity;
+mod validate;
+use integrity::*;
+mod cache_entries;
 #[cfg(test)]
 mod tests;

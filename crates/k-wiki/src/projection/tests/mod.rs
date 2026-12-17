@@ -6,3 +6,10 @@ fn ancestors_include_root_and_self() {
         BTreeSet::from(["".to_owned(), "a".to_owned(), "a/b".to_owned()])
     );
 }
+#[test]
+fn mismatched_hash_identifies_bundle() {
+    let err = integrity::verify_hash("content", "abc", "bad", "expected").unwrap_err();
+    assert!(err
+        .to_string()
+        .contains("content hash mismatch for bundle abc"));
+}
