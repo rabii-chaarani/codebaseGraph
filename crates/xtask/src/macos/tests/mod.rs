@@ -124,3 +124,14 @@ fn archive_paths_must_be_normal_and_under_the_pinned_directory() {
     assert!(validate_path(&top.join("../other")).is_err());
     assert!(validate_path(Path::new("other/LICENSE.txt")).is_err());
 }
+
+#[test]
+fn executable_dependency_policy_requires_both_openssl_libraries() {
+    use super::{dependencies::validate, CRYPTO_SOURCE_NAME, SSL_SOURCE_NAME};
+    let path = std::path::Path::new("graph");
+    let mut libs = std::collections::BTreeMap::new();
+    libs.insert(SSL_SOURCE_NAME, SSL_SOURCE_NAME.into());
+    assert!(validate(path, true, &libs).is_err());
+    libs.insert(CRYPTO_SOURCE_NAME, CRYPTO_SOURCE_NAME.into());
+    assert!(validate(path, true, &libs).is_ok());
+}
