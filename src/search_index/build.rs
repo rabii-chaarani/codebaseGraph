@@ -249,110 +249,19 @@ fn ensure_targets_absent(database_path: &Path) -> Result<(), NativeError> {
     Ok(())
 }
 
-fn write_final_index(
-    database_path: &Path,
-    occurrences_path: &Path,
-) -> Result<(u64, u64), NativeError> {
-    let mut occurrences = OccurrenceReader::open(occurrences_path)?;
-    let lexicon_path = sidecar_path(database_path, LEXICON_SUFFIX);
-    let postings_path = sidecar_path(database_path, POSTINGS_SUFFIX);
-    let mut lexicon = BufWriter::new(File::create(&lexicon_path)?);
-    let mut postings = BufWriter::new(File::create(&postings_path)?);
-    write_magic(&mut lexicon, LEXICON_MAGIC)?;
-    write_magic(&mut postings, POSTINGS_MAGIC)?;
-
-    let mut current_term: Option<String> = None;
-    let mut current_document = 0_u64;
-    let mut term_frequency = 0_u32;
-    let mut document_frequency = 0_u32;
-    let mut postings_offset = POSTINGS_MAGIC.len() as u64;
-    let mut term_count = 0_u64;
-
-    while let Some(occurrence) = occurrences.next()? {
-        match current_term.as_deref() {
-            None => {
-                current_term = Some(occurrence.term);
-                current_document = occurrence.document_id;
-                term_frequency = 1;
-            }
-            Some(term) if term == occurrence.term && current_document == occurrence.document_id => {
-                term_frequency = term_frequency.checked_add(1).ok_or_else(|| {
-                    NativeError::InvalidInput("search term frequency overflow".to_string())
-                })?;
-            }
-            Some(term) if term == occurrence.term => {
-                write_posting(&mut postings, current_document, term_frequency)?;
-                document_frequency = document_frequency.checked_add(1).ok_or_else(|| {
-                    NativeError::InvalidInput("search document frequency overflow".to_string())
-                })?;
-                current_document = occurrence.document_id;
-                term_frequency = 1;
-            }
-            Some(_) => {
-                write_posting(&mut postings, current_document, term_frequency)?;
-                document_frequency = document_frequency.checked_add(1).ok_or_else(|| {
-                    NativeError::InvalidInput("search document frequency overflow".to_string())
-                })?;
-                write_lexicon_entry(
-                    &mut lexicon,
-                    &LexiconEntry {
-                        term: current_term.take().unwrap_or_default(),
-                        postings_offset,
-                        document_frequency,
-                    },
-                )?;
-                term_count = term_count.checked_add(1).ok_or_else(|| {
-                    NativeError::InvalidInput("search term count overflow".to_string())
-                })?;
-                postings_offset = postings_offset
-                    .checked_add(document_frequency as u64 * super::model::POSTING_BYTES)
-                    .ok_or_else(|| {
-                        NativeError::InvalidInput("search postings offset overflow".to_string())
-                    })?;
-                current_term = Some(occurrence.term);
-                current_document = occurrence.document_id;
-                term_frequency = 1;
-                document_frequency = 0;
-            }
-        }
-    }
-    if let Some(term) = current_term {
-        write_posting(&mut postings, current_document, term_frequency)?;
-        document_frequency = document_frequency.checked_add(1).ok_or_else(|| {
-            NativeError::InvalidInput("search document frequency overflow".to_string())
-        })?;
-        write_lexicon_entry(
-            &mut lexicon,
-            &LexiconEntry {
-                term,
-                postings_offset,
-                document_frequency,
-            },
-        )?;
-        term_count = term_count
-            .checked_add(1)
-            .ok_or_else(|| NativeError::InvalidInput("search term count overflow".to_string()))?;
-    }
-    lexicon.flush()?;
-    postings.flush()?;
-    drop((lexicon, postings));
-    let bytes = fs::metadata(lexicon_path)?
-        .len()
-        .checked_add(fs::metadata(postings_path)?.len())
-        .ok_or_else(|| NativeError::InvalidInput("search index size overflow".to_string()))?;
-    Ok((term_count, bytes))
+mod final_index;
+mod occurrences;
+mod postings;
+use final_index::write_final_index;
+#[derive(Default)]
+struct PostingState {
+    term: Option<String>,
+    document: u64,
+    frequency: u32,
+    documents: u32,
+    offset: u64,
+    count: u64,
 }
-
-fn write_posting(
-    writer: &mut impl Write,
-    document_id: u64,
-    term_frequency: u32,
-) -> Result<(), NativeError> {
-    write_u64(writer, document_id)?;
-    write_u32(writer, term_frequency)?;
-    Ok(())
-}
-
 pub(super) fn tokenize(
     text: &str,
     mut emit: impl FnMut(String) -> Result<(), NativeError>,
@@ -534,3 +443,29 @@ fn merge_width_is_bounded_at_both_ends() {
     assert_eq!(finish::fan_in(0), 2);
     assert_eq!(finish::fan_in(usize::MAX), MAX_MERGE_FAN_IN);
 }
+#[cfg(test)]
+#[test]
+fn posting_counts_repeated_terms_per_document() {
+    let mut state = PostingState::default();
+    let (mut l, mut p) = (Vec::new(), Vec::new());
+    for id in [1, 1, 2] {
+        state
+            .accept(
+                Occurrence {
+                    term: "alpha".into(),
+                    document_id: id,
+                },
+                &mut l,
+                &mut p,
+            )
+            .unwrap();
+    }
+    assert_eq!(state.documents, 1);
+    assert_eq!(state.frequency, 1);
+    assert_eq!(&p[8..], &2_u32.to_le_bytes());
+}
+
+mod size;
+mod terms;
+
+mod counts;
