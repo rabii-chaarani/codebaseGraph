@@ -233,3 +233,27 @@ fn fifo_writer_controls_empty_proof() {
     assert!(fifo_empty(&mut reader).unwrap());
     fs::remove_dir_all(dir).unwrap();
 }
+#[test]
+fn lifetime_pipe_has_close_on_exec() {
+    let (r, w) = lifetime::pipe().unwrap();
+    for f in [r, w] {
+        let flags = unsafe { libc::fcntl(f.as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0);
+        assert_ne!(flags & libc::FD_CLOEXEC, 0);
+    }
+}
+
+#[test]
+fn exit_requires_terminal_code_and_pid() {
+    assert!(!exit::is_exit(0, libc::CLD_EXITED));
+    assert!(!exit::is_exit(1, libc::CLD_STOPPED));
+    assert!(exit::is_exit(1, libc::CLD_KILLED));
+}
+
+#[test]
+fn read_descriptor_is_not_a_writer() {
+    let (reader, _writer) = lifetime::pipe().unwrap();
+    assert!(writer::verify(reader.as_raw_fd(), 0, 0)
+        .unwrap_err()
+        .contains("not a writer"));
+}
