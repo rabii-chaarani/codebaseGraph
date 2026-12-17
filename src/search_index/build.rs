@@ -65,6 +65,21 @@ pub(crate) fn build(
     }
 }
 
+mod append_document;
+mod documents;
+mod indexing;
+mod metadata;
+mod tokens;
+struct Documents {
+    documents: BufWriter<File>,
+    document_offsets: BufWriter<File>,
+    document_lengths: BufWriter<File>,
+}
+#[derive(Default)]
+struct Counts {
+    documents: u64,
+    tokens: u64,
+}
 fn build_inner(
     request: SearchIndexBuildRequest<'_>,
     run_root: &Path,
@@ -72,124 +87,12 @@ fn build_inner(
     let schema: SearchSchema =
         serde_json::from_str(include_str!("../../assets/graph_schema.json"))?;
     let mut occurrences = OccurrenceSorter::new(run_root, request.chunk_bytes)?;
-    let mut documents = BufWriter::new(File::create(sidecar_path(
-        request.db_path,
-        DOCUMENTS_SUFFIX,
-    ))?);
-    let mut document_offsets = BufWriter::new(File::create(sidecar_path(
-        request.db_path,
-        DOCUMENT_OFFSETS_SUFFIX,
-    ))?);
-    let mut document_lengths = BufWriter::new(File::create(sidecar_path(
-        request.db_path,
-        DOCUMENT_LENGTHS_SUFFIX,
-    ))?);
-    write_magic(&mut documents, DOCUMENTS_MAGIC)?;
-    write_magic(&mut document_offsets, DOCUMENT_OFFSETS_MAGIC)?;
-    write_magic(&mut document_lengths, DOCUMENT_LENGTHS_MAGIC)?;
 
-    let mut document_count = 0_u64;
-    let mut total_tokens = 0_u64;
-    let mut index_order = 0_u32;
-    for index in schema.search_indexes {
-        let layer = SearchLayer::from_schema(&index.layer);
-        for node_type in index.node_types {
-            for staged_path in StagedNodeChunks::new(request.staging_dir, &node_type) {
-                stream_staged_nodes(&staged_path, |node| {
-                    let document_id = document_count;
-                    let mut document_length = 0_u32;
-                    for field in &index.fields {
-                        tokenize(node.field(field), |term| {
-                            occurrences.push(Occurrence { term, document_id })?;
-                            document_length = document_length.checked_add(1).ok_or_else(|| {
-                                NativeError::InvalidInput(
-                                    "search document token count overflow".to_string(),
-                                )
-                            })?;
-                            Ok(())
-                        })?;
-                    }
-                    let offset = write_document(
-                        &mut documents,
-                        &SearchDocument {
-                            id: node.id,
-                            node_type: node_type.clone(),
-                            index_order,
-                            layer,
-                        },
-                    )?;
-                    write_u64(&mut document_offsets, offset)?;
-                    write_document_stat(
-                        &mut document_lengths,
-                        &DocumentStat {
-                            length: document_length,
-                            index_order,
-                            layer,
-                        },
-                    )?;
-                    document_count = document_count.checked_add(1).ok_or_else(|| {
-                        NativeError::InvalidInput("search document count overflow".to_string())
-                    })?;
-                    total_tokens = total_tokens
-                        .checked_add(document_length as u64)
-                        .ok_or_else(|| {
-                            NativeError::InvalidInput("search token count overflow".to_string())
-                        })?;
-                    Ok(())
-                })?;
-            }
-            index_order = index_order.checked_add(1).ok_or_else(|| {
-                NativeError::InvalidInput("search index order overflow".to_string())
-            })?;
-        }
-    }
-    documents.flush()?;
-    document_offsets.flush()?;
-    document_lengths.flush()?;
-    drop((documents, document_offsets, document_lengths));
-
-    let occurrence_path = occurrences.finish()?;
-    let (term_count, final_spill_bytes) = write_final_index(request.db_path, &occurrence_path)?;
-    fs::remove_file(&occurrence_path)?;
-
-    let file_metadata = SidecarFileMetadata {
-        backend: BACKEND_NAME.to_string(),
-        format_version: FORMAT_VERSION as u64,
-        document_count,
-        term_count,
-        total_tokens,
-    };
-    let metadata_path = sidecar_path(request.db_path, METADATA_SUFFIX);
-    fs::write(
-        &metadata_path,
-        format!("{}\n", serde_json::to_string_pretty(&file_metadata)?),
-    )?;
-
-    let mut files = std::collections::BTreeMap::new();
-    for suffix in SIDECAR_SUFFIXES {
-        files.insert(
-            suffix.to_string(),
-            sha256_file(&sidecar_path(request.db_path, suffix))?,
-        );
-    }
-    let spill_bytes = occurrences
-        .spill_bytes
-        .checked_add(final_spill_bytes)
-        .ok_or_else(|| NativeError::InvalidInput("search spill byte count overflow".to_string()))?;
-    Ok(SearchIndexBuildResult {
-        metadata: SearchBackendMetadata {
-            backend: BACKEND_NAME.to_string(),
-            format_version: FORMAT_VERSION as u64,
-            files,
-            document_count,
-            term_count,
-            total_tokens,
-        },
-        spill_bytes,
-        high_water_bytes: occurrences.high_water_bytes as u64,
-    })
+    let mut docs = Documents::create(request)?;
+    let (documents, tokens) = indexing::populate(schema, request, &mut occurrences, &mut docs)?;
+    docs.finish()?;
+    metadata::finish(request, documents, tokens, &mut occurrences)
 }
-
 struct StagedNodeChunks {
     staging_dir: PathBuf,
     stem: String,
@@ -469,3 +372,15 @@ mod size;
 mod terms;
 
 mod counts;
+
+#[cfg(test)]
+#[test]
+fn document_counts_detect_token_overflow() {
+    let mut counts = Counts {
+        documents: 1,
+        tokens: u64::MAX,
+    };
+    assert!(counts.add(1).is_err());
+}
+mod checksums;
+mod flush_documents;
