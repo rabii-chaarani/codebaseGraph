@@ -200,3 +200,12 @@ fn release_dates_apply_gregorian_century_rules_and_fixed_width() {
         assert!(!valid_date(invalid), "{invalid}");
     }
 }
+
+#[test]
+fn candidate_input_normalizes_crlf_without_removing_bare_cr() {
+    let input = b"a\r\nb\rc\r\r\nd\r";
+    assert_eq!(
+        crate::ci::candidate::normalize_crlf_pairs(input),
+        b"a\nb\rc\r\nd\r"
+    );
+}

@@ -1,3 +1,5 @@
+mod candidate;
+pub(crate) use candidate::{validate_release_candidate, validate_release_tag};
 mod changelog;
 mod version;
 use changelog::changelog_transition;
@@ -61,119 +63,6 @@ struct LockPackage {
     checksum_seen: bool,
     duplicate_key: bool,
     keys_seen: BTreeSet<String>,
-}
-
-fn candidate_version(value: &str) -> Result<(String, (u64, u64, u64)), String> {
-    let parsed = parse_version(value).ok_or_else(|| {
-        format!("release version must be strict X.Y.Z without leading zeroes: {value:?}")
-    })?;
-    Ok((value.to_string(), parsed))
-}
-
-pub(super) fn validate_release_tag(tag: &str) -> Result<String, String> {
-    let version = tag
-        .strip_prefix('v')
-        .ok_or_else(|| format!("release tag must match vX.Y.Z, got {tag:?}"))?;
-    candidate_version(version).map(|(value, _)| value)
-}
-
-pub(super) fn validate_release_candidate(
-    root: &Path,
-    expected_version: Option<&str>,
-) -> Result<ReleaseCandidate, String> {
-    let paths = [
-        ".release-please-manifest.json",
-        "Cargo.toml",
-        "Cargo.lock",
-        "CHANGELOG.md",
-        "crates/k-wiki/Cargo.toml",
-        "crates/xtask/Cargo.toml",
-    ];
-    let mut blobs = BTreeMap::new();
-    for path in paths {
-        let bytes = std::fs::read(root.join(path))
-            .map_err(|error| format!("could not read release metadata {path}: {error}"))?;
-        if bytes.len() as u64 > MAX_BLOB_SIZE {
-            return Err(format!(
-                "release metadata {path} exceeds the supported size"
-            ));
-        }
-        blobs.insert(path, normalize_crlf_pairs(&bytes));
-    }
-
-    let root_versions = recognize_toml(&blobs["Cargo.toml"], TomlTarget::Package, "codebase-graph")
-        .map_err(|_| {
-            "root Cargo.toml has unsupported or ambiguous generated metadata".to_string()
-        })?;
-    let wiki_versions = recognize_toml(
-        &blobs["crates/k-wiki/Cargo.toml"],
-        TomlTarget::Wiki,
-        "k-wiki",
-    )
-    .map_err(|_| "k-wiki Cargo.toml has unsupported or ambiguous generated metadata".to_string())?;
-    let xtask_versions = recognize_toml(
-        &blobs["crates/xtask/Cargo.toml"],
-        TomlTarget::Package,
-        "xtask",
-    )
-    .map_err(|_| "xtask Cargo.toml has unsupported or ambiguous generated metadata".to_string())?;
-    let manifest = recognize_manifest(&blobs[".release-please-manifest.json"]).map_err(|_| {
-        "release manifest has unsupported or ambiguous generated metadata".to_string()
-    })?;
-    let lock = recognize_candidate_lock(&blobs["Cargo.lock"])
-        .map_err(|_| "Cargo.lock has unsupported or ambiguous workspace metadata".to_string())?;
-
-    let mut versions = vec![
-        ("root package", root_versions[0].0.as_str()),
-        ("k-wiki package", wiki_versions[0].0.as_str()),
-        (
-            "k-wiki local codebase-graph dependency",
-            wiki_versions[1].0.as_str(),
-        ),
-        ("xtask package", xtask_versions[0].0.as_str()),
-        ("release manifest", manifest.0.as_str()),
-        ("workspace codebase-graph lock identity", lock[0].as_str()),
-        ("workspace k-wiki lock identity", lock[1].as_str()),
-        ("workspace xtask lock identity", lock[2].as_str()),
-    ];
-    let version = versions[0].1.to_string();
-    let (_, version_parts) = candidate_version(&version)?;
-    for (identity, value) in versions.drain(..) {
-        if value != version {
-            return Err(format!(
-                "{identity} version {value:?} does not match {version:?}"
-            ));
-        }
-        candidate_version(value)?;
-    }
-    if let Some(expected) = expected_version {
-        let (_, expected_parts) = candidate_version(expected)?;
-        if expected_parts != version_parts {
-            return Err(format!(
-                "selected release version {expected:?} does not match source {version:?}"
-            ));
-        }
-    }
-
-    let changelog = std::str::from_utf8(&blobs["CHANGELOG.md"])
-        .map_err(|_| "CHANGELOG.md is not valid UTF-8".to_string())?;
-    let notes = release_notes(changelog, &version)?;
-    Ok(ReleaseCandidate { version, notes })
-}
-
-fn normalize_crlf_pairs(bytes: &[u8]) -> Vec<u8> {
-    let mut normalized = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
-            normalized.push(b'\n');
-            index += 2;
-        } else {
-            normalized.push(bytes[index]);
-            index += 1;
-        }
-    }
-    normalized
 }
 
 pub(super) fn run_ci_mode(args: Vec<String>) -> Result<(), String> {
