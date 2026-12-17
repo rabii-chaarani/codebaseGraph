@@ -128,6 +128,11 @@ fn execute_worker(
     )
 }
 
+mod job;
+mod reservation;
+mod setup;
+mod spawn;
+use job::Job;
 fn execute_isolated_worker(
     options: &MaterializeOptions,
     candidate_paths: Option<Vec<String>>,
@@ -136,79 +141,18 @@ fn execute_isolated_worker(
     wait_for_lock: bool,
     executable: &Path,
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
-    initialize_fresh_worker_domain(options)?;
-    let _lease = if wait_for_lock {
-        acquire_worker_lease_cancellable(options, &should_cancel)?
-    } else {
-        acquire_worker_lease(options)?
-    };
-    if should_cancel() {
-        return Err(materialization_cancelled_error());
-    }
-    recover_orphan_worker(options, &should_cancel)?;
-    if should_cancel() {
-        return Err(materialization_cancelled_error());
-    }
-    let build_id = managed_generation_id();
-    let (workspace, worker_owner) = create_worker_workspace(options, &build_id)?;
-    if should_cancel() {
-        finish_empty_worker_workspace(worker_owner, &workspace);
-        return Err(materialization_cancelled_error());
-    }
-    let request_path = workspace.join("request.json");
+    let _lease = reservation::reserve(options, wait_for_lock, &should_cancel)?;
+    let mut job = setup::setup(options, candidate_paths, &should_cancel)?;
+    let mut child = spawn::prepare(&mut job, executable)?;
+    let Job {
+        workspace,
+        owner: worker_owner,
+        state_path,
+        before_publication,
+        build_id,
+    } = job;
     let result_path = workspace.join("result.json");
     let stderr_path = workspace.join("stderr.log");
-    // No containment exists before prepare; every error here can close the
-    // actual registered owner without changing the primary error.
-    let setup = (|| {
-        let state_path = worker_state_path(options)?;
-        let before_publication = publication_marker(options)?;
-        Ok::<_, String>((state_path, before_publication))
-    })();
-    let (state_path, before_publication) = match setup {
-        Ok(setup) => setup,
-        Err(error) => {
-            finish_empty_worker_workspace(worker_owner, &workspace);
-            return Err(error);
-        }
-    };
-    if let Err(error) = write_worker_request(
-        &request_path,
-        &MaterializationWorkerRequest {
-            version: WORKER_PROTOCOL_VERSION,
-            build_id: build_id.clone(),
-            options: options.clone(),
-            candidate_paths,
-        },
-    ) {
-        finish_empty_worker_workspace(worker_owner, &workspace);
-        return Err(error);
-    }
-
-    let mut child = match PreparedChild::prepare(SpawnSpec {
-        program: executable.to_path_buf(),
-        guardian_executable: Some(executable.to_path_buf()),
-        args: vec![
-            "__codebase_graph_internal".into(),
-            "materialization-worker-v2".into(),
-            request_path.into_os_string(),
-            result_path.clone().into_os_string(),
-        ],
-        workspace: workspace.clone(),
-        stderr_path: stderr_path.clone(),
-        stdout: OutputMode::Pipe,
-        parent_rss_pid: None,
-    }) {
-        Ok(child) => child,
-        Err(error) => {
-            // A failed READY may still have a guardian or contained descendants.
-            if process_lifecycle::cleanup_if_inactive(&workspace).unwrap_or(false) {
-                finish_empty_worker_workspace(worker_owner, &workspace);
-                return Err(error);
-            }
-            return Err(containment_unknown_error(error));
-        }
-    };
     let descriptor = child.descriptor().clone();
     let pid = child.id();
     let mut progress = child.take_stdout().map(|stdout| {
