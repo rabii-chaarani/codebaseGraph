@@ -606,3 +606,11 @@ fn index_records_require_one_unambiguous_path_even_for_embedded_tabs() {
     assert_eq!(fields.1, "file\tname");
     assert!(single_record(b"a\tb\0c\td\0", "index", "b").is_err());
 }
+
+#[test]
+fn duplicate_tree_paths_are_never_accepted() {
+    let entry = format!("100644 blob {}\tCargo.toml\0", "a".repeat(40));
+    let duplicate = entry.repeat(2);
+    let error = crate::ci::checkout::parse_tree(duplicate.as_bytes()).unwrap_err();
+    assert_eq!(error, "tracked source tree entry is malformed: Cargo.toml");
+}
