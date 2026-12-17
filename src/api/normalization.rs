@@ -1,3 +1,5 @@
+mod mcp;
+use mcp::validate_mcp_install;
 mod lookup;
 mod read_defaults;
 use crate::api::contracts::{
@@ -181,71 +183,9 @@ fn validate_materialization_fields(mode: &str, operation: &str) -> Result<(), Ap
     Ok(())
 }
 
-fn validate_lifecycle(
-    request: &RepositoryLifecycleRequest,
-    expected_action: &str,
-) -> Result<(), ApiError> {
-    if request.action != expected_action {
-        return Err(ApiError::new(
-            "invalid_lifecycle_action",
-            format!(
-                "lifecycle request action {} does not match {expected_action}",
-                request.action
-            ),
-        ));
-    }
-    validate_materialization_fields(&request.mode, expected_action)?;
-    validate_agent_hooks_selection(&request.agent_hooks)?;
-    if let Some(client) = request.mcp_client.as_deref() {
-        let special_allowed = match expected_action {
-            "uninstall" => client == "all",
-            _ => client == "none",
-        };
-        if !special_allowed && !supported_mcp_clients().contains(&client) {
-            return Err(ApiError::new(
-                "invalid_mcp_client",
-                format!("unsupported MCP client: {client}"),
-            ));
-        }
-    }
-    if request.mcp_daemon_port == Some(0) {
-        return Err(ApiError::new(
-            "invalid_mcp_daemon_port",
-            "MCP daemon port must be between 1 and 65535",
-        ));
-    }
-    Ok(())
-}
-
-fn validate_mcp_install(request: &McpInstallRequest) -> Result<(), ApiError> {
-    validate_agent_hooks_selection(&request.agent_hooks)?;
-    if request.client != "all" && !supported_mcp_clients().contains(&request.client.as_str()) {
-        return Err(ApiError::new(
-            "invalid_mcp_client",
-            format!("unsupported MCP client: {}", request.client),
-        ));
-    }
-    if !matches!(request.scope.as_str(), "local" | "user" | "project") {
-        return Err(ApiError::new(
-            "invalid_mcp_scope",
-            "MCP install scope must be local, user, or project",
-        ));
-    }
-    if request.client == "all" && request.client_config_path.is_some() {
-        return Err(ApiError::new(
-            "invalid_mcp_config_path",
-            "client_config_path requires one selected MCP client",
-        ));
-    }
-    if request.daemon_port == Some(0) {
-        return Err(ApiError::new(
-            "invalid_mcp_daemon_port",
-            "MCP daemon port must be between 1 and 65535",
-        ));
-    }
-    Ok(())
-}
-
+mod clients;
+mod lifecycle;
+use lifecycle::*;
 mod strings;
 use strings::*;
 
@@ -264,4 +204,12 @@ fn normalize_paths_trims_sorts_and_deduplicates() {
     let mut paths = vec!["./b".into(), "a".into(), " b ".into(), " ".into()];
     strings::normalize_paths(&mut paths);
     assert_eq!(paths, ["a", "b"]);
+}
+
+#[cfg(test)]
+#[test]
+fn client_shortcuts_are_action_specific() {
+    assert!(clients::lifecycle("all", "uninstall").is_ok());
+    assert!(clients::lifecycle("none", "setup").is_ok());
+    assert!(clients::daemon_port(Some(0)).is_err());
 }
