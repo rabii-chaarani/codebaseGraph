@@ -329,3 +329,12 @@ fn automatic_clients_ignore_unknown_adapters() {
         .is_empty());
     assert!(selection::resolve_agent_hook_clients("unknown", "codex").is_err());
 }
+#[test]
+fn managed_markers_require_adjacent_arguments() {
+    assert!(!managed::managed_command(
+        &json!({"args":["--managed-id","foreign",MANAGED_ID]})
+    ));
+    assert!(managed::managed_command(
+        &json!({"args":["--managed-id",MANAGED_ID]})
+    ));
+}
