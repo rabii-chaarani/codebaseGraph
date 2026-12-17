@@ -21,3 +21,20 @@ The [original source](../specs/CBG-PLAT-01/execution/cod53-windows-qualification
 On Unix use `tilde/main.rs` as an edition 2021 Cargo binary with a path dependency on this checkout of `codebase-graph`. Set `PROBE_ROOT` to a fresh absolute temporary directory. The wrapper must reject the transformed address before creating a literal tilde directory. The current wrapper has fixed the locking defect shown by the historical reproducer.
 
 The [original source](../testing/graph-disk-cleanup-v2-evidence/s2-wrapper-tilde-probe.rs.txt) has SHA-256 `b24770c4ca6526c0d200eec787da638442dc8eedb3936cca1f4330ee51686cc5`.
+
+## Maintenance accounting, JSON and cursor checks
+
+The [original source](../testing/graph-disk-cleanup-v2-evidence/s3-facts-probe.rs.txt) has SHA-256 `a0bcf2101afc8f0d860123aceea0ce98e5d6987eab2e88f175c45e35eee799fe`. The maintained probe uses the checkout's private storage modules. It counts byte corruptions using the current cursor format. Build with the test accounting methods enabled and run as a standalone process so the allocator fault injection is isolated.
+
+From the repository root on Unix with a default Cargo target directory, run
+
+```sh
+cargo build --locked --lib
+deps=target/debug/deps
+rustc --edition 2021 --cfg test docs/probes/facts/main.rs \
+  -L dependency="$deps" \
+  --extern sha2="$(ls -t "$deps"/libsha2-*.rlib | head -1)" \
+  --extern serde_json="$(ls -t "$deps"/libserde_json-*.rlib | head -1)" \
+  -o target/maintenance-facts
+target/maintenance-facts
+```
