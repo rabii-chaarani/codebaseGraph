@@ -126,118 +126,6 @@ impl<'a> SetupPlan<'a> {
         })
     }
 
-    fn preview(&self) -> Result<SetupChanges, String> {
-        let request = build_request(&self.materialize_options)?;
-        let materialization = dry_run_materialization_payload(&request, &self.paths);
-        let config_action =
-            if json_file_would_change(&self.paths.config_path, &self.config_payload)? {
-                "dry_run"
-            } else {
-                "unchanged"
-            };
-        let instructions = json!({
-            "action": if self.instructions_path.is_some() { "dry_run" } else { "skipped" },
-            "path": self.instructions_path.as_ref().map(|path| path.to_string_lossy().to_string()),
-        });
-        let mcp_config = setup_mcp_config(self.options, &self.paths, true)?;
-        let agent_hooks = reconcile_agent_hooks_for_lifecycle(self.options, &self.paths, true)?;
-        Ok(SetupChanges {
-            config_action,
-            instructions,
-            mcp_config,
-            agent_hooks,
-            materialization,
-        })
-    }
-
-    fn apply(&self) -> Result<SetupChanges, String> {
-        fs::create_dir_all(&self.paths.state_dir).map_err(|error| {
-            format!(
-                "failed to create state directory {}: {error}",
-                self.paths.state_dir.display()
-            )
-        })?;
-        match self.write() {
-            Ok(changes) => Ok(changes),
-            Err(error) => Err(self.rollback(error)?),
-        }
-    }
-
-    fn write(&self) -> Result<SetupChanges, String> {
-        let config_action = write_setup_config(&self.paths, self.source_root, self.daemon_port)?;
-        if self.options.agent_hooks == "none" {
-            preserve_agent_hooks_config(&self.paths.config_path, self.before.config.as_deref())?;
-        }
-        let instructions = upsert_instruction_block(
-            self.source_root,
-            &self.options.instructions_target,
-            &self.paths.config_path,
-        )?;
-        let mode = &self.materialize_options.mode;
-        let materialization = if self.graph_state_existed {
-            existing_graph_materialization_payload(mode, &self.paths)
-        } else {
-            let (_, response) = execute_materialization(&self.materialize_options)?;
-            materialization_payload(&response, mode, &self.paths)
-        };
-        let mcp_config = setup_mcp_config(self.options, &self.paths, false)?;
-        let agent_hooks = reconcile_agent_hooks_for_lifecycle(self.options, &self.paths, false)?;
-        Ok(SetupChanges {
-            config_action,
-            instructions,
-            mcp_config,
-            agent_hooks,
-            materialization,
-        })
-    }
-
-    fn rollback(&self, error: String) -> Result<String, String> {
-        let daemon_cleanup = self.rollback_daemon();
-        restore_file(&self.paths.config_path, self.before.config.as_deref())?;
-        for (path, previous) in &self.before.hooks {
-            restore_file(path, previous.as_deref())?;
-        }
-        for (path, previous) in &self.before.registrations {
-            restore_file(path, previous.as_deref())?;
-        }
-        if let Some((path, previous)) = &self.before.instructions {
-            restore_file(path, previous.as_deref())?;
-        }
-        if !self.before.state_dir_existed {
-            if let Err(cleanup) = remove_partial_state_tree(self.source_root, &self.paths.state_dir)
-            {
-                return Err(format!(
-                    "{error}; cleanup failed for {}: {cleanup}",
-                    self.paths.state_dir.display()
-                ));
-            }
-        }
-        let rollback_message = match daemon_cleanup {
-            Some(cleanup) => format!("{error}; daemon rollback failed: {cleanup}"),
-            None => error,
-        };
-        if !self.options.skip_mcp_config
-            && self.options.mcp_client != "none"
-            && self.options.mcp_config_path.is_none()
-        {
-            return Ok(format!(
-                "{rollback_message}; native client registration rollback is best effort; inspect the host config if native installation ran"
-            ));
-        }
-        Ok(rollback_message)
-    }
-
-    fn rollback_daemon(&self) -> Option<String> {
-        let options = self.options;
-        let http_client = options.mcp_transport.resolved() == McpTransport::HttpDaemon
-            && (options.mcp_client == "all" || !manual_metadata_client(&options.mcp_client));
-        if !self.before.daemon_existed && (self.hooks_require_daemon || http_client) {
-            stop_managed_daemon(&self.paths.config_path, true, false).err()
-        } else {
-            None
-        }
-    }
-
     fn payload(&self, changes: SetupChanges) -> Value {
         let paths = &self.paths;
         let runtime = resolved_install_runtime(self.source_root);
@@ -299,4 +187,20 @@ impl<'a> SetupPlan<'a> {
             "diagnostics": materialization.get("diagnostics").cloned().unwrap_or(json!([])),
         })
     }
+}
+mod apply;
+mod daemon;
+mod message;
+mod preview;
+mod restore;
+mod rollback;
+mod write;
+
+#[cfg(test)]
+#[test]
+fn primary_error_precedes_daemon_failure() {
+    assert_eq!(
+        rollback::describe("failed".into(), Some("busy".into())),
+        "failed; daemon rollback failed: busy"
+    );
 }
