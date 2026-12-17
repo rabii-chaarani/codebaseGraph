@@ -88,116 +88,13 @@ mod direct;
 use direct::publish_direct;
 mod completion;
 mod journal;
+mod managed;
 mod readback;
-fn publish_managed(
-    artifact_root: PathBuf,
-    mut session: ManagedWriteSession,
-    store: ManagedStore,
-    response: &mut NativeSyntaxMaterializationResponse,
-) -> Result<(), String> {
-    let publication = session
-        .publish_with_stats_typed(&response.graph_summary)
-        .map_err(|error| format!("failed to publish managed graph generation: {error}"))?;
-    let published_generation = publication.generation_id;
-    let mut janitor = publication.janitor;
-    let read = match store.open_read() {
-        Ok(read) => read,
-        Err(error) => {
-            return Err(append_managed_janitor_secondary(
-                format!("failed to reopen managed graph generation: {error}"),
-                &mut janitor,
-            ))
-        }
-    };
-    if read.generation_id != published_generation {
-        let error = format!(
-            "managed publish activated {}, but reopened generation was {}",
-            published_generation, read.generation_id
-        );
-        release_managed_validation_snapshot(read, &session, &store, &published_generation);
-        return Err(append_managed_janitor_secondary(error, &mut janitor));
-    }
-    let published_manifest = match read_manifest(&read.manifest_path) {
-        Ok(manifest) => manifest,
-        Err(error) => {
-            release_managed_validation_snapshot(read, &session, &store, &published_generation);
-            return Err(append_managed_janitor_secondary(error, &mut janitor));
-        }
-    };
-    if let Err(error) = validate_candidate_bundle(
-        &read.db_path,
-        &read.manifest_path,
-        &artifact_root,
-        &published_manifest,
-        response,
-    ) {
-        release_managed_validation_snapshot(read, &session, &store, &published_generation);
-        return Err(append_managed_janitor_secondary(error, &mut janitor));
-    }
-    #[cfg(test)]
-    POST_MANAGED_VERIFICATION_HOOK.with(|hook| {
-        if let Some(hook) = hook.take() {
-            hook(&session, &store);
-        }
-    });
-    let reconciliation = match session.reconcile_typed() {
-        Ok(report) => report,
-        Err(error) => {
-            release_managed_validation_snapshot(read, &session, &store, &published_generation);
-            return Err(append_managed_janitor_secondary(
-                format!("failed to reconcile managed storage cleanup: {error}"),
-                &mut janitor,
-            ));
-        }
-    };
-    #[cfg(test)]
-    POST_MANAGED_RECONCILE_HOOK.with(|hook| {
-        if let Some(hook) = hook.take() {
-            hook(&session, &store);
-        }
-    });
-    let recovery_complete = reconciliation.recovery.observation_complete;
-    janitor.merge_latest(reconciliation.janitor);
-    if let Err(error) = session.check_active_generation(&published_generation) {
-        release_managed_validation_snapshot(read, &session, &store, &published_generation);
-        return Err(append_managed_janitor_secondary(
-            error.to_string(),
-            &mut janitor,
-        ));
-    }
-    if recovery_complete {
-        let verified = NativeVerifiedGeneration {
-            session: &session,
-            store: &store,
-            read: &read,
-            published: &published_generation,
-        };
-        if let Err(error) =
-            crate::storage::maintenance::lifecycle::generations::seal_verified_generation(&verified)
-        {
-            janitor.record_generation_disposition_failure(error);
-        }
-    }
-    if !recovery_complete {
-        janitor.deferred_reason = Some("managed_recovery_deferred");
-        janitor.pending = true;
-        janitor.observation_complete = false;
-    }
-    // Release every generation/native-family reader before publishing
-    // completion and releasing the writer to the bounded controller.
-    release_managed_validation_snapshot(read, &session, &store, &published_generation);
-    defer_artifact_maintenance(response);
-    response.storage_format = "managed_v2".to_string();
-    response.active_generation = Some(published_generation);
-    response.cleanup_pending = janitor.pending
-        || janitor.legacy.retired_generations_pending > 0
-        || janitor.legacy.run_recovery.skipped_locked > 0;
-    response.pending_runs = janitor.legacy.run_recovery.skipped_locked;
-    record_managed_janitor_report(response, janitor);
-    session.finish_without_cleanup();
-    Ok(())
-}
-
+mod reconcile;
+mod seal;
+mod status;
+use crate::storage::managed::ManagedJanitorReport;
+use managed::publish_managed;
 fn release_managed_validation_snapshot(
     read: ManagedReadSnapshot,
     session: &ManagedWriteSession,
