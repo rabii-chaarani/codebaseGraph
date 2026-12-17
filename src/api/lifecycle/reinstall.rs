@@ -17,104 +17,12 @@ use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(super) fn reinstall_payload_for_request(
-    request: &RepositoryLifecycleRequest,
-    repo_root: &Path,
-) -> Result<serde_json::Value, String> {
-    let options = LifecycleOptions::from_request(request);
-    let repo_root = repo_root.to_path_buf();
-    reject_state_dir_root(&repo_root)?;
-
-    let paths = GraphStatePaths::derive(&repo_root);
-    let previous_setup_config = snapshot_file(&paths.config_path)?;
-    let hook_snapshots = snapshot_agent_hook_files(&options, &repo_root)?;
-    let mcp_snapshots = snapshot_mcp_registration_files(&options, &paths)?;
-    if paths.config_path.exists() {
-        setup_mcp_config(&options, &paths, true)?;
-    }
-    if !options.dry_run && paths.config_path.exists() {
-        stop_managed_daemon(&paths.config_path, true, false)?;
-    }
-    let state = reinstall_state(&repo_root, &paths, options.dry_run)?;
-    let install_result = if options.dry_run {
-        setup_payload_for_root(&options, &repo_root)
-    } else {
-        run_reinstall_activation_boundary(
-            &repo_root,
-            &paths,
-            state.backup_path.as_deref(),
-            || {
-                let mut activation_options = options.clone();
-                activation_options.skip_mcp_config = true;
-                activation_options.instructions_target = "skip".to_string();
-                // `reinstall_state` moves the old .codebaseGraph directory
-                // away before activation. Seed the replacement config with
-                // its ownership metadata so setup can transactionally remove
-                // deselected hook clients (and still preserve `none`).
-                if let Some(previous) = previous_setup_config.as_deref() {
-                    if let Some(parent) = paths.config_path.parent() {
-                        fs::create_dir_all(parent).map_err(|error| {
-                            format!(
-                                "failed to recreate setup config directory {}: {error}",
-                                parent.display()
-                            )
-                        })?;
-                    }
-                    write_bytes_atomically(&paths.config_path, previous).map_err(|error| {
-                        format!(
-                            "failed to seed replacement setup config {}: {error}",
-                            paths.config_path.display()
-                        )
-                    })?;
-                }
-                setup_payload_for_root(&activation_options, &repo_root)
-            },
-            |mut payload| {
-                let instructions = upsert_instruction_block(
-                    &repo_root,
-                    &options.instructions_target,
-                    &paths.config_path,
-                )?;
-                let mcp_config = setup_mcp_config(&options, &paths, false)?;
-                let agent_hooks = reconcile_agent_hooks_for_lifecycle(&options, &paths, false)?;
-                if options.agent_hooks == "none" {
-                    preserve_agent_hooks_config(
-                        &paths.config_path,
-                        previous_setup_config.as_deref(),
-                    )?;
-                }
-                let payload_object = payload.as_object_mut().ok_or_else(|| {
-                    "reinstall activation payload must be a JSON object".to_string()
-                })?;
-                payload_object.insert("instructions".to_string(), instructions);
-                payload_object.insert("mcp_config".to_string(), mcp_config);
-                payload_object.insert("agent_hooks".to_string(), agent_hooks);
-                Ok(payload)
-            },
-        )
-    };
-    let install = match install_result {
-        Ok(payload) => payload,
-        Err(error) => {
-            for (path, previous) in &hook_snapshots {
-                let _ = restore_file(path, previous.as_deref());
-            }
-            for (path, previous) in &mcp_snapshots {
-                let _ = restore_file(path, previous.as_deref());
-            }
-            return Err(error);
-        }
-    };
-
-    Ok(json!({
-        "ok": true,
-        "repo_root": repo_root,
-        "dry_run": options.dry_run,
-        "state": state.payload,
-        "install": install,
-    }))
-}
-
+mod activate;
+mod complete;
+mod preflight;
+mod request;
+mod seed;
+pub(super) use request::reinstall_payload_for_request;
 pub(super) struct ReinstallState {
     payload: serde_json::Value,
     pub(super) backup_path: Option<PathBuf>,
@@ -173,4 +81,11 @@ fn preview_has_no_restorable_backup() {
     let state = move_state::preview(Path::new("state"), "dry_run", Some(Path::new("backup")));
     assert!(state.backup_path.is_none());
     assert_eq!(state.payload["backup_path"], "backup");
+}
+
+#[cfg(test)]
+#[test]
+fn empty_seed_does_not_create_state() {
+    let paths = GraphStatePaths::derive(Path::new("missing"));
+    assert!(seed::write(&paths, None).is_ok());
 }
