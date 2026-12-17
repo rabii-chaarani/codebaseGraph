@@ -84,108 +84,11 @@ pub(super) fn finalize_materialization(
     }
 }
 
-fn publish_direct(
-    db_path: PathBuf,
-    manifest_path: PathBuf,
-    artifact_root: PathBuf,
-    mut session: DirectWriteSession,
-    workspace: RunWorkspace,
-    response: &mut NativeSyntaxMaterializationResponse,
-) -> Result<(), String> {
-    if let Err(error) = workspace.mark_phase(RunPhase::Publishing, None, None) {
-        return Err(append_cleanup_error(
-            format!("failed to journal direct publication: {error}"),
-            workspace
-                .abort(Some(error.to_string()))
-                .err()
-                .map(|cleanup| cleanup.to_string()),
-        ));
-    }
-    if let Err(error) = session.publish() {
-        return Err(append_cleanup_error(
-            format!("failed to publish direct graph candidate: {error}"),
-            workspace
-                .abort(Some(error.to_string()))
-                .err()
-                .map(|cleanup| cleanup.to_string()),
-        ));
-    }
-    if let Err(error) = workspace.mark_phase(RunPhase::Published, None, None) {
-        return Err(append_cleanup_error(
-            format!("failed to journal completed direct publication: {error}"),
-            workspace
-                .abort(Some(error.to_string()))
-                .err()
-                .map(|cleanup| cleanup.to_string()),
-        ));
-    }
-    let published_manifest = match read_manifest(&manifest_path) {
-        Ok(manifest) => manifest,
-        Err(error) => {
-            return Err(append_cleanup_error(
-                error.clone(),
-                workspace
-                    .abort(Some(error))
-                    .err()
-                    .map(|cleanup| cleanup.to_string()),
-            ));
-        }
-    };
-    if let Err(error) = validate_candidate_bundle(
-        &db_path,
-        &manifest_path,
-        &artifact_root,
-        &published_manifest,
-        response,
-    ) {
-        return Err(append_cleanup_error(
-            error.clone(),
-            workspace
-                .abort(Some(error))
-                .err()
-                .map(|cleanup| cleanup.to_string()),
-        ));
-    }
-    defer_artifact_maintenance(response);
-    response.storage_format = "direct".to_string();
-    response.active_generation = None;
-    response.cleanup_pending = false;
-    response.pending_runs = 0;
-    if let Some(error) = session.take_retirement_issue() {
-        response.cleanup_pending = true;
-        record_postpublication_cleanup_error(
-            response,
-            "direct_active_attestation_pending",
-            error.to_string(),
-        );
-    }
-    if !manifest_path.exists() {
-        return Err(format!(
-            "direct manifest publication did not produce {}",
-            manifest_path.display()
-        ));
-    }
-    // Publication, its journal transition and required readback have
-    // succeeded. Failure to dispose the published run is independent.
-    #[cfg(test)]
-    POST_DIRECT_CLEANUP_HOOK.with(|hook| {
-        if let Some(hook) = hook.take() {
-            hook(workspace.root());
-        }
-    });
-    if let Err(error) = workspace.finish() {
-        response.cleanup_pending = true;
-        response.pending_runs = 1;
-        record_postpublication_cleanup_error(
-            response,
-            "direct_run_cleanup_pending",
-            format!("failed to clean direct run workspace: {error}"),
-        );
-    }
-    session.finish();
-    Ok(())
-}
-
+mod direct;
+use direct::publish_direct;
+mod completion;
+mod journal;
+mod readback;
 fn publish_managed(
     artifact_root: PathBuf,
     mut session: ManagedWriteSession,
@@ -355,3 +258,6 @@ thread_local! {
     pub(super) static POST_MANAGED_RECONCILE_HOOK: std::cell::Cell<Option<ManagedTestHook>> = const { std::cell::Cell::new(None) };
     pub(super) static POST_MANAGED_SNAPSHOT_DROP_HOOK: std::cell::Cell<Option<ManagedSnapshotTestHook>> = const { std::cell::Cell::new(None) };
 }
+
+#[cfg(test)]
+mod tests;
