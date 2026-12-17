@@ -336,3 +336,8 @@ fn reject_result_for_another_worker_build() {
     fs::remove_file(path).unwrap();
     assert!(error.contains("result identity is invalid"));
 }
+#[test]
+fn absent_publication_marker_has_no_digest() {
+    let path = std::env::temp_dir().join(format!("missing-marker-{}", managed_generation_id()));
+    assert_eq!(marker::hash(&path, "marker").unwrap(), None);
+}

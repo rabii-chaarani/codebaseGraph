@@ -404,126 +404,14 @@ mod frame;
 mod progress;
 use progress::*;
 mod materialize;
-fn publication_marker(options: &MaterializeOptions) -> Result<Option<String>, String> {
-    let path = if let Some(storage_root) = options.storage_root.as_ref() {
-        ManagedLayout::new(storage_root).active_pointer_path()
-    } else {
-        options
-            .manifest
-            .clone()
-            .ok_or_else(|| "materialization worker requires a manifest path".to_string())?
-    };
-    match sha256_file(&path) {
-        Ok(hash) => Ok(Some(hash)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!(
-            "failed to hash publication marker {}: {error}",
-            path.display()
-        )),
-    }
-}
 
-fn reconcile_completed_publication(
-    options: &MaterializeOptions,
-    before: Option<String>,
-    build_id: &str,
-) -> Result<NativeSyntaxMaterializationResponse, String> {
-    let runtime = reconcile_runtime(options)?;
-    let after = publication_marker_from_runtime(&runtime)?;
-    if before == after {
-        return Err(
-            "materialization worker exited successfully without a result or publication".into(),
-        );
-    }
-    let manifest = read_manifest(&runtime.manifest_path)?;
-    let graph_summary = GraphSummary {
-        node_count: manifest.files.values().map(|entry| entry.node_count).sum(),
-        edge_count: manifest.files.values().map(|entry| entry.edge_count).sum(),
-    };
-    let mut response = NativeSyntaxMaterializationResponse::skipped(
-        BTreeMap::new(),
-        ManifestDiff {
-            added: Vec::new(),
-            modified: Vec::new(),
-            unchanged: manifest.files.keys().cloned().collect(),
-            deleted: Vec::new(),
-            force_rebuild: false,
-        },
-        vec![format!(
-            "reconciled completed materialization worker build {build_id} after result loss"
-        )],
-        Vec::new(),
-        BTreeMap::new(),
-    );
-    response.skipped = false;
-    response.database_written = true;
-    response.storage_format = if runtime.storage_root.is_some() {
-        "managed_v2".to_string()
-    } else {
-        "direct".to_string()
-    };
-    response.active_generation = runtime
-        .active_read
-        .as_ref()
-        .map(|read| read.generation_id.clone());
-    response.graph_summary = graph_summary;
-    response.search_backend = manifest.search_backend;
-    Ok(response)
-}
-
-fn reconcile_runtime(options: &MaterializeOptions) -> Result<RepoRuntime, String> {
-    let managed = options.storage_root.is_some();
-    resolve_runtime(&RepoSelector {
-        repo_root: options.source_root.clone(),
-        config_path: options.config.clone(),
-        db_path: if managed { None } else { options.db.clone() },
-        manifest_path: if managed {
-            None
-        } else {
-            options.manifest.clone()
-        },
-    })
-}
-
-fn publication_marker_from_runtime(runtime: &RepoRuntime) -> Result<Option<String>, String> {
-    let path = runtime
-        .storage_root
-        .as_ref()
-        .map(|root| ManagedLayout::new(root).active_pointer_path())
-        .unwrap_or_else(|| runtime.manifest_path.clone());
-    match sha256_file(&path) {
-        Ok(hash) => Ok(Some(hash)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!(
-            "failed to hash reconciled publication marker {}: {error}",
-            path.display()
-        )),
-    }
-}
-
-fn bounded_child_error(bytes: &[u8]) -> String {
-    let start = bytes.len().saturating_sub(MAX_CHILD_ERROR_BYTES);
-    String::from_utf8_lossy(&bytes[start..]).trim().to_string()
-}
-
-fn cleanup_worker_workspace(path: &Path) {
-    if path.join(".workspace.binding").exists() {
-        return;
-    }
-
-    let is_owned_workspace = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with("worker-"));
-    if is_owned_workspace
-        && fs::symlink_metadata(path)
-            .ok()
-            .is_some_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
-        && process_lifecycle::cleanup_if_inactive(path).unwrap_or(false)
-    {
-        let _ = fs::remove_dir_all(path);
-    }
-}
-
+mod runtime;
+use runtime::reconcile_runtime;
+mod cleanup;
+mod marker;
+mod publication;
+use cleanup::{bounded_child_error, cleanup_worker_workspace};
+use marker::{publication_marker, publication_marker_from_runtime};
+use publication::reconcile_completed_publication;
 #[cfg(test)]
 mod tests;
