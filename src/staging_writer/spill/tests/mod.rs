@@ -258,3 +258,47 @@ fn record_codec_preserves_little_endian_prefix_and_body() {
     assert_eq!(&out, b"\x03\x00\x00\x00abc");
     assert_eq!(metrics.snapshot().0, 7);
 }
+#[test]
+fn equal_keys_pop_in_reader_order() {
+    let item = |reader_index| HeapItem::<TestRecord> {
+        key: 1,
+        reader_index,
+        encoded: vec![],
+        record: TestRecord {
+            key: 1,
+            payload: String::new(),
+        },
+        accounted_bytes: 0,
+    };
+    let mut heap = BinaryHeap::from([item(2), item(0), item(1)]);
+    assert_eq!(heap.pop().unwrap().reader_index, 0);
+    assert_eq!(
+        merge::heap_item_bytes::<TestRecord>(&1, &[1, 2]).unwrap(),
+        std::mem::size_of::<HeapItem<TestRecord>>() + 8
+    );
+}
+#[test]
+fn failed_stream_start_releases_memory_and_preserves_inputs() {
+    let root = temp_root("open-error");
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("a");
+    let metrics = SpillMetrics::default();
+    let mut writer = RecordFileWriter::create(&path, metrics.clone()).unwrap();
+    writer
+        .push(&TestRecord {
+            key: 1,
+            payload: String::new(),
+        })
+        .unwrap();
+    writer.finish().unwrap();
+    let runs = [
+        RunDescriptor { path: path.clone() },
+        RunDescriptor {
+            path: root.join("missing"),
+        },
+    ];
+    assert!(SortedStream::<TestRecord>::open(&runs, metrics.clone(), true).is_err());
+    assert_eq!(metrics.current_bytes(), 0);
+    assert!(path.exists());
+    fs::remove_dir_all(root).unwrap();
+}
