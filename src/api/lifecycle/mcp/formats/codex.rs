@@ -208,149 +208,18 @@ pub(super) fn rename_codex_registration(
     })
 }
 
-pub(super) fn find_toml_block(existing: &str, server_name: &str) -> Option<String> {
-    let lines = existing.lines().collect::<Vec<_>>();
-    let header = format!("[mcp_servers.{server_name}]");
-    let env_header = format!("[mcp_servers.{server_name}.env]");
-    let start = lines
-        .iter()
-        .position(|line| line.trim() == header || line.trim() == env_header)?;
-    let end = lines[start + 1..]
-        .iter()
-        .position(|line| {
-            let trimmed = line.trim();
-            trimmed.starts_with('[')
-                && trimmed.ends_with(']')
-                && trimmed != header
-                && trimmed != env_header
-        })
-        .map(|index| start + 1 + index)
-        .unwrap_or(lines.len());
-    Some(lines[start..end].join("\n"))
-}
+mod edit;
+mod encode;
+mod entry;
+mod section;
+pub(super) use edit::*;
+pub(in crate::api::lifecycle) use encode::codex_toml_block;
+pub(in crate::api::lifecycle) use entry::parse_toml_stdio_entry;
+use entry::toml_stdio_matches;
 
-fn toml_stdio_matches(block: &str, descriptor: &McpServerDescriptor) -> Result<bool, String> {
-    Ok(parse_toml_stdio_entry(block)? == descriptor_signature(descriptor))
-}
-
-pub(in crate::api::lifecycle) fn parse_toml_stdio_entry(
-    block: &str,
-) -> Result<ManagedStdioEntry, String> {
-    let mut command = None;
-    let mut args = None;
-    for line in block.lines() {
-        let trimmed = line.trim();
-        if let Some(value) = trimmed.strip_prefix("command = ") {
-            command = Some(
-                serde_json::from_str::<String>(value)
-                    .map_err(|_| "existing MCP TOML command is not parseable".to_string())?,
-            );
-        } else if let Some(value) = trimmed.strip_prefix("args = ") {
-            args = Some(
-                serde_json::from_str::<Vec<String>>(value)
-                    .map_err(|_| "existing MCP TOML args are not parseable".to_string())?,
-            );
-        }
-    }
-    Ok(ManagedStdioEntry {
-        command: command.ok_or_else(|| "existing MCP TOML block is missing command".to_string())?,
-        args: args.ok_or_else(|| "existing MCP TOML block is missing args".to_string())?,
-    })
-}
-
-pub(in crate::api::lifecycle) fn codex_toml_block(descriptor: &McpServerDescriptor) -> String {
-    format!(
-        "[mcp_servers.{}]\ncommand = {}\nargs = {}\nstartup_timeout_sec = {}\n",
-        descriptor.name,
-        toml_string(&descriptor.command),
-        toml_array(&descriptor.args),
-        descriptor.timeout
-    )
-}
-
-fn toml_array(values: &[String]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|value| toml_string(value))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn toml_string(value: &str) -> String {
-    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-pub(super) fn upsert_toml_block(
-    existing: &str,
-    server_name: &str,
-    block: &str,
-) -> (String, Option<String>) {
-    let lines = existing.lines().collect::<Vec<_>>();
-    let header = format!("[mcp_servers.{server_name}]");
-    let env_header = format!("[mcp_servers.{server_name}.env]");
-    let start = lines
-        .iter()
-        .position(|line| line.trim() == header || line.trim() == env_header);
-    let Some(start) = start else {
-        let prefix = existing.trim_end();
-        let separator = if prefix.is_empty() { "" } else { "\n\n" };
-        return (format!("{prefix}{separator}{block}"), None);
-    };
-    let end = lines[start + 1..]
-        .iter()
-        .position(|line| {
-            let trimmed = line.trim();
-            trimmed.starts_with('[')
-                && trimmed.ends_with(']')
-                && trimmed != header
-                && trimmed != env_header
-        })
-        .map(|index| start + 1 + index)
-        .unwrap_or(lines.len());
-    let previous = lines[start..end].join("\n").trim_end().to_string();
-    let mut next_lines = Vec::new();
-    next_lines.extend(lines[..start].iter().map(|value| (*value).to_string()));
-    next_lines.extend(block.trim_end().lines().map(str::to_string));
-    next_lines.extend(lines[end..].iter().map(|value| (*value).to_string()));
-    (
-        next_lines.join("\n").trim_end().to_string() + "\n",
-        Some(previous),
-    )
-}
-
-pub(super) fn remove_toml_block(existing: &str, server_name: &str) -> (String, Option<String>) {
-    let lines = existing.lines().collect::<Vec<_>>();
-    let header = format!("[mcp_servers.{server_name}]");
-    let env_header = format!("[mcp_servers.{server_name}.env]");
-    let start = lines
-        .iter()
-        .position(|line| line.trim() == header || line.trim() == env_header);
-    let Some(start) = start else {
-        return (existing.to_string(), None);
-    };
-    let end = lines[start + 1..]
-        .iter()
-        .position(|line| {
-            let trimmed = line.trim();
-            trimmed.starts_with('[')
-                && trimmed.ends_with(']')
-                && trimmed != header
-                && trimmed != env_header
-        })
-        .map(|index| start + 1 + index)
-        .unwrap_or(lines.len());
-    let previous = lines[start..end].join("\n").trim_end().to_string();
-    let mut next_lines = Vec::new();
-    next_lines.extend(lines[..start].iter().map(|value| (*value).to_string()));
-    next_lines.extend(lines[end..].iter().map(|value| (*value).to_string()));
-    let text = next_lines.join("\n").trim().to_string();
-    let text = if text.is_empty() {
-        String::new()
-    } else {
-        text + "\n"
-    };
-    (text, Some(previous))
+#[cfg(test)]
+#[test]
+fn sections_include_environment() {
+    let lines = ["[mcp_servers.a]", "[mcp_servers.a.env]", "[mcp_servers.b]"];
+    assert_eq!(section::bounds(&lines, "a"), Some((0, 2)));
 }
