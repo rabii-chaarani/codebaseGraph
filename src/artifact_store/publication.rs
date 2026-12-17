@@ -336,92 +336,20 @@ pub(crate) fn is_canonical_payload_conflict(error: &NativeError) -> bool {
         if reason == "artifact_existing_payload_differs_or_unproven")
 }
 
-fn verify_created_shape(
-    directory: &crate::storage::locks::RootedDirectory,
-    payload: crate::storage::locks::FileIdentity,
-    receipt: Option<crate::storage::locks::FileIdentity>,
-) -> Result<(), NativeError> {
-    let mut bytes = [0; 4096];
-    let mut found_payload = false;
-    let mut found_receipt = false;
-    directory.visit_entries(&mut bytes, &mut |name| {
-        let expected = if name == ENVELOPE_FILE_NAME.as_bytes() {
-            found_payload = true;
-            Some(payload)
-        } else if name == crate::storage::maintenance::lifecycle::origin::ORIGIN_NAME {
-            found_receipt = true;
-            receipt
-        } else {
-            None
-        };
-        let Some(expected) = expected else {
-            return Err(std::io::ErrorKind::InvalidData.into());
-        };
-        let file = directory.open_readonly_file(name)?;
-        if file_identity(&file)
-            .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?
-            != expected
-        {
-            return Err(std::io::ErrorKind::InvalidData.into());
-        }
-        Ok(())
-    })?;
-    if !found_payload || found_receipt != receipt.is_some() {
-        return Err(NativeError::InvalidInput(
-            "artifact_created_leaf_changed".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn cleanup_created(
-    root: &crate::storage::locks::RootedDirectory,
-    temp: &crate::storage::locks::RootedDirectory,
-    name: &[u8],
-    payload: crate::storage::locks::FileIdentity,
-    receipt: Option<crate::storage::locks::FileIdentity>,
-) {
-    let _ = temp.unlink_file(ENVELOPE_FILE_NAME.as_bytes(), payload);
-    if let Some(receipt) = receipt {
-        let _ = temp.unlink_file(
-            crate::storage::maintenance::lifecycle::origin::ORIGIN_NAME,
-            receipt,
-        );
-    }
-    let _ = temp.sync_namespace();
-    let _ = root.remove_empty_directory(name, temp.identity());
-    let _ = root.sync_namespace();
-}
-fn same_file_bytes(existing: &File, candidate: &File) -> Result<bool, NativeError> {
-    use crate::storage::locks::{FixedControlKind, FixedFileStamp};
-    use std::io::{Seek, SeekFrom};
-    let invalid =
-        || NativeError::InvalidInput("artifact_equality_source_changed_or_aliased".into());
-    let old = FixedFileStamp::capture(existing, FixedControlKind::File).map_err(|_| invalid())?;
-    let new = FixedFileStamp::capture(candidate, FixedControlKind::File).map_err(|_| invalid())?;
-    if old.len() != new.len() {
-        return Ok(false);
-    }
-    let (mut left, mut right) = (existing, candidate);
-    left.seek(SeekFrom::Start(0))?;
-    right.seek(SeekFrom::Start(0))?;
-    let mut a = [0; 8192];
-    let mut b = [0; 8192];
-    loop {
-        let na = left.read(&mut a)?;
-        let nb = right.read(&mut b)?;
-        if na != nb || a[..na] != b[..nb] {
-            return Ok(false);
-        }
-        if na == 0 {
-            break;
-        }
-    }
-    old.recheck(existing).map_err(|_| invalid())?;
-    new.recheck(candidate).map_err(|_| invalid())?;
-    Ok(true)
-}
-
+mod cleanup;
+mod compare;
+mod contents;
+mod entry;
+#[cfg(test)]
+mod reset;
+mod shape;
+use cleanup::cleanup_created;
+use compare::same_file_bytes;
+use shape::verify_created_shape;
+#[cfg(test)]
+mod fixture;
+#[cfg(test)]
+pub(crate) use fixture::leave_prepared_temporary_for_test;
 #[cfg(test)]
 pub(super) type ProducerHook = Box<dyn FnMut(&str, &crate::storage::locks::RootedDirectory)>;
 #[cfg(test)]
@@ -437,45 +365,13 @@ fn producer_hook(stage: &str, directory: &crate::storage::locks::RootedDirectory
         }
     });
 }
-/// Fixture-only interruption after the real producer has durably prepared its
-/// payload and receipt. No test constructs authority or receipt bytes.
+
 #[cfg(test)]
-pub(crate) fn leave_prepared_temporary_for_test(
-    store: &ArtifactStore,
-    key: &str,
-    partition: &GraphPartition,
-) -> Result<(), NativeError> {
-    struct PreparedInterruption;
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            PRODUCER_HOOK.with(|hook| {
-                hook.borrow_mut().take();
-            });
-        }
-    }
-    PRODUCER_HOOK.with(|hook| {
-        assert!(
-            hook.borrow().is_none(),
-            "producer fixture hooks cannot nest"
-        );
-        *hook.borrow_mut() = Some(Box::new(|stage, _| {
-            if stage == "prepared" {
-                std::panic::panic_any(PreparedInterruption);
-            }
-        }));
-    });
-    let reset = Reset;
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        store.store_partition(key, partition)
-    }));
-    drop(reset);
-    match result {
-        Err(payload) if payload.is::<PreparedInterruption>() => Ok(()),
-        Err(payload) => std::panic::resume_unwind(payload),
-        Ok(Err(error)) => Err(error),
-        Ok(Ok(_)) => Err(NativeError::InvalidInput(
-            "producer_preparation_fault_not_reached".into(),
-        )),
-    }
+#[test]
+fn comparison_rewinds_before_reading() {
+    let mut left = std::io::Cursor::new(b"ab");
+    let mut right = std::io::Cursor::new(b"cb");
+    left.set_position(2);
+    right.set_position(2);
+    assert!(!contents::equal_contents(left, right).unwrap());
 }
