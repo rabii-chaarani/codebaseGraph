@@ -341,3 +341,14 @@ fn absent_publication_marker_has_no_digest() {
     let path = std::env::temp_dir().join(format!("missing-marker-{}", managed_generation_id()));
     assert_eq!(marker::hash(&path, "marker").unwrap(), None);
 }
+#[test]
+fn worker_launch_paths_belong_to_the_allocated_workspace() {
+    let root = Path::new("worker-test");
+    let exe = Path::new("cbg");
+    let spec = spawn::specification(root, exe);
+    assert_eq!(spec.workspace, root);
+    assert_eq!(spec.stderr_path, root.join("stderr.log"));
+    assert_eq!(spec.args[2], root.join("request.json").into_os_string());
+    assert_eq!(spec.args[3], root.join("result.json").into_os_string());
+    assert_eq!(spec.guardian_executable.as_deref(), Some(exe));
+}
