@@ -28,62 +28,17 @@ pub(super) fn finalize_materialization(
             execution.artifact_root(),
         )
         .map_err(|error| error.to_string())?;
-    let request_db_path = execution.request_db_path();
-    let request_manifest_path = execution.request_manifest_path();
-    let artifact_root = execution.artifact_root().to_path_buf();
-    let manifest = match write_manifest(
-        &request_manifest_path,
-        request,
-        &response.materialized_entries,
-        response.graph_build_digest.clone(),
-        response.search_backend.clone(),
-    ) {
-        Ok(manifest) => manifest,
-        Err(error) => return Err(execution.abort_with_cleanup(error)),
-    };
-    if let Err(error) = validate_candidate_bundle(
-        &request_db_path,
-        &request_manifest_path,
-        &artifact_root,
-        &manifest,
-        response,
-    ) {
+    if let Err(error) = preflight::validate(&execution, request, response, identity) {
         return Err(execution.abort_with_cleanup(error));
     }
-
-    if let Some(identity) = identity {
-        if let Err(error) = identity.validate() {
-            return Err(execution.abort_with_cleanup(format!(
-                "materialization repository identity changed before publication: {error}"
-            )));
-        }
-    }
-
-    match execution {
-        StorageExecution::Direct {
-            db_path,
-            manifest_path,
-            artifact_root,
-            session,
-            workspace,
-            ..
-        } => publish_direct(
-            db_path,
-            manifest_path,
-            artifact_root,
-            session,
-            workspace,
-            response,
-        ),
-        StorageExecution::Managed {
-            artifact_root,
-            session,
-            store,
-            ..
-        } => publish_managed(artifact_root, session, store, response),
-    }
+    dispatch::publish(execution, response)
 }
-
+mod dispatch;
+mod preflight;
+mod snapshot;
+use snapshot::release_managed_validation_snapshot;
+mod verified;
+pub(crate) use verified::NativeVerifiedGeneration;
 mod direct;
 use direct::publish_direct;
 mod completion;
@@ -95,53 +50,6 @@ mod seal;
 mod status;
 use crate::storage::managed::ManagedJanitorReport;
 use managed::publish_managed;
-fn release_managed_validation_snapshot(
-    read: ManagedReadSnapshot,
-    session: &ManagedWriteSession,
-    store: &ManagedStore,
-    generation: &str,
-) {
-    drop(read);
-    #[cfg(test)]
-    POST_MANAGED_SNAPSHOT_DROP_HOOK.with(|hook| {
-        if let Some(hook) = hook.take() {
-            hook(session, store, generation);
-        }
-    });
-    #[cfg(not(test))]
-    let _ = (session, store, generation);
-}
-
-/// Only this module constructs this token, after actual native readback and
-/// required reconciliation/current-identity checks. Its borrows retain the
-/// genuine publishing session writer and the verified generation reader.
-pub(crate) struct NativeVerifiedGeneration<'a> {
-    session: &'a ManagedWriteSession,
-    store: &'a ManagedStore,
-    read: &'a ManagedReadSnapshot,
-    published: &'a str,
-}
-impl NativeVerifiedGeneration<'_> {
-    pub(crate) fn layout(&self) -> &ManagedLayout {
-        self.store.layout()
-    }
-    pub(crate) fn writer(&self) -> &crate::storage::locks::WriterLease {
-        self.session
-            .writer_lease()
-            .expect("verified publication retains its actual writer")
-    }
-    pub(crate) fn generation_id(&self) -> &str {
-        debug_assert_eq!(self.read.generation_id, self.published);
-        self.published
-    }
-    pub(crate) fn previous_generation_id(&self) -> Option<&str> {
-        self.session
-            .base_generation
-            .as_ref()
-            .map(|generation| generation.generation_id.as_str())
-    }
-}
-
 #[cfg(test)]
 pub(super) type ManagedTestHook = fn(&ManagedWriteSession, &ManagedStore);
 #[cfg(test)]
