@@ -1,8 +1,3 @@
-use super::handlers::{
-    handle_catalog, handle_context, handle_health, handle_materialize, handle_mcp_install,
-    handle_plan, handle_query, handle_refresh, handle_reinstall, handle_search, handle_setup,
-    handle_uninstall,
-};
 use super::ApiCore;
 use crate::api::catalog::supported_syntax_languages;
 use crate::api::context::RepoRuntime;
@@ -194,53 +189,10 @@ impl ApiCore {
     }
 }
 
-pub(super) fn build_registry(
-    descriptors: impl IntoIterator<Item = OperationDescriptor>,
-) -> OperationRegistry {
-    let mut by_id = BTreeMap::new();
-    for descriptor in descriptors {
-        let handler: OperationHandler = match descriptor.id {
-            "health" => handle_health,
-            "search" => handle_search,
-            "context" => handle_context,
-            "query" => handle_query,
-            "materialize" => handle_materialize,
-            "plan" => handle_plan,
-            "schema" | "syntax" | "query-helpers" | "architecture-queries" => handle_catalog,
-            "setup" => handle_setup,
-            "reinstall" => handle_reinstall,
-            "uninstall" => handle_uninstall,
-            "mcp-install" => handle_mcp_install,
-            "refresh" => handle_refresh,
-            id => panic!("operation {id} does not have a handler registration"),
-        };
-        assert!(
-            !descriptor.supported_outputs.is_empty(),
-            "operation {} must expose at least one output format",
-            descriptor.id
-        );
-        assert_eq!(
-            descriptor.surfaces.contains(&"mcp"),
-            descriptor.mcp_tool_name.is_some(),
-            "operation {} has inconsistent MCP exposure",
-            descriptor.id
-        );
-        if by_id
-            .insert(
-                descriptor.id,
-                RegisteredOperation {
-                    descriptor,
-                    handler,
-                },
-            )
-            .is_some()
-        {
-            panic!("duplicate operation registration: {}", descriptor.id);
-        }
-    }
-    OperationRegistry { operations: by_id }
-}
-
+mod build;
+mod lifecycle;
+mod resolve;
+pub(super) use build::*;
 fn health_request_schema() -> serde_json::Value {
     json!({
         "confirm_legacy_quiescence": {
@@ -310,4 +262,17 @@ pub(super) fn dispatch_operation(
     runtime: Option<&RepoRuntime>,
 ) -> Result<OperationResponse, ApiError> {
     (operation.handler)(request, runtime)
+}
+#[cfg(test)]
+#[test]
+fn registration_requires_supported_outputs() {
+    let invalid = OperationDescriptor {
+        id: "test",
+        summary: "test",
+        request_schema: empty_request_schema,
+        surfaces: &["api"],
+        supported_outputs: &[],
+        mcp_tool_name: None,
+    };
+    assert!(std::panic::catch_unwind(|| build::validate(&invalid)).is_err());
 }
