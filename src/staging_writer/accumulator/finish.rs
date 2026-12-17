@@ -162,81 +162,15 @@ impl StagingAccumulator {
 mod connections;
 mod pairs;
 mod resolution;
-fn merge_staged_rows(
-    raw_stream: &mut SortedStream<RawRecord>,
-    nodes: &mut JsonTableSink,
-    merged_edges: &mut RecordFileWriter<MergedEdge>,
-    node_types: &mut RecordFileWriter<ResolvedNodeType>,
-    endpoints: &mut SortedSpool<EndpointRequest>,
-) -> Result<usize, NativeError> {
-    let mut node_group: Option<(String, String, NodeStagedRow)> = None;
-    let mut edge_group: Option<(String, String, EdgeStagedRow)> = None;
-    let mut type_group: Option<(String, String)> = None;
-    let mut unique_node_count = 0_usize;
-    while let Some(record) = raw_stream.next()? {
-        match record {
-            RawRecord::Node { table, id, row, .. } => {
-                if let Some((current_table, current_id, current_row)) = node_group.as_mut() {
-                    if *current_table == table && *current_id == id {
-                        merge_node_value(current_row, row);
-                        continue;
-                    }
-                }
-                if let Some((table, _, row)) = node_group.take() {
-                    nodes.push(&table, &row)?;
-                }
-                node_group = Some((table, id, row));
-            }
-            RawRecord::Edge { table, id, row, .. } => {
-                if let Some((table, _, row)) = node_group.take() {
-                    nodes.push(&table, &row)?;
-                }
-                if let Some((current_table, current_id, current_row)) = edge_group.as_mut() {
-                    if *current_table == table && *current_id == id {
-                        merge_edge_value(current_row, row);
-                        continue;
-                    }
-                }
-                if let Some((table, id, row)) = edge_group.take() {
-                    write_merged_edge(merged_edges, endpoints, table, id, row)?;
-                }
-                edge_group = Some((table, id, row));
-            }
-            RawRecord::NodeType { id, table, .. } => {
-                if let Some((table, id, row)) = edge_group.take() {
-                    write_merged_edge(merged_edges, endpoints, table, id, row)?;
-                }
-                if type_group
-                    .as_ref()
-                    .is_some_and(|(current_id, _)| *current_id == id)
-                {
-                    continue;
-                }
-                if let Some((id, table)) = type_group.take() {
-                    node_types.push(&ResolvedNodeType { id, table })?;
-                    unique_node_count = unique_node_count.checked_add(1).ok_or_else(|| {
-                        NativeError::InvalidInput("unique node count overflow".to_string())
-                    })?;
-                }
-                type_group = Some((id, table));
-            }
-        }
-    }
-    if let Some((table, _, row)) = node_group.take() {
-        nodes.push(&table, &row)?;
-    }
-    if let Some((table, id, row)) = edge_group.take() {
-        write_merged_edge(merged_edges, endpoints, table, id, row)?;
-    }
-    if let Some((id, table)) = type_group.take() {
-        node_types.push(&ResolvedNodeType { id, table })?;
-        unique_node_count = unique_node_count
-            .checked_add(1)
-            .ok_or_else(|| NativeError::InvalidInput("unique node count overflow".to_string()))?;
-    }
-    Ok(unique_node_count)
-}
 
+mod collapse;
+mod dispatch;
+mod edge;
+mod groups;
+mod kind;
+mod node;
+use collapse::merge_staged_rows;
+use groups::{Groups, Outputs};
 fn write_merged_edge(
     writer: &mut RecordFileWriter<MergedEdge>,
     endpoints: &mut SortedSpool<EndpointRequest>,
@@ -272,4 +206,30 @@ fn endpoint_resolution_rejects_wrong_side() {
         .unwrap_err()
         .to_string()
         .contains("inconsistent source"));
+}
+#[cfg(test)]
+#[test]
+fn duplicate_node_types_keep_the_first_table() {
+    let dir = std::env::temp_dir().join(format!(
+        "staging-group-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let path = dir.join("types");
+    let mut types = RecordFileWriter::create(&path, Default::default()).unwrap();
+    let mut g = groups::Groups::default();
+    for table in ["A", "B"] {
+        g.add_type(&mut types, "id".into(), table.into()).unwrap();
+    }
+    g.flush_type(&mut types).unwrap();
+    types.finish().unwrap();
+    assert_eq!(g.count, 1);
+    let mut reader = RecordFileReader::<ResolvedNodeType>::open(&path).unwrap();
+    assert_eq!(reader.next().unwrap().unwrap().table, "A");
+    assert!(reader.next().unwrap().is_none());
+    drop(reader);
+    fs::remove_dir_all(dir).unwrap();
 }
