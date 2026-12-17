@@ -12,3 +12,8 @@ fn memory_limit_defaults_and_caps_at_twenty() {
         assert_eq!(query::recall_limit(input), want);
     }
 }
+#[test]
+fn history_limits_are_clamped() {
+    assert_eq!(history::limit(0), 1);
+    assert_eq!(history::limit(501), 500);
+}
