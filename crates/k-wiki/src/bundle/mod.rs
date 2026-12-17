@@ -110,167 +110,19 @@ where
 
 pub fn load_bundle(root: impl AsRef<Path>) -> io::Result<LoadedBundle> {
     let root = root.as_ref();
-    let canonical_root = fs::canonicalize(root).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!(
-                "could not resolve bundle root: {}",
-                io_error_category(&error)
-            ),
-        )
-    })?;
-    if !canonical_root.is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "bundle root is not a directory",
-        ));
-    }
-
-    let mut bundle = LoadedBundle {
-        id: canonical_root
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("bundle")
-            .to_owned(),
-        root_path: canonical_root.clone(),
-        title: None,
-        okf_version: None,
-        entries: Vec::new(),
-        diagnostics: Vec::new(),
-    };
-
-    for entry in WalkDir::new(&canonical_root)
+    let mut bundle = empty(resolve(root)?);
+    let entries = WalkDir::new(&bundle.root_path)
         .follow_links(false)
-        .sort_by_file_name()
-    {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(error) => {
-                let path = error
-                    .path()
-                    .and_then(|path| path.strip_prefix(&canonical_root).ok())
-                    .map(path_to_source_path)
-                    .unwrap_or_else(|| ROOT_INDEX_PATH.to_owned());
-                bundle.diagnostics.push(Diagnostic::error(
-                    "io_read_failed",
-                    path,
-                    None,
-                    format!(
-                        "could not read bundle directory: {}",
-                        error
-                            .io_error()
-                            .map(io_error_category)
-                            .unwrap_or("directory traversal error")
-                    ),
-                ));
-                continue;
-            }
+        .sort_by_file_name();
+    for entry in entries {
+        let result = match entry {
+            Ok(entry) => visit(&mut bundle, entry),
+            Err(e) => Err(walk_error(&bundle.root_path, e)),
         };
-
-        if entry.path() == canonical_root {
-            continue;
+        if let Err(d) = result {
+            bundle.diagnostics.push(d);
         }
-
-        if entry.file_type().is_dir() {
-            continue;
-        }
-
-        let source_path = match entry.path().strip_prefix(&canonical_root) {
-            Ok(relative) => path_to_source_path(relative),
-            Err(_) => continue,
-        };
-
-        if entry.file_type().is_symlink() {
-            match fs::canonicalize(entry.path()) {
-                Ok(target) if !target.starts_with(&canonical_root) => {
-                    bundle.diagnostics.push(Diagnostic::error(
-                        "path_outside_bundle_root",
-                        source_path,
-                        None,
-                        "symlink target escapes the bundle root",
-                    ));
-                    continue;
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    bundle.diagnostics.push(Diagnostic::error(
-                        "io_read_failed",
-                        source_path,
-                        None,
-                        format!("could not resolve symlink: {}", io_error_category(&error)),
-                    ));
-                    continue;
-                }
-            }
-        }
-
-        if entry.path().extension().and_then(|ext| ext.to_str()) != Some("md") {
-            continue;
-        }
-
-        let canonical_path = match fs::canonicalize(entry.path()) {
-            Ok(path) => path,
-            Err(error) => {
-                bundle.diagnostics.push(Diagnostic::error(
-                    "io_read_failed",
-                    source_path,
-                    None,
-                    format!(
-                        "could not resolve markdown file: {}",
-                        io_error_category(&error)
-                    ),
-                ));
-                continue;
-            }
-        };
-        if !canonical_path.starts_with(&canonical_root) {
-            bundle.diagnostics.push(Diagnostic::error(
-                "path_outside_bundle_root",
-                source_path,
-                None,
-                "markdown file escapes the bundle root",
-            ));
-            continue;
-        }
-
-        let bytes = match fs::read(entry.path()) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                bundle.diagnostics.push(Diagnostic::error(
-                    "io_read_failed",
-                    source_path,
-                    None,
-                    format!(
-                        "could not read markdown file: {}",
-                        io_error_category(&error)
-                    ),
-                ));
-                continue;
-            }
-        };
-        let content = match String::from_utf8(bytes) {
-            Ok(content) => content,
-            Err(_) => {
-                bundle.diagnostics.push(Diagnostic::error(
-                    "invalid_utf8",
-                    source_path,
-                    None,
-                    "markdown files must be valid UTF-8",
-                ));
-                continue;
-            }
-        };
-
-        let entry = parse_markdown_entry(&source_path, &content, &mut bundle.diagnostics);
-        if entry.is_root_index() {
-            if let Some(frontmatter) = entry.frontmatter() {
-                bundle.okf_version = frontmatter.fields.okf_version.clone();
-                bundle.title = frontmatter.fields.title.clone();
-            }
-        }
-        bundle.entries.push(entry);
     }
-
     bundle
         .entries
         .sort_by(|left, right| left.source_path.cmp(&right.source_path));
@@ -596,29 +448,17 @@ fn frontmatter_key_lines(frontmatter: &str, start_line: usize) -> BTreeMap<Strin
     key_lines
 }
 
-fn path_to_source_path(path: &Path) -> String {
-    path.components()
-        .filter_map(|component| match component {
-            std::path::Component::Normal(segment) => Some(segment.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-fn diagnostic_order(left: &Diagnostic, right: &Diagnostic) -> std::cmp::Ordering {
-    (
-        &left.source_path,
-        left.line,
-        &left.code,
-        &left.message,
-        &left.severity,
-    )
-        .cmp(&(
-            &right.source_path,
-            right.line,
-            &right.code,
-            &right.message,
-            &right.severity,
-        ))
-}
+mod root;
+use root::*;
+mod walk;
+use walk::*;
+mod symlinks;
+use symlinks::*;
+mod read;
+use read::*;
+mod entry;
+use entry::*;
+mod order;
+use order::*;
+#[cfg(test)]
+mod tests;
