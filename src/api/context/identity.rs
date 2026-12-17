@@ -193,59 +193,17 @@ impl RepositoryIdentity {
     }
 }
 
-pub(crate) fn resolve_identity_path(
-    path: &Path,
-    config_path: Option<&Path>,
-) -> Result<PathBuf, String> {
-    let path = config_path
-        .map(|config_path| resolve_config_path(path, config_path))
-        .unwrap_or_else(|| path.to_path_buf());
-    let absolute = if path.is_absolute() {
-        path
-    } else {
-        std::env::current_dir()
-            .map_err(|error| format!("failed to read current directory: {error}"))?
-            .join(path)
-    };
-    let mut existing = PathBuf::new();
-    let mut unresolved = Vec::new();
-    let mut peeling = false;
-    for component in absolute.components() {
-        if peeling {
-            unresolved.push(component);
-            continue;
-        }
-        match component {
-            Component::Prefix(prefix) => existing.push(prefix.as_os_str()),
-            Component::RootDir => existing.push(Path::new(std::path::MAIN_SEPARATOR_STR)),
-            Component::CurDir => {}
-            Component::Normal(_) | Component::ParentDir => {
-                let mut candidate = existing.clone();
-                candidate.push(component.as_os_str());
-                if candidate.exists() {
-                    existing = candidate;
-                } else {
-                    peeling = true;
-                    unresolved.push(component);
-                }
-            }
-        }
-    }
-    let mut normalized = existing.canonicalize().map_err(|error| {
-        format!(
-            "failed to resolve repository identity path {}: {error}",
-            existing.display()
-        )
-    })?;
-    for component in unresolved {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                let _ = normalized.pop();
-            }
-            Component::Normal(name) => normalized.push(name),
-            Component::Prefix(_) | Component::RootDir => {}
-        }
-    }
-    Ok(normalized)
+mod path;
+mod prefix;
+pub(crate) use path::resolve_identity_path;
+
+#[cfg(test)]
+#[test]
+fn existing_prefix_stops_at_first_missing_directory() {
+    let path = std::env::temp_dir()
+        .join(format!("missing-context-{}", std::process::id()))
+        .join("..")
+        .join("tail");
+    let (_, tail) = prefix::split(&path);
+    assert_eq!(tail.len(), 3);
 }
