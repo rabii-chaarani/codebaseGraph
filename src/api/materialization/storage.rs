@@ -64,26 +64,6 @@ impl StorageExecution {
         }
     }
 
-    pub(super) fn finish_without_publish(self) -> Result<(), String> {
-        match self {
-            Self::Direct {
-                session, workspace, ..
-            } => {
-                let cleanup_error = cleanup_direct_candidate(&session).err();
-                let workspace_error = workspace.finish().err().map(|error| error.to_string());
-                session.finish();
-                match (cleanup_error, workspace_error) {
-                    (None, None) => Ok(()),
-                    (Some(primary), secondary) => Err(append_cleanup_error(primary, secondary)),
-                    (None, Some(error)) => Err(error),
-                }
-            }
-            Self::Managed { session, .. } => session
-                .abort(None)
-                .map_err(|error| format!("failed to discard no-op materialization: {error}")),
-        }
-    }
-
     pub(super) fn request_db_path(&self) -> PathBuf {
         match self {
             Self::Direct { session, .. } => session.db_candidate_path(),
@@ -125,32 +105,7 @@ impl StorageExecution {
             }
         }
     }
-
-    pub(super) fn abort_with_cleanup(self, primary_error: String) -> String {
-        match self {
-            Self::Direct {
-                session, workspace, ..
-            } => {
-                let mut cleanup_errors = Vec::new();
-                if let Err(error) = cleanup_direct_candidate(&session) {
-                    cleanup_errors.push(error);
-                }
-                if let Err(error) = workspace.abort(Some(primary_error.clone())) {
-                    cleanup_errors.push(error.to_string());
-                }
-                append_cleanup_errors(primary_error, cleanup_errors)
-            }
-            Self::Managed { session, .. } => append_cleanup_error(
-                primary_error.clone(),
-                session
-                    .abort(Some(primary_error))
-                    .err()
-                    .map(|error| error.to_string()),
-            ),
-        }
-    }
 }
-
 pub(super) fn prepare_storage_execution(
     options: &MaterializeOptions,
 ) -> Result<StorageExecution, String> {
@@ -249,53 +204,11 @@ pub(super) fn run_root_from_candidate(candidate_root: &Path) -> PathBuf {
         .unwrap_or_else(|| candidate_root.to_path_buf())
 }
 
-fn cleanup_direct_candidate(session: &DirectWriteSession) -> Result<(), String> {
-    crate::storage::containment::ensure_registry_empty(&session.phase_workspace_root())?;
-    let mut cleanup_errors = Vec::new();
-    for path in [
-        session.db_candidate_path(),
-        session.manifest_candidate_path(),
-    ] {
-        if let Err(error) = remove_path_if_exists(&path) {
-            cleanup_errors.push(error);
-        }
-    }
-    for suffix in DIRECT_DB_SIDECAR_SUFFIXES {
-        let sidecar = PathBuf::from(format!(
-            "{}.{}",
-            session.db_candidate_path().display(),
-            suffix
-        ));
-        if let Err(error) = remove_path_if_exists(&sidecar) {
-            cleanup_errors.push(error);
-        }
-    }
-    if cleanup_errors.is_empty() {
-        Ok(())
-    } else {
-        Err(cleanup_errors.join("; "))
-    }
-}
+mod candidate;
+use candidate::cleanup_direct_candidate;
+mod cancel;
+mod discard;
+mod remove;
 
-fn remove_path_if_exists(path: &Path) -> Result<(), String> {
-    if !path.exists() {
-        return Ok(());
-    }
-    let metadata = fs::symlink_metadata(path)
-        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?;
-    if metadata.file_type().is_symlink() {
-        return Err(format!(
-            "refusing to remove symlinked path {}",
-            path.display()
-        ));
-    }
-    if metadata.is_dir() {
-        Err(format!(
-            "refusing to remove unexpected directory {}",
-            path.display()
-        ))
-    } else {
-        fs::remove_file(path)
-            .map_err(|error| format!("failed to remove file {}: {error}", path.display()))
-    }
-}
+#[cfg(test)]
+mod tests;
