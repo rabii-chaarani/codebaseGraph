@@ -21,3 +21,13 @@ fn estimate_partition_bytes(partition: &partition_builder::GraphPartition) -> Op
     let bytes = super::nodes::add(bytes, partition)?;
     super::edges::add(bytes, partition)
 }
+
+pub(super) fn checked_add_strings<const N: usize>(
+    mut bytes: u64,
+    strings: [&String; N],
+) -> Option<u64> {
+    for value in strings {
+        bytes = bytes.checked_add(value.len() as u64)?;
+    }
+    Some(bytes)
+}

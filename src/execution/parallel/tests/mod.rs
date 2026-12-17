@@ -217,3 +217,36 @@ fn prior_manifest_schema_forces_rebuild_even_when_artifact_key_matches() {
     assert_eq!(reused, Some(false));
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn worker_limit_handles_empty_and_disabled_pools() {
+    assert_eq!(worker_limit(true, 8, 0), 0);
+    assert_eq!(worker_limit(true, 0, 2), 1);
+    assert_eq!(worker_limit(false, 8, 2), 1);
+}
+
+#[test]
+fn partition_budget_saturates_at_the_stream_buffer() {
+    assert_eq!(
+        memory::partition_working_bytes(0, 0),
+        ARTIFACT_STREAM_WORKING_BYTES
+    );
+    assert_eq!(memory::partition_working_bytes(u64::MAX - 1, 1), u64::MAX);
+}
+
+#[test]
+fn snapshot_lookup_reports_the_missing_path() {
+    let profiles = Vec::new();
+    assert!(resolve::find_profile(&profiles, "python", "lost.py")
+        .unwrap_err()
+        .to_string()
+        .contains("lost.py"));
+}
+
+#[test]
+fn result_window_rejects_overwriting_an_unconsumed_slot() {
+    let mut slots = window::reserve(2).unwrap();
+    let error = || NativeError::InvalidInput("first".into());
+    window::insert(&mut slots, (0, Err(error()))).unwrap();
+    assert!(window::insert(&mut slots, (2, Err(error()))).is_err());
+}
