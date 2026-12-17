@@ -1,3 +1,4 @@
+mod capture;
 use crate::api::contracts::{McpInstallRequest, McpTransport};
 use crate::api::lifecycle::daemon::{attach_daemon_payload, ensure_managed_daemon};
 use crate::api::lifecycle::files::{read_json_file, snapshot_file};
@@ -16,76 +17,10 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub(super) fn snapshot_mcp_registration_files(
-    options: &LifecycleOptions,
-    paths: &GraphStatePaths,
-) -> Result<BTreeMap<PathBuf, Option<Vec<u8>>>, String> {
-    if options.skip_mcp_config || options.mcp_client == "none" {
-        return Ok(BTreeMap::new());
-    }
-    let repo_root = paths
-        .state_dir
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let descriptor = build_mcp_descriptor(
-        Some("codebase_graph".to_string()),
-        Some(paths.config_path.clone()),
-        Some(repo_root),
-    )?;
-    let clients: Vec<&str> = if options.mcp_client == "all" {
-        supported_mcp_clients().to_vec()
-    } else {
-        vec![options.mcp_client.as_str()]
-    };
-    let scope = if options.mcp_client == "claude-project" {
-        "project"
-    } else {
-        "local"
-    };
-    let mut snapshots = BTreeMap::new();
-    for client in clients {
-        let target =
-            resolve_mcp_target(client, scope, &descriptor, options.mcp_config_path.clone())?;
-        if let Some(path) = target.path {
-            snapshots.insert(path.clone(), snapshot_file(&path)?);
-        }
-    }
-    Ok(snapshots)
-}
-
-pub(super) fn snapshot_mcp_registration_files_for_request(
-    request: &McpInstallRequest,
-    descriptor: &McpServerDescriptor,
-) -> Result<BTreeMap<PathBuf, Option<Vec<u8>>>, String> {
-    if request.client == "all" && request.client_config_path.is_some() {
-        return Ok(BTreeMap::new());
-    }
-    let clients: Vec<&str> = if request.client == "all" {
-        supported_mcp_clients().to_vec()
-    } else {
-        vec![request.client.as_str()]
-    };
-    let scope = if request.client == "claude-project" {
-        "project"
-    } else {
-        request.scope.as_str()
-    };
-    let mut snapshots = BTreeMap::new();
-    for client in clients {
-        let target = resolve_mcp_target(
-            client,
-            scope,
-            descriptor,
-            request.client_config_path.clone(),
-        )?;
-        if let Some(path) = target.path {
-            snapshots.insert(path.clone(), snapshot_file(&path)?);
-        }
-    }
-    Ok(snapshots)
-}
-
+mod selection;
+mod server;
+mod snapshot;
+pub(super) use snapshot::*;
 pub(super) fn setup_mcp_config(
     options: &LifecycleOptions,
     paths: &GraphStatePaths,
@@ -257,4 +192,11 @@ fn uninstall_mcp_client(
         client_config_path.map(Path::to_path_buf),
     )?;
     remove_mcp_server(server_name, &McpClientRemovalOptions { target, dry_run })
+}
+
+#[cfg(test)]
+#[test]
+fn project_scope_overrides_local() {
+    assert_eq!(selection::scope("claude-project", "local"), "project");
+    assert_eq!(selection::scope("codex", "user"), "user");
 }
