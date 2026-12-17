@@ -19,7 +19,7 @@ fn partition_ids_preserve_sha1_padding_boundaries() {
 
 #[test]
 fn stable_hashes_match_reference_values() {
-    assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e");
+    assert_eq!(sha1_prefix_hex(b"abc"), "a9993e364706816aba3e");
     assert_eq!(partition_id("src/lib.rs"), "b24749917179fb5e3e61");
     assert_eq!(
         sha256_hex(b"abc"),
