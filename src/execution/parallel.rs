@@ -311,64 +311,10 @@ fn read_snapshotted_source(snapshot: &SourceSnapshot) -> Result<String, NativeEr
     Ok(source)
 }
 
-fn partition_accounted_bytes(
-    partition: &partition_builder::GraphPartition,
-    source_bytes: u64,
-) -> u64 {
-    let source_working = source_bytes.saturating_mul(PARSE_WORKING_BYTES_PER_SOURCE_BYTE);
-    let partition_bytes = estimate_partition_bytes(partition).unwrap_or(u64::MAX);
-    partition_working_bytes(source_working, partition_bytes)
-}
-
-fn partition_working_bytes(source_working: u64, partition_bytes: u64) -> u64 {
-    source_working
-        .checked_add(partition_bytes)
-        .and_then(|bytes| bytes.checked_add(ARTIFACT_STREAM_WORKING_BYTES))
-        .unwrap_or(u64::MAX)
-}
-
-fn estimate_partition_bytes(partition: &partition_builder::GraphPartition) -> Option<u64> {
-    let mut bytes = (partition.nodes.len() as u64).checked_mul(NODE_BASE_BYTES)?;
-    bytes = bytes.checked_add((partition.edges.len() as u64).checked_mul(EDGE_BASE_BYTES)?)?;
-    for node in &partition.nodes {
-        bytes = checked_add_strings(
-            bytes,
-            [
-                &node.id,
-                &node.table,
-                &node.label,
-                &node.kind,
-                &node.language,
-                &node.path,
-                &node.qualified_name,
-                &node.scope_id,
-                &node.tree_sitter_node_type,
-                &node.capture_name,
-                &node.summary,
-            ],
-        )?;
-        if let Some(grammar_version) = &node.grammar_version {
-            bytes = bytes.checked_add(grammar_version.len() as u64)?;
-        }
-    }
-    for edge in &partition.edges {
-        bytes = checked_add_strings(
-            bytes,
-            [
-                &edge.id,
-                &edge.edge_type,
-                &edge.source_id,
-                &edge.target_id,
-                &edge.kind,
-            ],
-        )?;
-        if let Some(field_name) = &edge.field_name {
-            bytes = bytes.checked_add(field_name.len() as u64)?;
-        }
-    }
-    Some(bytes)
-}
-
+mod edges;
+mod memory;
+mod nodes;
+use memory::partition_accounted_bytes;
 fn checked_add_strings<const N: usize>(mut bytes: u64, strings: [&String; N]) -> Option<u64> {
     for value in strings {
         bytes = bytes.checked_add(value.len() as u64)?;
@@ -385,3 +331,12 @@ fn worker_limit_handles_empty_and_disabled_pools() {
 }
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[test]
+fn partition_budget_saturates_at_the_stream_buffer() {
+    assert_eq!(
+        memory::partition_working_bytes(0, 0),
+        ARTIFACT_STREAM_WORKING_BYTES
+    );
+    assert_eq!(memory::partition_working_bytes(u64::MAX - 1, 1), u64::MAX);
+}
