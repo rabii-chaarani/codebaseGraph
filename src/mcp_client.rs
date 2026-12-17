@@ -64,148 +64,17 @@ mod request;
 mod response;
 use headers::*;
 use request::loopback_http_json_request_with_hook_deadline;
-fn remaining_until(deadline: Instant, operation: &str) -> Result<Duration, String> {
-    let remaining = deadline.saturating_duration_since(Instant::now());
-    if remaining.is_zero() {
-        return Err(format!("{operation} exceeded its deadline"));
-    }
-    Ok(remaining)
-}
 
-fn hook_timeout_header_value(
-    hook_deadline: Instant,
-    io_deadline: Instant,
-) -> Result<String, String> {
-    let hook_remaining = hook_deadline.saturating_duration_since(Instant::now());
-    let io_remaining = io_deadline.saturating_duration_since(Instant::now());
-    let remaining = hook_remaining.min(io_remaining).min(MAX_HOOK_TIMEOUT);
-    let millis = remaining.as_millis();
-    if millis == 0 {
-        return Err("managed MCP tool call exceeded its deadline".to_string());
-    }
-    Ok(millis.to_string())
-}
-
-fn format_io_error(operation: &str, error: std::io::Error) -> String {
-    if matches!(
-        error.kind(),
-        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-    ) {
-        format!("{operation}: managed MCP request exceeded its deadline")
-    } else {
-        format!("{operation}: {error}")
-    }
-}
-
-fn write_all_until(
-    stream: &mut TcpStream,
-    mut bytes: &[u8],
-    deadline: Instant,
-    operation: &str,
-) -> Result<(), String> {
-    while !bytes.is_empty() {
-        let remaining = remaining_until(deadline, "managed MCP request")?;
-        stream
-            .set_write_timeout(Some(remaining))
-            .map_err(|error| format_io_error(operation, error))?;
-        match stream.write(bytes) {
-            Ok(0) => return Err(format!("{operation}: connection closed while writing")),
-            Ok(written) => bytes = &bytes[written..],
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(format_io_error(operation, error)),
-        }
-    }
-    Ok(())
-}
-
-fn read_http_response(stream: &mut TcpStream, deadline: Instant) -> Result<Vec<u8>, String> {
-    let mut response = Vec::new();
-    let mut buffer = [0_u8; 8192];
-    let split = loop {
-        let read_limit = (MAX_RESPONSE_BYTES + 1 - response.len()).min(buffer.len());
-        if read_limit == 0 {
-            return Err("managed MCP daemon response exceeded the bounded size".to_string());
-        }
-        let count = read_until(stream, &mut buffer[..read_limit], deadline)?;
-        if count == 0 {
-            return Err("managed MCP daemon returned an invalid HTTP response".to_string());
-        }
-        response.extend_from_slice(&buffer[..count]);
-        if let Some(split) = response.windows(4).position(|window| window == b"\r\n\r\n") {
-            break split;
-        }
-    };
-
-    let head = String::from_utf8_lossy(&response[..split]);
-    let mut content_length = None;
-    let mut chunked = false;
-    for line in head.lines().skip(1) {
-        if let Some((name, value)) = line.split_once(':') {
-            if name.trim().eq_ignore_ascii_case("content-length") {
-                content_length = value.trim().parse::<usize>().ok();
-            } else if name.trim().eq_ignore_ascii_case("transfer-encoding") {
-                chunked = value
-                    .split(',')
-                    .any(|encoding| encoding.trim().eq_ignore_ascii_case("chunked"));
-            }
-        }
-    }
-    let body_start = split + 4;
-    if let Some(content_length) = content_length.filter(|_| !chunked) {
-        let expected_len = body_start
-            .checked_add(content_length)
-            .filter(|length| *length <= MAX_RESPONSE_BYTES)
-            .ok_or_else(|| "managed MCP daemon response exceeded the bounded size".to_string())?;
-        if response.len() > expected_len {
-            response.truncate(expected_len);
-        }
-        while response.len() < expected_len {
-            let read_limit = (expected_len - response.len()).min(buffer.len());
-            let count = read_until(stream, &mut buffer[..read_limit], deadline)?;
-            if count == 0 {
-                return Err("managed MCP daemon returned an incomplete HTTP response".to_string());
-            }
-            response.extend_from_slice(&buffer[..count]);
-        }
-    } else {
-        while response.len() <= MAX_RESPONSE_BYTES {
-            let read_limit = (MAX_RESPONSE_BYTES + 1 - response.len()).min(buffer.len());
-            let count = read_until(stream, &mut buffer[..read_limit], deadline)?;
-            if count == 0 {
-                break;
-            }
-            response.extend_from_slice(&buffer[..count]);
-        }
-        if response.len() > MAX_RESPONSE_BYTES {
-            return Err("managed MCP daemon response exceeded the bounded size".to_string());
-        }
-    }
-    Ok(response)
-}
-
-fn read_until(
-    stream: &mut TcpStream,
-    buffer: &mut [u8],
-    deadline: Instant,
-) -> Result<usize, String> {
-    loop {
-        let remaining = remaining_until(deadline, "managed MCP response")?;
-        stream.set_read_timeout(Some(remaining)).map_err(|error| {
-            format_io_error("failed to read managed MCP daemon response", error)
-        })?;
-        match stream.read(buffer) {
-            Ok(count) => return Ok(count),
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => {
-                return Err(format_io_error(
-                    "failed to read managed MCP daemon response",
-                    error,
-                ));
-            }
-        }
-    }
-}
-
+mod body;
+mod framing;
+mod preamble;
+mod read;
+mod wire;
+mod write;
+use budget::*;
+use read::read_until;
+use wire::read_http_response;
+use write::write_all_until;
 fn verify_health_identity(
     endpoint: &str,
     expected_fingerprint: Option<&str>,

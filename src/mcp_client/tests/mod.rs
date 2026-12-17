@@ -204,3 +204,17 @@ fn response_headers_are_normalized_without_altering_json() {
     assert_eq!(response.headers["mcp-session-id"], "Session-A");
     assert_eq!(response.payload["ok"], true);
 }
+#[test]
+fn framing_checks_bounds_and_chunked_precedence() {
+    assert!(framing::end(4, usize::MAX).is_err());
+    assert_eq!(
+        framing::end(4, MAX_RESPONSE_BYTES - 4).unwrap(),
+        MAX_RESPONSE_BYTES
+    );
+    assert_eq!(
+        framing::body_length(
+            "HTTP/1.1 200 OK\r\nContent-Length: 42\r\nTransfer-Encoding: gzip, Chunked"
+        ),
+        None
+    );
+}
