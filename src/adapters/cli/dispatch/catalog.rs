@@ -1,5 +1,5 @@
 use super::super::{
-    format::*,
+    format::graph::*,
     graph::{ArchitectureQueryOptions, MetadataOutputOptions, SyntaxCatalogOptions},
 };
 use super::execute_api_request;

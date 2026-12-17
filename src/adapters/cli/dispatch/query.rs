@@ -1,4 +1,4 @@
-use super::super::{format::graph_query_help, graph::GraphQueryOptions};
+use super::super::{format::graph::graph_query_help, graph::GraphQueryOptions};
 use super::execute_api_request;
 use super::response::*;
 use crate::api::{OperationRequest, QueryRequest};
