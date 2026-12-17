@@ -338,3 +338,15 @@ fn managed_markers_require_adjacent_arguments() {
         &json!({"args":["--managed-id",MANAGED_ID]})
     ));
 }
+#[test]
+fn ownership_is_sorted_and_preserves_other_clients() {
+    let hooks = json!({"installed_clients":["other","other","claude"]});
+    assert_eq!(
+        ownership::updated_clients(&hooks, &[AgentHookClient::Claude], false),
+        ["other"]
+    );
+    assert_eq!(
+        ownership::updated_clients(&hooks, &[AgentHookClient::Codex], true),
+        ["claude", "codex", "other"]
+    );
+}

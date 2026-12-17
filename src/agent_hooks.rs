@@ -57,93 +57,13 @@ mod shell;
 use cleanup::remove_managed_from_event;
 use managed::managed_command;
 use merge::merge_hooks;
-fn load_json(path: &Path) -> Result<Value, String> {
-    match fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|error| {
-            format!(
-                "failed to parse agent hook config {}: {error}",
-                path.display()
-            )
-        }),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
-        Err(error) => Err(format!(
-            "failed to read agent hook config {}: {error}",
-            path.display()
-        )),
-    }
-}
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    write_json_atomically(path, value).map_err(|error| {
-        format!(
-            "failed to write agent hook config {}: {error}",
-            path.display()
-        )
-    })
-}
-
-fn snapshot_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("failed to snapshot {}: {error}", path.display())),
-    }
-}
-
-fn restore_file(path: &Path, previous: Option<&[u8]>) -> Result<(), String> {
-    match previous {
-        Some(bytes) => write_bytes_atomically(path, bytes)
-            .map_err(|error| format!("failed to restore {}: {error}", path.display())),
-        None if path.exists() => fs::remove_file(path).map_err(|error| {
-            format!(
-                "failed to remove {} during rollback: {error}",
-                path.display()
-            )
-        }),
-        None => Ok(()),
-    }
-}
-
-fn update_ownership(
-    setup_config: &Path,
-    clients: &[AgentHookClient],
-    install: bool,
-) -> Result<(), String> {
-    let mut payload = load_json(setup_config)?;
-    let object = payload
-        .as_object_mut()
-        .ok_or_else(|| "setup config must be a JSON object".to_string())?;
-    let agent_hooks = object
-        .entry("agent_hooks".to_string())
-        .or_insert_with(|| json!({}));
-    if !agent_hooks.is_object() {
-        return Err("setup config agent_hooks must be an object".to_string());
-    }
-    agent_hooks["format_version"] = json!(1);
-    agent_hooks["policy"] = json!("advisory");
-    let mut installed = agent_hooks
-        .get("installed_clients")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    for client in clients {
-        if install {
-            if !installed.iter().any(|value| value == client.id()) {
-                installed.push(client.id().to_string());
-            }
-        } else {
-            installed.retain(|value| value != client.id());
-        }
-    }
-    installed.sort();
-    installed.dedup();
-    agent_hooks["installed_clients"] = json!(installed);
-    write_json(setup_config, &payload)
-}
-
+mod files;
+mod ownership;
+mod snapshot;
+use files::{load_json, write_json};
+use ownership::update_ownership;
+use snapshot::{restore_file, snapshot_file};
 fn config_root(config_path: &Path, config: &GraphInstallConfig) -> Result<PathBuf, String> {
     let root = config
         .repo_root
