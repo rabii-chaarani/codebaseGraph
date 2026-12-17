@@ -213,3 +213,46 @@ fn workspace_without_global_state_remains_protected_by_guardian_lease() {
     assert!(lifecycle.join("retired").exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn control_payload_rejects_oversized_commands() {
+    assert!(control::payload("nonce", &"a".repeat(MAX_FRAME)).is_err());
+}
+
+#[test]
+fn private_json_stream_writes_exact_encoding() {
+    let dir = std::env::temp_dir().join(random_id().unwrap());
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("value");
+    write_private_json_new(&path, &42).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"42");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn resolve_workspace_keeps_program_relative() {
+    let mut spec = SpawnSpec {
+        program: "app".into(),
+        guardian_executable: None,
+        args: vec![],
+        workspace: "workspace".into(),
+        stderr_path: "err".into(),
+        stdout: OutputMode::Null,
+        parent_rss_pid: None,
+    };
+    resolve::paths(&mut spec).unwrap();
+    assert!(spec.workspace.is_absolute());
+    assert!(spec.stderr_path.is_absolute());
+    assert_eq!(spec.program, Path::new("app"));
+}
+
+#[test]
+fn internal_dispatch_requires_launch_path() {
+    assert!(run_internal(&["build-guardian-v2".into()]).is_err());
+}
+
+#[test]
+fn missing_launch_blocks_guardian() {
+    let dir = std::env::temp_dir().join(random_id().unwrap());
+    assert!(lease::check(&dir, &dir.join("launch.json")).is_err());
+}
