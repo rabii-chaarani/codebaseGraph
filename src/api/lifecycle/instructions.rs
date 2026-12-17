@@ -3,104 +3,14 @@ use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(super) fn uninstall_instruction_blocks(
-    repo_root: &Path,
-    dry_run: bool,
-) -> Result<Vec<serde_json::Value>, String> {
-    ["AGENTS.md", "CLAUDE.md"]
-        .into_iter()
-        .map(|file_name| uninstall_instruction_file(&repo_root.join(file_name), dry_run))
-        .collect()
-}
-
-fn uninstall_instruction_file(path: &Path, dry_run: bool) -> Result<serde_json::Value, String> {
-    let Ok(existing) = fs::read_to_string(path) else {
-        return Ok(json!({"action": "unchanged", "path": path}));
-    };
-    let (next, removed) = remove_instruction_text(&existing);
-    if !removed {
-        return Ok(json!({"action": "unchanged", "path": path}));
-    }
-    if !dry_run {
-        fs::write(path, next).map_err(|error| {
-            format!("failed to update instructions {}: {error}", path.display())
-        })?;
-    }
-    Ok(json!({"action": if dry_run { "dry_run" } else { "removed" }, "path": path}))
-}
-
-pub(crate) fn remove_instruction_text(existing: &str) -> (String, bool) {
-    const START: &str = "<!-- codebaseGraph:start -->";
-    const END: &str = "<!-- codebaseGraph:end -->";
-    let Some(start) = existing.find(START) else {
-        return (existing.to_string(), false);
-    };
-    let Some(end) = existing[start..].find(END).map(|index| start + index) else {
-        return (existing.to_string(), false);
-    };
-    let after_end = end + END.len();
-    let before = existing[..start].trim_end();
-    let after = existing[after_end..].trim_start();
-    let text = match (before.is_empty(), after.is_empty()) {
-        (true, true) => String::new(),
-        (true, false) => format!("{after}\n"),
-        (false, true) => format!("{before}\n"),
-        (false, false) => format!("{before}\n\n{after}"),
-    };
-    (text, true)
-}
-
-pub(super) fn instruction_target_path(
-    repo_root: &Path,
-    target: &str,
-) -> Result<Option<PathBuf>, String> {
-    match target {
-        "skip" => Ok(None),
-        "agents" => Ok(Some(repo_root.join("AGENTS.md"))),
-        "claude" => Ok(Some(repo_root.join("CLAUDE.md"))),
-        "auto" => {
-            let agents = repo_root.join("AGENTS.md");
-            if agents.exists() {
-                return Ok(Some(agents));
-            }
-            let claude = repo_root.join("CLAUDE.md");
-            if claude.exists() {
-                return Ok(Some(claude));
-            }
-            Ok(Some(agents))
-        }
-        other => Err(format!("Unsupported instruction target: {other}")),
-    }
-}
-
-pub(super) fn upsert_instruction_block(
-    repo_root: &Path,
-    target: &str,
-    config_path: &Path,
-) -> Result<serde_json::Value, String> {
-    let Some(path) = instruction_target_path(repo_root, target)? else {
-        return Ok(json!({"action": "skipped", "path": serde_json::Value::Null}));
-    };
-    let existing = fs::read_to_string(&path).unwrap_or_default();
-    let created = !path.exists();
-    let block = instruction_block(config_path);
-    let (next_text, action) = upsert_instruction_text(&existing, &block, created);
-    if next_text == existing {
-        return Ok(json!({"action": "unchanged", "path": path.to_string_lossy()}));
-    }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| {
-            format!(
-                "failed to create instruction directory {}: {error}",
-                parent.display()
-            )
-        })?;
-    }
-    fs::write(&path, next_text)
-        .map_err(|error| format!("failed to write instructions {}: {error}", path.display()))?;
-    Ok(json!({"action": action, "path": path.to_string_lossy()}))
-}
-
+mod edit;
+mod remove;
+mod target;
+mod write;
+pub(super) use edit::upsert_instruction_text;
+pub(super) use remove::uninstall_instruction_blocks;
+pub(super) use target::instruction_target_path;
+pub(super) use write::upsert_instruction_block;
 pub(super) fn instruction_block(config_path: &Path) -> String {
     format!(
         "<!-- codebaseGraph:start -->\n\
@@ -125,45 +35,12 @@ pub(super) fn instruction_block(config_path: &Path) -> String {
     )
 }
 
-pub(super) fn upsert_instruction_text(
-    existing: &str,
-    block: &str,
-    created: bool,
-) -> (String, &'static str) {
-    const START: &str = "<!-- codebaseGraph:start -->";
-    const END: &str = "<!-- codebaseGraph:end -->";
-    if existing.trim().is_empty() {
-        return (block.to_string(), "created");
-    }
-    let Some(start) = existing.find(START) else {
-        let separator = if existing.ends_with('\n') { "" } else { "\n" };
-        let action = if created { "created" } else { "updated" };
-        return (
-            format!("{}{separator}\n{}", existing.trim_end(), block),
-            action,
-        );
-    };
-    let Some(end) = existing.find(END) else {
-        return (
-            format!("{}\n\n{}", existing.trim_end(), block),
-            if created { "created" } else { "updated" },
-        );
-    };
-    if end < start {
-        return (
-            format!("{}\n\n{}", existing.trim_end(), block),
-            if created { "created" } else { "updated" },
-        );
-    }
-    let after_end = end + END.len();
-    let text = format!(
-        "{}\n\n{}\n\n{}",
-        existing[..start].trim_end(),
-        block.trim_end(),
-        existing[after_end..].trim_start()
-    )
-    .trim()
-    .to_string()
-        + "\n";
-    (text, "updated")
+#[cfg(test)]
+#[test]
+fn inverted_markers_append_safely() {
+    let raw = "<!-- codebaseGraph:end -->\n<!-- codebaseGraph:start -->";
+    assert_eq!(
+        edit::upsert_instruction_text(raw, "block", false),
+        (format!("{raw}\n\nblock"), "updated")
+    );
 }
