@@ -21,3 +21,16 @@ fn gate_rejects_duplicate_sha_and_missing_values() {
         );
     }
 }
+#[test]
+fn docs_paths_require_literal_components_before_filesystem_access() {
+    for path in [
+        "docs.py",
+        "docs/../docs/a.py",
+        "doc/a.py",
+        "docs/x.PY",
+        "docs/a.py/..",
+    ] {
+        assert!(!docs::eligible(Path::new(path)), "{path}");
+    }
+    assert!(docs::eligible(Path::new("docs/nested/example.py")));
+}
