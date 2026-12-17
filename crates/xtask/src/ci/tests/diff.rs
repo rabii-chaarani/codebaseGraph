@@ -274,3 +274,14 @@ fn immutable_git_diff_rejects_added_deleted_and_symlink_paths() {
         let _ = symlinked;
     }
 }
+
+#[test]
+fn mode_rejects_duplicate_flags_before_querying_git() {
+    let args = ["--repo", "one", "--repo", "two"]
+        .map(String::from)
+        .to_vec();
+    assert_eq!(
+        crate::ci::mode::run_ci_mode(args).unwrap_err(),
+        "ci-mode option repeated: --repo"
+    );
+}

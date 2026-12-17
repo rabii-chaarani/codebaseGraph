@@ -1,3 +1,7 @@
+mod git;
+mod mode;
+use git::git;
+pub(crate) use mode::run_ci_mode;
 mod candidate;
 pub(crate) use candidate::{validate_release_candidate, validate_release_tag};
 mod changelog;
@@ -6,11 +10,8 @@ use changelog::changelog_transition;
 pub(crate) use changelog::release_notes;
 use version::parse_version;
 
-use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Read, Write};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Stdio};
 
 const METADATA_PATHS: [&str; 6] = [
     ".release-please-manifest.json",
@@ -34,15 +35,6 @@ enum MetadataDecision {
     },
 }
 
-#[derive(Debug, Serialize)]
-struct CiModeOutput<'a> {
-    schema_version: u32,
-    mode: &'static str,
-    reason_code: &'static str,
-    base_sha: &'a str,
-    head_sha: &'a str,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ReleaseCandidate {
     pub(super) version: String,
@@ -63,52 +55,6 @@ struct LockPackage {
     checksum_seen: bool,
     duplicate_key: bool,
     keys_seen: BTreeSet<String>,
-}
-
-pub(super) fn run_ci_mode(args: Vec<String>) -> Result<(), String> {
-    let mut repo = None;
-    let mut base_sha = None;
-    let mut head_sha = None;
-    let mut args = args.into_iter();
-    while let Some(flag) = args.next() {
-        let value = args
-            .next()
-            .ok_or_else(|| format!("ci-mode requires a value after {flag}"))?;
-        let slot = match flag.as_str() {
-            "--repo" => &mut repo,
-            "--base-sha" => &mut base_sha,
-            "--head-sha" => &mut head_sha,
-            _ => return Err(format!("unknown ci-mode option: {flag}")),
-        };
-        if slot.replace(value).is_some() {
-            return Err(format!("ci-mode option repeated: {flag}"));
-        }
-    }
-    let repo = repo.ok_or_else(|| "ci-mode requires --repo <git-object-checkout>".to_string())?;
-    let base_sha = base_sha.ok_or_else(|| "ci-mode requires --base-sha <full-sha>".to_string())?;
-    let head_sha = head_sha.ok_or_else(|| "ci-mode requires --head-sha <full-sha>".to_string())?;
-    if !is_full_sha(&base_sha) || !is_full_sha(&head_sha) {
-        return Err("ci-mode requires full 40-character hexadecimal commit SHAs".to_string());
-    }
-    let decision = acquire_and_classify(Path::new(&repo), &base_sha, &head_sha);
-    let (mode, reason_code) = match decision {
-        MetadataDecision::Eligible { .. } => ("lightweight", "metadata-only-version-bump"),
-        MetadataDecision::Full { reason_code } => ("full", reason_code),
-    };
-    let output = CiModeOutput {
-        schema_version: 1,
-        mode,
-        reason_code,
-        base_sha: &base_sha,
-        head_sha: &head_sha,
-    };
-    let stdout = std::io::stdout();
-    let mut stdout = stdout.lock();
-    serde_json::to_writer(&mut stdout, &output)
-        .map_err(|error| format!("write ci-mode JSON: {error}"))?;
-    stdout
-        .write_all(b"\n")
-        .map_err(|error| format!("write ci-mode output: {error}"))
 }
 
 fn is_full_sha(value: &str) -> bool {
@@ -203,11 +149,6 @@ fn acquire_and_classify(repo: &Path, base_sha: &str, head_sha: &str) -> Metadata
         }
     }
     classify_metadata_diff(&base, &head)
-}
-
-struct GitOutput {
-    status: ExitStatus,
-    stdout: Vec<u8>,
 }
 
 struct RawDiffEntry {
@@ -699,50 +640,6 @@ fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<Vec<u8>, ()> {
         return Err(());
     }
     Ok(output.stdout)
-}
-
-fn git<const N: usize>(repo: &Path, args: [&str; N], max_stdout: usize) -> Result<GitOutput, ()> {
-    let mut command = Command::new("git");
-    command
-        .arg("--no-replace-objects")
-        .args(args)
-        .current_dir(repo)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_TERMINAL_PROMPT", "0");
-    for name in [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_COMMON_DIR",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        "GIT_INDEX_FILE",
-        "GIT_PREFIX",
-        "GIT_NAMESPACE",
-        "GIT_CONFIG",
-        "GIT_CONFIG_SYSTEM",
-        "GIT_CONFIG_GLOBAL",
-        "GIT_CONFIG_PARAMETERS",
-        "GIT_CONFIG_COUNT",
-    ] {
-        command.env_remove(name);
-    }
-    let mut child = command.spawn().map_err(|_| ())?;
-    let stdout = child.stdout.take().ok_or(())?;
-    let mut bounded = stdout.take(max_stdout as u64 + 1);
-    let mut bytes = Vec::new();
-    bounded.read_to_end(&mut bytes).map_err(|_| ())?;
-    if bytes.len() > max_stdout {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(());
-    }
-    let status = child.wait().map_err(|_| ())?;
-    Ok(GitOutput {
-        status,
-        stdout: bytes,
-    })
 }
 
 fn classify_metadata_diff(
