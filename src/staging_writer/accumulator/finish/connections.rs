@@ -26,3 +26,24 @@ pub(super) fn emit(
     })?;
     Ok(())
 }
+pub(super) fn write_merged_edge(
+    writer: &mut RecordFileWriter<MergedEdge>,
+    endpoints: &mut SortedSpool<EndpointRequest>,
+    table: String,
+    id: String,
+    row: EdgeStagedRow,
+) -> Result<(), NativeError> {
+    endpoints.push(&EndpointRequest {
+        node_id: row.source_id.clone(),
+        relation: table.clone(),
+        edge_id: id.clone(),
+        side: EndpointSide::Source,
+    })?;
+    endpoints.push(&EndpointRequest {
+        node_id: row.target_id.clone(),
+        relation: table.clone(),
+        edge_id: id.clone(),
+        side: EndpointSide::Target,
+    })?;
+    writer.push(&MergedEdge { table, id, row })
+}

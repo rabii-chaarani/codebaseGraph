@@ -1,162 +1,28 @@
-use super::output::{ConnectorSink, JsonTableSink};
-use super::records::{
-    ConnectorRecord, EdgeIdentity, EndpointRequest, EndpointSide, MergedEdge, RawRecord,
-    ResolvedEndpoint, ResolvedNodeType,
-};
-use super::StagingAccumulator;
+use super::{output::*, records::*, StagingAccumulator};
 use crate::error::NativeError;
-use crate::staging_writer::files::create_staging_directory;
-use crate::staging_writer::merge::{merge_edge_value, merge_node_value};
-use crate::staging_writer::result::StagingResult;
-use crate::staging_writer::rows::{EdgeStagedRow, NodeStagedRow};
-use crate::staging_writer::spill::{
-    RecordFileReader, RecordFileWriter, SortedSpool, SortedStream, SpillRecord,
+use crate::staging_writer::{
+    files::create_staging_directory, merge::*, result::StagingResult, rows::*, spill::*,
 };
 use std::fs;
-
+mod connectors;
+mod distinct;
+mod edges;
+mod join;
+mod nodes;
+mod prepare;
+mod resolve;
+mod result;
+mod tables;
+use tables::{Tables, WorkingFiles};
 impl StagingAccumulator {
     pub(crate) fn finish(mut self) -> Result<StagingResult, NativeError> {
-        if let Some(error) = self.pending_error.take() {
-            return Err(error);
-        }
-        create_staging_directory(&self.staging_dir)?;
-        let raw_records = self.raw_records.take().ok_or_else(|| {
-            NativeError::InvalidInput("staging record spool was not initialized".to_string())
-        })?;
-        let mut raw_stream = raw_records.finish()?;
-        let run_root = self.run_workspace.path();
-        let merged_edges_path = run_root.join("merged-edges.bin");
-        let node_types_path = run_root.join("node-types.bin");
-        let mut merged_edges = RecordFileWriter::create(&merged_edges_path, self.metrics.clone())?;
-        let mut node_types = RecordFileWriter::create(&node_types_path, self.metrics.clone())?;
-        let mut endpoints = SortedSpool::new(
-            run_root,
-            "endpoints",
-            self.chunk_limit,
-            self.metrics.clone(),
-        )?;
-        let mut nodes = JsonTableSink::new(
-            &self.staging_dir,
-            self.output_chunk_limit,
-            self.metrics.clone(),
-        );
-
-        let unique_node_count = merge_staged_rows(
-            &mut raw_stream,
-            &mut nodes,
-            &mut merged_edges,
-            &mut node_types,
-            &mut endpoints,
-        )?;
-        let (node_copy_statements, node_rows) = nodes.finish()?;
-        merged_edges.finish()?;
-        node_types.finish()?;
-
-        let mut endpoint_stream = endpoints.finish()?;
-        let mut node_type_reader = RecordFileReader::<ResolvedNodeType>::open(&node_types_path)?;
-        let mut current_node_type = node_type_reader.next()?;
-        let mut resolved_endpoints = SortedSpool::new(
-            run_root,
-            "resolved-endpoints",
-            self.chunk_limit,
-            self.metrics.clone(),
-        )?;
-        while let Some(endpoint) = endpoint_stream.next()? {
-            while current_node_type
-                .as_ref()
-                .is_some_and(|node_type| node_type.id < endpoint.node_id)
-            {
-                current_node_type = node_type_reader.next()?;
-            }
-            let node_type = current_node_type
-                .as_ref()
-                .filter(|node_type| node_type.id == endpoint.node_id)
-                .ok_or_else(|| endpoint.missing_error())?;
-            resolved_endpoints.push(&ResolvedEndpoint {
-                relation: endpoint.relation,
-                edge_id: endpoint.edge_id,
-                side: endpoint.side,
-                node_type: node_type.table.clone(),
-            })?;
-        }
-        drop(node_type_reader);
-        fs::remove_file(&node_types_path)?;
-
-        let mut resolved_stream = resolved_endpoints.finish()?;
-        let mut merged_edge_reader = RecordFileReader::<MergedEdge>::open(&merged_edges_path)?;
-        let mut edges = JsonTableSink::new(
-            &self.staging_dir,
-            self.output_chunk_limit,
-            self.metrics.clone(),
-        );
-        let mut connectors = SortedSpool::new(
-            run_root,
-            "connectors",
-            self.chunk_limit,
-            self.metrics.clone(),
-        )?;
-        let mut accepted_edge_ids = SortedSpool::new(
-            run_root,
-            "accepted-edge-ids",
-            self.chunk_limit,
-            self.metrics.clone(),
-        )?;
-        self.write_edges(
-            &mut merged_edge_reader,
-            &mut resolved_stream,
-            &mut edges,
-            &mut accepted_edge_ids,
-            &mut connectors,
-        )?;
-        drop(merged_edge_reader);
-        fs::remove_file(&merged_edges_path)?;
-        let (edge_copy_statements, edge_rows) = edges.finish()?;
-        let mut accepted_edge_stream = accepted_edge_ids.finish()?;
-        let mut previous_edge_id = None;
-        let mut unique_edge_count = 0_usize;
-        while let Some(edge) = accepted_edge_stream.next()? {
-            if previous_edge_id.as_ref() == Some(&edge.id) {
-                continue;
-            }
-            unique_edge_count = unique_edge_count.checked_add(1).ok_or_else(|| {
-                NativeError::InvalidInput("unique edge count overflow".to_string())
-            })?;
-            previous_edge_id = Some(edge.id);
-        }
-
-        let mut connector_sink = ConnectorSink::new(
-            &self.staging_dir,
-            self.output_chunk_limit,
-            self.metrics.clone(),
-        );
-        let mut connector_stream = connectors.finish()?;
-        let mut previous_connector_key = None;
-        while let Some(connector) = connector_stream.next()? {
-            let key = connector.sort_key();
-            if previous_connector_key.as_ref() == Some(&key) {
-                continue;
-            }
-            connector_sink.push(&connector)?;
-            previous_connector_key = Some(key);
-        }
-        let (connector_copy_statements, connector_rows) = connector_sink.finish()?;
-
-        let mut copy_statements = node_copy_statements;
-        copy_statements.extend(edge_copy_statements);
-        copy_statements.extend(connector_copy_statements);
-        let (spill_bytes, high_water_bytes) = self.metrics.snapshot();
-        Ok(StagingResult {
-            copy_calls: copy_statements.len(),
-            copy_statements,
-            node_rows,
-            edge_rows,
-            connector_rows,
-            unique_node_count,
-            unique_edge_count,
-            spill_bytes,
-            high_water_bytes,
-            _legacy_staging: self.legacy_staging.take(),
-        })
+        let raw = self.prepare()?;
+        let files = WorkingFiles::new(self.run_workspace.path());
+        let (nodes, endpoints) = nodes::stage(&self, &files, raw)?;
+        let resolved = resolve::resolve(&self, &files, endpoints)?;
+        let (edges, connectors) = edges::stage(&self, &files, resolved)?;
+        let written = connectors::write(&self, connectors)?;
+        Ok(result::assemble(&mut self, nodes, edges, written))
     }
 }
 mod connections;
@@ -171,28 +37,6 @@ mod kind;
 mod node;
 use collapse::merge_staged_rows;
 use groups::{Groups, Outputs};
-fn write_merged_edge(
-    writer: &mut RecordFileWriter<MergedEdge>,
-    endpoints: &mut SortedSpool<EndpointRequest>,
-    table: String,
-    id: String,
-    row: EdgeStagedRow,
-) -> Result<(), NativeError> {
-    endpoints.push(&EndpointRequest {
-        node_id: row.source_id.clone(),
-        relation: table.clone(),
-        edge_id: id.clone(),
-        side: EndpointSide::Source,
-    })?;
-    endpoints.push(&EndpointRequest {
-        node_id: row.target_id.clone(),
-        relation: table.clone(),
-        edge_id: id.clone(),
-        side: EndpointSide::Target,
-    })?;
-    writer.push(&MergedEdge { table, id, row })
-}
-
 #[cfg(test)]
 #[test]
 fn endpoint_resolution_rejects_wrong_side() {
@@ -232,4 +76,12 @@ fn duplicate_node_types_keep_the_first_table() {
     assert!(reader.next().unwrap().is_none());
     drop(reader);
     fs::remove_dir_all(dir).unwrap();
+}
+#[cfg(test)]
+#[test]
+fn intermediate_tables_are_confined_to_the_run_directory() {
+    let root = std::path::Path::new("example-run");
+    let files = WorkingFiles::new(root);
+    assert_eq!(files.merged, root.join("merged-edges.bin"));
+    assert_eq!(files.types, root.join("node-types.bin"));
 }
