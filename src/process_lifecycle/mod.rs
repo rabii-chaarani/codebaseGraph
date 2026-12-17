@@ -67,28 +67,6 @@ struct Control {
 // The owner lifetime pipe is dropped before this guard. Reaping happens on a
 // dedicated thread so Drop remains bounded even when a guardian is stopped.
 struct GuardianChild(Option<Child>);
-impl std::ops::Deref for GuardianChild {
-    type Target = Child;
-    fn deref(&self) -> &Child {
-        self.0.as_ref().expect("guardian exists")
-    }
-}
-impl std::ops::DerefMut for GuardianChild {
-    fn deref_mut(&mut self) -> &mut Child {
-        self.0.as_mut().expect("guardian exists")
-    }
-}
-impl Drop for GuardianChild {
-    fn drop(&mut self) {
-        if let Some(mut child) = self.0.take() {
-            if !matches!(child.try_wait(), Ok(Some(_))) {
-                thread::spawn(move || {
-                    let _ = child.wait();
-                });
-            }
-        }
-    }
-}
 
 /// Minted only by actual owner-private directory creation, retaining its
 /// physical directory through the optional origin binding operation.
@@ -110,122 +88,14 @@ pub(crate) struct PreparedChild {
     descriptor: BuildDescriptorV2,
     outcome: Option<ExitOutcome>,
 }
+
+mod child;
+mod launch;
+mod prepare;
+mod ready;
+mod resolve;
+mod workdir;
 impl PreparedChild {
-    pub fn prepare(mut spec: SpawnSpec) -> Result<Self, String> {
-        // Recovery evidence must survive later process cwd changes. Program and
-        // argument interpretation still uses the caller's inherited cwd/PATH.
-        if spec.workspace.is_relative() || spec.stderr_path.is_relative() {
-            let cwd = std::env::current_dir().map_err(err)?;
-            if spec.workspace.is_relative() {
-                spec.workspace = cwd.join(&spec.workspace);
-            }
-            if spec.stderr_path.is_relative() {
-                spec.stderr_path = cwd.join(&spec.stderr_path);
-            }
-        }
-        let workspace_startup =
-            crate::storage::maintenance::lifecycle::controls::WorkspaceStartupBinding::discover(
-                &spec.workspace,
-            )
-            .map_err(err)?;
-        let _parent_startup = workspace_startup
-            .as_ref()
-            .map(|binding| binding.acquire())
-            .transpose()
-            .map_err(err)?;
-        fs::create_dir_all(&spec.workspace).map_err(err)?;
-        let build_id = random_id()?;
-        let dir = spec.workspace.join(format!(".lifecycle-{build_id}"));
-        let fresh_lifecycle = FreshLifecycleDirectory::create(&dir)?;
-        if let Ok(Some(created)) =
-            crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedDirectory::from_lifecycle(
-                &fresh_lifecycle,
-            )
-        {
-            let _ =
-                crate::storage::maintenance::lifecycle::origin::record_created_workspace_directory(&created);
-        }
-        drop(fresh_lifecycle);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).map_err(err)?;
-        }
-        let lease_path = dir.join("lease");
-        create_bound_private_control(&lease_path)?;
-        let descriptor = BuildDescriptorV2 {
-            version: 2,
-            build_id,
-            lifecycle_dir: dir.clone(),
-            endpoint: String::new(),
-            nonce: random_id()?,
-            worker_pid: 0,
-            guardian_pid: 0,
-            proof: ContainmentProof::Pending,
-        };
-        write_json(
-            &dir.join("launch.json"),
-            &Launch {
-                spec: spec.clone(),
-                descriptor,
-                workspace_startup,
-            },
-        )?;
-        let guardian_executable = match &spec.guardian_executable {
-            Some(executable) => executable.clone(),
-            None => std::env::current_exe().map_err(err)?,
-        };
-        let mut command = Command::new(guardian_executable);
-        command
-            .args(["__codebase_graph_internal", "build-guardian-v2"])
-            .arg(dir.join("launch.json"))
-            .stdin(Stdio::piped())
-            .stdout(match spec.stdout {
-                OutputMode::Pipe => Stdio::piped(),
-                OutputMode::Null => Stdio::null(),
-            })
-            .stderr(Stdio::from(open_private_append(&spec.stderr_path)?));
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            unsafe {
-                command.pre_exec(|| {
-                    if libc::setsid() < 0 {
-                        return Err(std::io::Error::last_os_error());
-                    }
-                    Ok(())
-                });
-            }
-        }
-        let mut guardian = GuardianChild(Some(command.spawn().map_err(err)?));
-        let owner = guardian.stdin.take();
-        let deadline = Instant::now() + Duration::from_secs(15);
-        let descriptor = loop {
-            if let Ok(bytes) = fs::read(dir.join("ready.json")) {
-                break serde_json::from_slice(&bytes).map_err(err)?;
-            }
-            if let Some(status) = guardian.try_wait().map_err(err)? {
-                return Err(format!(
-                    "build guardian failed before READY: {status}; inspect {}",
-                    spec.stderr_path.display()
-                ));
-            }
-            if Instant::now() >= deadline {
-                drop(owner);
-                return Err(format!(
-                    "build guardian READY timed out; retain {}",
-                    dir.display()
-                ));
-            }
-            thread::sleep(TICK);
-        };
-        Ok(Self {
-            guardian,
-            owner,
-            descriptor,
-            outcome: None,
-        })
-    }
     pub fn descriptor(&self) -> &BuildDescriptorV2 {
         &self.descriptor
     }
@@ -561,4 +431,22 @@ fn private_json_stream_writes_exact_encoding() {
     write_private_json_new(&path, &42).unwrap();
     assert_eq!(fs::read(path).unwrap(), b"42");
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn resolve_workspace_keeps_program_relative() {
+    let mut spec = SpawnSpec {
+        program: "app".into(),
+        guardian_executable: None,
+        args: vec![],
+        workspace: "workspace".into(),
+        stderr_path: "err".into(),
+        stdout: OutputMode::Null,
+        parent_rss_pid: None,
+    };
+    resolve::paths(&mut spec).unwrap();
+    assert!(spec.workspace.is_absolute());
+    assert!(spec.stderr_path.is_absolute());
+    assert_eq!(spec.program, Path::new("app"));
 }
