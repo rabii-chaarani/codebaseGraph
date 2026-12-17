@@ -1,5 +1,5 @@
 use super::process::pid_is_alive;
-use super::{config::McpDaemonSpec, identity::hex_digest};
+use super::{identity::hex_digest, McpDaemonSpec};
 use crate::storage::atomic::write_json_atomically;
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};

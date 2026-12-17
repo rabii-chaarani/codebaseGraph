@@ -1,9 +1,9 @@
-use super::config::{McpDaemonOptions, McpDaemonSpec};
 use super::process::become_process_group_owner;
 use super::state::{
     now_unix_ms, open_private_file, record_daemon_failure_message, remove_state_if_owned,
     rotating_control_token, write_private_state, McpDaemonState,
 };
+use super::{McpDaemonOptions, McpDaemonSpec};
 use super::{CONTROL_HEADER, DAEMON_HEALTH_PATH, DAEMON_SHUTDOWN_PATH, DAEMON_TRANSPORT_VERSION};
 use crate::adapters::mcp::dispatcher::{
     serve_http_dispatcher, ControlResponse, DispatcherSnapshot,
