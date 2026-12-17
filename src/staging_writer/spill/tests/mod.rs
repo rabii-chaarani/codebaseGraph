@@ -245,3 +245,8 @@ fn written_bytes_include_the_prefix_for_each_record() {
     accounting::record_written(&metrics, 7);
     assert_eq!(metrics.snapshot(), (15, 0));
 }
+#[test]
+fn spill_buffer_charges_reject_size_overflow() {
+    assert!(buffer::allocation::<TestRecord>(usize::MAX, &1).is_err());
+    assert!(buffer::allocation::<TestRecord>(10, &1).unwrap() > 10 + LENGTH_PREFIX_BYTES);
+}
