@@ -138,76 +138,10 @@ pub(super) fn render_codex_config(
     })
 }
 
-pub(super) fn remove_codex_config(
-    existing: Option<&str>,
-    server_name: &str,
-) -> Result<RemovedNativeConfig, String> {
-    let Some(existing) = existing else {
-        return Ok(RemovedNativeConfig {
-            text: String::new(),
-            action: "unchanged".to_string(),
-            previous: serde_json::Value::Null,
-            payload: json!(""),
-        });
-    };
-    let (text, previous) = remove_toml_block(existing, server_name);
-    Ok(RemovedNativeConfig {
-        text,
-        action: if previous.is_some() {
-            "removed".to_string()
-        } else {
-            "unchanged".to_string()
-        },
-        previous: previous
-            .map(serde_json::Value::String)
-            .unwrap_or(serde_json::Value::Null),
-        payload: json!(existing),
-    })
-}
-
-pub(super) fn rename_codex_registration(
-    existing: &str,
-    source_name: &str,
-    destination_name: &str,
-) -> Result<RenamedNativeConfig, String> {
-    let Some(source_block) = find_toml_block(existing, source_name) else {
-        return Ok(RenamedNativeConfig {
-            text: existing.to_string(),
-            action: "unchanged".to_string(),
-            registration: None,
-        });
-    };
-    let registration = parse_toml_stdio_entry(&source_block)?;
-    if let Some(destination_block) = find_toml_block(existing, destination_name) {
-        if parse_toml_stdio_entry(&destination_block)? != registration {
-            return Err(format!(
-                "refusing to rename MCP server {source_name}: destination {destination_name} has a different command or args"
-            ));
-        }
-        return Ok(RenamedNativeConfig {
-            text: remove_toml_block(existing, source_name).0,
-            action: "deduplicated".to_string(),
-            registration: Some(registration),
-        });
-    }
-    let renamed_block = source_block
-        .replace(
-            &format!("[mcp_servers.{source_name}]"),
-            &format!("[mcp_servers.{destination_name}]"),
-        )
-        .replace(
-            &format!("[mcp_servers.{source_name}.env]"),
-            &format!("[mcp_servers.{destination_name}.env]"),
-        );
-    let without_source = remove_toml_block(existing, source_name).0;
-    let (text, _) = upsert_toml_block(&without_source, destination_name, &renamed_block);
-    Ok(RenamedNativeConfig {
-        text,
-        action: "renamed".to_string(),
-        registration: Some(registration),
-    })
-}
-
+mod remove;
+mod rename;
+pub(super) use remove::*;
+pub(super) use rename::*;
 mod edit;
 mod encode;
 mod entry;
@@ -222,4 +156,13 @@ use entry::toml_stdio_matches;
 fn sections_include_environment() {
     let lines = ["[mcp_servers.a]", "[mcp_servers.a.env]", "[mcp_servers.b]"];
     assert_eq!(section::bounds(&lines, "a"), Some((0, 2)));
+}
+
+#[cfg(test)]
+#[test]
+fn rename_updates_both_headers() {
+    assert_eq!(
+        rename::headers("[mcp_servers.a]\n[mcp_servers.a.env]", "a", "b"),
+        "[mcp_servers.b]\n[mcp_servers.b.env]"
+    );
 }
