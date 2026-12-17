@@ -2,41 +2,19 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
+mod collect;
 pub(super) fn tree_sitter_fields(node: Node<'_>, source_bytes: &[u8]) -> BTreeMap<String, Value> {
     let mut fields = BTreeMap::new();
     let mut field_types = Map::new();
     let mut field_descendant_types = Map::new();
 
-    for field_name in [
-        "name",
-        "module",
-        "path",
-        "function",
-        "type",
-        "return_type",
-        "declarator",
-        "left",
-        "right",
-        "object",
-        "attribute",
-    ] {
-        let Some(child) = node.child_by_field_name(field_name) else {
-            continue;
-        };
-        field_types.insert(field_name.to_string(), json!(child.kind()));
-        field_descendant_types.insert(
-            field_name.to_string(),
-            json!(node_types(child).into_iter().collect::<Vec<_>>()),
-        );
-        if field_name != "declarator" {
-            if let Some(label) = node_text(child, source_bytes).map(|value| clean_label(&value)) {
-                if !label.is_empty() {
-                    fields.insert(field_name.to_string(), json!(label));
-                }
-            }
-        }
-    }
-
+    collect::collect(
+        node,
+        source_bytes,
+        &mut fields,
+        &mut field_types,
+        &mut field_descendant_types,
+    );
     augment_field_metadata(
         node,
         source_bytes,
@@ -56,143 +34,12 @@ pub(super) fn tree_sitter_fields(node: Node<'_>, source_bytes: &[u8]) -> BTreeMa
     fields
 }
 
-pub(super) fn augment_field_metadata(
-    node: Node<'_>,
-    source_bytes: &[u8],
-    fields: &mut BTreeMap<String, Value>,
-    field_types: &mut Map<String, Value>,
-    field_descendant_types: &mut Map<String, Value>,
-) {
-    let node_type = node.kind();
-    if !fields.contains_key("name") {
-        let name = derived_name(node, source_bytes);
-        if !name.is_empty() {
-            fields.insert("name".to_string(), json!(name));
-        }
-    }
-    if matches!(
-        node_type,
-        "use_declaration"
-            | "import_declaration"
-            | "preproc_include"
-            | "use_statement"
-            | "module_field_import"
-    ) {
-        let module = if node_type == "module_field_import" {
-            wat_import_parts(node, source_bytes).0
-        } else {
-            import_module(node, source_bytes)
-        };
-        if !module.is_empty() {
-            fields.insert("module".to_string(), json!(module));
-        }
-    }
-    if node_type == "module_field_import" {
-        let imported_name = wat_import_parts(node, source_bytes).1;
-        if !imported_name.is_empty() {
-            fields.insert(
-                "names".to_string(),
-                json!([{"type": "alias", "name": imported_name}]),
-            );
-        }
-    }
-    if matches!(node_type, "module_field_export" | "export") {
-        let name = direct_named_child_text(node, source_bytes, &["string"]);
-        let name = strip_import_delimiters(&name);
-        if !name.is_empty() {
-            fields.insert("name".to_string(), json!(name));
-        }
-    }
-    if node_type == "plain_instr" {
-        let instruction = direct_named_child_text(node, source_bytes, &["instr_name"]);
-        if matches!(instruction.as_str(), "call" | "return_call") {
-            let function = direct_named_child_text(node, source_bytes, &["identifier", "uinteger"]);
-            if !function.is_empty() {
-                fields.insert("function".to_string(), json!(function));
-            }
-        }
-    }
-    if matches!(node_type, "call_expression" | "subroutine_call")
-        && !fields.contains_key("function")
-    {
-        let function = first_descendant_text(node, source_bytes, &["identifier", "name"]);
-        if !function.is_empty() {
-            fields.insert("function".to_string(), json!(function));
-        }
-    }
-    if node_type == "type_declaration" {
-        let type_child = first_descendant(node, &["type_spec"])
-            .and_then(|type_spec| type_spec.child_by_field_name("type"));
-        if let Some(type_child) = type_child {
-            field_types.insert("type".to_string(), json!(type_child.kind()));
-            field_descendant_types.insert(
-                "type".to_string(),
-                json!(node_types(type_child).into_iter().collect::<Vec<_>>()),
-            );
-        }
-    }
-    if matches!(node_type, "import_statement" | "import_from_statement") {
-        add_python_import_fields(node, source_bytes, fields);
-    }
-    if node_type == "call" {
-        if let Some(function) = node.child_by_field_name("function") {
-            let label = syntax_label(function, source_bytes);
-            if !label.is_empty() {
-                fields.insert("func".to_string(), json!(label));
-            }
-        }
-    }
-    if node_type == "assignment" {
-        if let Some(left) = node.child_by_field_name("left") {
-            let label = syntax_label(left, source_bytes);
-            if !label.is_empty() {
-                fields.insert("target".to_string(), json!(label));
-            }
-        }
-        if let Some(right) = node.child_by_field_name("right") {
-            let label = syntax_label(right, source_bytes);
-            if !label.is_empty() {
-                fields.insert("value".to_string(), json!(label));
-            }
-        }
-    }
-    if node_type == "attribute" {
-        if let Some(object) = node.child_by_field_name("object") {
-            let label = syntax_label(object, source_bytes);
-            if !label.is_empty() {
-                fields.insert("value".to_string(), json!(label));
-            }
-        }
-        if let Some(attribute) = node.child_by_field_name("attribute") {
-            let label = syntax_label(attribute, source_bytes);
-            if !label.is_empty() {
-                fields.insert("attr".to_string(), json!(label));
-            }
-        }
-    }
-    if matches!(
-        node_type,
-        "string" | "integer" | "float" | "true" | "false" | "none"
-    ) {
-        let label = node_text(node, source_bytes)
-            .map(|value| strip_literal_delimiters(&value))
-            .unwrap_or_default();
-        if !label.is_empty() {
-            fields.insert("value".to_string(), json!(label));
-        }
-    }
-    if matches!(node_type, "typed_parameter" | "default_parameter") {
-        if let Some(type_node) = node.child_by_field_name("type") {
-            let label = syntax_label(type_node, source_bytes);
-            if !label.is_empty() {
-                fields.insert("annotation".to_string(), json!(label));
-            }
-        } else if let Some(label) = parameter_annotation_from_text(node, source_bytes) {
-            fields.insert("annotation".to_string(), json!(label));
-        }
-    }
-}
-
+mod calls;
+mod labels;
+mod literals;
+mod metadata;
+mod modules;
+use metadata::augment_field_metadata;
 pub(super) fn add_python_import_fields(
     node: Node<'_>,
     source_bytes: &[u8],
@@ -521,4 +368,25 @@ pub(super) fn parameter_annotation_from_text(
 
 pub(super) fn clean_label(value: &str) -> String {
     value.trim().replace('\n', " ")
+}
+
+#[cfg(test)]
+#[test]
+fn assignment_labels_retain_target_and_value() {
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&tree_sitter_python::LANGUAGE.into())
+        .unwrap();
+    let source = b"left = right";
+    let tree = parser.parse(source, None).unwrap();
+    let assignment = tree
+        .root_node()
+        .named_child(0)
+        .unwrap()
+        .named_child(0)
+        .unwrap();
+    let mut fields = BTreeMap::new();
+    labels::apply(assignment, source, &mut fields);
+    assert_eq!(fields["target"], "left");
+    assert_eq!(fields["value"], "right");
 }
