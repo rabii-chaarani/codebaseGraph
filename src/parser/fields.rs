@@ -1,6 +1,10 @@
+mod annotation;
+use annotation::parameter_annotation_from_text;
+mod types;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
+use types::node_types;
 
 mod collect;
 pub(super) fn tree_sitter_fields(node: Node<'_>, source_bytes: &[u8]) -> BTreeMap<String, Value> {
@@ -51,197 +55,17 @@ use names::derived_name;
 use python::add_python_import_fields;
 use syntax::syntax_label;
 use wat::wat_import_parts;
-pub(super) fn declarator_name(node: Option<Node<'_>>, source_bytes: &[u8]) -> String {
-    let Some(node) = node else {
-        return String::new();
-    };
-    for field_name in ["name", "declarator"] {
-        let Some(child) = node.child_by_field_name(field_name) else {
-            continue;
-        };
-        let label = if field_name == "declarator" {
-            declarator_name(Some(child), source_bytes)
-        } else {
-            node_text(child, source_bytes)
-                .map(|value| clean_label(&value))
-                .unwrap_or_default()
-        };
-        if !label.is_empty() {
-            return label;
-        }
-    }
-    if matches!(
-        node.kind(),
-        "identifier"
-            | "field_identifier"
-            | "type_identifier"
-            | "qualified_identifier"
-            | "namespace_identifier"
-    ) {
-        return node_text(node, source_bytes)
-            .map(|value| clean_label(&value))
-            .unwrap_or_default();
-    }
-    for child in named_children(node) {
-        let label = declarator_name(Some(child), source_bytes);
-        if !label.is_empty() {
-            return label;
-        }
-    }
-    String::new()
-}
 
-pub(super) fn import_module(node: Node<'_>, source_bytes: &[u8]) -> String {
-    match node.kind() {
-        "preproc_include" => node
-            .child_by_field_name("path")
-            .and_then(|path| node_text(path, source_bytes))
-            .map(|value| strip_import_delimiters(&value))
-            .unwrap_or_default(),
-        "use_declaration" => named_children(node)
-            .into_iter()
-            .next()
-            .and_then(|child| node_text(child, source_bytes))
-            .map(|value| clean_label(&value))
-            .unwrap_or_default(),
-        "import_declaration" => {
-            for candidate_type in [
-                "interpreted_string_literal_content",
-                "raw_string_literal_content",
-                "interpreted_string_literal",
-                "raw_string_literal",
-                "string_literal",
-            ] {
-                let label = first_descendant_text(node, source_bytes, &[candidate_type]);
-                if !label.is_empty() {
-                    return strip_import_delimiters(&label);
-                }
-            }
-            String::new()
-        }
-        "use_statement" => first_descendant_text(node, source_bytes, &["module_name", "name"]),
-        _ => String::new(),
-    }
-}
-
-pub(super) fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
-    (0..node.named_child_count())
-        .filter_map(|index| node.named_child(index))
-        .collect()
-}
-
-pub(super) fn named_children_with_indices(node: Node<'_>) -> Vec<(usize, Node<'_>)> {
-    (0..node.child_count())
-        .filter_map(|index| {
-            let child = node.child(index)?;
-            child.is_named().then_some((index, child))
-        })
-        .collect()
-}
-
-pub(super) fn node_types(node: Node<'_>) -> BTreeSet<String> {
-    let mut types = BTreeSet::new();
-    collect_node_types(node, &mut types);
-    types
-}
-
-pub(super) fn collect_node_types(node: Node<'_>, types: &mut BTreeSet<String>) {
-    let kind = node.kind();
-    if !kind.is_empty() {
-        types.insert(kind.to_string());
-    }
-    for child in named_children(node) {
-        collect_node_types(child, types);
-    }
-}
-
-pub(super) fn first_descendant<'a>(node: Node<'a>, node_types: &[&str]) -> Option<Node<'a>> {
-    for child in named_children(node) {
-        if node_types
-            .iter()
-            .any(|node_type| child.kind() == *node_type)
-        {
-            return Some(child);
-        }
-        if let Some(found) = first_descendant(child, node_types) {
-            return Some(found);
-        }
-    }
-    None
-}
-
-pub(super) fn first_descendant_text(
-    node: Node<'_>,
-    source_bytes: &[u8],
-    node_types: &[&str],
-) -> String {
-    first_descendant(node, node_types)
-        .and_then(|descendant| node_text(descendant, source_bytes))
-        .map(|value| clean_label(&value))
-        .unwrap_or_default()
-}
-
-pub(super) fn node_text(node: Node<'_>, source_bytes: &[u8]) -> Option<String> {
-    node.utf8_text(source_bytes)
-        .ok()
-        .map(str::to_string)
-        .filter(|value| !value.is_empty())
-}
-
-pub(super) fn first_field_label(fields: &BTreeMap<String, Value>) -> String {
-    for key in ["name", "id", "module", "path", "function"] {
-        let Some(value) = fields.get(key).and_then(Value::as_str) else {
-            continue;
-        };
-        if !value.is_empty() {
-            return value.to_string();
-        }
-    }
-    String::new()
-}
-
-pub(super) fn strip_import_delimiters(value: &str) -> String {
-    value
-        .trim()
-        .trim_matches('"')
-        .trim_matches('\'')
-        .trim_matches('<')
-        .trim_matches('>')
-        .trim()
-        .to_string()
-}
-
-pub(super) fn strip_literal_delimiters(value: &str) -> String {
-    value
-        .trim()
-        .trim_matches('"')
-        .trim_matches('\'')
-        .to_string()
-}
-
-pub(super) fn parameter_annotation_from_text(
-    node: Node<'_>,
-    source_bytes: &[u8],
-) -> Option<String> {
-    let text = node_text(node, source_bytes)?;
-    let annotation = text
-        .split_once(':')?
-        .1
-        .split_once('=')
-        .map(|(left, _)| left)
-        .unwrap_or_else(|| text.split_once(':').map(|(_, right)| right).unwrap_or(""))
-        .trim();
-    if annotation.is_empty() {
-        None
-    } else {
-        Some(annotation.to_string())
-    }
-}
-
-pub(super) fn clean_label(value: &str) -> String {
-    value.trim().replace('\n', " ")
-}
-
+mod children;
+mod declarator;
+mod imports;
+mod text;
+pub(super) use children::named_children_with_indices;
+use children::{first_descendant, first_descendant_text, named_children};
+use declarator::declarator_name;
+use imports::import_module;
+use text::{clean_label, strip_import_delimiters, strip_literal_delimiters};
+pub(super) use text::{first_field_label, node_text};
 #[cfg(test)]
 #[test]
 fn assignment_labels_retain_target_and_value() {
@@ -272,4 +96,15 @@ fn python_aliases_skip_blanks_and_keep_original_names() {
             json!({"type":"alias","name":"c"})
         ]
     );
+}
+#[cfg(test)]
+#[test]
+fn fallback_labels_skip_empty_and_non_string_fields() {
+    let fields = BTreeMap::from([
+        ("name".into(), json!("")),
+        ("id".into(), json!(123)),
+        ("module".into(), json!("example")),
+        ("path".into(), json!("other")),
+    ]);
+    assert_eq!(text::first_field_label(&fields), "example");
 }
