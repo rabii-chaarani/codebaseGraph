@@ -378,3 +378,11 @@ fn failed_ownership_update_restores_modified_files_and_removes_new_files() {
     assert_eq!(fs::read(config).unwrap(), original);
     assert!(!plan[1].path.exists());
 }
+#[test]
+fn missing_events_report_every_expected_handler() {
+    let reports = verify::events(AgentHookClient::Claude, None);
+    assert_eq!(reports.len(), 4);
+    assert!(reports
+        .iter()
+        .all(|r| r["ok"] == false && r["managed_handler_count"] == 0));
+}
