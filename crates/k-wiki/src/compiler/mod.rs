@@ -326,55 +326,6 @@ struct LinkCapture {
     line: Option<usize>,
 }
 
-fn finalize_directories(
-    bundle_title: &str,
-    concepts: &[Concept],
-    directories: &mut BTreeMap<String, DirectoryDraft>,
-) {
-    let concept_titles = concepts
-        .iter()
-        .map(|concept| (concept.id.as_str(), concept.display_title()))
-        .collect::<BTreeMap<_, _>>();
-
-    for (path, draft) in directories.iter_mut() {
-        if draft.title.is_none() {
-            draft.title = Some(default_directory_title(path, bundle_title));
-        }
-
-        if draft.index_source == IndexSource::Synthetic {
-            draft.body_markdown = synthesize_directory_body(path, draft, &concept_titles);
-        }
-    }
-}
-
-fn build_directory_fragments(
-    directories: &BTreeMap<String, DirectoryDraft>,
-    fragments: &mut BTreeMap<String, BTreeSet<String>>,
-) {
-    for (path, draft) in directories {
-        let parsed = parse_markdown(&draft.body_markdown);
-        fragments.insert(path.clone(), parsed.fragments);
-    }
-}
-
-fn aggregate_logs(
-    bundle: &mut Bundle,
-    logs: &[LogSource],
-    directories: &mut BTreeMap<String, DirectoryDraft>,
-) {
-    for log in logs {
-        let (entries, diagnostics) = parse_log_entries(log);
-        bundle.diagnostics.extend(diagnostics);
-        for entry in entries {
-            for scope in ancestor_directories(&log.scope_path) {
-                if let Some(directory) = directories.get_mut(&scope) {
-                    directory.log_entries.push(entry.clone());
-                }
-            }
-        }
-    }
-}
-
 fn resolve_bundle_links(
     bundle_id: &str,
     bundle: &mut Bundle,
@@ -911,263 +862,33 @@ fn extract_all_hrefs(text: &str) -> Vec<String> {
     hrefs
 }
 
-fn ensure_directory_chain(path: &str, directories: &mut BTreeMap<String, DirectoryDraft>) {
-    for scope in ancestor_directories(path) {
-        directories.entry(scope).or_default();
-    }
-}
-
-fn add_directory_hierarchy(directories: &mut BTreeMap<String, DirectoryDraft>) {
-    let paths = directories.keys().cloned().collect::<Vec<_>>();
-    for path in paths {
-        if path.is_empty() {
-            continue;
-        }
-        let parent = parent_directory_from_directory(&path);
-        if let Some(entry) = directories.get_mut(&parent) {
-            entry.child_directories.insert(path.clone());
-        }
-    }
-}
-
-fn ancestor_directories(path: &str) -> Vec<String> {
-    let mut scopes = Vec::new();
-    let mut current = Some(path.to_string());
-    while let Some(scope) = current.take() {
-        scopes.push(scope.clone());
-        if scope.is_empty() {
-            break;
-        }
-        current = Some(parent_directory_from_directory(&scope));
-    }
-    scopes.reverse();
-    scopes
-}
-
-fn synthesize_directory_body(
-    path: &str,
-    draft: &DirectoryDraft,
-    concept_titles: &BTreeMap<&str, &str>,
-) -> String {
-    let title = draft.title.clone().unwrap_or_default();
-    let mut body = format!("# {title}\n");
-
-    if !draft.child_directories.is_empty() {
-        body.push_str("\n## Directories\n");
-        for child in &draft.child_directories {
-            body.push_str("- `");
-            body.push_str(child);
-            body.push_str("`\n");
-        }
-    }
-
-    if !draft.concept_ids.is_empty() {
-        body.push_str("\n## Concepts\n");
-        for concept_id in &draft.concept_ids {
-            body.push_str("- `");
-            body.push_str(concept_id);
-            body.push('`');
-            if let Some(title) = concept_titles.get(concept_id.as_str()) {
-                if *title != concept_id {
-                    body.push_str(" — ");
-                    body.push_str(title);
-                }
-            }
-            body.push('\n');
-        }
-    }
-
-    if path.is_empty() && draft.child_directories.is_empty() && draft.concept_ids.is_empty() {
-        body.push('\n');
-    }
-
-    body
-}
-
-fn default_directory_title(path: &str, bundle_title: &str) -> String {
-    if path.is_empty() {
-        return bundle_title.to_string();
-    }
-
-    path.split('/')
-        .next_back()
-        .unwrap_or(path)
-        .split(['-', '_'])
-        .filter(|segment| !segment.is_empty())
-        .map(title_case_word)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn title_case_word(word: &str) -> String {
-    let mut chars = word.chars();
-    let Some(first) = chars.next() else {
-        return String::new();
-    };
-    let mut title = first.to_uppercase().collect::<String>();
-    title.push_str(&chars.as_str().to_lowercase());
-    title
-}
-
-fn normalize_source_path(path: &str) -> String {
-    let mut parts = Vec::<String>::new();
-    for part in path.replace('\\', "/").split('/') {
-        if part.is_empty() || part == "." {
-            continue;
-        }
-        parts.push(part.to_string());
-    }
-    parts.join("/")
-}
-
-fn concept_id_from_source_path(path: &str) -> String {
-    path.strip_suffix(".md").unwrap_or(path).to_string()
-}
-
-fn reserved_document_directory(path: &str) -> String {
-    let normalized = normalize_source_path(path);
-    match normalized.rsplit_once('/') {
-        Some((parent, _)) => parent.to_string(),
-        None => String::new(),
-    }
-}
-
-fn parent_directory(path: &str) -> String {
-    match path.rsplit_once('/') {
-        Some((parent, _)) => parent.to_string(),
-        None => String::new(),
-    }
-}
-
-fn parent_directory_from_directory(path: &str) -> String {
-    match path.rsplit_once('/') {
-        Some((parent, _)) => parent.to_string(),
-        None => String::new(),
-    }
-}
-
-fn normalize_link_path(base_directory: &str, raw_path: &str) -> Result<String, ResolvePathError> {
-    let cleaned = raw_path.replace('\\', "/");
-    let absolute = cleaned.starts_with('/');
-    let mut parts = if absolute || base_directory.is_empty() {
-        Vec::<String>::new()
-    } else {
-        base_directory
-            .split('/')
-            .filter(|part| !part.is_empty())
-            .map(ToString::to_string)
-            .collect()
-    };
-
-    for part in cleaned.split('/') {
-        if part.is_empty() || part == "." {
-            continue;
-        }
-        if part == ".." {
-            if parts.pop().is_none() {
-                return Err(ResolvePathError::Traversal);
-            }
-            continue;
-        }
-        parts.push(part.to_string());
-    }
-
-    Ok(parts.join("/"))
-}
-
-fn unique_slug(text: &str, counts: &mut BTreeMap<String, usize>) -> String {
-    let base = slugify_fragment(text);
-    let count = counts.entry(base.clone()).or_insert(0);
-    *count += 1;
-    if *count == 1 {
-        base
-    } else {
-        format!("{base}-{}", count)
-    }
-}
-
-fn slugify_fragment(text: &str) -> String {
-    let mut slug = String::new();
-    let mut last_was_dash = false;
-    for ch in text.chars().flat_map(|ch| ch.to_lowercase()) {
-        if ch.is_alphanumeric() {
-            slug.push(ch);
-            last_was_dash = false;
-        } else if !last_was_dash {
-            slug.push('-');
-            last_was_dash = true;
-        }
-    }
-    slug.trim_matches('-').to_string()
-}
-
-fn line_number(text: &str, offset: usize) -> usize {
-    text[..offset.min(text.len())]
-        .bytes()
-        .filter(|byte| *byte == b'\n')
-        .count()
-        + 1
-}
-
-fn normalize_context(context: &str) -> Option<String> {
-    let collapsed = context.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.is_empty() {
-        None
-    } else {
-        Some(collapsed)
-    }
-}
-
-fn heading_level(level: HeadingLevel) -> u8 {
-    match level {
-        HeadingLevel::H1 => 1,
-        HeadingLevel::H2 => 2,
-        HeadingLevel::H3 => 3,
-        HeadingLevel::H4 => 4,
-        HeadingLevel::H5 => 5,
-        HeadingLevel::H6 => 6,
-    }
-}
-
-fn split_fragment(href: &str) -> (String, Option<&str>) {
-    match href.split_once('#') {
-        Some((path, fragment)) => (path.to_string(), Some(fragment)),
-        None => (href.to_string(), None),
-    }
-}
-
-fn link_scheme(href: &str) -> Option<&str> {
-    for (index, ch) in href.char_indices() {
-        match ch {
-            ':' => return Some(&href[..index]),
-            '/' | '#' | '?' => return None,
-            ch if ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.') => {}
-            _ => return None,
-        }
-    }
-    None
-}
-
-fn is_safe_external_scheme(scheme: &str) -> bool {
-    matches!(
-        scheme.to_ascii_lowercase().as_str(),
-        "http" | "https" | "mailto" | "tel"
-    )
-}
-
-fn is_iso_date(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    bytes.len() == 10
-        && bytes[4] == b'-'
-        && bytes[7] == b'-'
-        && bytes
-            .iter()
-            .enumerate()
-            .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
-}
-
-fn directory_path_from_route(route_id: &str) -> Option<&str> {
-    route_id
-        .split_once(":directory:")
-        .map(|(_, path)| if path == "/" { "" } else { path })
-}
+mod tree;
+use tree::*;
+mod titles;
+use titles::*;
+mod paths;
+use paths::*;
+mod targets;
+use targets::*;
+mod slug;
+use slug::*;
+mod context;
+use context::*;
+mod levels;
+use levels::*;
+mod schemes;
+use schemes::*;
+mod dates;
+use dates::*;
+mod routes;
+use routes::*;
+mod directories;
+use directories::*;
+mod logs;
+use logs::*;
+mod directory_body;
+use directory_body::*;
+mod concept_list;
+use concept_list::*;
+#[cfg(test)]
+mod tests;
