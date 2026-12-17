@@ -242,83 +242,15 @@ pub(super) fn run_isolated_phase(request: &LadybugWritePhaseRequest) -> Result<u
     Ok(high_water_bytes)
 }
 
-fn run_guarded_phase(
-    request: &LadybugWritePhaseRequest,
-    executable: &Path,
-    command: Command,
-    request_path: &Path,
-    stderr_path: &Path,
-    workspace: PathBuf,
-) -> Result<u64, NativeError> {
-    let spec = SpawnSpec {
-        guardian_executable: Some(executable.to_path_buf()),
-        program: PathBuf::from(command.get_program()),
-        args: command.get_args().map(|arg| arg.to_os_string()).collect(),
-        workspace: workspace.clone(),
-        stderr_path: stderr_path.to_path_buf(),
-        stdout: OutputMode::Null,
-        parent_rss_pid: Some(std::process::id()),
-    };
-    let mut child = PreparedChild::prepare(spec).map_err(NativeError::Database)?;
-    if let Err(error) = child.start() {
-        let cleanup = child.terminate("phase-start-failed");
-        if cleanup
-            .as_ref()
-            .is_ok_and(|outcome| outcome.containment_empty)
-        {
-            cleanup_phase_files(request_path, stderr_path);
-            cleanup_phase_workspace(&workspace);
-        }
-        return Err(NativeError::Database(format!(
-            "failed to start guarded Ladybug phase: {error}; cleanup: {cleanup:?}"
-        )));
-    }
-    let outcome = match child.wait() {
-        Ok(outcome) => outcome,
-        Err(error) => {
-            // A supervision failure does not establish emptiness. Explicitly
-            // request teardown, and retain all proof on an unknown result.
-            let cleanup = child.terminate("phase-supervision-failed");
-            if cleanup
-                .as_ref()
-                .is_ok_and(|outcome| outcome.containment_empty)
-            {
-                cleanup_phase_files(request_path, stderr_path);
-                cleanup_phase_workspace(&workspace);
-            }
-            return Err(NativeError::Database(format!(
-                "failed to supervise guarded Ladybug phase: {error}; cleanup: {cleanup:?}"
-            )));
-        }
-    };
-    if !outcome.containment_empty {
-        return Err(NativeError::Database(format!(
-            "{outcome}; retain {} until containment is proven empty",
-            workspace.display()
-        )));
-    }
-    if !outcome.success {
-        let stderr = read_error_tail(stderr_path).unwrap_or_default();
-        cleanup_phase_files(request_path, stderr_path);
-        cleanup_phase_workspace(&workspace);
-        return Err(NativeError::Database(isolated_phase_error(
-            request,
-            &outcome.to_string(),
-            &stderr,
-        )));
-    }
-    cleanup_phase_files(request_path, stderr_path);
-    cleanup_phase_workspace(&workspace);
-    Ok(outcome.high_water_bytes)
+struct Paths<'a> {
+    request: &'a Path,
+    stderr: &'a Path,
+    workspace: &'a Path,
 }
-
-fn cleanup_phase_workspace(workspace: &Path) {
-    // A registered root is disposed only through the bounded local lane.
-    if !workspace.join(".workspace.binding").exists() {
-        let _ = fs::remove_dir_all(workspace);
-    }
-}
-
+mod guarded;
+mod outcome;
+mod teardown;
+use guarded::run_guarded_phase;
 struct PhaseWorkspaceOwner {
     registration: crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration,
     owner: crate::storage::locks::LockedFile,
@@ -511,3 +443,28 @@ fn local_request_path_includes_sequence() {
 }
 
 mod parent;
+
+#[cfg(test)]
+#[test]
+fn bound_workspace_survives_cleanup() {
+    let dir = std::env::temp_dir().join(format!(
+        "cbg-writer-guard-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let workspace = dir.as_path();
+    let marker = workspace.join(".workspace.binding");
+    fs::write(&marker, b"bound").unwrap();
+    Paths {
+        workspace,
+        request: &workspace.join("request"),
+        stderr: &workspace.join("stderr"),
+    }
+    .cleanup();
+    assert!(marker.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
