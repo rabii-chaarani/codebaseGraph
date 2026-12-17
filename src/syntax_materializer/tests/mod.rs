@@ -253,3 +253,15 @@ fn syntax_node(
             .collect(),
     }
 }
+
+#[test]
+fn unresolved_symbol_preserves_source_language() {
+    let mut builder = NativeBuilder::new(BTreeMap::from([
+        ("path".to_string(), "src/lib.rs".to_string()),
+        ("language".to_string(), "rust".to_string()),
+    ]))
+    .unwrap();
+    let symbol = builder.symbol_node("missing");
+    assert_eq!(symbol.metadata["resolution"], "name_placeholder");
+    assert_eq!(symbol.language, "rust");
+}

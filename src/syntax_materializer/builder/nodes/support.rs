@@ -33,6 +33,7 @@ impl NativeBuilder {
             table: "Symbol".to_string(),
             label: label.trim().to_string(),
             kind: "symbol_reference".to_string(),
+            language: self.language.clone(),
             path: self.path.clone(),
             qualified_name: label.trim().to_string(),
             summary: label.trim().to_string(),
