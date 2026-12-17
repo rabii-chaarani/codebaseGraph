@@ -598,3 +598,11 @@ fn verify_checkout_rejects_submodule_metadata_mode() {
         .unwrap_err()
         .contains("not a regular tracked file: crates/xtask/Cargo.toml"));
 }
+
+#[test]
+fn index_records_require_one_unambiguous_path_even_for_embedded_tabs() {
+    use crate::ci::index::single_record;
+    let fields = single_record(b"100644 abc 0\tfile\tname\0", "index", "file\tname").unwrap();
+    assert_eq!(fields.1, "file\tname");
+    assert!(single_record(b"a\tb\0c\td\0", "index", "b").is_err());
+}
