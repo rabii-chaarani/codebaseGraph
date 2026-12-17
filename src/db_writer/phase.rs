@@ -1,3 +1,5 @@
+mod copy;
+mod ddl;
 #[cfg(debug_assertions)]
 mod quoted;
 #[cfg(debug_assertions)]
@@ -361,26 +363,14 @@ fn traced_phase_command(
     Ok(Command::new(executable))
 }
 
-pub(crate) fn execute_phase_file(path: &Path) -> Result<(), String> {
-    process_lifecycle::validate_inherited_containment()?;
-    let file = fs::File::open(path)
-        .map_err(|error| format!("failed to open Ladybug phase request: {error}"))?;
-    let request: LadybugWritePhaseRequest = serde_json::from_reader(BufReader::new(file))
-        .map_err(|error| format!("failed to parse Ladybug phase request: {error}"))?;
-    validate_phase_protocol(request.version)?;
-    let _database_use =
-        crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
-            &request.db_path,
-        )
-        .map_err(|error| error.to_string())?;
-    #[cfg(debug_assertions)]
-    wait_for_test_phase_barrier(path)?;
-    execute_phase(&request).map_err(|error| error.to_string())?;
-    #[cfg(debug_assertions)]
-    record_test_phase_result(&request)?;
-    Ok(())
-}
-
+mod protocol;
+use protocol::validate_phase_protocol;
+mod file;
+pub(crate) use file::execute_phase_file;
+mod execute;
+use execute::execute_phase;
+mod query;
+use query::*;
 #[cfg(debug_assertions)]
 mod copy_source;
 #[cfg(debug_assertions)]
@@ -397,14 +387,6 @@ use copy_source::copy_source_metadata;
 use instance::test_process_instance;
 #[cfg(debug_assertions)]
 use trace::record_test_phase_result;
-fn validate_phase_protocol(version: u64) -> Result<(), String> {
-    if version != PHASE_PROTOCOL_VERSION {
-        return Err(format!(
-            "unsupported Ladybug phase protocol version {version}; expected {PHASE_PROTOCOL_VERSION}; restart the daemon"
-        ));
-    }
-    Ok(())
-}
 
 #[cfg(debug_assertions)]
 mod allocation;
@@ -416,71 +398,6 @@ mod trigger;
 use allocation::allocate_test_phase_memory;
 #[cfg(debug_assertions)]
 use barrier::wait_for_test_phase_barrier;
-fn execute_phase(request: &LadybugWritePhaseRequest) -> Result<(), NativeError> {
-    let database =
-        open_ladybug_database_with_threads(&request.db_path, false, request.max_num_threads)?;
-    let connection = connect_ladybug_database(&database)?;
-    match &request.phase {
-        LadybugWritePhase::Schema {
-            defer_hash_indexes,
-            statements,
-        } => {
-            if *defer_hash_indexes {
-                connection
-                    .query("CALL enable_default_hash_index=false")
-                    .map_err(|error| {
-                        NativeError::Database(format!(
-                            "failed to disable eager primary-key indexes for bulk load: {error}"
-                        ))
-                    })?;
-            }
-            for statement in statements {
-                run_schema_query(&connection, statement)?;
-            }
-            checkpoint(&connection, "schema creation")
-        }
-        LadybugWritePhase::Copy {
-            index,
-            total,
-            statement,
-            runtime_loads,
-        } => {
-            load_runtime_extensions(&connection, runtime_loads)?;
-            connection
-                .query(statement)
-                .map_err(|error| copy_query_failure(*index, *total, statement, error))?;
-            checkpoint(
-                &connection,
-                &format!(
-                    "COPY statement {}/{} ({})",
-                    index + 1,
-                    total,
-                    copy_target(statement)
-                ),
-            )
-        }
-        LadybugWritePhase::Index { table } => {
-            let statement = format!(
-                "CREATE HASH INDEX `pk_{table}_id` IF NOT EXISTS FOR (node:`{table}`) ON (node.id)"
-            );
-            connection.query(&statement).map_err(|error| {
-                NativeError::Database(format!(
-                    "failed to build primary-key index for node table {table}: {error}"
-                ))
-            })?;
-            checkpoint(&connection, &format!("primary-key index for {table}"))
-        }
-        LadybugWritePhase::PostCopy {
-            statement,
-            runtime_loads,
-        } => {
-            load_runtime_extensions(&connection, runtime_loads)?;
-            run_schema_query(&connection, statement)?;
-            checkpoint(&connection, "post-COPY schema creation")
-        }
-    }
-}
-
 #[cfg(test)]
 fn write_phase_request(
     request: &LadybugWritePhaseRequest,
@@ -623,58 +540,6 @@ fn write_phase_request_owned(
     ))
 }
 
-fn load_runtime_extensions(
-    connection: &Connection<'_>,
-    statements: &[String],
-) -> Result<(), NativeError> {
-    for statement in statements {
-        run_schema_query(connection, statement)?;
-    }
-    Ok(())
-}
-
-fn run_schema_query(connection: &Connection<'_>, statement: &str) -> Result<(), NativeError> {
-    connection
-        .query(statement)
-        .map(|_| ())
-        .map_err(|error| NativeError::Database(error.to_string()))
-}
-
-fn copy_query_failure(
-    index: usize,
-    total: usize,
-    statement: &str,
-    error: impl std::fmt::Display,
-) -> NativeError {
-    NativeError::Database(format!(
-        "COPY statement {}/{} ({}) failed: {error}; operation=COPY-query",
-        index.saturating_add(1),
-        total,
-        copy_target(statement)
-    ))
-}
-
-fn checkpoint_failure(after: &str, error: impl std::fmt::Display) -> NativeError {
-    NativeError::Database(format!(
-        "checkpoint after {after} failed: {error}; operation=explicit-CHECKPOINT"
-    ))
-}
-
-fn checkpoint(connection: &Connection<'_>, after: &str) -> Result<(), NativeError> {
-    connection
-        .query("CHECKPOINT")
-        .map_err(|error| checkpoint_failure(after, error))?;
-    Ok(())
-}
-
-fn copy_target(statement: &str) -> &str {
-    statement
-        .trim_start()
-        .strip_prefix("COPY ")
-        .and_then(|copy| copy.split_once(" FROM ").map(|(target, _)| target))
-        .unwrap_or("unknown target")
-}
-
 mod diagnostic;
 mod tail;
 mod utf8;
@@ -724,4 +589,10 @@ fn copy_source_decodes_tab_escape() {
 #[test]
 fn allocation_rejects_oversized_values() {
     assert!(allocation::size("536870913").is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn phase_protocol_rejects_next_version() {
+    assert!(protocol::validate_phase_protocol(PHASE_PROTOCOL_VERSION + 1).is_err());
 }
