@@ -200,95 +200,6 @@ pub struct ProjectionStore {
     runtime: Arc<Mutex<StoreRuntime>>,
 }
 
-impl BundleDependencyIndex {
-    pub fn from_bundle(bundle: &Bundle) -> Self {
-        let concept_sources = bundle
-            .concepts
-            .iter()
-            .map(|concept| {
-                let outgoing_targets = concept
-                    .outbound_links
-                    .iter()
-                    .filter_map(|link| link.normalized_target_id.clone())
-                    .collect::<BTreeSet<_>>();
-
-                (
-                    normalize_relative_path(&concept.source_path),
-                    ConceptDependency {
-                        concept_id: concept.id.clone(),
-                        source_path: normalize_relative_path(&concept.source_path),
-                        search_document: concept.id.clone(),
-                        outgoing_targets,
-                        ancestor_directories: ancestor_directories_for_source(&concept.source_path),
-                    },
-                )
-            })
-            .collect();
-
-        Self { concept_sources }
-    }
-
-    pub fn invalidate_paths<'a>(
-        &self,
-        changed_paths: impl IntoIterator<Item = &'a str>,
-    ) -> BundleInvalidation {
-        let mut invalidation = BundleInvalidation::default();
-
-        for path in changed_paths {
-            let path = normalize_relative_path(path);
-
-            if let Some(concept) = self.concept_sources.get(&path) {
-                invalidation
-                    .concept_pages
-                    .insert(concept.concept_id.clone());
-                invalidation
-                    .search_documents
-                    .insert(concept.search_document.clone());
-
-                for target in &concept.outgoing_targets {
-                    invalidation.backlink_pages.insert(target.clone());
-                    invalidation
-                        .outbound_edges
-                        .insert(OutboundEdgeInvalidation {
-                            source_id: concept.concept_id.clone(),
-                            target_id: target.clone(),
-                        });
-                }
-                continue;
-            }
-
-            if is_named_source(&path, "index.md") {
-                let scope_path = parent_scope_for_source(&path);
-                for ancestor in ancestor_directories(&scope_path) {
-                    invalidation.directory_pages.insert(ancestor);
-                }
-                continue;
-            }
-
-            if is_named_source(&path, "log.md") {
-                invalidation
-                    .history_pages
-                    .insert(parent_scope_for_source(&path));
-                invalidation.aggregate_history = true;
-            }
-        }
-
-        invalidation
-    }
-}
-
-impl BundleInvalidation {
-    pub fn merge(&mut self, other: Self) {
-        self.concept_pages.extend(other.concept_pages);
-        self.search_documents.extend(other.search_documents);
-        self.backlink_pages.extend(other.backlink_pages);
-        self.directory_pages.extend(other.directory_pages);
-        self.history_pages.extend(other.history_pages);
-        self.outbound_edges.extend(other.outbound_edges);
-        self.aggregate_history |= other.aggregate_history;
-    }
-}
-
 impl ProjectionStore {
     pub fn new(repository_root: impl Into<PathBuf>) -> Self {
         Self {
@@ -698,202 +609,6 @@ struct StageWriteContext<'a> {
     diagnostics_hash: String,
 }
 
-impl PreparedBundle {
-    fn from_publication(publication: &BundlePublication) -> Result<Self, ProjectionStoreError> {
-        let mut bundle = publication.bundle.clone();
-        bundle.normalize();
-
-        let projection_bytes = stable_json_bytes(&bundle)?;
-        let content_hash = stable_bundle_hash(
-            &projection_bytes,
-            publication.search_artifact.as_deref(),
-            &publication.dependency_index,
-        )?;
-        let output_hash =
-            stable_output_hash(&projection_bytes, publication.search_artifact.as_deref());
-
-        Ok(Self {
-            bundle_id: bundle.id.clone(),
-            root_path: bundle.root_path.clone(),
-            source_revision: bundle.source_revision.clone(),
-            dependency_index: publication.dependency_index.clone(),
-            projection_bytes,
-            search_bytes: publication.search_artifact.clone(),
-            content_hash,
-            output_hash,
-        })
-    }
-}
-
-fn cache_status(
-    prepared: &[PreparedBundle],
-    current_manifest: Option<&ProjectionManifest>,
-) -> CacheStatus {
-    let Some(current_manifest) = current_manifest else {
-        return CacheStatus::Miss;
-    };
-
-    let reused = prepared
-        .iter()
-        .filter(|bundle| {
-            current_manifest
-                .bundles
-                .get(&bundle.bundle_id)
-                .map(|existing| existing.content_hash == bundle.content_hash)
-                .unwrap_or(false)
-        })
-        .count();
-
-    match reused {
-        0 => CacheStatus::Miss,
-        value if value == prepared.len() => CacheStatus::Hit,
-        _ => CacheStatus::Mixed,
-    }
-}
-
-fn is_full_cache_hit(
-    request: &PublishRequest,
-    current_manifest: Option<&ProjectionManifest>,
-    prepared: &[PreparedBundle],
-    diagnostics_hash: &str,
-) -> bool {
-    let Some(current_manifest) = current_manifest else {
-        return false;
-    };
-
-    current_manifest.okf_version == request.okf_version
-        && current_manifest.source_revision == request.source_revision
-        && current_manifest.diagnostics_hash == diagnostics_hash
-        && prepared.iter().all(|bundle| {
-            current_manifest
-                .bundles
-                .get(&bundle.bundle_id)
-                .map(|existing| existing.content_hash == bundle.content_hash)
-                .unwrap_or(false)
-        })
-}
-
-fn stable_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, ProjectionStoreError> {
-    Ok(serde_json::to_vec_pretty(value)?)
-}
-
-fn stable_bundle_hash(
-    projection_bytes: &[u8],
-    search_bytes: Option<&[u8]>,
-    dependency_index: &BundleDependencyIndex,
-) -> Result<String, ProjectionStoreError> {
-    let mut hasher = Sha256::new();
-    hasher.update(projection_bytes);
-    hasher.update(stable_json_bytes(dependency_index)?);
-    if let Some(search_bytes) = search_bytes {
-        hasher.update(search_bytes);
-    }
-    Ok(hex_bytes(hasher.finalize().as_slice()))
-}
-
-fn stable_output_hash(projection_bytes: &[u8], search_bytes: Option<&[u8]>) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(projection_bytes);
-    if let Some(search_bytes) = search_bytes {
-        hasher.update(search_bytes);
-    }
-    hex_bytes(hasher.finalize().as_slice())
-}
-
-fn hex_digest(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hex_bytes(hasher.finalize().as_slice())
-}
-
-fn hex_bytes(bytes: &[u8]) -> String {
-    let mut output = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        output.push_str(&format!("{byte:02x}"));
-    }
-    output
-}
-
-fn copy_if_needed(from: PathBuf, to: PathBuf) -> Result<(), ProjectionStoreError> {
-    if let Some(parent) = to.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::copy(from, to)?;
-    Ok(())
-}
-
-fn normalize_relative_path(path: &str) -> String {
-    path.replace('\\', "/").trim_start_matches("./").to_string()
-}
-
-fn is_named_source(path: &str, file_name: &str) -> bool {
-    path == file_name || path.ends_with(&format!("/{file_name}"))
-}
-
-fn parent_scope_for_source(path: &str) -> String {
-    let path = Path::new(path);
-    path.parent().map(path_to_scope).unwrap_or_default()
-}
-
-fn ancestor_directories_for_source(path: &str) -> BTreeSet<String> {
-    let parent_scope = parent_scope_for_source(path);
-    ancestor_directories(&parent_scope)
-}
-
-fn ancestor_directories(scope_path: &str) -> BTreeSet<String> {
-    let mut ancestors = BTreeSet::new();
-    ancestors.insert(String::new());
-
-    let trimmed = scope_path.trim_matches('/');
-    if trimmed.is_empty() {
-        return ancestors;
-    }
-
-    let mut current = String::new();
-    for segment in trimmed.split('/') {
-        if !current.is_empty() {
-            current.push('/');
-        }
-        current.push_str(segment);
-        ancestors.insert(current.clone());
-    }
-
-    ancestors
-}
-
-fn path_to_scope(path: &Path) -> String {
-    path.components()
-        .map(|component| component.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-fn read_json_if_exists<T: for<'de> Deserialize<'de>>(
-    path: impl AsRef<Path>,
-) -> Result<Option<T>, ProjectionStoreError> {
-    let path = path.as_ref();
-    if !path.exists() {
-        return Ok(None);
-    }
-
-    let bytes = fs::read(path)?;
-    Ok(Some(serde_json::from_slice(&bytes)?))
-}
-
-fn write_json_atomically<T: Serialize>(
-    path: impl AsRef<Path>,
-    value: &T,
-) -> Result<(), ProjectionStoreError> {
-    let path = path.as_ref();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let temp_path = path.with_extension("tmp");
-    fs::write(&temp_path, stable_json_bytes(value)?)?;
-    fs::rename(temp_path, path)?;
-    Ok(())
-}
-
 pub fn content_hash_for_projection(
     projection: &WikiProjection,
 ) -> Result<String, ProjectionStoreError> {
@@ -901,3 +616,22 @@ pub fn content_hash_for_projection(
     normalized.normalize();
     Ok(hex_digest(&stable_json_bytes(&normalized)?))
 }
+mod ancestors;
+mod dependencies;
+mod invalidation;
+use ancestors::*;
+mod scope;
+use scope::*;
+mod hash;
+use hash::*;
+mod cache;
+mod preparation;
+use cache::*;
+mod reuse;
+use reuse::*;
+mod file;
+use file::*;
+mod atomic;
+use atomic::*;
+#[cfg(test)]
+mod tests;
