@@ -1,16 +1,8 @@
 use super::{assignment, fields, TomlTarget};
+use crate::ci::generated::checked_text;
 
 pub(super) fn read(bytes: &[u8], target: TomlTarget) -> Result<fields::Fields, ()> {
-    let text = std::str::from_utf8(bytes).map_err(|_| ())?;
-    if text
-        .as_bytes()
-        .windows(3)
-        .any(|window| window == [39, 39, 39])
-        || text.contains("\"\"\"")
-        || text.contains('\r')
-    {
-        return Err(());
-    }
+    let text = checked_text(bytes)?;
     let mut fields = fields::Fields::default();
     let mut offset = 0;
     for raw in text.split_inclusive('\n') {

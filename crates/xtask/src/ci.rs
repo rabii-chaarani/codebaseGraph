@@ -1,5 +1,8 @@
+mod generated;
+mod lock;
+use lock::{recognize_candidate_lock, recognize_lock};
 mod toml;
-use toml::{assignment, parse_quoted, parse_table, recognize_toml, TomlTarget};
+use toml::{recognize_toml, TomlTarget};
 mod manifest;
 mod transition;
 use manifest::recognize_manifest;
@@ -17,7 +20,7 @@ mod version;
 pub(crate) use changelog::release_notes;
 use version::parse_version;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 const METADATA_PATHS: [&str; 6] = [
@@ -52,16 +55,6 @@ pub(super) struct ReleaseCandidate {
 struct Span {
     start: usize,
     end: usize,
-}
-
-#[derive(Default)]
-struct LockPackage {
-    name: Option<String>,
-    version: Option<(String, Span)>,
-    source_seen: bool,
-    checksum_seen: bool,
-    duplicate_key: bool,
-    keys_seen: BTreeSet<String>,
 }
 
 fn is_full_sha(value: &str) -> bool {
@@ -462,132 +455,6 @@ fn symlink_target_bytes(path: &Path) -> Result<Vec<u8>, ()> {
         let _ = path;
         Err(())
     }
-}
-
-fn recognize_lock(bytes: &[u8]) -> Result<Vec<(String, Span)>, ()> {
-    let packages = parse_lock_packages(bytes)?;
-    let mut spans = Vec::new();
-    for name in ["codebase-graph", "k-wiki", "xtask"] {
-        let matched: Vec<&LockPackage> = packages
-            .iter()
-            .filter(|package| package.name.as_deref() == Some(name) && !package.source_seen)
-            .collect();
-        if matched.len() != 1 {
-            return Err(());
-        }
-        spans.push(matched[0].version.clone().ok_or(())?);
-    }
-    Ok(spans)
-}
-
-fn recognize_candidate_lock(bytes: &[u8]) -> Result<Vec<String>, ()> {
-    let packages = parse_lock_packages(bytes)?;
-    let mut versions = Vec::new();
-    for name in ["codebase-graph", "k-wiki", "xtask"] {
-        let matched: Vec<&LockPackage> = packages
-            .iter()
-            .filter(|package| package.name.as_deref() == Some(name))
-            .collect();
-        if matched.len() != 1
-            || matched[0].source_seen
-            || matched[0].checksum_seen
-            || matched[0].duplicate_key
-        {
-            return Err(());
-        }
-        versions.push(matched[0].version.as_ref().ok_or(())?.0.clone());
-    }
-    Ok(versions)
-}
-
-fn parse_lock_packages(bytes: &[u8]) -> Result<Vec<LockPackage>, ()> {
-    let text = std::str::from_utf8(bytes).map_err(|_| ())?;
-    if text
-        .as_bytes()
-        .windows(3)
-        .any(|window| window == [39, 39, 39])
-        || text.contains("\"\"\"")
-        || text.contains('\r')
-    {
-        return Err(());
-    }
-    let mut packages = Vec::new();
-    let mut current: Option<LockPackage> = None;
-    let mut offset = 0;
-    for raw_line in text.split_inclusive('\n') {
-        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
-        let trimmed = line.trim();
-        if trimmed == "[[package]]" {
-            if let Some(package) = current.take() {
-                packages.push(package);
-            }
-            current = Some(LockPackage::default());
-            offset += raw_line.len();
-            continue;
-        }
-        if trimmed.starts_with('[') {
-            if parse_table(trimmed).is_none() {
-                return Err(());
-            }
-            if let Some(package) = current.take() {
-                packages.push(package);
-            }
-            offset += raw_line.len();
-            continue;
-        }
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            offset += raw_line.len();
-            continue;
-        }
-        if let Some(package) = current.as_mut() {
-            if let Some((key, value, value_offset)) = assignment(line, offset) {
-                if !package.keys_seen.insert(key.to_string()) {
-                    package.duplicate_key = true;
-                }
-                match key {
-                    "name" => {
-                        if package.name.is_some() {
-                            return Err(());
-                        }
-                        package.name = Some(parse_plain(value)?);
-                    }
-                    "version" => {
-                        if package.version.is_some() {
-                            return Err(());
-                        }
-                        package.version = Some(parse_quoted(value, value_offset)?);
-                    }
-                    "source" => {
-                        if package.source_seen {
-                            return Err(());
-                        }
-                        package.source_seen = true;
-                    }
-                    "checksum" => package.checksum_seen = true,
-                    _ => {}
-                }
-            }
-        }
-        offset += raw_line.len();
-    }
-    if let Some(package) = current {
-        packages.push(package);
-    }
-    Ok(packages)
-}
-
-fn parse_plain(value: &str) -> Result<String, ()> {
-    if value.contains('#') {
-        return Err(());
-    }
-    let inner = value
-        .strip_prefix('"')
-        .and_then(|value| value.strip_suffix('"'))
-        .ok_or(())?;
-    if inner.is_empty() || inner.contains(['\\', '"']) {
-        return Err(());
-    }
-    Ok(inner.to_string())
 }
 
 #[cfg(test)]
