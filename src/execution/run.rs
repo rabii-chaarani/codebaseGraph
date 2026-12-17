@@ -52,127 +52,13 @@ pub fn execute_materialization_pipeline(
     result
 }
 
-fn execute_scanned_materialization(
-    scan: scan::SourceScan,
-    mut phase_timings: BTreeMap<String, f64>,
-) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
-    let request = &scan.input;
-    // A write invocation always assembles a complete candidate generation. Even a
-    // source no-op must validate/reuse every artifact,
-    // and produce a self-contained database that can be published atomically.
-    fs::create_dir_all(&request.staging_dir)?;
-    let artifact_store = ArtifactStore::new(request.resolved_artifact_root());
-    let spill_chunk_bytes = limits::spill_bytes(request.spill_chunk_mib)?;
-    let mut staging_accumulator = staging_writer::StagingAccumulator::with_limits(
-        &request.staging_dir,
-        spill_chunk_bytes,
-        spill_chunk_bytes,
-    )?;
-    let materialization_paths = scan.supported.keys().cloned().collect::<Vec<_>>();
-    let materialization_total = materialization_paths.len();
-
-    let mut staging_seconds = 0.0;
-    let mut progress_events = progress::Progress::default();
-    let planned::Planned {
-        diagnostics: parse_diagnostics,
-        parse_seconds,
-        graph_build_seconds,
-        entries: planned_entries,
-        mut transient,
-        parsed: parsed_paths,
-        reused: artifacts_reused,
-        rebuilt: artifacts_rebuilt,
-        high_water,
-    } = collect::plan(
-        &scan,
-        &materialization_paths,
-        &artifact_store,
-        &mut progress_events,
-    )?;
-    phase_timings.insert("parse_seconds".to_string(), parse_seconds);
-    phase_timings.insert("graph_build_seconds".to_string(), graph_build_seconds);
-    let scan::SourceScan {
-        input: request,
-        profiles,
-        snapshots,
-        supported,
-        mut diagnostics,
-        diff,
-    } = scan;
-    diagnostics.extend(parse_diagnostics);
-    let mut materialized_entries = BTreeMap::new();
-    let mut rebuilt_entries = BTreeMap::new();
-    for (index, path) in materialization_paths.iter().enumerate() {
-        let transient = transient[index].take();
-        let partition = if let Some(transient) = transient.as_ref() {
-            let snapshot = &supported[path];
-            transient.load(&ArtifactExpectations {
-                path,
-                content_hash: &snapshot.content_hash,
-                language: snapshot.language.as_deref().unwrap_or_default(),
-            })?
-        } else {
-            load_planned_partition(&supported, path, &planned_entries, &artifact_store)?
-        };
-        let compact_entry = partition.entry.clone().compact();
-        materialized_entries.insert(path.clone(), compact_entry.clone());
-        if parsed_paths.contains(path) {
-            rebuilt_entries.insert(path.clone(), compact_entry);
-        }
-        let staging_started = Instant::now();
-        staging_accumulator.add_partition(&partition);
-        drop(transient);
-        staging_seconds += elapsed_seconds(staging_started);
-        if request.progress {
-            progress_events.report(
-                "staged",
-                index,
-                materialization_total,
-                &partition.entry.path,
-            );
-        }
-    }
-
-    let staging_started = Instant::now();
-    let staging = staging_accumulator.finish()?;
-    staging_seconds += elapsed_seconds(staging_started);
-    phase_timings.insert("staging_seconds".to_string(), staging_seconds);
-
-    let graph_summary = GraphSummary {
-        node_count: staging.unique_node_count,
-        edge_count: staging.unique_edge_count,
-    };
-    let graph_build_digest = request.graph_build_compatibility_digest()?;
-    // The scan's supported-source index and planner maps are no longer needed.
-    // Release them before entering native database loading; only compact result
-    // data and the small COPY statement list cross that phase boundary.
-    drop(supported);
-    drop(profiles);
-    drop(materialization_paths);
-    drop(planned_entries);
-    drop(parsed_paths);
-    drop(artifact_store);
-
-    let metrics = output::write(&request, &staging, spill_chunk_bytes, &mut phase_timings)?;
-    let mut response = NativeSyntaxMaterializationResponse::from_parts(
-        snapshots,
-        diff,
-        diagnostics,
-        rebuilt_entries,
-        materialized_entries,
-        graph_summary,
-        staging,
-        phase_timings,
-    );
-    response.progress_events = progress_events.0.into_values().collect();
-    response.artifacts_reused = artifacts_reused;
-    response.artifacts_rebuilt = artifacts_rebuilt;
-    response.graph_build_digest = Some(graph_build_digest);
-
-    summary::apply(&mut response, metrics, high_water);
-    Ok(response)
-}
-
+mod entry;
+mod reload;
+mod response;
+mod scanned;
+mod stage;
+mod staged;
+use scanned::execute_scanned_materialization;
 mod load;
 use load::load_planned_partition;
 #[cfg(test)]
@@ -190,43 +76,3 @@ fn unique_manifest_ids(
 mod limits;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-#[test]
-fn spill_chunk_conversion_checks_platform_overflow() {
-    assert_eq!(limits::spill_bytes(1).unwrap(), 1024 * 1024);
-    assert!(limits::spill_bytes(u64::MAX).is_err());
-}
-#[cfg(test)]
-#[test]
-fn planned_key_reports_missing_manifest_path() {
-    assert!(load::planned_key(&BTreeMap::new(), "lost.py")
-        .unwrap_err()
-        .to_string()
-        .contains("lost.py"));
-}
-#[cfg(test)]
-#[test]
-fn write_metrics_are_empty_until_database_loading() {
-    let m = metrics::Metrics::default();
-    assert!(m.backend.is_none());
-    assert!(m.search.is_none());
-    assert_eq!((m.spill, m.database), (0, 0));
-}
-#[cfg(test)]
-#[test]
-fn progress_keeps_only_the_last_frame_for_each_phase() {
-    let mut progress = progress::Progress::default();
-    progress.report("parsed", 0, 2, "a");
-    progress.report("parsed", 1, 2, "b");
-    progress.report("staged", 0, 2, "a");
-    assert_eq!(progress.0.len(), 2);
-    assert_eq!(progress.0["parsed"].current, 2);
-    assert_eq!(progress.0["parsed"].path.as_deref(), Some("b"));
-}
-#[cfg(test)]
-#[test]
-fn transient_slots_are_reserved_empty_for_every_path() {
-    let slots = collect::slots(3).unwrap();
-    assert_eq!(slots.len(), 3);
-    assert!(slots.iter().all(Option::is_none));
-}
