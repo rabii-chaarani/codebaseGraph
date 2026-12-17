@@ -144,125 +144,6 @@ impl CoordinatorClient {
         }
     }
 
-    fn refresh_route(&self) -> Result<(), String> {
-        self.refresh_route_with_context(ExecutionContext::default())
-            .map_err(|error| error.message)
-    }
-
-    fn refresh_route_with_context(&self, context: ExecutionContext) -> Result<(), ApiError> {
-        let election_deadline = context.deadline.map_or_else(
-            || Instant::now() + ELECTION_TIMEOUT,
-            |deadline| deadline.min(Instant::now() + ELECTION_TIMEOUT),
-        );
-        loop {
-            context.remaining()?;
-            if let Some(layout) = &self.inner.control.managed_initialization {
-                // Only the actual mutating acquisition may create this root.
-                // Existing roots are never enrolled by observation or emptiness.
-                crate::storage::maintenance::lifecycle::ownership::initialize_fresh_managed_domain(
-                    layout,
-                )
-                .map_err(|error| {
-                    ApiError::new("coordinator_unavailable", error.to_string()).retryable(true)
-                })?;
-            }
-            if let Some(layout) = &self.inner.control.direct_initialization {
-                crate::storage::maintenance::lifecycle::ownership::initialize_fresh_direct_domain(
-                    layout,
-                )
-                .map_err(|error| {
-                    ApiError::new("coordinator_unavailable", error.to_string()).retryable(true)
-                })?;
-            }
-            if let Some(lease) = try_open_locked(&self.inner.control.lock, LockMode::Exclusive)
-                .map_err(|error| {
-                    ApiError::new("coordinator_unavailable", error.to_string()).retryable(true)
-                })?
-            {
-                let (state, owner) = start_owner(
-                    self.inner.control.clone(),
-                    lease,
-                    self.inner.api_config.clone(),
-                )
-                .map_err(|error| ApiError::new("coordinator_unavailable", error).retryable(true))?;
-                context.remaining()?;
-                let old_owner = {
-                    let mut route = self.lock_route(context)?;
-                    route.state = Some(state);
-                    route.owner.replace(Arc::new(owner))
-                };
-                drop(old_owner);
-                return Ok(());
-            }
-            if let Ok(state) = read_coordinator_state(&self.inner.control.state) {
-                if ping_state_with_context(&state, context).is_ok() {
-                    let mut route = self.lock_route(context)?;
-                    let same_endpoint = route
-                        .state
-                        .as_ref()
-                        .is_some_and(|current| current.endpoint == state.endpoint);
-                    let old_owner = if same_endpoint {
-                        None
-                    } else {
-                        route.owner.take()
-                    };
-                    route.state = Some(state);
-                    drop(route);
-                    drop(old_owner);
-                    return Ok(());
-                }
-            }
-            if Instant::now() >= election_deadline {
-                if context.deadline.is_some() && Instant::now() >= context.deadline.unwrap() {
-                    return Err(ExecutionContext::expired_error());
-                }
-                return Err(ApiError::new(
-                    "coordinator_unavailable",
-                    format!(
-                        "timed out waiting for repository coordinator at {}",
-                        self.inner.control.state.display()
-                    ),
-                )
-                .retryable(true));
-            }
-            thread::sleep(
-                COORDINATOR_POLL_INTERVAL
-                    .min(election_deadline.saturating_duration_since(Instant::now())),
-            );
-        }
-    }
-
-    fn lock_route(
-        &self,
-        context: ExecutionContext,
-    ) -> Result<MutexGuard<'_, CoordinatorRoute>, ApiError> {
-        if context.deadline.is_none() {
-            return self.inner.route.lock().map_err(|_| {
-                ApiError::new(
-                    "coordinator_unavailable",
-                    "coordinator route lock is poisoned",
-                )
-                .retryable(true)
-            });
-        }
-        loop {
-            context.remaining()?;
-            match self.inner.route.try_lock() {
-                Ok(route) => return Ok(route),
-                Err(std::sync::TryLockError::Poisoned(error)) => {
-                    return Err(ApiError::new(
-                        "coordinator_unavailable",
-                        format!("coordinator route lock is poisoned: {error}"),
-                    )
-                    .retryable(true));
-                }
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    thread::sleep(COORDINATOR_POLL_INTERVAL);
-                }
-            }
-        }
-    }
-
     fn send_command(
         &self,
         command: &CoordinatorCommand,
@@ -458,4 +339,18 @@ pub(super) fn monitor_route_with_probe<P: FnMut(MonitorPhase)>(
             return;
         }
     }
+}
+mod budget;
+mod election;
+mod follower;
+mod initialization;
+mod leader;
+mod route;
+#[cfg(test)]
+#[test]
+fn expired_election_reports_the_caller_deadline() {
+    let now = Instant::now();
+    let context = ExecutionContext::with_timeout(now, std::time::Duration::ZERO);
+    let error = budget::timeout(context, std::path::Path::new("route"));
+    assert_eq!(error.code, ExecutionContext::expired_error().code);
 }
