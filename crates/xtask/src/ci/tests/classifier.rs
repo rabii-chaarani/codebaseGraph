@@ -209,3 +209,10 @@ fn candidate_input_normalizes_crlf_without_removing_bare_cr() {
         b"a\nb\rc\r\nd\r"
     );
 }
+
+#[test]
+fn masking_rejects_overlapping_ranges_even_when_files_match() {
+    use crate::ci::{transition::masked_equal, Span};
+    let spans = [Span { start: 0, end: 3 }, Span { start: 2, end: 4 }];
+    assert!(!masked_equal(b"1234", &spans, b"1234", &spans));
+}

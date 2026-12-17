@@ -1,3 +1,7 @@
+mod manifest;
+mod transition;
+use manifest::recognize_manifest;
+use transition::classify_metadata_diff;
 mod diff;
 use diff::acquire_and_classify;
 mod git;
@@ -8,7 +12,6 @@ mod candidate;
 pub(crate) use candidate::{validate_release_candidate, validate_release_tag};
 mod changelog;
 mod version;
-use changelog::changelog_transition;
 pub(crate) use changelog::release_notes;
 use version::parse_version;
 
@@ -457,175 +460,6 @@ fn symlink_target_bytes(path: &Path) -> Result<Vec<u8>, ()> {
         let _ = path;
         Err(())
     }
-}
-
-fn classify_metadata_diff(
-    base: &BTreeMap<String, Vec<u8>>,
-    head: &BTreeMap<String, Vec<u8>>,
-) -> MetadataDecision {
-    if base.len() != 6
-        || head.len() != 6
-        || METADATA_PATHS
-            .iter()
-            .any(|path| !base.contains_key(*path) || !head.contains_key(*path))
-    {
-        return MetadataDecision::Full {
-            reason_code: "changed-path-set",
-        };
-    }
-    let mut versions = Vec::new();
-    for (path, target, expected_name) in [
-        ("Cargo.toml", TomlTarget::Package, "codebase-graph"),
-        ("crates/k-wiki/Cargo.toml", TomlTarget::Wiki, "k-wiki"),
-        ("crates/xtask/Cargo.toml", TomlTarget::Package, "xtask"),
-    ] {
-        let old = recognize_toml(&base[path], target, expected_name);
-        let new = recognize_toml(&head[path], target, expected_name);
-        let (Ok(old), Ok(new)) = (old, new) else {
-            return MetadataDecision::Full {
-                reason_code: "metadata-not-eligible",
-            };
-        };
-        let old_spans: Vec<Span> = old.iter().map(|item| item.1).collect();
-        let new_spans: Vec<Span> = new.iter().map(|item| item.1).collect();
-        let equal = masked_equal(&base[path], &old_spans, &head[path], &new_spans);
-        if old.len() != new.len() || !equal {
-            return MetadataDecision::Full {
-                reason_code: "metadata-not-eligible",
-            };
-        }
-        versions.extend(old.into_iter().zip(new).map(|(old, new)| (old.0, new.0)));
-    }
-    let old_manifest = recognize_manifest(&base[".release-please-manifest.json"]);
-    let new_manifest = recognize_manifest(&head[".release-please-manifest.json"]);
-    let (Ok(old_manifest), Ok(new_manifest)) = (old_manifest, new_manifest) else {
-        return MetadataDecision::Full {
-            reason_code: "metadata-not-eligible",
-        };
-    };
-    if !masked_equal(
-        &base[".release-please-manifest.json"],
-        &[old_manifest.1],
-        &head[".release-please-manifest.json"],
-        &[new_manifest.1],
-    ) {
-        return MetadataDecision::Full {
-            reason_code: "metadata-not-eligible",
-        };
-    }
-    versions.push((old_manifest.0, new_manifest.0));
-    let old_lock = recognize_lock(&base["Cargo.lock"]);
-    let new_lock = recognize_lock(&head["Cargo.lock"]);
-    let (Ok(old_lock), Ok(new_lock)) = (old_lock, new_lock) else {
-        return MetadataDecision::Full {
-            reason_code: "metadata-not-eligible",
-        };
-    };
-    let old_spans: Vec<Span> = old_lock.iter().map(|item| item.1).collect();
-    let new_spans: Vec<Span> = new_lock.iter().map(|item| item.1).collect();
-    if !masked_equal(
-        &base["Cargo.lock"],
-        &old_spans,
-        &head["Cargo.lock"],
-        &new_spans,
-    ) {
-        return MetadataDecision::Full {
-            reason_code: "metadata-not-eligible",
-        };
-    }
-    versions.extend(
-        old_lock
-            .into_iter()
-            .zip(new_lock)
-            .map(|(old, new)| (old.0, new.0)),
-    );
-    let Some((old_version, new_version)) = versions.first() else {
-        return MetadataDecision::Full {
-            reason_code: "metadata-not-eligible",
-        };
-    };
-    if versions
-        .iter()
-        .any(|(old, new)| old != old_version || new != new_version)
-    {
-        return MetadataDecision::Full {
-            reason_code: "version-mismatch",
-        };
-    }
-    let (Some(old_parts), Some(new_parts)) =
-        (parse_version(old_version), parse_version(new_version))
-    else {
-        return MetadataDecision::Full {
-            reason_code: "version-transition-invalid",
-        };
-    };
-    if new_parts <= old_parts {
-        return MetadataDecision::Full {
-            reason_code: "version-transition-invalid",
-        };
-    }
-    match changelog_transition(
-        &base["CHANGELOG.md"],
-        &head["CHANGELOG.md"],
-        old_version,
-        new_version,
-    ) {
-        Ok(()) => MetadataDecision::Eligible {
-            old_version: old_version.clone(),
-            new_version: new_version.clone(),
-        },
-        Err(()) => MetadataDecision::Full {
-            reason_code: "metadata-not-eligible",
-        },
-    }
-}
-
-fn masked_equal(old: &[u8], old_spans: &[Span], new: &[u8], new_spans: &[Span]) -> bool {
-    if old_spans.len() != new_spans.len() {
-        return false;
-    }
-    fn masked(bytes: &[u8], spans: &[Span]) -> Option<Vec<u8>> {
-        let mut spans = spans.to_vec();
-        spans.sort_by_key(|span| span.start);
-        let mut out = Vec::new();
-        let mut cursor = 0;
-        for span in spans {
-            if span.start < cursor || span.end < span.start || span.end > bytes.len() {
-                return None;
-            }
-            out.extend_from_slice(&bytes[cursor..span.start]);
-            out.extend_from_slice(b"<VERSION>");
-            cursor = span.end;
-        }
-        out.extend_from_slice(&bytes[cursor..]);
-        Some(out)
-    }
-    masked(old, old_spans).is_some_and(|old| masked(new, new_spans).is_some_and(|new| old == new))
-}
-
-fn recognize_manifest(bytes: &[u8]) -> Result<(String, Span), ()> {
-    let text = std::str::from_utf8(bytes).map_err(|_| ())?;
-    let prefix = "{\n  \".\": \"";
-    let suffix = "\"\n}\n";
-    let value = text
-        .strip_prefix(prefix)
-        .and_then(|rest| rest.strip_suffix(suffix))
-        .ok_or(())?;
-    if value.is_empty() || value.contains(['\\', '"']) {
-        return Err(());
-    }
-    let parsed: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| ())?;
-    let object = parsed.as_object().ok_or(())?;
-    if object.len() != 1 || object.get(".").and_then(serde_json::Value::as_str) != Some(value) {
-        return Err(());
-    }
-    Ok((
-        value.to_string(),
-        Span {
-            start: prefix.len(),
-            end: prefix.len() + value.len(),
-        },
-    ))
 }
 
 #[derive(Clone, Copy)]
