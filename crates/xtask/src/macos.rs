@@ -21,106 +21,9 @@ pub const PAYLOAD_FILES: [&str; 3] = [
     "openssl-3.6.2-LICENSE.txt",
 ];
 
-/// Fetch, verify, and build the approved OpenSSL release into a fresh private root.
-pub fn prepare_openssl(root: &Path) -> Result<PathBuf, String> {
-    ensure_fresh_root(root)?;
-    let archive = root.join("openssl-3.6.2.tar.gz");
-    let mut download = Command::new("curl");
-    download.args([
-        "--fail",
-        "--location",
-        "--silent",
-        "--show-error",
-        "--output",
-    ]);
-    download.arg(&archive).arg(OPENSSL_SOURCE_URL);
-    run(&mut download, "OpenSSL source download")?;
-
-    let actual_sha = super::sha256_file(&archive)
-        .map_err(|error| format!("failed to hash downloaded OpenSSL source: {error}"))?;
-    if actual_sha != OPENSSL_SHA256 {
-        return Err(format!(
-            "OpenSSL {OPENSSL_VERSION} source SHA-256 mismatch: expected {OPENSSL_SHA256}, got {actual_sha}"
-        ));
-    }
-
-    let source = root.join("source");
-    extract_verified_source(&archive, root, &source)?;
-    let license = source.join("LICENSE.txt");
-    let license_metadata = fs::symlink_metadata(&license)
-        .map_err(|error| format!("verified OpenSSL source has no LICENSE.txt: {error}"))?;
-    if !license_metadata.file_type().is_file() || license_metadata.len() == 0 {
-        return Err("verified OpenSSL LICENSE.txt is missing or is not a regular file".into());
-    }
-    super::copy_file(&license, root.join("LICENSE.txt"))
-        .map_err(|error| format!("failed to copy verified OpenSSL license: {error}"))?;
-
-    let library_dir = root.join("build");
-    let openssl_dir = root.join("openssl-config");
-    let mut configure = Command::new("perl");
-    configure.current_dir(&source).arg("Configure").args([
-        "darwin64-arm64-cc",
-        "shared",
-        "no-tests",
-        "no-apps",
-        "no-module",
-    ]);
-    configure
-        .arg(format!("--prefix={}", library_dir.display()))
-        .arg(format!("--libdir={}", library_dir.display()))
-        .arg(format!("--openssldir={}", openssl_dir.display()));
-    clean_openssl_build_environment(&mut configure);
-    configure
-        .env("CC", "clang")
-        .env("MACOSX_DEPLOYMENT_TARGET", DEPLOYMENT_TARGET);
-    run(&mut configure, "OpenSSL arm64 configuration")?;
-
-    let jobs = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(1);
-    let mut build = Command::new("make");
-    build
-        .current_dir(&source)
-        .arg(format!("-j{jobs}"))
-        .arg("install_sw");
-    clean_openssl_build_environment(&mut build);
-    build.env("MACOSX_DEPLOYMENT_TARGET", DEPLOYMENT_TARGET);
-    run(&mut build, "OpenSSL shared-library build and install")?;
-
-    for name in [SSL_SOURCE_NAME, CRYPTO_SOURCE_NAME] {
-        let path = library_dir.join(name);
-        let metadata = fs::symlink_metadata(&path).map_err(|error| {
-            format!("OpenSSL build did not produce {}: {error}", path.display())
-        })?;
-        if !metadata.file_type().is_file() || metadata.len() == 0 {
-            return Err(format!(
-                "OpenSSL build output is not a regular library: {}",
-                path.display()
-            ));
-        }
-    }
-    for (link, target) in [
-        ("libssl.dylib", SSL_SOURCE_NAME),
-        ("libcrypto.dylib", CRYPTO_SOURCE_NAME),
-    ] {
-        let path = library_dir.join(link);
-        let metadata = fs::symlink_metadata(&path).map_err(|error| {
-            format!(
-                "OpenSSL build did not produce linker symlink {}: {error}",
-                path.display()
-            )
-        })?;
-        if !metadata.file_type().is_symlink()
-            || fs::read_link(&path).map_err(|error| error.to_string())? != Path::new(target)
-        {
-            return Err(format!(
-                "OpenSSL linker symlink is invalid: {}",
-                path.display()
-            ));
-        }
-    }
-    Ok(library_dir)
-}
+mod load_commands;
+mod source;
+pub use source::prepare_openssl;
 
 /// Copy and relocate the two OpenSSL dylibs beside the already-staged binaries.
 pub fn stage_runtime(library_dir: &Path, package: &Path) -> Result<(), String> {
@@ -464,44 +367,6 @@ fn run(command: &mut Command, description: &str) -> Result<(), String> {
     }
 }
 
-fn ensure_fresh_root(root: &Path) -> Result<(), String> {
-    match fs::symlink_metadata(root) {
-        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
-            return Err(format!(
-                "OpenSSL staging root is not a real directory: {}",
-                root.display()
-            ));
-        }
-        Ok(_) => {
-            if fs::read_dir(root)
-                .map_err(|error| format!("failed to inspect OpenSSL staging root: {error}"))?
-                .next()
-                .is_some()
-            {
-                return Err(format!(
-                    "OpenSSL staging root is not fresh and empty: {}",
-                    root.display()
-                ));
-            }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            fs::create_dir_all(root).map_err(|error| {
-                format!(
-                    "failed to create OpenSSL staging root {}: {error}",
-                    root.display()
-                )
-            })?;
-        }
-        Err(error) => {
-            return Err(format!(
-                "failed to inspect OpenSSL staging root {}: {error}",
-                root.display()
-            ));
-        }
-    }
-    Ok(())
-}
-
 fn extract_verified_source(archive_path: &Path, root: &Path, source: &Path) -> Result<(), String> {
     let file = File::open(archive_path)
         .map_err(|error| format!("failed to open verified OpenSSL archive: {error}"))?;
@@ -648,29 +513,6 @@ fn copy_regular_file(source: &Path, destination: &Path) -> Result<(), String> {
         .map_err(|error| format!("failed to stage OpenSSL payload: {error}"))
 }
 
-fn clean_openssl_build_environment(command: &mut Command) {
-    for key in [
-        "OPENSSL_CONF",
-        "OPENSSL_CONF_INCLUDE",
-        "OPENSSL_MODULES",
-        "OPENSSL_ENGINES",
-        "OPENSSL_INIT_SETTINGS",
-        "CFLAGS",
-        "CPPFLAGS",
-        "LDFLAGS",
-        "CC",
-        "CXX",
-        "AR",
-        "RANLIB",
-        "CROSS_COMPILE",
-        "MAKEFLAGS",
-        "MFLAGS",
-    ] {
-        command.env_remove(key);
-    }
-}
-
-mod load_commands;
 #[cfg(test)]
 mod tests;
 use load_commands::{

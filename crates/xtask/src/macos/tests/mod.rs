@@ -104,3 +104,13 @@ fn version_parser_preserves_short_versions_and_rejects_extra_components() {
     assert_eq!(parse_version("13.2").unwrap(), (13, 2, 0));
     assert!(parse_version("13.2.1.0").is_err());
 }
+
+#[test]
+fn staging_root_rejects_existing_files_before_downloading() {
+    let root = crate::unique_temp_dir("openssl-not-empty").unwrap();
+    std::fs::write(root.join("sentinel"), b"existing").unwrap();
+    let err = super::source::ensure_fresh_root(&root).unwrap_err();
+    assert!(err.contains("not fresh and empty"));
+    assert_eq!(std::fs::read(root.join("sentinel")).unwrap(), b"existing");
+    std::fs::remove_dir_all(root).unwrap();
+}
