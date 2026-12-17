@@ -1,3 +1,4 @@
+mod destination;
 use crate::api::lifecycle::mcp::formats::model::{
     descriptor_signature, ManagedStdioEntry, RemovedNativeConfig, RenamedNativeConfig,
     RenderedNativeConfig,
@@ -155,91 +156,6 @@ pub(super) fn render_json_config(
     })
 }
 
-pub(super) fn remove_json_config(
-    adapter: &str,
-    existing: Option<&str>,
-    server_name: &str,
-) -> Result<RemovedNativeConfig, String> {
-    let Some(existing) = existing else {
-        return Ok(RemovedNativeConfig {
-            text: String::new(),
-            action: "unchanged".to_string(),
-            previous: serde_json::Value::Null,
-            payload: json!({}),
-        });
-    };
-    let mut payload = if existing.trim().is_empty() {
-        json!({})
-    } else {
-        serde_json::from_str::<serde_json::Value>(existing)
-            .map_err(|error| format!("MCP config must contain a JSON object: {error}"))?
-    };
-    if !payload.is_object() {
-        return Err("MCP config must contain a JSON object".to_string());
-    }
-    let root_path = match adapter {
-        "github-copilot" => vec!["servers"],
-        "openclaw" => vec!["mcp", "servers"],
-        _ => vec!["mcpServers"],
-    };
-    let previous = json_container_mut(&mut payload, &root_path)?.remove(server_name);
-    let action = if previous.is_some() {
-        "removed"
-    } else {
-        "unchanged"
-    }
-    .to_string();
-    let text = serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())? + "\n";
-    Ok(RemovedNativeConfig {
-        text,
-        action,
-        previous: previous.unwrap_or(serde_json::Value::Null),
-        payload,
-    })
-}
-
-pub(super) fn rename_json_registration(
-    adapter: &str,
-    existing: &str,
-    source_name: &str,
-    destination_name: &str,
-) -> Result<RenamedNativeConfig, String> {
-    let mut payload = if existing.trim().is_empty() {
-        json!({})
-    } else {
-        serde_json::from_str::<serde_json::Value>(existing)
-            .map_err(|error| format!("MCP config must contain a JSON object: {error}"))?
-    };
-    let root_path = json_adapter_root_path(adapter);
-    let container = json_container_mut(&mut payload, &root_path)?;
-    let Some(source) = container.get(source_name).cloned() else {
-        return Ok(RenamedNativeConfig {
-            text: existing.to_string(),
-            action: "unchanged".to_string(),
-            registration: None,
-        });
-    };
-    let registration = parse_json_stdio_entry(&source)?;
-    let action = if let Some(destination) = container.get(destination_name) {
-        let destination = parse_json_stdio_entry(destination)?;
-        if destination != registration {
-            return Err(format!(
-                "refusing to rename MCP server {source_name}: destination {destination_name} has a different command or args"
-            ));
-        }
-        "deduplicated"
-    } else {
-        container.insert(destination_name.to_string(), source);
-        "renamed"
-    };
-    container.remove(source_name);
-    Ok(RenamedNativeConfig {
-        text: serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())? + "\n",
-        action: action.to_string(),
-        registration: Some(registration),
-    })
-}
-
 pub(super) fn json_adapter_root_path(adapter: &str) -> Vec<&'static str> {
     match adapter {
         "github-copilot" => vec!["servers"],
@@ -248,77 +164,18 @@ pub(super) fn json_adapter_root_path(adapter: &str) -> Vec<&'static str> {
     }
 }
 
-fn json_stdio_matches(
-    previous: &serde_json::Value,
-    descriptor: &McpServerDescriptor,
-) -> Result<bool, String> {
-    Ok(parse_json_stdio_entry(previous)? == descriptor_signature(descriptor))
-}
-
-pub(super) fn parse_json_stdio_entry(
-    value: &serde_json::Value,
-) -> Result<ManagedStdioEntry, String> {
-    let object = value
-        .as_object()
-        .ok_or_else(|| "existing MCP entry must be an object".to_string())?;
-    let command = object
-        .get("command")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| "existing MCP entry must define a string command".to_string())?;
-    let args = object
-        .get("args")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| "existing MCP entry must define a string args array".to_string())?
-        .iter()
-        .map(|value| {
-            value
-                .as_str()
-                .map(str::to_string)
-                .ok_or_else(|| "existing MCP entry args must be strings".to_string())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(ManagedStdioEntry {
-        command: command.to_string(),
-        args,
-    })
-}
-
-pub(super) fn json_container_mut<'a>(
-    payload: &'a mut serde_json::Value,
-    path: &[&str],
-) -> Result<&'a mut serde_json::Map<String, serde_json::Value>, String> {
-    let mut cursor = payload
-        .as_object_mut()
-        .ok_or_else(|| "MCP config must contain a JSON object".to_string())?;
-    for key in path {
-        let next = cursor
-            .entry((*key).to_string())
-            .or_insert_with(|| json!({}));
-        cursor = next
-            .as_object_mut()
-            .ok_or_else(|| format!("MCP config key must contain an object: {}", path.join(".")))?;
-    }
-    Ok(cursor)
-}
-
-pub(super) fn json_container<'a>(
-    payload: &'a serde_json::Value,
-    path: &[&str],
-) -> Result<Option<&'a serde_json::Map<String, serde_json::Value>>, String> {
-    let Some(mut cursor) = payload.as_object() else {
-        return Err("MCP config must contain a JSON object".to_string());
-    };
-    for key in path {
-        let Some(next) = cursor.get(*key) else {
-            return Ok(None);
-        };
-        cursor = next
-            .as_object()
-            .ok_or_else(|| format!("MCP config key must contain an object: {}", path.join(".")))?;
-    }
-    Ok(Some(cursor))
-}
-
+mod container;
+mod entry;
+mod lookup;
+mod object;
+mod remove;
+mod rename;
+pub(super) use container::*;
+use entry::json_stdio_matches;
+pub(super) use entry::parse_json_stdio_entry;
+pub(super) use lookup::*;
+pub(super) use remove::*;
+pub(super) use rename::*;
 fn action_for_json(
     previous: Option<&serde_json::Value>,
     next_value: &serde_json::Value,
@@ -331,4 +188,15 @@ fn action_for_json(
     } else {
         "updated".to_string()
     }
+}
+
+#[cfg(test)]
+#[test]
+fn json_loader_preserves_unknown_fields() {
+    assert_eq!(object::load(Some("  ")).unwrap(), json!({}));
+    assert_eq!(
+        object::load(Some(r#"{"extra":1}"#)).unwrap(),
+        json!({"extra":1})
+    );
+    assert!(object::load(Some("[]")).is_err());
 }
