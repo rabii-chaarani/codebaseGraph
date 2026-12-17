@@ -12,6 +12,17 @@ mod hooks;
 mod report;
 use hooks::verify_agent_hooks_for_install;
 pub(in crate::adapters::cli) use report::verify_mcp_install;
+mod commands;
+mod process;
+use commands::{descriptor_command, visibility_command};
+mod checks;
+mod configuration;
+mod stdio;
+mod visibility;
+use checks::stdio_checks;
+use configuration::configured;
+use stdio::verify_stdio;
+use visibility::verify_client_visibility;
 pub(in crate::adapters::cli) fn attach_install_verification(
     mut payload: serde_json::Value,
     options: &McpInstallOptions,
@@ -56,253 +67,18 @@ fn attach_result_verification(result: &mut serde_json::Value, options: &McpInsta
         verify_agent_hooks_for_install(&descriptor, &client, options);
 }
 
-pub(in crate::adapters::cli) fn verify_stdio(descriptor: &serde_json::Value) -> serde_json::Value {
-    let Some(command) = descriptor_command(descriptor) else {
-        return json!({"ok": false, "error": "install response did not contain a valid descriptor"});
-    };
-    let descriptor_name = descriptor
-        .get("name")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default();
-    let payload = [
-        stdio_json_rpc_message(
-            "initialize",
-            json!({"protocolVersion": CodebaseGraphApi::latest_mcp_protocol_version()}),
-            1,
-        ),
-        stdio_json_rpc_message("tools/list", json!({}), 2),
-        stdio_json_rpc_message(
-            "tools/call",
-            json!({"name": "graph_health", "arguments": {"include_structured_content": true}}),
-            3,
-        ),
-        stdio_json_rpc_message(
-            "tools/call",
-            json!({"name": "graph_search", "arguments": {"query": descriptor_name, "limit": 1}}),
-            4,
-        ),
-        stdio_json_rpc_message(
-            "tools/call",
-            json!({"name": "graph_query", "arguments": {"statement": "MATCH (n) DELETE n"}}),
-            5,
-        ),
-    ]
-    .join("");
-    let mut process = match Command::new(&command[0])
-        .args(&command[1..])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-    {
-        Ok(process) => process,
-        Err(error) => return json!({"ok": false, "command": command, "error": error.to_string()}),
-    };
-    if let Some(mut stdin) = process.stdin.take() {
-        if let Err(error) = stdin.write_all(payload.as_bytes()) {
-            return json!({"ok": false, "command": command, "error": error.to_string()});
-        }
-    }
-    let output = match process.wait_with_output() {
-        Ok(output) => output,
-        Err(error) => return json!({"ok": false, "command": command, "error": error.to_string()}),
-    };
-    let responses = parse_stdio_json_lines(&output.stdout);
-    if !output.status.success() {
-        return json!({
-            "ok": false,
-            "command": command,
-            "returncode": output.status.code().unwrap_or(1),
-            "stderr": String::from_utf8_lossy(&output.stderr).to_string(),
-            "responses": responses,
-        });
-    }
-    let checks = stdio_checks(&responses);
-    json!({
-        "ok": checks.values().all(|value| *value),
-        "command": command,
-        "checks": checks,
-        "responses": responses,
-        "stderr": String::from_utf8_lossy(&output.stderr).to_string(),
-    })
-}
-
-pub(in crate::adapters::cli) fn verify_client_visibility(
-    client: &str,
-    server_name: &str,
-    repo_root: Option<&Path>,
-    target: Result<&Path, &str>,
-) -> serde_json::Value {
-    let Some(command) = visibility_command(client) else {
-        return json!({"ok": true, "skipped": true, "reason": format!("{client} has no CLI visibility check")});
-    };
-    let target = match target {
-        Ok(path) => path,
-        Err(error) => return json!({"ok": false, "error": error}),
-    };
-    let executable = match crate::client_process::discover(&command[0]) {
-        Ok(Some(executable)) => executable,
-        Ok(None) => {
-            return json!({"ok": true, "skipped": true, "reason": format!("{} executable not found", command[0])})
-        }
-        Err(error) => return json!({"ok": false, "command": command, "error": error}),
-    };
-    let mut process = match executable.command(&command[1..]) {
-        Ok(process) => process,
-        Err(error) => return json!({"ok": false, "command": command, "error": error}),
-    };
-    match crate::client_config::configure_command(&mut process, client, target) {
-        Ok(true) => {}
-        Ok(false) => {
-            return json!({"ok": true, "skipped": true, "reason": "client CLI cannot inspect the selected configuration file", "path": target})
-        }
-        Err(error) => return json!({"ok": false, "command": command, "error": error}),
-    }
-    #[cfg(windows)]
-    if let Some(root) = repo_root {
-        if process.get_current_dir().is_none() {
-            process.current_dir(root);
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = repo_root;
-    match process.output() {
-        Ok(output) => {
-            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            let found = stdout.contains(server_name) || stderr.contains(server_name);
-            json!({
-                "ok": output.status.success() && found,
-                "command": command,
-                "returncode": output.status.code().unwrap_or(1),
-                "found": found,
-                "stdout": stdout,
-                "stderr": stderr,
-            })
-        }
-        Err(error) => json!({"ok": false, "command": command, "error": error.to_string()}),
-    }
-}
-
-pub(in crate::adapters::cli) fn descriptor_command(
-    descriptor: &serde_json::Value,
-) -> Option<Vec<String>> {
-    let mut command = vec![descriptor.get("command")?.as_str()?.to_string()];
-    command.extend(
-        descriptor
-            .get("args")?
-            .as_array()?
-            .iter()
-            .map(|value| value.as_str().map(str::to_string))
-            .collect::<Option<Vec<_>>>()?,
-    );
-    Some(command)
-}
-
-pub(in crate::adapters::cli) fn stdio_json_rpc_message(
-    method: &str,
-    params: serde_json::Value,
-    id: u64,
-) -> String {
-    serde_json::to_string(&json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "method": method,
-        "params": params,
-    }))
-    .unwrap_or_else(|_| "{}".to_string())
-        + "\n"
-}
-
-pub(in crate::adapters::cli) fn parse_stdio_json_lines(data: &[u8]) -> Vec<serde_json::Value> {
-    String::from_utf8_lossy(data)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .collect()
-}
-
-pub(in crate::adapters::cli) fn stdio_checks(
-    responses: &[serde_json::Value],
-) -> BTreeMap<String, bool> {
-    let mut by_id = BTreeMap::new();
-    for response in responses {
-        if let Some(id) = response.get("id").and_then(serde_json::Value::as_u64) {
-            by_id.insert(id, response);
-        }
-    }
-    let tools = by_id
-        .get(&2)
-        .and_then(|value| value.pointer("/result/tools"))
-        .and_then(serde_json::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let tool_names = tools
-        .iter()
-        .filter_map(|tool| tool.get("name").and_then(serde_json::Value::as_str))
-        .collect::<BTreeSet<_>>();
-    let mut checks = BTreeMap::new();
-    checks.insert(
-        "initialize".to_string(),
-        by_id
-            .get(&1)
-            .and_then(|value| value.pointer("/result/protocolVersion"))
-            .and_then(serde_json::Value::as_str)
-            == Some(CodebaseGraphApi::latest_mcp_protocol_version()),
-    );
-    checks.insert(
-        "tools_list".to_string(),
-        tool_names.contains("graph_health") && tool_names.contains("graph_search"),
-    );
-    checks.insert(
-        "graph_health".to_string(),
-        by_id
-            .get(&3)
-            .and_then(|value| value.pointer("/result/structuredContent/ok"))
-            .and_then(serde_json::Value::as_bool)
-            == Some(true),
-    );
-    checks.insert(
-        "graph_search".to_string(),
-        by_id
-            .get(&4)
-            .is_some_and(|value| value.get("error").is_none()),
-    );
-    checks.insert(
-        "tool_error_result".to_string(),
-        by_id
-            .get(&5)
-            .and_then(|value| value.pointer("/result/isError"))
-            .and_then(serde_json::Value::as_bool)
-            == Some(true),
-    );
-    checks
-}
-
-pub(in crate::adapters::cli) fn visibility_command(client: &str) -> Option<Vec<String>> {
-    match client {
-        "codex" => Some(vec![
-            "codex".to_string(),
-            "mcp".to_string(),
-            "list".to_string(),
-        ]),
-        "claude" | "claude-project" => Some(vec![
-            "claude".to_string(),
-            "mcp".to_string(),
-            "list".to_string(),
-        ]),
-        "openclaw" => Some(vec![
-            "openclaw".to_string(),
-            "mcp".to_string(),
-            "list".to_string(),
-        ]),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 #[test]
 fn failed_transport_cannot_be_hidden_by_client_visibility() {
     let result = report::combined("http", json!({"ok":false}), json!({"ok":true}));
     assert_eq!(result["ok"], false);
     assert_eq!(result["http"]["ok"], false);
+}
+#[cfg(test)]
+#[test]
+fn probe_requests_preserve_search_target_and_order() {
+    let requests = stdio::parse_stdio_json_lines(stdio::payload("example").as_bytes());
+    assert_eq!(requests.len(), 5);
+    assert_eq!(requests[3]["params"]["arguments"]["query"], "example");
+    assert_eq!(requests[4]["id"], 5);
 }
