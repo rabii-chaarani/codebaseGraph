@@ -352,3 +352,20 @@ fn worker_launch_paths_belong_to_the_allocated_workspace() {
     assert_eq!(spec.args[3], root.join("result.json").into_os_string());
     assert_eq!(spec.guardian_executable.as_deref(), Some(exe));
 }
+#[test]
+fn clearing_execution_reports_no_pid_and_keeps_foreign_state() {
+    let root = std::env::temp_dir().join(format!("cbg-{}", managed_generation_id()));
+    fs::create_dir(&root).unwrap();
+    let path = root.join("state.json");
+    let state = WorkerState {
+        version: 1,
+        build_id: "other".to_string(),
+        worker_pid: 123,
+    };
+    process_lifecycle::write_private_json_new(&path, &state).unwrap();
+    let mut updates = Vec::new();
+    teardown::clear_worker_execution_state(&path, "active", &root, &mut |pid| updates.push(pid));
+    assert_eq!(updates, [None]);
+    assert!(path.exists());
+    fs::remove_dir_all(root).unwrap();
+}
