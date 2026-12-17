@@ -300,3 +300,12 @@ fn missing_unit_wins_over_active_state() {
         "not_loaded"
     );
 }
+#[test]
+fn platform_programs_are_explicit() {
+    use super::service::PlatformService;
+    let service = PlatformService::Systemd {
+        spec: spec(),
+        path: "unit".into(),
+    };
+    assert_eq!(service.program(), "systemctl");
+}
