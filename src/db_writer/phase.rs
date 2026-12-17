@@ -1,7 +1,9 @@
 mod copy;
 mod ddl;
+mod output;
 #[cfg(debug_assertions)]
 mod quoted;
+mod request_file;
 #[cfg(debug_assertions)]
 mod staged;
 use super::rss::sample_process_rss;
@@ -481,58 +483,9 @@ fn write_phase_request_owned(
                 std::process::id()
             ))
         };
-        if phase_owner.is_some() {
-            match crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile::create_new(
-                &path,
-            ) {
-                Ok(Some(output)) => {
-                    let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_output(
-                        &output,
-                    );
-                    let mut writer = BufWriter::new(output);
-                    serde_json::to_writer(&mut writer, request)?;
-                    writer.flush()?;
-                    let output = writer
-                        .into_inner()
-                        .map_err(|error| NativeError::Io(error.into_error()))?;
-                    if let Ok(completed) = output.finish() {
-                        let _ =
-                            crate::storage::maintenance::lifecycle::origin::record_completed_workspace_output(
-                                &completed,
-                            );
-                    }
-                    return Ok((path, phase_owner));
-                }
-                Ok(None) => {
-                    // Optional activation may have created an unattested empty
-                    // inode. Primary request construction remains available.
-                    let file = OpenOptions::new()
-                        .write(true)
-                        .create(true)
-                        .truncate(true)
-                        .open(&path)?;
-                    let mut writer = BufWriter::new(file);
-                    serde_json::to_writer(&mut writer, request)?;
-                    writer.flush()?;
-                    return Ok((path, phase_owner));
-                }
-                Err(NativeError::Io(error))
-                    if error.kind() == std::io::ErrorKind::AlreadyExists =>
-                {
-                    continue
-                }
-                Err(error) => return Err(error),
-            }
-        }
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => {
-                let mut writer = BufWriter::new(file);
-                serde_json::to_writer(&mut writer, request)?;
-                writer.flush()?;
-                return Ok((path, phase_owner));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(NativeError::Io(error)),
+
+        if output::create(&path, request, phase_owner.is_some())? {
+            return Ok((path, phase_owner));
         }
     }
     Err(NativeError::InvalidInput(
@@ -596,3 +549,30 @@ fn allocation_rejects_oversized_values() {
 fn phase_protocol_rejects_next_version() {
     assert!(protocol::validate_phase_protocol(PHASE_PROTOCOL_VERSION + 1).is_err());
 }
+
+#[cfg(test)]
+#[test]
+fn plain_request_creation_refuses_existing_files() {
+    let dir = std::env::temp_dir().join(format!(
+        "cbg-writer-output-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.as_path().join("request");
+    fs::write(&path, b"original").unwrap();
+    let request = LadybugWritePhaseRequest::new(
+        "db",
+        1,
+        LadybugWritePhase::Index {
+            table: "File".into(),
+        },
+    );
+    assert!(!output::create(&path, &request, false).unwrap());
+    assert_eq!(fs::read(path).unwrap(), b"original");
+    fs::remove_dir_all(dir).unwrap();
+}
+mod plain;
