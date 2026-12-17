@@ -1,5 +1,3 @@
-mod policy;
-mod run;
 use crate::api::lifecycle::files::{read_optional_text, write_text_atomic};
 use crate::api::lifecycle::mcp::formats::render_client_config;
 use crate::api::lifecycle::mcp::http_install::install_mcp_http_endpoint;
@@ -19,39 +17,9 @@ pub fn install_mcp_server(
     descriptor: &McpServerDescriptor,
     options: &McpClientInstallOptions,
 ) -> Result<serde_json::Value, String> {
-    let client = options.client.trim().to_ascii_lowercase();
-    let scope = options.scope.trim().to_ascii_lowercase();
-    if client != "all" && !supported_mcp_clients().contains(&client.as_str()) {
-        return Err(format!("unsupported MCP client: {client}"));
-    }
-    if !matches!(scope.as_str(), "local" | "user" | "project") {
-        return Err("MCP install scope must be local, user, or project".to_string());
-    }
+    let (client, scope) = super::selection::validate(&options.client, &options.scope)?;
     if client == "all" {
-        let results = supported_mcp_clients()
-            .iter()
-            .copied()
-            .map(|client| {
-                install_mcp_client_configuration(client, &scope, descriptor, options)
-                    .unwrap_or_else(|error| {
-                        json!({
-                            "action": "failed",
-                            "client": client,
-                            "scope": install_scope(client, &scope),
-                            "server_name": &descriptor.name,
-                            "method": serde_json::Value::Null,
-                            "path": serde_json::Value::Null,
-                            "command": serde_json::Value::Null,
-                            "descriptor": descriptor.as_json(),
-                            "entry": {},
-                            "target_locality": serde_json::Value::Null,
-                            "legacy_cleanup": {"action": "not_run"},
-                            "error": error,
-                        })
-                    })
-            })
-            .collect::<Vec<_>>();
-        return Ok(json!({ "results": results }));
+        return Ok(all::install(&scope, descriptor, options));
     }
     install_mcp_client_configuration(&client, &scope, descriptor, options)
 }
@@ -69,10 +37,13 @@ pub fn install_mcp_endpoint(
     }
 }
 
+mod all;
 mod client;
 mod discovery;
 mod fallback;
+mod policy;
 mod report;
+mod run;
 use client::install_mcp_client_configuration;
 mod file;
 use file::file_adapter_result;
@@ -114,4 +85,21 @@ fn legacy_cleanup_disables_native() {
     assert!(policy::eligible(&options, McpTargetLocality::Shared));
     options.legacy_server_names.push("old".into());
     assert!(!policy::eligible(&options, McpTargetLocality::Shared));
+}
+
+#[cfg(test)]
+#[test]
+fn multi_client_failure_reports_skipped_cleanup() {
+    let descriptor = McpServerDescriptor {
+        name: "example".into(),
+        command: "tool".into(),
+        args: vec![],
+        repo_root: "repo".into(),
+        timeout: 10,
+        setup_config_path: None,
+        tool_policy: None,
+        manual_http_metadata: None,
+    };
+    let value = all::failure("codex", "local", &descriptor, "failed".into());
+    assert_eq!(value["legacy_cleanup"]["action"], "not_run");
 }

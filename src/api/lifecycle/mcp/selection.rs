@@ -1,4 +1,4 @@
-use super::*;
+use super::target::supported_mcp_clients;
 pub(super) fn validate(client: &str, scope: &str) -> Result<(String, String), String> {
     let client = client.trim().to_ascii_lowercase();
     let scope = scope.trim().to_ascii_lowercase();
