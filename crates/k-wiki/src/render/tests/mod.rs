@@ -37,3 +37,7 @@ fn empty_directory_title_uses_raw_path() {
     assert_eq!(directory_page::title("", "a/b"), "a/b");
     assert_eq!(directory_page::title("T", "a/b"), "T");
 }
+#[test]
+fn empty_changes_have_no_rows() {
+    assert_eq!(changes_page::rows(&BundleIndex::default()), "");
+}

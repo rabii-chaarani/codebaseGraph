@@ -41,23 +41,6 @@ pub struct RenderContext {
     pub concept_context: BTreeMap<String, BTreeMap<String, Vec<RelatedContextItem>>>,
 }
 
-impl RenderContext {
-    fn bundle_items<'a>(&'a self, bundle_id: &str) -> &'a [RelatedContextItem] {
-        self.bundle_context
-            .get(bundle_id)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-    }
-
-    fn concept_items<'a>(&'a self, bundle_id: &str, concept_id: &str) -> &'a [RelatedContextItem] {
-        self.concept_context
-            .get(bundle_id)
-            .and_then(|entries| entries.get(concept_id))
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-    }
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RouteKind {
@@ -129,301 +112,6 @@ pub struct Renderer {
     routes: RouteHelper,
 }
 
-impl Renderer {
-    pub fn new(options: RenderOptions) -> Result<Self, RenderError> {
-        let routes = RouteHelper::new(&options.base_path)?;
-        Ok(Self { options, routes })
-    }
-
-    pub fn routes(&self) -> &RouteHelper {
-        &self.routes
-    }
-
-    fn render_type_page(
-        &self,
-        bundle: &Bundle,
-        bundle_index: &BundleIndex<'_>,
-        concept_type: &str,
-        context: &RenderContext,
-        stylesheet_href: &str,
-    ) -> Result<RenderedPage, RenderError> {
-        let route = self.routes.type_facet(&bundle.id, concept_type)?;
-        let concepts = bundle_index
-            .concepts_by_type
-            .get(concept_type)
-            .cloned()
-            .unwrap_or_default();
-        let main = format!(
-            "<section class=\"hero\"><p class=\"eyebrow\">Type</p><h1>{title}</h1><p>{count} concepts tagged with this type.</p></section>{list}",
-            title = escape_html(concept_type),
-            count = concepts.len(),
-            list = render_concept_cards(bundle, &concepts, &self.routes)?,
-        );
-        let sidebar = format!(
-            "{}{}",
-            render_link_list_panel("Bundle routes", &self.bundle_navigation(bundle)?),
-            render_related_context_panel("Related graph context", context.bundle_items(&bundle.id)),
-        );
-
-        Ok(self.render_layout(RenderLayout {
-            kind: RouteKind::TypeFacet,
-            route,
-            stylesheet_href,
-            title: format!("Type: {}", concept_type),
-            description: format!("Browse {} concepts in {}", concept_type, bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current(concept_type),
-            ],
-            page_nav: self.bundle_navigation(bundle)?,
-            main,
-            sidebar,
-            footer: "Facet pages keep deterministic concept ordering and stable routes.".to_owned(),
-        }))
-    }
-
-    fn render_tag_page(
-        &self,
-        bundle: &Bundle,
-        bundle_index: &BundleIndex<'_>,
-        tag: &str,
-        context: &RenderContext,
-        stylesheet_href: &str,
-    ) -> Result<RenderedPage, RenderError> {
-        let route = self.routes.tag_facet(&bundle.id, tag)?;
-        let concepts = bundle_index
-            .concepts_by_tag
-            .get(tag)
-            .cloned()
-            .unwrap_or_default();
-        let main = format!(
-            "<section class=\"hero\"><p class=\"eyebrow\">Tag</p><h1>{title}</h1><p>{count} concepts tagged with this keyword.</p></section>{list}",
-            title = escape_html(tag),
-            count = concepts.len(),
-            list = render_concept_cards(bundle, &concepts, &self.routes)?,
-        );
-        let sidebar = format!(
-            "{}{}",
-            render_link_list_panel("Bundle routes", &self.bundle_navigation(bundle)?),
-            render_related_context_panel("Related graph context", context.bundle_items(&bundle.id)),
-        );
-
-        Ok(self.render_layout(RenderLayout {
-            kind: RouteKind::TagFacet,
-            route,
-            stylesheet_href,
-            title: format!("Tag: {}", tag),
-            description: format!("Browse #{} concepts in {}", tag, bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current(tag),
-            ],
-            page_nav: self.bundle_navigation(bundle)?,
-            main,
-            sidebar,
-            footer: "Tag routes stay reversible through centralized segment encoding.".to_owned(),
-        }))
-    }
-
-    fn render_search_page(
-        &self,
-        bundle: &Bundle,
-        bundle_index: &BundleIndex<'_>,
-        stylesheet_href: &str,
-    ) -> Result<RenderedPage, RenderError> {
-        let route = self.routes.search(&bundle.id)?;
-        let main = format!(
-            "<section class=\"hero\"><p class=\"eyebrow\">Search</p><h1>Search {bundle}</h1><p>Server-rendered concept inventory for keyboard-first browsing.</p></section><section aria-labelledby=\"search-form\"><h2 id=\"search-form\">Search form</h2><form class=\"search-form\" action=\"{action}\" method=\"get\"><label for=\"query\">Query</label><input id=\"query\" name=\"q\" type=\"search\" autocomplete=\"off\" placeholder=\"Search title, id, tags, and headings\"><button type=\"submit\">Search</button></form></section>{list}",
-            bundle = escape_html(&bundle.title),
-            action = escape_html(&route.route),
-            list = render_concept_cards(bundle, &bundle_index.sorted_concepts, &self.routes)?,
-        );
-        let sidebar = render_link_list_panel("Bundle routes", &self.bundle_navigation(bundle)?);
-
-        Ok(self.render_layout(RenderLayout {
-            kind: RouteKind::Search,
-            route,
-            stylesheet_href,
-            title: format!("Search {}", bundle.title),
-            description: format!("Search index for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Search"),
-            ],
-            page_nav: self.bundle_navigation(bundle)?,
-            main,
-            sidebar,
-            footer: "The search route works as server-rendered navigation even when enhancements are unavailable."
-                .to_owned(),
-        }))
-    }
-
-    fn render_graph_page(
-        &self,
-        bundle: &Bundle,
-        bundle_index: &BundleIndex<'_>,
-        context: &RenderContext,
-        stylesheet_href: &str,
-    ) -> Result<RenderedPage, RenderError> {
-        let route = self.routes.graph(&bundle.id)?;
-        let mut graph_rows = String::new();
-        for concept in &bundle_index.sorted_concepts {
-            let concept_route = self.routes.concept(&bundle.id, &concept.id, None)?;
-            let related = context.concept_items(&bundle.id, &concept.id);
-            graph_rows.push_str(&format!(
-                "<article class=\"panel\"><h2><a href=\"{href}\">{title}</a></h2><p class=\"muted\">{concept_type}</p><p>{summary}</p>{related}</article>",
-                href = escape_html(&concept_route.route),
-                title = escape_html(concept.display_title()),
-                concept_type = escape_html(&concept.concept_type),
-                summary = escape_html(concept.description.as_deref().unwrap_or("No description.")),
-                related = render_related_context_inline(related),
-            ));
-        }
-        let main = format!(
-            "<section class=\"hero\"><p class=\"eyebrow\">Graph neighborhood</p><h1>{bundle}</h1><p>Related graph context is optional and never blocks core wiki reading.</p></section><section aria-labelledby=\"graph-listing\"><h2 id=\"graph-listing\">Concept neighborhoods</h2><div class=\"panel-grid\">{graph_rows}</div></section>",
-            bundle = escape_html(&bundle.title),
-            graph_rows = graph_rows
-        );
-        let sidebar = format!(
-            "{}{}",
-            render_link_list_panel("Bundle routes", &self.bundle_navigation(bundle)?),
-            render_related_context_panel("Bundle-level context", context.bundle_items(&bundle.id)),
-        );
-
-        Ok(self.render_layout(RenderLayout {
-            kind: RouteKind::Graph,
-            route,
-            stylesheet_href,
-            title: format!("Graph neighborhood for {}", bundle.title),
-            description: format!("Optional graph context for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Graph neighborhood"),
-            ],
-            page_nav: self.bundle_navigation(bundle)?,
-            main,
-            sidebar,
-            footer: "Graph context stays explicitly bounded and degradable.".to_owned(),
-        }))
-    }
-
-    fn render_changes_page(
-        &self,
-        bundle: &Bundle,
-        bundle_index: &BundleIndex<'_>,
-        stylesheet_href: &str,
-    ) -> Result<RenderedPage, RenderError> {
-        let route = self.routes.changes(&bundle.id)?;
-        let mut items = bundle_index.change_entries.clone();
-        items.sort_by(|left, right| right.sort_key.cmp(&left.sort_key));
-
-        let mut rows = String::new();
-        for item in items {
-            rows.push_str(&format!(
-                "<li><article><h2>{title}</h2><p class=\"muted\">{date}</p><p>{summary}</p>{link}</article></li>",
-                title = escape_html(&item.title),
-                date = escape_html(&item.date),
-                summary = escape_html(&item.summary),
-                link = item
-                    .href
-                    .map(|href| format!("<p><a href=\"{}\">Open</a></p>", escape_html(&href)))
-                    .unwrap_or_default(),
-            ));
-        }
-
-        let main = format!(
-            "<section class=\"hero\"><p class=\"eyebrow\">Recent changes</p><h1>{bundle}</h1><p>Scoped log entries and timestamped concepts sorted newest first.</p></section><section aria-labelledby=\"change-list\"><h2 id=\"change-list\">Published activity</h2><ol class=\"timeline\">{rows}</ol></section>",
-            bundle = escape_html(&bundle.title),
-            rows = rows
-        );
-        let sidebar = render_link_list_panel("Bundle routes", &self.bundle_navigation(bundle)?);
-
-        Ok(self.render_layout(RenderLayout {
-            kind: RouteKind::Changes,
-            route,
-            stylesheet_href,
-            title: format!("Changes for {}", bundle.title),
-            description: format!("Recent changes for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Changes"),
-            ],
-            page_nav: self.bundle_navigation(bundle)?,
-            main,
-            sidebar,
-            footer: "Change aggregation stays deterministic across authored logs and timestamped concepts."
-                .to_owned(),
-        }))
-    }
-
-    fn render_diagnostics_page(
-        &self,
-        bundle: &Bundle,
-        bundle_index: &BundleIndex<'_>,
-        stylesheet_href: &str,
-    ) -> Result<RenderedPage, RenderError> {
-        let route = self.routes.diagnostics(&bundle.id, None)?;
-        let diagnostics = render_bundle_diagnostics(bundle, &bundle_index.diagnostics());
-        let main = format!(
-            "<section class=\"hero\"><p class=\"eyebrow\">Diagnostics</p><h1>{bundle}</h1><p>Broken links and validation messages remain visible instead of silently failing.</p></section>{table}",
-            bundle = escape_html(&bundle.title),
-            table = render_diagnostics_table(&diagnostics),
-        );
-        let sidebar = render_link_list_panel("Bundle routes", &self.bundle_navigation(bundle)?);
-
-        Ok(self.render_layout(RenderLayout {
-            kind: RouteKind::Diagnostics,
-            route,
-            stylesheet_href,
-            title: format!("Diagnostics for {}", bundle.title),
-            description: format!("Diagnostics and broken links for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Diagnostics"),
-            ],
-            page_nav: self.bundle_navigation(bundle)?,
-            main,
-            sidebar,
-            footer: "Unsafe or unresolved links point here through stable diagnostic anchors."
-                .to_owned(),
-        }))
-    }
-
-    fn render_facet_panel(
-        &self,
-        bundle: &Bundle,
-        bundle_index: &BundleIndex<'_>,
-        facet_kind: FacetKind,
-    ) -> Result<String, RenderError> {
-        let mut items = Vec::new();
-        match facet_kind {
-            FacetKind::Type => {
-                for value in &bundle_index.types {
-                    items.push(LinkItem::new(
-                        *value,
-                        &self.routes.type_facet(&bundle.id, value)?.route,
-                    ));
-                }
-                Ok(render_link_list_panel("Types", &items))
-            }
-            FacetKind::Tag => {
-                for value in &bundle_index.tags {
-                    items.push(LinkItem::new(
-                        *value,
-                        &self.routes.tag_facet(&bundle.id, value)?.route,
-                    ));
-                }
-                Ok(render_link_list_panel("Tags", &items))
-            }
-        }
-    }
-}
 #[derive(Clone, Copy)]
 enum FacetKind {
     Type,
@@ -456,16 +144,6 @@ struct BundleIndex<'a> {
     derived_diagnostics: Vec<RenderedDiagnostic>,
 }
 
-impl<'a> BundleIndex<'a> {
-    fn root_directory(&self) -> Option<&'a Directory> {
-        self.directories.get("").copied()
-    }
-
-    fn diagnostics(&self) -> Vec<RenderedDiagnostic> {
-        self.derived_diagnostics.clone()
-    }
-}
-
 #[derive(Clone, Debug)]
 struct ChangeEntry {
     sort_key: String,
@@ -491,35 +169,10 @@ struct Breadcrumb {
     href: Option<String>,
 }
 
-impl Breadcrumb {
-    fn link(label: impl Into<String>, href: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
-            href: Some(href.into()),
-        }
-    }
-
-    fn current(label: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
-            href: None,
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 struct LinkItem {
     label: String,
     href: String,
-}
-
-impl LinkItem {
-    fn new(label: impl Into<String>, href: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
-            href: href.into(),
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -527,40 +180,10 @@ struct LinkTarget {
     href: String,
 }
 
-impl LinkTarget {
-    fn href(href: impl Into<String>) -> Self {
-        Self { href: href.into() }
-    }
-}
-
 #[derive(Debug)]
 pub struct RenderError {
     message: String,
 }
-
-impl RenderError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-
-    fn io(error: std::io::Error) -> Self {
-        Self::new(format!("renderer I/O failed: {error}"))
-    }
-
-    fn serde(error: serde_json::Error) -> Self {
-        Self::new(format!("renderer serialization failed: {error}"))
-    }
-}
-
-impl fmt::Display for RenderError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for RenderError {}
 
 mod containment;
 use containment::*;
@@ -624,13 +247,24 @@ mod article;
 mod bundle_index;
 mod bundle_page;
 mod changes;
+mod changes_page;
 mod children;
 mod concept_body;
 mod concept_page;
+mod context;
+mod diagnostics_page;
 mod directory_body;
 mod directory_page;
+mod error;
+mod facet_panel;
+mod graph_page;
 mod home_page;
 mod internal_links;
+mod labels;
 mod link_warnings;
+mod renderer;
+mod search_page;
+mod tag_page;
 #[cfg(test)]
 mod tests;
+mod type_page;

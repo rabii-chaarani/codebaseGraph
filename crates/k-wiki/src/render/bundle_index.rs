@@ -38,3 +38,12 @@ impl<'a> BundleIndex<'a> {
         }
     }
 }
+impl<'a> BundleIndex<'a> {
+    pub(super) fn root_directory(&self) -> Option<&'a Directory> {
+        self.directories.get("").copied()
+    }
+
+    pub(super) fn diagnostics(&self) -> Vec<RenderedDiagnostic> {
+        self.derived_diagnostics.clone()
+    }
+}
