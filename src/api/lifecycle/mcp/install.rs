@@ -215,117 +215,27 @@ fn install_mcp_client_configuration(
     Ok(payload)
 }
 
-fn file_adapter_result(
-    target: &ResolvedMcpTarget,
-    descriptor: &McpServerDescriptor,
-    dry_run: bool,
-    existing_entry_policy: McpExistingEntryPolicy,
-    legacy_server_names: &[String],
-) -> Result<serde_json::Value, String> {
-    let path = target.path.clone().ok_or_else(|| {
-        format!(
-            "no file-backed MCP config target is available for {}",
-            target.client
-        )
-    })?;
-    let existing = read_optional_text(&path)?;
-    let adapter = adapter_id(&target.client, &target.scope);
-    let rendered = render_client_config(
-        adapter,
-        existing.as_deref(),
-        descriptor,
-        existing_entry_policy,
-        legacy_server_names,
-    )?;
-    let action = if dry_run {
-        "dry_run".to_string()
-    } else {
-        rendered.action.clone()
+mod file;
+use file::file_adapter_result;
+mod command;
+pub(in crate::api::lifecycle) use command::native_client_command;
+mod diagnostics;
+use diagnostics::subprocess_error;
+
+#[cfg(test)]
+#[test]
+fn claude_command_sets_project_scope() {
+    let descriptor = McpServerDescriptor {
+        name: "example".into(),
+        command: "tool".into(),
+        args: vec![],
+        repo_root: "repo".into(),
+        timeout: 10,
+        setup_config_path: None,
+        tool_policy: None,
+        manual_http_metadata: None,
     };
-    if !dry_run && rendered.action != "unchanged" {
-        write_text_atomic(&path, &rendered.text)?;
-    }
-    let payload = json!({
-        "action": action,
-        "client": target.client,
-        "scope": target.scope,
-        "server_name": descriptor.name,
-        "method": "file_adapter",
-        "path": path.to_string_lossy(),
-        "command": serde_json::Value::Null,
-        "descriptor": descriptor.as_json(),
-        "entry": rendered.entry,
-        "patch": rendered.patch,
-        "payload": rendered.payload,
-        "target_locality": target.locality.as_str(),
-        "legacy_cleanup": rendered.legacy_cleanup,
-    });
-    Ok(payload)
-}
-
-pub(in crate::api::lifecycle) fn native_client_command(
-    client: &str,
-    descriptor: &McpServerDescriptor,
-    scope: &str,
-) -> Option<Vec<String>> {
-    match client {
-        "codex" => Some(native_stdio_command(
-            vec![
-                "codex".to_string(),
-                "mcp".to_string(),
-                "add".to_string(),
-                descriptor.name.clone(),
-                "--".to_string(),
-            ],
-            descriptor,
-        )),
-        "claude" | "claude-project" => Some(native_stdio_command(
-            vec![
-                "claude".to_string(),
-                "mcp".to_string(),
-                "add".to_string(),
-                "--transport".to_string(),
-                "stdio".to_string(),
-                "--scope".to_string(),
-                install_scope(client, scope),
-                descriptor.name.clone(),
-                "--".to_string(),
-            ],
-            descriptor,
-        )),
-        "openclaw" => Some(vec![
-            "openclaw".to_string(),
-            "mcp".to_string(),
-            "set".to_string(),
-            descriptor.name.clone(),
-            serde_json::to_string(&descriptor.stdio_entry(true, false)).ok()?,
-        ]),
-        _ => None,
-    }
-}
-
-fn native_stdio_command(mut command: Vec<String>, descriptor: &McpServerDescriptor) -> Vec<String> {
-    command.push(descriptor.command.clone());
-    command.extend(descriptor.args.iter().cloned());
-    command
-}
-
-fn subprocess_error(completed: &std::process::Output) -> String {
-    let stdout = String::from_utf8_lossy(&completed.stdout)
-        .trim()
-        .to_string();
-    let stderr = String::from_utf8_lossy(&completed.stderr)
-        .trim()
-        .to_string();
-    let output = [stdout, stderr]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let code = completed.status.code().unwrap_or(1);
-    if output.is_empty() {
-        format!("exit {code}")
-    } else {
-        format!("exit {code}: {output}")
-    }
+    let cmd = command::claude("claude-project", "user", &descriptor);
+    assert_eq!(cmd[6], "project");
+    assert_eq!(cmd.last().unwrap(), "tool");
 }
