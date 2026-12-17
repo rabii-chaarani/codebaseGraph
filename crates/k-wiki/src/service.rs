@@ -8,29 +8,13 @@ use std::{
 };
 
 use crate::{
-    api::{
-        BundleSummary, GraphContextStatus, HealthResponse, NeighborhoodResponse, OkfWikiApi,
-        ProjectionBuiltResponse, SiteRenderedResponse, ValidationProfile, ValidationResponse,
-        WikiApiError, WikiOperationExecutor, WikiOperationRequest, WikiOperationResponse,
-    },
-    authoring::{
-        content_hash, AuthoringError, AuthoringService, AuthoringValidator, CreateBundleRequest,
-        CreateBundleResult, CreatePageRequest, CreatePageResult, PopulatePageRequest,
-        PopulatePageResult, RefreshNotifier,
-    },
+    api::*,
+    authoring::*,
     bundle::{discover_bundles, BundleEntryKind, LoadedBundle},
-    compiler::{
-        compile_projection, CompileRequest, SourceBundle, SourceDocument, SourceDocumentKind,
-    },
-    conformance::{accepts_diagnostics, validate_bundle, ConformanceProfile},
+    compiler::*,
+    conformance::*,
     diagnostic::DiagnosticSeverity,
-    memory::{
-        apply_transition, memory_page_path, metadata_for_record, metadata_from_concept,
-        metadata_to_yaml, record_from_concept, record_from_metadata, record_from_request,
-        validate_memory_id, validate_record_request, MemoryRecallResult, MemoryRecord,
-        MemoryStatus, RecallMemoryRequest, RecordMemoryRequest, TransitionMemoryRequest,
-        AGENT_MEMORY_EXTENSION, AGENT_MEMORY_TYPE,
-    },
+    memory::*,
     model::WikiProjection,
     render::{RenderContext, RenderOptions, Renderer},
     search::{SearchIndex, SearchQuery},
@@ -100,124 +84,6 @@ impl LocalWikiService {
 
     pub fn into_api(self) -> OkfWikiApi<Self> {
         OkfWikiApi::new(self)
-    }
-
-    fn compile(
-        &self,
-        roots: &[PathBuf],
-        generated_at: &str,
-        source_revision: Option<String>,
-    ) -> Result<WikiProjection, WikiApiError> {
-        let loaded = Self::load(roots)?;
-        Ok(Self::compile_loaded(&loaded, generated_at, source_revision))
-    }
-
-    fn load(roots: &[PathBuf]) -> Result<Vec<LoadedBundle>, WikiApiError> {
-        discover_bundles(roots)
-            .map_err(|_| WikiApiError::new("bundle_not_found", "bundle could not be loaded"))
-    }
-
-    fn load_configured(&self) -> Result<Vec<LoadedBundle>, WikiApiError> {
-        // Losing access to a configured root is an acquisition failure,
-        // rather than a caller requesting an unknown bundle.
-        discover_bundles(&self.bundle_roots).map_err(|_| {
-            WikiApiError::new(
-                "source_unavailable",
-                "configured wiki source could not be loaded",
-            )
-        })
-    }
-
-    fn compile_loaded(
-        loaded: &[LoadedBundle],
-        generated_at: &str,
-        source_revision: Option<String>,
-    ) -> WikiProjection {
-        let mut diagnostics = loaded
-            .iter()
-            .map(|bundle| {
-                (
-                    bundle.id.clone(),
-                    validate_bundle(bundle, ConformanceProfile::Consume).diagnostics,
-                )
-            })
-            .collect::<BTreeMap<_, _>>();
-        let origins = loaded
-            .iter()
-            .flat_map(|bundle| {
-                bundle.entries.iter().map(|entry| {
-                    (
-                        (bundle.id.clone(), entry.source_path.clone()),
-                        entry.document.body_start_line.saturating_sub(1),
-                    )
-                })
-            })
-            .collect::<BTreeMap<_, _>>();
-        let request = CompileRequest {
-            generated_at: generated_at.to_string(),
-            source_revision,
-            bundles: loaded.iter().cloned().map(source_bundle).collect(),
-        };
-        let mut projection = compile_projection(request);
-        for bundle in &mut projection.bundles {
-            // Only compiler locations are body-relative. Reader and conformance
-            // diagnostics already refer to complete source documents.
-            for diagnostic in &mut bundle.diagnostics {
-                if let (Some(line), Some(offset)) = (
-                    &mut diagnostic.line,
-                    origins.get(&(bundle.id.clone(), diagnostic.source_path.clone())),
-                ) {
-                    *line = line.saturating_add(*offset);
-                }
-            }
-            bundle
-                .diagnostics
-                .extend(diagnostics.remove(&bundle.id).unwrap_or_default());
-            bundle.normalize();
-            bundle.diagnostics.dedup();
-        }
-        projection
-    }
-
-    fn ensure_acquired(loaded: &[LoadedBundle]) -> Result<(), WikiApiError> {
-        let diagnostics = loaded
-            .iter()
-            .flat_map(|bundle| &bundle.diagnostics)
-            .filter(|diagnostic| {
-                matches!(diagnostic.code.as_str(), "io_read_failed" | "invalid_utf8")
-            })
-            .collect::<Vec<_>>();
-        if diagnostics.is_empty() {
-            Ok(())
-        } else {
-            Err(WikiApiError::new(
-                "source_unavailable",
-                "wiki source could not be read completely",
-            )
-            .details(serde_json::json!({"diagnostics": diagnostics})))
-        }
-    }
-
-    fn projection(&self) -> Result<WikiProjection, WikiApiError> {
-        let mut guard = self
-            .projection
-            .lock()
-            .map_err(|_| WikiApiError::new("build_in_progress", "wiki state is unavailable"))?;
-        // Loading under the publication lock prevents an older request from
-        // replacing a newer snapshot. Compare content, not filesystem clocks.
-        let loaded = self.load_configured()?;
-        Self::ensure_acquired(&loaded)?;
-        if let Some(cached) = guard.as_ref() {
-            if cached.sources == loaded {
-                return Ok(cached.projection.clone());
-            }
-        }
-        let projection = Self::compile_loaded(&loaded, "runtime", None);
-        *guard = Some(CachedProjection {
-            sources: loaded,
-            projection: projection.clone(),
-        });
-        Ok(projection)
     }
 
     fn authoring(&self) -> Result<&dyn AuthoringOperations, WikiApiError> {
@@ -643,159 +509,23 @@ impl WikiOperationExecutor for LocalWikiService {
         }
     }
 }
-
-impl LocalWikiService {
-    fn configured_bundle_root(&self, requested: &std::path::Path) -> Result<PathBuf, WikiApiError> {
-        let requested = requested
-            .canonicalize()
-            .map_err(|_| WikiApiError::new("bundle_not_found", "bundle could not be loaded"))?;
-        self.bundle_roots
-            .iter()
-            .filter_map(|root| root.canonicalize().ok())
-            .find(|root| *root == requested)
-            .ok_or_else(|| {
-                WikiApiError::new("bundle_not_found", "bundle is not configured for this wiki")
-            })
-    }
-
-    fn bundle_root_for_id(&self, bundle_id: &str) -> Result<PathBuf, WikiApiError> {
-        self.bundle_roots
-            .iter()
-            .filter_map(|root| root.canonicalize().ok())
-            .find(|root| root.file_name().and_then(|name| name.to_str()) == Some(bundle_id))
-            .ok_or_else(|| WikiApiError::new("bundle_not_found", "bundle was not found"))
-    }
-
-    fn render_projection(
-        &self,
-        projection: WikiProjection,
-        output_root: &std::path::Path,
-        base_url: &str,
-    ) -> Result<WikiOperationResponse, WikiApiError> {
-        let renderer = Renderer::new(RenderOptions {
-            base_path: base_url.to_string(),
-        })
-        .map_err(|_| WikiApiError::new("render_failed", "site could not be rendered"))?;
-        let site = renderer
-            .render_site(&projection, &RenderContext::default())
-            .map_err(|_| WikiApiError::new("render_failed", "site could not be rendered"))?;
-        site.write_to(output_root)
-            .map_err(|_| WikiApiError::new("render_failed", "site could not be written"))?;
-        Ok(WikiOperationResponse::SiteRendered(SiteRenderedResponse {
-            route_count: site.pages.len(),
-            asset_count: site.assets.len(),
-        }))
-    }
-}
-
-fn validation_profile(profile: ValidationProfile) -> ConformanceProfile {
-    match profile {
-        ValidationProfile::Consume => ConformanceProfile::Consume,
-        ValidationProfile::Conformant => ConformanceProfile::Conformant,
-        ValidationProfile::Recommended => ConformanceProfile::Recommended,
-    }
-}
-
-fn source_bundle(bundle: LoadedBundle) -> SourceBundle {
-    let documents = bundle
-        .entries
-        .iter()
-        .map(|entry| {
-            let frontmatter = entry.frontmatter();
-            SourceDocument {
-                path: entry.source_path.clone(),
-                kind: match entry.kind {
-                    BundleEntryKind::Concept => SourceDocumentKind::Concept,
-                    BundleEntryKind::Index => SourceDocumentKind::Index,
-                    BundleEntryKind::Log => SourceDocumentKind::Log,
-                },
-                title: frontmatter.and_then(|value| value.fields.title.clone()),
-                description: frontmatter.and_then(|value| value.fields.description.clone()),
-                concept_type: frontmatter.and_then(|value| value.fields.type_name.clone()),
-                resource: frontmatter.and_then(|value| value.fields.resource.clone()),
-                tags: frontmatter
-                    .map(|value| value.fields.tags.clone())
-                    .unwrap_or_default(),
-                timestamp: frontmatter.and_then(|value| value.fields.timestamp.clone()),
-                extensions: frontmatter
-                    .map(|value| value.extensions.clone())
-                    .unwrap_or_default(),
-                body_markdown: entry.document.body_markdown.clone(),
-            }
-        })
-        .collect();
-    SourceBundle {
-        id: bundle.id.clone(),
-        root_path: bundle.id,
-        okf_version: bundle.okf_version.unwrap_or_else(|| "0.1".to_string()),
-        title: bundle
-            .title
-            .unwrap_or_else(|| "Knowledge Bundle".to_string()),
-        source_revision: None,
-        documents,
-    }
-}
-
-fn find_concept<'a>(
-    projection: &'a WikiProjection,
-    bundle_id: &str,
-    concept_id: &str,
-) -> Result<&'a crate::model::Concept, WikiApiError> {
-    projection
-        .bundles
-        .iter()
-        .find(|bundle| bundle.id == bundle_id)
-        .and_then(|bundle| {
-            bundle
-                .concepts
-                .iter()
-                .find(|concept| concept.id == concept_id)
-        })
-        .ok_or_else(|| WikiApiError::new("concept_not_found", "concept was not found"))
-}
-
-fn find_memory_concept<'a>(
-    projection: &'a WikiProjection,
-    bundle_id: &str,
-    memory_id: &str,
-) -> Result<&'a crate::model::Concept, WikiApiError> {
-    let bundle = projection
-        .bundles
-        .iter()
-        .find(|bundle| bundle.id == bundle_id)
-        .ok_or_else(|| WikiApiError::new("bundle_not_found", "bundle was not found"))?;
-    let mut matches = bundle.concepts.iter().filter(|concept| {
-        concept.concept_type == AGENT_MEMORY_TYPE
-            && concept.id.rsplit('/').next() == Some(memory_id)
-    });
-    let concept = matches
-        .next()
-        .ok_or_else(|| WikiApiError::new("memory_not_found", "memory was not found"))?;
-    if matches.next().is_some() {
-        return Err(WikiApiError::new(
-            "invalid_memory_request",
-            "memory identity is ambiguous across kinds",
-        ));
-    }
-    Ok(concept)
-}
-
-fn memory_error(code: &'static str, message: String) -> WikiApiError {
-    WikiApiError::new(code, message)
-}
-
-fn authoring_error(error: AuthoringError) -> WikiApiError {
-    WikiApiError::new(error.code(), safe_authoring_message(error.message()))
-}
-
-fn safe_authoring_message(message: &str) -> String {
-    if Path::new(message).is_absolute()
-        || message.contains("`/")
-        || message.contains(" /")
-        || message.contains(":\\")
-    {
-        "authoring operation failed".to_string()
-    } else {
-        message.to_string()
-    }
-}
+mod acquisition;
+mod load;
+mod profiles;
+mod render;
+mod roots;
+mod snapshot;
+use profiles::*;
+mod source;
+use source::*;
+mod compile;
+mod locations;
+use locations::*;
+mod errors;
+use errors::*;
+mod lookup;
+use lookup::*;
+mod memory_lookup;
+use memory_lookup::*;
+#[cfg(test)]
+mod tests;
