@@ -1,0 +1,54 @@
+use super::*;
+
+pub(super) fn finish(
+    active: &mut Active,
+    supervision: ExitOutcome,
+    worker_pid: &mut impl FnMut(Option<u32>),
+    options: &MaterializeOptions,
+) -> Result<NativeSyntaxMaterializationResponse, String> {
+    worker_pid(None);
+    if !supervision.containment_empty {
+        return Err(containment_unknown_error(supervision.to_string()));
+    }
+    join_progress(active.progress.take());
+    if supervision.cancelled {
+        finish_empty_worker_workspace(active.job.owner.take(), &active.job.workspace);
+        clear_worker_execution_state(
+            &active.job.state_path,
+            &active.descriptor.build_id,
+            &active.job.workspace,
+            worker_pid,
+        );
+        return Err(materialization_cancelled_error());
+    }
+
+    let outcome = read(&mut active.job, options, &supervision);
+    remove_worker_state(&active.job.state_path, &active.descriptor.build_id);
+    finish_empty_worker_workspace(active.job.owner.take(), &active.job.workspace);
+    outcome
+}
+fn read(
+    job: &mut Job,
+    options: &MaterializeOptions,
+    supervision: &ExitOutcome,
+) -> Result<NativeSyntaxMaterializationResponse, String> {
+    let result_path = job.workspace.join("result.json");
+    let stderr_path = job.workspace.join("stderr.log");
+    let outcome = if result_path.exists() {
+        read_worker_result(&result_path, &job.build_id).and_then(|result| result.outcome)
+    } else if supervision.success {
+        reconcile_completed_publication(options, job.before_publication.take(), &job.build_id)
+    } else {
+        let error = bounded_child_error(&fs::read(stderr_path).unwrap_or_default());
+        Err(format!(
+            "materialization worker exited with {supervision}: {error}"
+        ))
+    };
+    outcome.map(|mut response| {
+        response.phase_high_water_marks.insert(
+            "materialization_worker_rss".to_string(),
+            supervision.high_water_bytes,
+        );
+        response
+    })
+}

@@ -133,184 +133,24 @@ mod reservation;
 mod setup;
 mod spawn;
 use job::Job;
-fn execute_isolated_worker(
-    options: &MaterializeOptions,
-    candidate_paths: Option<Vec<String>>,
-    mut worker_pid: impl FnMut(Option<u32>),
-    should_cancel: impl Fn() -> bool,
-    wait_for_lock: bool,
-    executable: &Path,
-) -> Result<NativeSyntaxMaterializationResponse, String> {
-    let _lease = reservation::reserve(options, wait_for_lock, &should_cancel)?;
-    let mut job = setup::setup(options, candidate_paths, &should_cancel)?;
-    let mut child = spawn::prepare(&mut job, executable)?;
-    let Job {
-        workspace,
-        owner: worker_owner,
-        state_path,
-        before_publication,
-        build_id,
-    } = job;
-    let result_path = workspace.join("result.json");
-    let stderr_path = workspace.join("stderr.log");
-    let descriptor = child.descriptor().clone();
-    let pid = child.id();
-    let mut progress = child.take_stdout().map(|stdout| {
-        let progress_build_id = build_id.clone();
-        thread::spawn(move || drain_progress(stdout, &progress_build_id))
-    });
-    // Persist the capability and native proof before allowing any build work.
-    if let Err(error) = process_lifecycle::write_private_json(&state_path, &descriptor) {
-        match child.terminate("state persistence failed") {
-            Ok(outcome) if outcome.containment_empty => {
-                join_progress(progress.take());
-                finish_empty_worker_workspace(worker_owner, &workspace);
-                return Err(format!("failed to record materialization worker state: {error}"));
-            }
-            _ => return Err(containment_unknown_error(format!(
-                "failed to record materialization worker state and could not prove teardown: {error}"
-            ))),
-        }
-    }
-    let started = debug_worker_start_barrier(&should_cancel).and_then(|()| {
-        if should_cancel() {
-            child.terminate("cancel")
-        } else {
-            child.start().and_then(|()| {
-                worker_pid(Some(pid));
-                supervise_worker_process(&mut child, &should_cancel)
-            })
-        }
-    });
-    let supervision = match started {
-        Ok(outcome) => outcome,
-        Err(error) => {
-            // A failed control exchange is ambiguous: retain evidence unless a
-            // subsequent authenticated teardown proves the containment empty.
-            match child.terminate("supervision failed") {
-                Ok(outcome) if outcome.containment_empty => {
-                    join_progress(progress.take());
-                    finish_empty_worker_workspace(worker_owner, &workspace);
-                    clear_worker_execution_state(
-                        &state_path,
-                        &descriptor.build_id,
-                        &workspace,
-                        &mut worker_pid,
-                    );
-                    return Err(format!(
-                        "failed to supervise materialization worker: {error}"
-                    ));
-                }
-                _ => {
-                    worker_pid(None);
-                    return Err(containment_unknown_error(error));
-                }
-            }
-        }
-    };
-    worker_pid(None);
-    if !supervision.containment_empty {
-        return Err(containment_unknown_error(supervision.to_string()));
-    }
-    join_progress(progress);
-    if supervision.cancelled {
-        finish_empty_worker_workspace(worker_owner, &workspace);
-        clear_worker_execution_state(
-            &state_path,
-            &descriptor.build_id,
-            &workspace,
-            &mut worker_pid,
-        );
-        return Err(materialization_cancelled_error());
-    }
-    let outcome = if result_path.exists() {
-        read_worker_result(&result_path, &build_id).and_then(|result| result.outcome)
-    } else if supervision.success {
-        reconcile_completed_publication(options, before_publication, &build_id)
-    } else {
-        let error = bounded_child_error(&fs::read(&stderr_path).unwrap_or_default());
-        Err(format!(
-            "materialization worker exited with {supervision}: {error}"
-        ))
-    };
-    let outcome = outcome.map(|mut response| {
-        response.phase_high_water_marks.insert(
-            "materialization_worker_rss".to_string(),
-            supervision.high_water_bytes,
-        );
-        response
-    });
-    remove_worker_state(&state_path, &descriptor.build_id);
-    finish_empty_worker_workspace(worker_owner, &workspace);
-    outcome
-}
 
-/// Deterministic fault boundary after durable recovery state and before START.
-/// The release binary deliberately ignores all test barrier configuration.
-fn debug_worker_start_barrier(should_cancel: &impl Fn() -> bool) -> Result<(), String> {
-    #[cfg(debug_assertions)]
-    if let Some(directory) = std::env::var_os("CODEBASE_GRAPH_TEST_WORKER_START_BARRIER_DIR") {
-        let directory = PathBuf::from(directory);
-        fs::create_dir_all(&directory)
-            .map_err(|error| format!("failed to create worker START barrier: {error}"))?;
-        write_json_atomically(
-            &directory.join("state-persisted.json"),
-            &serde_json::json!({"owner_pid": std::process::id()}),
-        )
-        .map_err(|error| format!("failed to publish worker START barrier: {error}"))?;
-        let deadline = std::time::Instant::now() + Duration::from_secs(30);
-        loop {
-            if should_cancel() || directory.join("CONTINUE").is_file() {
-                return Ok(());
-            }
-            if std::time::Instant::now() >= deadline {
-                return Err("materialization worker START barrier timed out".into());
-            }
-            thread::sleep(SUPERVISOR_CHECK_INTERVAL);
-        }
-    }
-    let _ = should_cancel;
-    Ok(())
-}
-
+mod active;
+mod barrier;
+mod isolated;
+mod outcome;
+mod persist;
+mod supervisor;
+mod teardown;
+use active::Active;
+use barrier::debug_worker_start_barrier;
+use isolated::execute_isolated_worker;
+use teardown::{clear_worker_execution_state, join_progress};
 fn materialization_cancelled_error() -> String {
     MATERIALIZATION_CANCELLED_ERROR.to_string()
 }
 
 fn containment_unknown_error(reason: impl ToString) -> String {
     serde_json::json!({"error": "containment_unknown", "message": reason.to_string()}).to_string()
-}
-
-fn supervise_worker_process(
-    child: &mut PreparedChild,
-    should_cancel: &impl Fn() -> bool,
-) -> Result<ExitOutcome, String> {
-    loop {
-        if should_cancel() {
-            return child.terminate("cancel");
-        }
-        if let Some(outcome) = child.try_wait()? {
-            return Ok(outcome);
-        }
-        thread::sleep(SUPERVISOR_CHECK_INTERVAL);
-    }
-}
-
-fn join_progress(progress: Option<thread::JoinHandle<ProgressDrainStats>>) {
-    if let Some(progress) = progress {
-        let _ = progress.join();
-    }
-}
-
-fn clear_worker_execution_state(
-    state_path: &Path,
-    build_id: &str,
-    workspace: &Path,
-    worker_pid: &mut impl FnMut(Option<u32>),
-) {
-    worker_pid(None);
-    remove_worker_state(state_path, build_id);
-    cleanup_worker_workspace(workspace);
 }
 
 mod execute;
