@@ -17,3 +17,9 @@ fn heading_link_keeps_context_and_slug() {
     assert_eq!(parsed.links[0].context.as_deref(), Some("A B"));
     assert_eq!(parsed.links[0].fragment.as_deref(), Some("notes"));
 }
+#[test]
+fn reserved_log_targets_parent_even_without_directory_entry() {
+    let ids = BTreeSet::new();
+    let t = resolution::resolve_target_path("kb", "guides", "log.md", &ids, &ids).unwrap();
+    assert_eq!(t.route_id(), directory_route_id("kb", "guides"));
+}
