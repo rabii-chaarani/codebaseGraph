@@ -1,9 +1,12 @@
+mod completion;
+mod confirmation;
 mod handlers;
 mod health;
 mod maintenance;
 mod materialize;
 mod read;
 mod registry;
+mod summary;
 
 pub use registry::OperationDescriptor;
 
@@ -67,70 +70,6 @@ impl ApiCore {
     pub fn execute(&self, request: &OperationRequest) -> Result<OperationResponse, ApiError> {
         self.execute_with_legacy_confirmation(request, None)
     }
-    fn execute_with_legacy_confirmation(
-        &self,
-        request: &OperationRequest,
-        handled_confirmation: Option<bool>,
-    ) -> Result<OperationResponse, ApiError> {
-        use crate::storage::maintenance::collection::scheduler::Trigger;
-        let confirmation =
-            matches!(request, OperationRequest::Health(health) if health.confirm_legacy_quiescence);
-        let confirmation_unbound = if let Some(bound) = handled_confirmation {
-            confirmation && !bound
-        } else if let Some(maintenance) = &self.maintenance {
-            if matches!(request, OperationRequest::Health(_)) {
-                let disposition = maintenance.request(Trigger::Health, confirmation);
-                confirmation
-                    && disposition
-                        != crate::storage::maintenance::collection::scheduler::RequestDisposition::Enqueued
-            } else {
-                false
-            }
-        } else {
-            false
-        };
-        // execute_inner owns all read/producer/runtime resources. Its return
-        // or unwind releases them before a completion opportunity is requested.
-        let mut completion = MaintenanceCompletion {
-            client: self.maintenance.as_ref(),
-        };
-        let mut result = self.execute_inner(request);
-        completion.request();
-        let trigger = Trigger::Completion;
-        let mut summary = if let Some(maintenance) = &self.maintenance {
-            Some(maintenance.projection())
-        } else if self.isolate_materialization {
-            self.maintenance_unavailable
-                .map(crate::storage::maintenance::MaintenanceProjection::unavailable)
-        } else {
-            transient_maintenance(request, trigger, confirmation)
-        };
-        if confirmation_unbound {
-            if let Some(projection) = summary.as_mut() {
-                projection.summary.pending = true;
-                projection
-                    .summary
-                    .reasons
-                    .push("legacy_confirmation_not_bound".into());
-                projection
-                    .summary
-                    .reasons
-                    .push("legacy_source_capture_busy_or_unavailable".into());
-            }
-        }
-        if let (Ok(response), Some(projection)) = (&mut result, summary.as_ref()) {
-            if matches!(
-                request,
-                OperationRequest::Health(_)
-                    | OperationRequest::Materialize(_)
-                    | OperationRequest::Refresh(_)
-            ) {
-                attach_maintenance_projection(response, &projection.summary);
-            }
-        }
-        result.map(|response| present_operation_response(response, request.output_format()))
-    }
-
     fn execute_inner(&self, request: &OperationRequest) -> Result<OperationResponse, ApiError> {
         let mut request = normalize_request(request);
         if let (Some(refresh), OperationRequest::Health(health)) = (&self.refresh, &mut request) {
@@ -248,3 +187,14 @@ fn operation_may_replace_graph_state(request: &OperationRequest) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn catalog_does_not_receive_maintenance_projection() {
+    let request = OperationRequest::Catalog {
+        kind: "schema".into(),
+        group: None,
+        output_format: crate::api::contracts::OutputFormat::Typed,
+    };
+    assert!(!completion::projects(&request));
+}
