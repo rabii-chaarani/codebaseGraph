@@ -147,85 +147,12 @@ fn resolve_runtime_with_rebuild(
     }
 }
 
-fn resolve_direct_runtime(
-    repo_root: PathBuf,
-    paths: RepoPaths,
-    config_path: PathBuf,
-    config: Option<&GraphInstallConfig>,
-    selector: &RepoSelector,
-    explicit_rebuild: bool,
-) -> Result<RepoRuntime, String> {
-    let db_path = selector
-        .db_path
-        .clone()
-        .or_else(|| {
-            config
-                .and_then(|value| value.database_path.as_deref())
-                .map(|path| resolve_config_path(path, &config_path))
-        })
-        .unwrap_or(paths.db_path);
-    let manifest_path = selector
-        .manifest_path
-        .clone()
-        .or_else(|| {
-            config
-                .and_then(|value| value.manifest_path.as_deref())
-                .map(|path| resolve_config_path(path, &config_path))
-        })
-        .unwrap_or(paths.manifest_path);
-    let direct_read = if explicit_rebuild {
-        None
-    } else {
-        resolve_direct_read(&db_path, &manifest_path)?
-    };
-    let (run_cleanup_pending, pending_runs) = direct_run_presence(&paths.state_dir);
-    let candidate_cleanup_pending = DirectStore::new(DirectLayout::new(&db_path, &manifest_path))
-        .map(|store| store.candidate_cleanup_pending())
-        .unwrap_or(true);
-    Ok(RepoRuntime {
-        repo_root,
-        state_dir: paths.state_dir,
-        db_path,
-        manifest_path,
-        config_path: config_path.exists().then_some(config_path),
-        storage_mode: StorageMode::Direct,
-        storage_root: None,
-        active_generation: None,
-        writable: true,
-        cleanup_pending: run_cleanup_pending || candidate_cleanup_pending,
-        pending_runs,
-        active_read: None,
-        direct_read,
-    })
-}
-
-/// Bounded, noncreating presence diagnostic. Collection and complete accounting
-/// belong to the maintenance worker; runtime resolution never sweeps runs.
-pub(super) fn direct_run_presence(state_dir: &Path) -> (bool, usize) {
-    use crate::storage::locks::{path_identity, RootedDirectory};
-    let path = state_dir.join("direct-runs");
-    match fs::symlink_metadata(&path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (false, 0),
-        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
-        _ => return (true, 0),
-    }
-    let root = match path_identity(&path)
-        .ok()
-        .and_then(|identity| RootedDirectory::open_readonly_root(&path, identity).ok())
-    {
-        Some(root) => root,
-        None => return (true, 0),
-    };
-    let mut first = false;
-    let mut known_run = 0;
-    let result = root.visit_entries(&mut [0; 4096], &mut |name| {
-        first = true;
-        known_run = usize::from(root.open_directory_readonly(name).is_ok());
-        Err(std::io::ErrorKind::Interrupted.into())
-    });
-    (first || result.is_err(), known_run)
-}
-
+mod direct;
+mod direct_read;
+mod presence;
+use direct::resolve_direct_runtime;
+use direct_read::resolve_direct_read;
+pub(super) use presence::direct_run_presence;
 // Required recovery may have no run journal to replay while optional cleanup
 // controls remain unusable. Keep that legacy pending diagnostic conservative
 // through fixed, noncreating observations; do not scan or repair graph state.
@@ -313,26 +240,15 @@ fn resolve_managed_runtime(
     })
 }
 
-fn resolve_direct_read(
-    db_path: &Path,
-    manifest_path: &Path,
-) -> Result<Option<Arc<WriterLease>>, String> {
-    let layout = DirectLayout::new(db_path, manifest_path);
-    let store = DirectStore::new(layout.clone()).map_err(|error| error.to_string())?;
-    store
-        .ensure_not_retired()
-        .map_err(|error| error.to_string())?;
-    if !db_path.exists()
-        && !manifest_path.exists()
-        && !layout.journal_path().exists()
-        && !layout.db_candidate_path().exists()
-        && !layout.manifest_candidate_path().exists()
-    {
-        return Ok(None);
-    }
-    store
-        .begin_read()
-        .map(Arc::new)
-        .map(Some)
-        .map_err(|error| format!("failed to recover direct graph publication: {error}"))
+#[cfg(test)]
+#[test]
+fn direct_locations_honor_explicit_database() {
+    let selector = RepoSelector {
+        db_path: Some("chosen".into()),
+        ..Default::default()
+    };
+    let paths = RepoPaths::derive(Path::new("repo"));
+    let (db, manifest) = direct::locations(&selector, None, Path::new("cfg"), &paths);
+    assert_eq!(db, Path::new("chosen"));
+    assert_eq!(manifest, paths.manifest_path);
 }
