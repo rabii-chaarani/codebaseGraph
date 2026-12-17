@@ -26,55 +26,10 @@ pub(super) fn existing_graph_materialization_payload(
     })
 }
 
-pub(super) fn materialization_payload(
-    response: &NativeSyntaxMaterializationResponse,
-    mode: &str,
-    paths: &GraphStatePaths,
-) -> serde_json::Value {
-    let rebuilt_paths = response.diff.rebuild_paths();
-    let skipped_paths = response
-        .snapshots
-        .iter()
-        .filter_map(|(path, snapshot)| {
-            if snapshot.language.is_none() {
-                Some(path.clone())
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    let ignored_paths = response
-        .diagnostics
-        .iter()
-        .filter_map(|diagnostic| diagnostic.strip_prefix("Ignored file: "))
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    json!({
-        "mode": mode,
-        "scanned": response.snapshots.len(),
-        "rebuilt": rebuilt_paths.len(),
-        "skipped": skipped_paths.len(),
-        "ignored": ignored_paths.len(),
-        "deleted": response.diff.deleted.len(),
-        "diagnostics": response.diagnostics,
-        "manifest_path": paths.manifest_path,
-        "rebuilt_paths": rebuilt_paths,
-        "skipped_paths": skipped_paths.clone(),
-        "ignored_paths": ignored_paths,
-        "deleted_paths": response.diff.deleted.clone(),
-        "would_rebuild": response.diff.rebuild_paths(),
-        "would_delete": response.diff.deleted,
-        "would_skip": skipped_paths,
-        "graph_summary": response.graph_summary,
-        "node_rows": response.node_rows,
-        "edge_rows": response.edge_rows,
-        "connector_rows": response.connector_rows,
-        "database_written": response.database_written,
-        "progress_events": response.progress_events,
-        "phase_timings": response.phase_timings,
-    })
-}
-
+mod report;
+pub(super) use report::materialization_payload;
+mod scan;
+use scan::scan_source_snapshots;
 pub(super) fn dry_run_materialization_payload(
     request: &NativeSyntaxMaterializationRequest,
     paths: &GraphStatePaths,
@@ -100,57 +55,17 @@ pub(super) fn dry_run_materialization_payload(
     })
 }
 
-fn scan_source_snapshots(root: &Path) -> Vec<(String, Option<&'static str>)> {
-    let mut snapshots = Vec::new();
-    scan_source_snapshots_inner(root, root, &mut snapshots);
-    snapshots.sort_by(|left, right| left.0.cmp(&right.0));
-    snapshots
-}
-
-fn scan_source_snapshots_inner(
-    root: &Path,
-    directory: &Path,
-    snapshots: &mut Vec<(String, Option<&'static str>)>,
-) {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return;
+mod language;
+pub(super) use language::language_for_path;
+#[cfg(test)]
+#[test]
+fn setup_reports_ignored_paths() {
+    let paths = GraphStatePaths::derive(Path::new("example"));
+    let r = NativeSyntaxMaterializationResponse {
+        diagnostics: vec!["Ignored file: a".into()],
+        ..Default::default()
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = path
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("");
-        if default_excluded_parts().iter().any(|part| part == name) {
-            continue;
-        }
-        if path.is_dir() {
-            scan_source_snapshots_inner(root, &path, snapshots);
-        } else if path.is_file() {
-            let relative = path.strip_prefix(root).unwrap_or(&path).to_string_lossy();
-            snapshots.push((relative.to_string(), language_for_path(&path)));
-        }
-    }
-}
-
-pub(super) fn language_for_path(path: &Path) -> Option<&'static str> {
-    let extension = path
-        .extension()
-        .and_then(|value| value.to_str())
-        .map(str::to_ascii_lowercase);
-    match extension.as_deref() {
-        Some("py") => Some("python"),
-        Some("rs") => Some("rust"),
-        Some("go") => Some("go"),
-        Some("css") => Some("css"),
-        Some("ts") | Some("mts") | Some("cts") => Some("typescript"),
-        Some("tsx") => Some("tsx"),
-        Some("js") | Some("jsx") | Some("mjs") | Some("cjs") => Some("javascript"),
-        Some("html") | Some("htm") => Some("html"),
-        Some("c") | Some("h") => Some("c"),
-        Some("cc") | Some("cpp") | Some("cxx") | Some("hpp") | Some("hh") => Some("cpp"),
-        Some("f") | Some("f90") | Some("f95") | Some("for") => Some("fortran"),
-        Some("wat") => Some("webassembly"),
-        _ => None,
-    }
+    let value = report::materialization_payload(&r, "full", &paths);
+    assert_eq!(value["ignored_paths"], json!(["a"]));
+    assert_eq!(value["manifest_path"], json!(paths.manifest_path));
 }
