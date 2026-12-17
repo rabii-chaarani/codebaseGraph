@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BinaryHeap;
 
 pub(super) fn initialize(
     readers: &mut [OccurrenceReader],

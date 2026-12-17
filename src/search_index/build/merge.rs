@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BinaryHeap;
 pub(super) fn merge_occurrence_runs(inputs: &[PathBuf], output: &Path) -> Result<(), NativeError> {
     let mut readers = inputs
         .iter()
