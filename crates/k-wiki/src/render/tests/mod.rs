@@ -32,3 +32,8 @@ fn manifest_asset_preserves_output_and_pretty_json() {
     assert_eq!(a.bytes, serde_json::to_vec_pretty(&m).unwrap());
     assert_eq!(a.output_path, PathBuf::from("m"));
 }
+#[test]
+fn empty_directory_title_uses_raw_path() {
+    assert_eq!(directory_page::title("", "a/b"), "a/b");
+    assert_eq!(directory_page::title("T", "a/b"), "T");
+}
