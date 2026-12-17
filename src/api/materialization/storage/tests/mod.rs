@@ -15,3 +15,17 @@ fn managed_candidate_recovers_run() {
         Path::new("run")
     );
 }
+
+#[test]
+fn rebuild_requires_explicit_unplanned_build() {
+    let mut opts = MaterializeOptions {
+        mode: "full".into(),
+        ..Default::default()
+    };
+    assert!(target::rebuild(&opts));
+    opts.plan_only = true;
+    assert!(!target::rebuild(&opts));
+    opts.plan_only = false;
+    opts.intent = MaterializationIntent::Refresh;
+    assert!(!target::rebuild(&opts));
+}
