@@ -218,3 +218,16 @@ fn framing_checks_bounds_and_chunked_precedence() {
         None
     );
 }
+#[test]
+fn health_requires_a_root_when_checking_identity() {
+    assert!(
+        repository::verify(&json!({"structuredContent":{}}), Path::new("."))
+            .unwrap_err()
+            .contains("did not include repository root")
+    );
+    assert!(repository::verify(
+        &json!({"structuredContent":{"repo_root":"."}}),
+        Path::new(".")
+    )
+    .is_ok());
+}
