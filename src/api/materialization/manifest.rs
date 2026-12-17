@@ -34,6 +34,10 @@ pub(crate) fn write_manifest(
         search_backend,
         files,
     };
+    persist(path, &manifest)?;
+    Ok(manifest)
+}
+fn persist(path: &Path, manifest: &NativeManifest) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| {
             format!(
@@ -42,8 +46,11 @@ pub(crate) fn write_manifest(
             )
         })?;
     }
-    let text = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
+    let text = serde_json::to_string_pretty(manifest).map_err(|error| error.to_string())?;
     fs::write(path, format!("{text}\n"))
         .map_err(|error| format!("failed to write manifest {}: {error}", path.display()))?;
-    Ok(manifest)
+    Ok(())
 }
+
+#[cfg(test)]
+mod tests;
