@@ -498,154 +498,13 @@ struct OccurrenceSorter {
     high_water_bytes: usize,
 }
 
-impl OccurrenceSorter {
-    fn new(root: &Path, chunk_limit: usize) -> Result<Self, NativeError> {
-        if chunk_limit == 0 {
-            return Err(NativeError::InvalidInput(
-                "search chunk target must be positive".into(),
-            ));
-        }
-        Ok(Self {
-            root: root.to_path_buf(),
-            chunk_limit,
-            buffered: Vec::new(),
-            buffered_term_bytes: 0,
-            buffered_bytes: 0,
-            runs: Vec::new(),
-            next_run: 0,
-            spill_bytes: 0,
-            high_water_bytes: 0,
-        })
-    }
-
-    fn push(&mut self, occurrence: Occurrence) -> Result<(), NativeError> {
-        let term_bytes = occurrence.term.capacity();
-        let projected_bytes = self
-            .buffered_bytes
-            .checked_add(std::mem::size_of::<Occurrence>())
-            .and_then(|bytes| bytes.checked_add(term_bytes))
-            .ok_or_else(|| NativeError::InvalidInput("search occurrence size overflow".into()))?;
-        if !self.buffered.is_empty() && projected_bytes > self.chunk_limit {
-            self.flush()?;
-        }
-        self.buffered.try_reserve_exact(1).map_err(|error| {
-            NativeError::Io(std::io::Error::other(format!(
-                "search occurrence allocation failed: {error}"
-            )))
-        })?;
-        self.buffered_term_bytes = self
-            .buffered_term_bytes
-            .checked_add(term_bytes)
-            .ok_or_else(|| NativeError::InvalidInput("search occurrence size overflow".into()))?;
-        self.buffered.push(occurrence);
-        self.buffered_bytes = self
-            .buffered
-            .capacity()
-            .saturating_mul(std::mem::size_of::<Occurrence>())
-            .saturating_add(self.buffered_term_bytes);
-        self.high_water_bytes = self.high_water_bytes.max(self.buffered_bytes);
-        if self.buffered_bytes >= self.chunk_limit {
-            self.flush()?;
-        }
-        Ok(())
-    }
-
-    fn flush(&mut self) -> Result<(), NativeError> {
-        if self.buffered.is_empty() {
-            return Ok(());
-        }
-        self.buffered.sort();
-        let path = self.root.join(format!("occurrence-{}.run", self.next_run));
-        self.next_run = self.next_run.checked_add(1).ok_or_else(|| {
-            NativeError::InvalidInput("search occurrence run count overflow".to_string())
-        })?;
-        let mut writer = BufWriter::new(File::create(&path)?);
-        write_magic(&mut writer, OCCURRENCES_MAGIC)?;
-        for occurrence in &self.buffered {
-            write_occurrence(&mut writer, occurrence)?;
-        }
-        writer.flush()?;
-        drop(writer);
-        self.spill_bytes = self
-            .spill_bytes
-            .checked_add(fs::metadata(&path)?.len())
-            .ok_or_else(|| {
-                NativeError::InvalidInput("search spill byte count overflow".to_string())
-            })?;
-        self.runs.push(path);
-        self.buffered.clear();
-        self.buffered_term_bytes = 0;
-        self.buffered_bytes = self
-            .buffered
-            .capacity()
-            .saturating_mul(std::mem::size_of::<Occurrence>());
-        Ok(())
-    }
-
-    fn finish(&mut self) -> Result<PathBuf, NativeError> {
-        self.flush()?;
-        if self.runs.is_empty() {
-            let path = self.root.join("occurrence-empty.run");
-            let mut writer = BufWriter::new(File::create(&path)?);
-            write_magic(&mut writer, OCCURRENCES_MAGIC)?;
-            writer.flush()?;
-            self.runs.push(path);
-        }
-        let merge_fan_in =
-            (self.chunk_limit / MERGE_READER_ACCOUNTED_BYTES).clamp(2, MAX_MERGE_FAN_IN);
-        while self.runs.len() > merge_fan_in {
-            let previous = std::mem::take(&mut self.runs);
-            let mut next = Vec::new();
-            for group in previous.chunks(merge_fan_in) {
-                if group.len() == 1 {
-                    next.push(group[0].clone());
-                    continue;
-                }
-                let path = self.root.join(format!("merge-{}.run", self.next_run));
-                self.next_run = self.next_run.checked_add(1).ok_or_else(|| {
-                    NativeError::InvalidInput("search merge run count overflow".to_string())
-                })?;
-                self.high_water_bytes = self
-                    .high_water_bytes
-                    .max(group.len().saturating_mul(MERGE_READER_ACCOUNTED_BYTES));
-                merge_occurrence_runs(group, &path)?;
-                self.spill_bytes = self
-                    .spill_bytes
-                    .checked_add(fs::metadata(&path)?.len())
-                    .ok_or_else(|| {
-                        NativeError::InvalidInput("search spill byte count overflow".to_string())
-                    })?;
-                for input in group {
-                    fs::remove_file(input)?;
-                }
-                next.push(path);
-            }
-            self.runs = next;
-        }
-        if self.runs.len() == 1 {
-            return Ok(self
-                .runs
-                .pop()
-                .unwrap_or_else(|| self.root.join("unreachable.run")));
-        }
-        let path = self.root.join("occurrence-final.run");
-        self.high_water_bytes = self
-            .high_water_bytes
-            .max(self.runs.len().saturating_mul(MERGE_READER_ACCOUNTED_BYTES));
-        merge_occurrence_runs(&self.runs, &path)?;
-        self.spill_bytes = self
-            .spill_bytes
-            .checked_add(fs::metadata(&path)?.len())
-            .ok_or_else(|| {
-                NativeError::InvalidInput("search spill byte count overflow".to_string())
-            })?;
-        for input in std::mem::take(&mut self.runs) {
-            fs::remove_file(input)?;
-        }
-        Ok(path)
-    }
-}
-
+mod append;
+mod buffer;
+mod final_run;
+mod finish;
+mod flush;
+mod reduce;
+mod spilled;
 struct OccurrenceReader {
     reader: BufReader<File>,
 }
@@ -668,4 +527,10 @@ use merge::merge_occurrence_runs;
 fn occurrence_term_rejects_invalid_utf8_and_oversized_terms() {
     assert!(codec::term(&mut &[0xff_u8][..], 1).is_err());
     assert!(codec::term(&mut &[][..], MAX_TERM_BYTES + 1).is_err());
+}
+#[cfg(test)]
+#[test]
+fn merge_width_is_bounded_at_both_ends() {
+    assert_eq!(finish::fan_in(0), 2);
+    assert_eq!(finish::fan_in(usize::MAX), MAX_MERGE_FAN_IN);
 }
