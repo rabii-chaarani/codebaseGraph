@@ -21,3 +21,8 @@ fn deferred_recovery_keeps_maintenance_pending() {
     assert!(j.pending);
     assert_eq!(j.deferred_reason, Some("managed_recovery_deferred"));
 }
+
+#[test]
+fn unbound_publication_requires_no_identity() {
+    assert!(preflight::check_identity(None).is_ok());
+}
