@@ -183,3 +183,20 @@ fn classifier_requires_strictly_increasing_versions_and_new_changelog_section() 
         }
     );
 }
+
+#[test]
+fn release_dates_apply_gregorian_century_rules_and_fixed_width() {
+    use crate::ci::changelog::valid_date;
+    assert!(valid_date("2000-02-29"));
+    assert!(valid_date("2024-02-29"));
+    for invalid in [
+        "1900-02-29",
+        "2100-02-29",
+        "2024-04-31",
+        "2024-2-29",
+        "2024-01-00",
+        "2024-12-٣",
+    ] {
+        assert!(!valid_date(invalid), "{invalid}");
+    }
+}
