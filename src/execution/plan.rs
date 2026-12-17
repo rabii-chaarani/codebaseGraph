@@ -17,20 +17,7 @@ pub fn plan_materialization(
             .as_ref()
             .is_some_and(|manifest| manifest.schema_version >= 2)
     {
-        let candidates = request
-            .candidate_paths
-            .iter()
-            .map(String::as_str)
-            .collect::<std::collections::BTreeSet<_>>();
-        scan.diff
-            .added
-            .retain(|path| candidates.contains(path.as_str()));
-        scan.diff
-            .modified
-            .retain(|path| candidates.contains(path.as_str()));
-        scan.diff
-            .deleted
-            .retain(|path| candidates.contains(path.as_str()));
+        retain_candidates(&mut scan.diff, &request.candidate_paths);
     }
     phase_timings.insert("scan_seconds".to_string(), elapsed_seconds(scan_started));
     Ok(NativeSyntaxMaterializationResponse::skipped(
@@ -40,4 +27,34 @@ pub fn plan_materialization(
         Vec::new(),
         phase_timings,
     ))
+}
+
+fn retain_candidates(diff: &mut crate::protocol::ManifestDiff, paths: &[String]) {
+    let candidates = paths
+        .iter()
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>();
+    diff.added.retain(|path| candidates.contains(path.as_str()));
+    diff.modified
+        .retain(|path| candidates.contains(path.as_str()));
+    diff.deleted
+        .retain(|path| candidates.contains(path.as_str()));
+}
+#[cfg(test)]
+#[test]
+fn candidates_filter_changes_but_keep_unchanged_paths() {
+    let paths = vec!["a".to_string(), "b".to_string()];
+    let mut diff = crate::protocol::ManifestDiff {
+        added: paths.clone(),
+        modified: paths.clone(),
+        deleted: paths.clone(),
+        unchanged: paths.clone(),
+        force_rebuild: true,
+    };
+    retain_candidates(&mut diff, &paths[1..]);
+    assert_eq!(diff.added, ["b"]);
+    assert_eq!(diff.modified, ["b"]);
+    assert_eq!(diff.deleted, ["b"]);
+    assert_eq!(diff.unchanged, paths);
+    assert!(diff.force_rebuild);
 }
