@@ -266,3 +266,10 @@ fn daemon_message_limit_stops_at_utf8_boundary() {
     assert_eq!(super::state::truncate_utf8("aé", 2), "a");
     assert_eq!(super::state::truncate_utf8("aé", 3), "aé");
 }
+#[test]
+fn rollback_retains_both_failures() {
+    assert_eq!(
+        super::lifecycle::rollback_message("start".into(), Some("stop".into())),
+        "start; additionally failed to roll back the service: stop"
+    );
+}
