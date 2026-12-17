@@ -8,239 +8,21 @@ pub(crate) use helpers::*;
 mod syntax;
 pub(crate) use syntax::*;
 
-pub(crate) fn serialize_health_block(payload: &serde_json::Value) -> String {
-    let mut lines = vec![format!(
-        "health ok={} database_exists={} manifest_exists={} graph_readable={} total_nodes={} storage_format={} writable={} active_generation={} active_generation_published_at_unix_ms={} pending_runs={} cleanup_pending={} physical_database_bytes={} logical_database_bytes={}",
-        value_bool(payload, "ok"),
-        value_bool(payload, "database_exists"),
-        value_bool(payload, "manifest_exists"),
-        value_bool(payload, "graph_readable"),
-        payload
-            .get("total_nodes")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or_default(),
-        block_value(value_str(payload, "storage_format")),
-        value_bool(payload, "writable"),
-        block_value(value_str(payload, "active_generation")),
-        block_optional_payload_scalar(payload, "active_generation_published_at_unix_ms"),
-        payload
-            .get("pending_runs")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or_default(),
-        value_bool(payload, "cleanup_pending"),
-        payload
-            .get("physical_database_bytes")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or_default(),
-        payload
-            .get("logical_database_bytes")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or_default()
-    )];
-    for key in [
-        "repo_root",
-        "database_path",
-        "manifest_path",
-        "storage_root",
-    ] {
-        lines.push(format!("{key} {}", block_value(value_str(payload, key))));
-    }
-    if let Some(remediation) = payload
-        .get("remediation")
-        .and_then(serde_json::Value::as_str)
-    {
-        lines.push(format!("remediation {}", block_value(remediation)));
-    }
-    if let Some(error) = payload.get("error").and_then(serde_json::Value::as_str) {
-        lines.push(format!("error {}", block_value(error)));
-    }
-    append_refresh_health_lines(&mut lines, payload);
-    append_maintenance_health_lines(&mut lines, payload);
-    format!("{}\n", lines.join("\n"))
-}
-
-fn append_maintenance_health_lines(lines: &mut Vec<String>, payload: &serde_json::Value) {
-    let Some(summary) = payload.get("maintenance").filter(|value| value.is_object()) else {
-        return;
-    };
-    let fields = [
-        "requested",
-        "running",
-        "pending",
-        "observed_at_unix_ms",
-        "observation_age_ms",
-        "inventory_status",
-        "measurement_complete",
-        "observation_complete",
-    ];
-    lines.push(format!(
-        "maintenance {}",
-        fields
-            .into_iter()
-            .map(|key| format!("{key}={}", block_optional_payload_scalar(summary, key)))
-            .collect::<Vec<_>>()
-            .join(" ")
-    ));
-    if let Some(bytes) = summary.get("bytes") {
-        for name in [
-            "total",
-            "retained",
-            "potential_reclamation",
-            "deferred",
-            "unknown",
-        ] {
-            append_maintenance_bucket(lines, name, &bytes[name]);
-        }
-        for name in [
-            "active_graph",
-            "active_cache",
-            "leased_generation",
-            "live_run",
-            "recovery_evidence",
-            "artifact_temporary",
-            "legacy_staging",
-            "retired_direct",
-            "coordination",
-            "unknown",
-        ] {
-            append_maintenance_bucket(
-                lines,
-                &format!("by_category.{name}"),
-                &bytes["by_category"][name],
-            );
-        }
-    }
-    for key in ["reasons", "errors"] {
-        if let Some(values) = summary.get(key).and_then(serde_json::Value::as_array) {
-            for value in values.iter().filter_map(serde_json::Value::as_str) {
-                lines.push(format!("maintenance.{key} {}", block_value(value)));
-            }
-        }
-    }
-    if let Some(attempt) = summary
-        .get("last_attempt")
-        .filter(|value| value.is_object())
-    {
-        let fields = [
-            "started_at_unix_ms",
-            "finished_at_unix_ms",
-            "status",
-            "attempted_entries",
-            "deleted_entries",
-            "reclaimed_allocated_bytes",
-            "continuation_phase",
-        ];
-        lines.push(format!(
-            "maintenance.last_attempt {}",
-            fields
-                .into_iter()
-                .map(|key| format!("{key}={}", block_optional_payload_scalar(attempt, key)))
-                .collect::<Vec<_>>()
-                .join(" ")
-        ));
-    }
-}
-
-fn append_maintenance_bucket(lines: &mut Vec<String>, name: &str, bucket: &serde_json::Value) {
-    lines.push(format!(
-        "maintenance.bytes.{name} logical_bytes={} allocated_bytes={}",
-        block_optional_payload_scalar(bucket, "logical_bytes"),
-        block_optional_payload_scalar(bucket, "allocated_bytes")
-    ));
-}
-
-fn append_refresh_health_lines(lines: &mut Vec<String>, payload: &serde_json::Value) {
-    let Some(refresh) = payload
-        .get("refresh_health")
-        .and_then(serde_json::Value::as_object)
-        .or_else(|| {
-            payload
-                .get("refresh")
-                .and_then(serde_json::Value::as_object)
-        })
-    else {
-        return;
-    };
-
-    let freshness = payload
-        .get("freshness")
-        .and_then(serde_json::Value::as_str)
-        .or_else(|| refresh.get("freshness").and_then(serde_json::Value::as_str))
-        .unwrap_or("unknown");
-    let readiness = payload
-        .get("refresh_readiness")
-        .and_then(serde_json::Value::as_str)
-        .or_else(|| refresh.get("readiness").and_then(serde_json::Value::as_str))
-        .unwrap_or("unknown");
-    lines.push(format!(
-        "refresh_freshness={} refresh_readiness={}",
-        block_value(freshness),
-        block_value(readiness)
-    ));
-    lines.push(format!(
-        "refresh state={} task_alive={} root={} last_success={} pending={} retry={}",
-        block_value(value_str_map(refresh, "state")),
-        value_bool_or_unknown(refresh, "task_alive"),
-        block_value(refresh_root(refresh, payload)),
-        block_optional_scalar(refresh, "last_successful_reconciliation_unix_ms"),
-        value_bool_or_unknown(refresh, "pending"),
-        block_optional_scalar(refresh, "next_retry_unix_ms")
-    ));
-    if let Some(error) = refresh
-        .get("last_error")
-        .and_then(serde_json::Value::as_str)
-    {
-        if !error.is_empty() {
-            lines.push(format!("last_error {}", block_value(error)));
-        }
-    }
-}
-
-fn refresh_root<'a>(
-    refresh: &'a serde_json::Map<String, serde_json::Value>,
-    payload: &'a serde_json::Value,
-) -> &'a str {
-    let root = value_str_map(refresh, "effective_root");
-    if root.is_empty() {
-        value_str(payload, "repo_root")
-    } else {
-        root
-    }
-}
-
-fn value_str_map<'a>(value: &'a serde_json::Map<String, serde_json::Value>, key: &str) -> &'a str {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("")
-}
-
-fn value_bool_or_unknown(
-    value: &serde_json::Map<String, serde_json::Value>,
-    key: &str,
-) -> &'static str {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_bool)
-        .map(|value| if value { "true" } else { "false" })
-        .unwrap_or("unknown")
-}
-
-fn block_optional_scalar(value: &serde_json::Map<String, serde_json::Value>, key: &str) -> String {
-    match value.get(key) {
-        None | Some(serde_json::Value::Null) => "null".to_string(),
-        Some(serde_json::Value::String(value)) => block_value(value),
-        Some(value) => value.to_string(),
-    }
-}
-
-fn block_optional_payload_scalar(payload: &serde_json::Value, key: &str) -> String {
-    match payload.get(key) {
-        None | Some(serde_json::Value::Null) => "null".to_string(),
-        Some(serde_json::Value::String(value)) => block_value(value),
-        Some(value) => value.to_string(),
-    }
-}
+#[path = "presentation_support/health.rs"]
+mod health;
+pub(crate) use health::*;
+#[path = "presentation_support/maintenance.rs"]
+mod maintenance;
+use maintenance::*;
+#[path = "presentation_support/buckets.rs"]
+mod buckets;
+use buckets::*;
+#[path = "presentation_support/refresh.rs"]
+mod refresh;
+use refresh::*;
+#[path = "presentation_support/scalars.rs"]
+mod scalars;
+use scalars::*;
 
 pub(crate) fn serialize_search_block(payload: &serde_json::Value) -> String {
     let results = value_array(payload, "results");
@@ -642,4 +424,12 @@ fn block_value(value: &str) -> String {
 fn syntax_block_lists_fields() {
     let node = serde_json::json!({"type":"method","fields":{"body":{}}});
     assert_eq!(syntax::describe(&node), "node method fields=body");
+}
+
+#[cfg(test)]
+#[test]
+fn health_counts_default_only_for_invalid_values() {
+    let data = serde_json::json!({"a":42,"b":-1});
+    assert_eq!(health::count(&data, "a"), 42);
+    assert_eq!(health::count(&data, "b"), 0);
 }
