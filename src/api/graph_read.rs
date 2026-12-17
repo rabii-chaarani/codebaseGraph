@@ -131,98 +131,13 @@ fn search_ladybug_fts(
     Ok((semantic_hits, syntax_hits))
 }
 
-fn search_sidecar(
-    conn: &Connection,
-    db_path: &Path,
-    metadata: &SearchBackendMetadata,
-    options: &GraphSearchRequest,
-    candidate_limit: usize,
-) -> Result<(Vec<SearchHitRow>, Vec<SearchHitRow>), String> {
-    let mut semantic_hits = Vec::new();
-    let mut syntax_hits = Vec::new();
-    if search_layer_includes(&options.layer, "semantic") {
-        for hit in crate::search_index::search(
-            db_path,
-            metadata,
-            &options.query,
-            "semantic",
-            candidate_limit,
-        )
-        .map_err(|error| error.to_string())?
-        {
-            if let Some(hit) = hydrate_sidecar_hit(conn, hit)? {
-                semantic_hits.push(hit);
-            }
-        }
-    }
-    if search_layer_includes(&options.layer, "syntax") {
-        for hit in crate::search_index::search(
-            db_path,
-            metadata,
-            &options.query,
-            "syntax",
-            candidate_limit,
-        )
-        .map_err(|error| error.to_string())?
-        {
-            if let Some(hit) = hydrate_sidecar_hit(conn, hit)? {
-                syntax_hits.push(hit);
-            }
-        }
-    }
-    Ok((semantic_hits, syntax_hits))
-}
-
-fn hydrate_sidecar_hit(
-    conn: &Connection,
-    ranked: crate::search_index::RankedDocument,
-) -> Result<Option<SearchHitRow>, String> {
-    let statement = format!(
-        "MATCH (node:`{}` {{id: '{}'}}) RETURN node.id, node.label, node.qualified_name, node.path, node.line_start, node.line_end, node.summary, node.grammar_version, node.tree_sitter_node_type LIMIT 1",
-        cypher_identifier(&ranked.node_type),
-        cypher_single_quoted(&ranked.id),
-    );
-    let mut result = conn
-        .query(&statement)
-        .map_err(|error| format!("failed to hydrate sidecar search result: {error}"))?;
-    let Some(row) = result.next() else {
-        return Ok(None);
-    };
-    Ok(Some(SearchHitRow {
-        id: value_to_string(row.first()),
-        node_type: ranked.node_type,
-        label: value_to_string(row.get(1)),
-        qualified_name: value_to_string(row.get(2)),
-        path: value_to_string(row.get(3)),
-        line_start: value_to_i64(row.get(4)),
-        line_end: value_to_i64(row.get(5)),
-        summary: value_to_string(row.get(6)),
-        grammar_version: value_to_string(row.get(7)),
-        tree_sitter_node_type: value_to_string(row.get(8)),
-        score: ranked.score,
-        rank_score: 0.0,
-        index_order: ranked.index_order,
-        layer: ranked.layer,
-    }))
-}
-
-fn search_backend_metadata(manifest_path: &Path) -> Result<Option<SearchBackendMetadata>, String> {
-    if !manifest_path.is_file() {
-        return Ok(None);
-    }
-    let manifest: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(manifest_path)
-            .map_err(|error| format!("failed to read graph manifest: {error}"))?,
-    )
-    .map_err(|error| format!("failed to parse graph manifest: {error}"))?;
-    manifest
-        .get("search_backend")
-        .filter(|value| !value.is_null())
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|error| format!("failed to parse search backend metadata: {error}"))
-}
+mod sidecar;
+use sidecar::search_sidecar;
+mod hydrate;
+use hydrate::hydrate_sidecar_hit;
+mod backend;
+mod row;
+use backend::*;
 
 pub(crate) fn execute_graph_context(
     db_path: &Path,
@@ -752,59 +667,8 @@ fn neighbor_statement(
     }
 }
 
-fn search_fts_index(
-    conn: &Connection,
-    node_type: &str,
-    index_name: &str,
-    query: &str,
-    limit: usize,
-    index_order: usize,
-    layer: &str,
-) -> Result<Vec<SearchHitRow>, String> {
-    let statement = format!(
-        "CALL QUERY_FTS_INDEX('{}', '{}', '{}', TOP := {}) RETURN node.id, node.label, node.qualified_name, node.path, node.line_start, node.line_end, node.summary, node.grammar_version, node.tree_sitter_node_type, score",
-        cypher_single_quoted(node_type),
-        cypher_single_quoted(index_name),
-        cypher_single_quoted(query),
-        limit
-    );
-    let mut result = match conn.query(&statement) {
-        Ok(result) => result,
-        Err(error) if is_missing_search_target_error(&error.to_string()) => return Ok(Vec::new()),
-        Err(error) => {
-            return Err(format!(
-                "failed to search FTS index {index_name} for {node_type}: {error}"
-            ));
-        }
-    };
-    let mut rows = Vec::new();
-    for row in result.by_ref() {
-        rows.push(SearchHitRow {
-            id: value_to_string(row.first()),
-            node_type: node_type.to_string(),
-            label: value_to_string(row.get(1)),
-            qualified_name: value_to_string(row.get(2)),
-            path: value_to_string(row.get(3)),
-            line_start: value_to_i64(row.get(4)),
-            line_end: value_to_i64(row.get(5)),
-            summary: value_to_string(row.get(6)),
-            grammar_version: value_to_string(row.get(7)),
-            tree_sitter_node_type: value_to_string(row.get(8)),
-            score: value_to_f64(row.get(9)),
-            rank_score: 0.0,
-            index_order,
-            layer: layer.to_string(),
-        });
-    }
-    Ok(rows)
-}
-
-fn is_missing_search_target_error(error: &str) -> bool {
-    error.contains("does not exist")
-        || error.contains("doesn't have an index")
-        || error.contains("Index not found")
-}
-
+mod fts_query;
+use fts_query::*;
 #[derive(Debug, Clone)]
 struct SearchHitRow {
     id: String,
@@ -837,4 +701,26 @@ mod tests;
 fn syntax_capture_has_lower_priority_than_symbol() {
     assert_eq!(priority::entity_priority_score("SyntaxCapture"), 0.1);
     assert_eq!(priority::entity_priority_score("Symbol"), 0.25);
+}
+
+#[cfg(test)]
+#[test]
+fn backend_rows_keep_rank_and_column_order() {
+    let hit = SearchHitRow::from_row(
+        &[Value::String("abc".into()), Value::String("label".into())],
+        "File".into(),
+        1.25,
+        3,
+        "semantic".into(),
+    );
+    assert_eq!(
+        (
+            hit.id.as_str(),
+            hit.label.as_str(),
+            hit.score,
+            hit.index_order
+        ),
+        ("abc", "label", 1.25, 3)
+    );
+    assert_eq!(hit.line_start, None);
 }
