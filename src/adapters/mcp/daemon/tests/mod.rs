@@ -280,3 +280,8 @@ fn recovery_requires_running_since_last_failure() {
     assert_eq!(recovered(false, Some(4), Some(3)), Some(false));
     assert_eq!(recovered(true, None, Some(3)), None);
 }
+#[test]
+fn probe_requires_both_tool_schemas() {
+    let data = serde_json::json!({"result":{"tools":[{"name":"graph_health","inputSchema":{}}]}});
+    assert!(super::probe::schemas::required_tool_count(&data).is_err());
+}
