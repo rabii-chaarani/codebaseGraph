@@ -221,159 +221,14 @@ use parameters::*;
 mod binding;
 use binding::*;
 
-fn query_relation_neighbors(
-    conn: &Connection,
-    schema: &serde_json::Value,
-    node_id: &str,
-    node_type: &str,
-    relation: &str,
-    direction: &str,
-    limit: usize,
-) -> Result<Vec<serde_json::Value>, String> {
-    let Some(relation_type) = relation_type(schema, relation) else {
-        return Ok(Vec::new());
-    };
-    let source_types = relation_type
-        .get("source_types")
-        .and_then(serde_json::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-        .collect::<Vec<_>>();
-    let target_types = relation_type
-        .get("target_types")
-        .and_then(serde_json::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-        .collect::<Vec<_>>();
-    let neighbor_types = if direction == "outgoing" {
-        if !source_types.contains(&node_type) {
-            return Ok(Vec::new());
-        }
-        target_types
-    } else {
-        if !target_types.contains(&node_type) {
-            return Ok(Vec::new());
-        }
-        source_types
-    };
-    let mut neighbors = Vec::new();
-    for neighbor_type in neighbor_types {
-        if neighbors.len() >= limit {
-            break;
-        }
-        let remaining = limit - neighbors.len();
-        let statement = neighbor_statement(
-            node_type,
-            neighbor_type,
-            relation,
-            direction,
-            node_id,
-            remaining,
-        );
-        let mut result = match conn.query(&statement) {
-            Ok(result) => result,
-            Err(error) if is_missing_search_target_error(&error.to_string()) => continue,
-            Err(error) => {
-                return Err(format!(
-                    "failed to query {direction} {relation} neighbors for {node_type}: {error}"
-                ));
-            }
-        };
-        for row in result.by_ref() {
-            let label = value_to_string(row.get(1));
-            let label = if label.is_empty() {
-                value_to_string(row.get(2))
-            } else {
-                label
-            };
-            let summary = value_to_string(row.get(6));
-            let mut payload = json!({
-                "direction": direction,
-                "relation": relation,
-                "layer": if neighbor_type == "SyntaxCapture" { "syntax" } else { "semantic" },
-                "type": neighbor_type,
-                "label": label.clone(),
-                "path": value_to_string(row.get(3)),
-                "span": span_json(value_to_i64(row.get(4)), value_to_i64(row.get(5))),
-                "id": value_to_string(row.first()),
-            });
-            if !summary.is_empty() && summary != label {
-                payload["summary"] = json!(summary);
-            }
-            let edge_id = value_to_string(row.get(7));
-            if !edge_id.is_empty() {
-                payload["evidence_path"] = json!({
-                    "chain": format!("{}:{}->{}", relation, value_to_string(row.get(9)), value_to_string(row.get(10)))
-                });
-            }
-            if relation == "SyntaxChild" {
-                let field_name = value_to_string(row.get(13));
-                if !field_name.is_empty() {
-                    payload["field_name"] = json!(field_name);
-                }
-                if let Some(child_index) = value_to_i64(row.get(14)) {
-                    payload["child_index"] = json!(child_index);
-                }
-            }
-            neighbors.push(payload);
-            if neighbors.len() >= limit {
-                break;
-            }
-        }
-    }
-    Ok(neighbors)
-}
-
-fn relation_type<'a>(
-    schema: &'a serde_json::Value,
-    relation: &str,
-) -> Option<&'a serde_json::Value> {
-    value_array(schema, "relation_types")
-        .iter()
-        .find(|value| value_str(value, "name") == relation)
-}
-
-fn neighbor_statement(
-    node_type: &str,
-    neighbor_type: &str,
-    relation: &str,
-    direction: &str,
-    node_id: &str,
-    limit: usize,
-) -> String {
-    let ordering = if relation == "SyntaxChild" {
-        " ORDER BY edge.child_index, neighbor.id"
-    } else {
-        ""
-    };
-    if direction == "outgoing" {
-        format!(
-            "MATCH (source:`{}` {{id: '{}'}})-[:`FROM_{}`]->(edge:`{}`)-[:`TO_{}`]->(neighbor:`{}`) RETURN neighbor.id, neighbor.label, neighbor.qualified_name, neighbor.path, neighbor.line_start, neighbor.line_end, neighbor.summary, edge.id, edge.kind, edge.source_id, edge.target_id, edge.confidence, edge.metadata, edge.field_name, edge.child_index{ordering} LIMIT {}",
-            cypher_identifier(node_type),
-            cypher_single_quoted(node_id),
-            cypher_identifier(relation),
-            cypher_identifier(relation),
-            cypher_identifier(relation),
-            cypher_identifier(neighbor_type),
-            limit,
-        )
-    } else {
-        format!(
-            "MATCH (neighbor:`{}`)-[:`FROM_{}`]->(edge:`{}`)-[:`TO_{}`]->(target:`{}` {{id: '{}'}}) RETURN neighbor.id, neighbor.label, neighbor.qualified_name, neighbor.path, neighbor.line_start, neighbor.line_end, neighbor.summary, edge.id, edge.kind, edge.source_id, edge.target_id, edge.confidence, edge.metadata, edge.field_name, edge.child_index{ordering} LIMIT {}",
-            cypher_identifier(neighbor_type),
-            cypher_identifier(relation),
-            cypher_identifier(relation),
-            cypher_identifier(relation),
-            cypher_identifier(node_type),
-            cypher_single_quoted(node_id),
-            limit,
-        )
-    }
-}
-
+mod neighbors;
+use neighbors::query_relation_neighbors;
+mod statement;
+mod targets;
+use statement::neighbor_statement;
+mod evidence;
 mod fts_query;
+mod neighbor;
 use fts_query::*;
 #[derive(Debug, Clone)]
 struct SearchHitRow {
@@ -458,4 +313,12 @@ fn graph_rows_report_truncation_on_extra_row_only() {
         let rows = (0..n).map(|_| vec![Value::Int64(3)]);
         assert_eq!(results::collect(rows, 1), (vec![vec![json!(3)]], n > 1));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn neighbor_direction_reverses_allowed_types() {
+    let schema = json!({"relation_types":[{"name":"R","source_types":["A"],"target_types":["B"]}]});
+    assert_eq!(targets::types(&schema, "R", "incoming", "B"), ["A"]);
+    assert!(targets::types(&schema, "R", "outgoing", "B").is_empty());
 }
