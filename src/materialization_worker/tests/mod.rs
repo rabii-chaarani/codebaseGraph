@@ -317,3 +317,9 @@ fn unsupported_worker_protocol_is_rejected_before_execution() {
     fs::remove_file(path).unwrap();
     assert!(error.contains("unsupported materialization worker protocol"));
 }
+#[test]
+fn unsupported_worker_state_remains_untrusted() {
+    let error = retire::state(Path::new("unused"), serde_json::json!({"version":99})).unwrap_err();
+    assert!(error.contains("containment_unknown"));
+    assert!(error.contains("unsupported or missing worker state version"));
+}

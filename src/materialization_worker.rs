@@ -372,130 +372,18 @@ fn clear_worker_execution_state(
 mod execute;
 mod request;
 pub(crate) use execute::execute_worker_file;
-fn acquire_worker_lease(options: &MaterializeOptions) -> Result<WorkerLease, String> {
-    let lock_path = worker_control_paths(options)?.0;
-    try_open_locked(&lock_path, LockMode::Exclusive)
-        .map_err(|error| format!("failed to acquire materialization worker lock: {error}"))?
-        .ok_or_else(|| "another materialization worker is already active".to_string())
-}
 
-fn acquire_worker_lease_cancellable(
-    options: &MaterializeOptions,
-    should_cancel: &impl Fn() -> bool,
-) -> Result<WorkerLease, String> {
-    let lock_path = worker_control_paths(options)?.0;
-    loop {
-        if should_cancel() {
-            return Err(materialization_cancelled_error());
-        }
-        match try_open_locked(&lock_path, LockMode::Exclusive)
-            .map_err(|error| format!("failed to acquire materialization worker lock: {error}"))?
-        {
-            Some(lease) => {
-                if should_cancel() {
-                    drop(lease);
-                    return Err(materialization_cancelled_error());
-                }
-                return Ok(lease);
-            }
-            None => thread::sleep(SUPERVISOR_CHECK_INTERVAL),
-        }
-    }
-}
-
-fn worker_control_paths(options: &MaterializeOptions) -> Result<(PathBuf, PathBuf), String> {
-    if let Some(storage_root) = options.storage_root.as_ref() {
-        let layout = ManagedLayout::new(storage_root);
-        return Ok((layout.worker_lock_path(), layout.worker_state_path()));
-    }
-    let db_path = options
-        .db
-        .as_ref()
-        .ok_or_else(|| "materialization worker requires a database path".to_string())?;
-    let manifest_path = options
-        .manifest
-        .as_ref()
-        .ok_or_else(|| "materialization worker requires a manifest path".to_string())?;
-    let layout = DirectLayout::new(db_path, manifest_path);
-    Ok((layout.worker_lock_path(), layout.worker_state_path()))
-}
-
-fn worker_state_path(options: &MaterializeOptions) -> Result<PathBuf, String> {
-    worker_control_paths(options).map(|(_, state)| state)
-}
-
-fn recover_orphan_worker(
-    options: &MaterializeOptions,
-    should_cancel: &impl Fn() -> bool,
-) -> Result<(), String> {
-    let state_path = worker_state_path(options)?;
-    if state_path.exists() {
-        let metadata = fs::symlink_metadata(&state_path)
-            .map_err(|error| format!("failed to inspect materialization worker state: {error}"))?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
-            return Err(format!(
-                "materialization worker state must be a real file: {}",
-                state_path.display()
-            ));
-        }
-        let value: serde_json::Value = serde_json::from_reader(BufReader::new(
-            File::open(&state_path).map_err(containment_unknown_error)?,
-        ))
-        .map_err(containment_unknown_error)?;
-        match value.get("version").and_then(serde_json::Value::as_u64) {
-            Some(1) => {
-                // Legacy PIDs have no incarnation proof and convey no authority.
-                let state: WorkerState =
-                    serde_json::from_value(value).map_err(containment_unknown_error)?;
-                remove_worker_state(&state_path, &state.build_id);
-            }
-            Some(WORKER_STATE_VERSION) => {
-                let descriptor: BuildDescriptorV2 =
-                    serde_json::from_value(value).map_err(containment_unknown_error)?;
-                match process_lifecycle::recover_descriptor(&descriptor)
-                    .map_err(containment_unknown_error)?
-                {
-                    RecoveryOutcome::Empty => {}
-                    RecoveryOutcome::Terminated(outcome) if outcome.containment_empty => {}
-                    RecoveryOutcome::Terminated(outcome) => {
-                        return Err(containment_unknown_error(outcome))
-                    }
-                    RecoveryOutcome::ContainmentUnknown(reason) => {
-                        return Err(containment_unknown_error(reason))
-                    }
-                }
-                remove_worker_state(&state_path, &descriptor.build_id);
-            }
-            _ => {
-                return Err(containment_unknown_error(
-                    "unsupported or missing worker state version",
-                ))
-            }
-        }
-    }
-    if should_cancel() {
-        return Err(materialization_cancelled_error());
-    }
-    Ok(())
-}
-
-fn initialize_fresh_worker_domain(options: &MaterializeOptions) -> Result<(), String> {
-    let Some(storage) = options.storage_root.as_ref() else {
-        if let (Some(database), Some(manifest)) = (&options.db, &options.manifest) {
-            crate::storage::maintenance::lifecycle::ownership::initialize_fresh_direct_domain(
-                &DirectLayout::new(database, manifest),
-            )
-            .map_err(|error| error.to_string())?;
-        }
-        return Ok(());
-    };
-    crate::storage::maintenance::lifecycle::ownership::initialize_fresh_managed_domain(
-        &ManagedLayout::new(storage),
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(())
-}
-
+mod containment;
+mod controls;
+mod lease;
+mod lock;
+mod state;
+use lock::acquire_worker_lease;
+mod recovery;
+mod retire;
+use controls::*;
+use lease::*;
+use recovery::recover_orphan_worker;
 struct WorkerWorkspaceOwner {
     registration: WorkspaceRegistration,
     owner: crate::storage::locks::LockedFile,
