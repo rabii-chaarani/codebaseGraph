@@ -369,64 +369,9 @@ fn clear_worker_execution_state(
     cleanup_worker_workspace(workspace);
 }
 
-pub(crate) fn execute_worker_file(request_path: &Path, result_path: &Path) -> Result<(), String> {
-    let request: MaterializationWorkerRequest = serde_json::from_reader(BufReader::new(
-        File::open(request_path)
-            .map_err(|error| format!("failed to open materialization worker request: {error}"))?,
-    ))
-    .map_err(|error| format!("failed to parse materialization worker request: {error}"))?;
-    if request.version != WORKER_PROTOCOL_VERSION {
-        return Err(format!(
-            "unsupported materialization worker protocol {}; expected {WORKER_PROTOCOL_VERSION}",
-            request.version
-        ));
-    }
-    process_lifecycle::validate_inherited_containment()?;
-    emit_progress(&WorkerProgressFrame {
-        version: WORKER_PROTOCOL_VERSION,
-        build_id: request.build_id.clone(),
-        phase: "started".to_string(),
-        current: 0,
-        total: 1,
-        path: None,
-    })?;
-    let refresh_result = request.candidate_paths.is_some();
-    let mut outcome = match request.candidate_paths {
-        Some(candidate_paths) => {
-            execute_candidate_materialization(&request.options, candidate_paths)
-        }
-        None => execute_materialization(&request.options),
-    }
-    .map(|(_, response)| response);
-    if let Ok(response) = &outcome {
-        for event in &response.progress_events {
-            emit_progress_event(&request.build_id, event)?;
-        }
-    }
-    if refresh_result {
-        if let Ok(response) = &mut outcome {
-            compact_refresh_worker_result(response);
-        }
-    }
-    process_lifecycle::write_private_json(
-        result_path,
-        &MaterializationWorkerResult {
-            version: WORKER_PROTOCOL_VERSION,
-            build_id: request.build_id.clone(),
-            outcome,
-        },
-    )
-    .map_err(|error| format!("failed to write materialization worker result: {error}"))?;
-    emit_progress(&WorkerProgressFrame {
-        version: WORKER_PROTOCOL_VERSION,
-        build_id: request.build_id,
-        phase: "completed".to_string(),
-        current: 1,
-        total: 1,
-        path: None,
-    })
-}
-
+mod execute;
+mod request;
+pub(crate) use execute::execute_worker_file;
 fn acquire_worker_lease(options: &MaterializeOptions) -> Result<WorkerLease, String> {
     let lock_path = worker_control_paths(options)?.0;
     try_open_locked(&lock_path, LockMode::Exclusive)
@@ -689,16 +634,7 @@ struct ProgressDrainStats {
 mod frame;
 mod progress;
 use progress::*;
-fn compact_refresh_worker_result(response: &mut NativeSyntaxMaterializationResponse) {
-    response.snapshots.clear();
-    response.rebuilt_entries.clear();
-    response.materialized_entries.clear();
-    response.copy_statements.clear();
-    response.progress_events.clear();
-    response.diagnostics.clear();
-    response.diff.unchanged.clear();
-}
-
+mod materialize;
 fn publication_marker(options: &MaterializeOptions) -> Result<Option<String>, String> {
     let path = if let Some(storage_root) = options.storage_root.as_ref() {
         ManagedLayout::new(storage_root).active_pointer_path()
