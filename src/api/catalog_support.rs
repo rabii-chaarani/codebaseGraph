@@ -90,62 +90,15 @@ struct RelationSchema {
     target_types: Vec<String>,
 }
 
-fn declared_graph_schema() -> Option<(Vec<String>, Vec<RelationSchema>)> {
-    let schema = metadata_payload(GRAPH_SCHEMA_JSON).ok()?;
-    let mut node_tables = value_array(&schema, "node_types")
-        .iter()
-        .map(|node| value_str(node, "name").to_string())
-        .filter(|name| !name.is_empty())
-        .collect::<BTreeSet<_>>();
-    let mut relation_schemas = value_array(&schema, "relation_types")
-        .iter()
-        .filter_map(|relation| {
-            let name = value_str(relation, "name").to_string();
-            if name.is_empty() {
-                return None;
-            }
-            let source_types = string_array(relation, "source_types");
-            let target_types = string_array(relation, "target_types");
-            if source_types.is_empty() || target_types.is_empty() {
-                return None;
-            }
-            node_tables.extend(source_types.iter().cloned());
-            node_tables.extend(target_types.iter().cloned());
-            Some(RelationSchema {
-                name,
-                source_types,
-                target_types,
-            })
-        })
-        .collect::<Vec<_>>();
-    relation_schemas.sort_by(|left, right| left.name.cmp(&right.name));
-    Some((node_tables.into_iter().collect(), relation_schemas))
-}
-
-fn dynamic_graph_schema_from_copy_tables(
-    tables: &BTreeSet<String>,
-) -> (Vec<String>, Vec<RelationSchema>) {
-    let relation_names = relation_names(tables);
-    let node_tables = tables
-        .iter()
-        .filter(|table| {
-            !table.starts_with("FROM_")
-                && !table.starts_with("TO_")
-                && !relation_names.contains(*table)
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let relation_schemas = relation_names
-        .into_iter()
-        .map(|name| RelationSchema {
-            name,
-            source_types: node_tables.clone(),
-            target_types: node_tables.clone(),
-        })
-        .collect();
-    (node_tables, relation_schemas)
-}
-
+#[path = "catalog_support/declared.rs"]
+mod declared;
+use declared::*;
+#[path = "catalog_support/fallback.rs"]
+mod fallback;
+use fallback::*;
+#[path = "catalog_support/fts.rs"]
+mod fts;
+use fts::*;
 fn string_array(value: &serde_json::Value, key: &str) -> Vec<String> {
     value
         .get(key)
@@ -157,68 +110,6 @@ fn string_array(value: &serde_json::Value, key: &str) -> Vec<String> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
-}
-
-fn fts_index_statements(node_tables: &[String]) -> Vec<String> {
-    let Ok(schema) = metadata_payload(GRAPH_SCHEMA_JSON) else {
-        return Vec::new();
-    };
-    let present_tables: BTreeSet<&str> = node_tables.iter().map(String::as_str).collect();
-    let mut statements = Vec::new();
-    for index in value_array(&schema, "search_indexes") {
-        let index_name = value_str(index, "name");
-        let fields = index
-            .get("fields")
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-            .map(|field| format!("'{}'", cypher_single_quoted(field)))
-            .collect::<Vec<_>>()
-            .join(", ");
-        for node_type in index
-            .get("node_types")
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-            .filter(|node_type| present_tables.contains(*node_type))
-        {
-            statements.push(format!(
-                "CALL CREATE_FTS_INDEX('{}', '{}_{}', [{}])",
-                cypher_single_quoted(node_type),
-                cypher_single_quoted(index_name),
-                cypher_single_quoted(node_type),
-                fields
-            ));
-        }
-    }
-    statements
-}
-
-fn copy_tables(copy_statements: &[String]) -> BTreeSet<String> {
-    copy_statements
-        .iter()
-        .filter_map(|statement| {
-            let start = statement.find('`')?;
-            let rest = &statement[start + 1..];
-            let end = rest.find('`')?;
-            Some(rest[..end].to_string())
-        })
-        .collect()
-}
-
-fn relation_names(tables: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut relations = BTreeSet::new();
-    for table in tables {
-        if let Some(name) = table.strip_prefix("FROM_") {
-            relations.insert(name.to_string());
-        }
-        if let Some(name) = table.strip_prefix("TO_") {
-            relations.insert(name.to_string());
-        }
-    }
-    relations
 }
 
 fn node_table_sql(table: &str, fields: Vec<(&'static str, &'static str)>) -> String {
@@ -359,4 +250,13 @@ mod tests {
                 && statement.contains("'text'")
         }));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn incomplete_relations_do_not_add_tables() {
+    let mut nodes = BTreeSet::new();
+    let item = serde_json::json!({"name":"Edge","source_types":["File"]});
+    assert!(declared::decode(&item, &mut nodes).is_none());
+    assert!(nodes.is_empty());
 }
