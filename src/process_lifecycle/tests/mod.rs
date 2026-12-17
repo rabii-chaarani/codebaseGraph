@@ -216,7 +216,7 @@ fn workspace_without_global_state_remains_protected_by_guardian_lease() {
 
 #[test]
 fn control_payload_rejects_oversized_commands() {
-    assert!(control::payload("nonce", &"a".repeat(MAX_FRAME)).is_err());
+    assert!(control::payload(&random_id().unwrap(), &"a".repeat(MAX_FRAME)).is_err());
 }
 
 #[test]

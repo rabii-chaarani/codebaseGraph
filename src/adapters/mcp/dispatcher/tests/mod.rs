@@ -34,8 +34,11 @@ fn fast_reader_receives_large_response_within_write_deadline() {
     client.read_to_end(&mut response).unwrap();
     server.join().unwrap();
     let split = find_header_end(&response).unwrap() + 4;
-    let body: serde_json::Value = serde_json::from_slice(&response[split..]).unwrap();
-    assert_eq!(body["padding"].as_str().unwrap().len(), 4 * 1024 * 1024);
+    let expected = serde_json::to_vec(&json!({"padding": "x".repeat(4 * 1024 * 1024)})).unwrap();
+    assert!(
+        &response[split..] == expected.as_slice(),
+        "large response body differs from the fixture"
+    );
 }
 
 #[test]
