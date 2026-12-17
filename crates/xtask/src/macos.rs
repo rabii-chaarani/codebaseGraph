@@ -1,9 +1,9 @@
-use flate2::read::GzDecoder;
+mod archive;
+use archive::extract_verified_source;
 use std::collections::BTreeSet;
 use std::env;
-use std::fs::{self, File};
-use std::io::Read;
-use std::path::{Component, Path, PathBuf};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const OPENSSL_VERSION: &str = "3.6.2";
@@ -365,135 +365,6 @@ fn run(command: &mut Command, description: &str) -> Result<(), String> {
     } else {
         Err(format!("{description} failed with status {status}"))
     }
-}
-
-fn extract_verified_source(archive_path: &Path, root: &Path, source: &Path) -> Result<(), String> {
-    let file = File::open(archive_path)
-        .map_err(|error| format!("failed to open verified OpenSSL archive: {error}"))?;
-    let mut archive = tar::Archive::new(GzDecoder::new(file));
-    let mut seen = BTreeSet::new();
-    let mut root_directory = false;
-    let mut license_file = false;
-    for entry in archive
-        .entries()
-        .map_err(|error| format!("failed to read OpenSSL source archive: {error}"))?
-    {
-        let mut entry =
-            entry.map_err(|error| format!("invalid OpenSSL source archive entry: {error}"))?;
-        if entry.header().entry_type().is_pax_global_extensions() {
-            validate_pax_global_metadata(&mut entry)?;
-            continue;
-        }
-        let path = entry
-            .path()
-            .map_err(|error| format!("invalid OpenSSL archive path: {error}"))?
-            .into_owned();
-        let components: Vec<_> = path.components().collect();
-        if path.is_absolute()
-            || components.is_empty()
-            || components[0] != Component::Normal(Path::new(SOURCE_TOP).as_os_str())
-            || components
-                .iter()
-                .any(|component| !matches!(component, Component::Normal(_)))
-        {
-            return Err(format!(
-                "unsafe path in verified OpenSSL archive: {}",
-                path.display()
-            ));
-        }
-        if !seen.insert(path.clone()) {
-            return Err(format!(
-                "duplicate path in verified OpenSSL archive: {}",
-                path.display()
-            ));
-        }
-        let entry_type = entry.header().entry_type();
-        if !entry_type.is_file() && !entry_type.is_dir() {
-            return Err(format!(
-                "unsupported entry type in verified OpenSSL archive: {}",
-                path.display()
-            ));
-        }
-        if path == Path::new(SOURCE_TOP) && entry_type.is_dir() {
-            root_directory = true;
-        }
-        if path == Path::new(SOURCE_TOP).join("LICENSE.txt") && entry_type.is_file() {
-            license_file = true;
-        }
-    }
-    if !root_directory || !license_file {
-        return Err(
-            "verified OpenSSL archive is missing its source directory or LICENSE.txt".into(),
-        );
-    }
-    let file = File::open(archive_path)
-        .map_err(|error| format!("failed to reopen OpenSSL archive: {error}"))?;
-    let mut archive = tar::Archive::new(GzDecoder::new(file));
-    for entry in archive
-        .entries()
-        .map_err(|error| format!("failed to read verified OpenSSL source entries: {error}"))?
-    {
-        let mut entry =
-            entry.map_err(|error| format!("invalid verified OpenSSL source entry: {error}"))?;
-        if entry.header().entry_type().is_pax_global_extensions() {
-            validate_pax_global_metadata(&mut entry)?;
-            continue;
-        }
-        if !entry
-            .unpack_in(root)
-            .map_err(|error| format!("failed to extract verified OpenSSL source entry: {error}"))?
-        {
-            return Err("verified OpenSSL source entry was rejected during extraction".into());
-        }
-    }
-    fs::rename(root.join(SOURCE_TOP), source).map_err(|error| {
-        format!(
-            "failed to place OpenSSL source at {}: {error}",
-            source.display()
-        )
-    })
-}
-
-fn validate_pax_global_metadata<R: Read>(entry: &mut tar::Entry<R>) -> Result<(), String> {
-    let path = entry
-        .path()
-        .map_err(|error| format!("invalid PAX global header path: {error}"))?;
-    if path != Path::new("pax_global_header") {
-        return Err(format!(
-            "unexpected PAX global header path: {}",
-            path.display()
-        ));
-    }
-    let mut extensions = entry
-        .pax_extensions()
-        .map_err(|error| format!("invalid PAX global metadata: {error}"))?
-        .ok_or_else(|| "PAX global header has no metadata".to_string())?;
-    let mut count = 0;
-    for extension in &mut extensions {
-        let extension =
-            extension.map_err(|error| format!("invalid PAX global metadata: {error}"))?;
-        let key = extension
-            .key()
-            .map_err(|error| format!("PAX global metadata key is not UTF-8: {error}"))?;
-        let value = extension
-            .value()
-            .map_err(|error| format!("PAX global metadata value is not UTF-8: {error}"))?;
-        if key != "comment"
-            || value.len() != 40
-            || !value.bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
-            return Err(format!(
-                "unexpected OpenSSL source PAX metadata: {key}={value:?}"
-            ));
-        }
-        count += 1;
-    }
-    if count != 1 {
-        return Err(format!(
-            "expected one OpenSSL source PAX comment, found {count}"
-        ));
-    }
-    Ok(())
 }
 
 fn copy_regular_file(source: &Path, destination: &Path) -> Result<(), String> {
