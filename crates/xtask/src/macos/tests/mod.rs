@@ -114,3 +114,13 @@ fn staging_root_rejects_existing_files_before_downloading() {
     assert_eq!(std::fs::read(root.join("sentinel")).unwrap(), b"existing");
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn archive_paths_must_be_normal_and_under_the_pinned_directory() {
+    use super::archive::validate_path;
+    use std::path::Path;
+    let top = Path::new(super::SOURCE_TOP);
+    assert!(validate_path(&top.join("LICENSE.txt")).is_ok());
+    assert!(validate_path(&top.join("../other")).is_err());
+    assert!(validate_path(Path::new("other/LICENSE.txt")).is_err());
+}
