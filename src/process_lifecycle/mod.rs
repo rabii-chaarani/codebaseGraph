@@ -96,44 +96,12 @@ pub(crate) struct FreshLifecycleDirectory {
     path: PathBuf,
     directory: crate::storage::locks::RootedDirectory,
 }
-impl FreshLifecycleDirectory {
-    fn create(path: &Path) -> Result<Self, String> {
-        platform::create_private_dir(path)?;
-        let identity = crate::storage::locks::path_identity(path).map_err(err)?;
-        let directory =
-            crate::storage::locks::RootedDirectory::open(path, identity).map_err(err)?;
-        Ok(Self {
-            path: path.to_owned(),
-            directory,
-        })
-    }
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-    pub(crate) fn directory(&self) -> &crate::storage::locks::RootedDirectory {
-        &self.directory
-    }
-}
 
 /// O_EXCL owner-private file birth; only this module's actual platform
 /// creation branch can construct it. No File/bool conversion is exposed.
 pub(crate) struct FreshLifecycleFile {
     path: PathBuf,
     file: File,
-}
-impl FreshLifecycleFile {
-    pub(crate) fn create(path: &Path) -> Result<Self, String> {
-        Ok(Self {
-            path: path.to_owned(),
-            file: platform::create_private_file(path)?,
-        })
-    }
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-    pub(crate) fn file(&self) -> &File {
-        &self.file
-    }
 }
 
 pub(crate) struct PreparedChild {
@@ -567,109 +535,30 @@ fn random_id() -> Result<String, String> {
 fn err(e: impl fmt::Display) -> String {
     e.to_string()
 }
-fn create_bound_private_control(path: &Path) -> Result<(), String> {
-    let fresh = FreshLifecycleFile::create(path)?;
-    let file = crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile::from_created(
-        fresh, path,
-    );
-    if let Some(tracked) = file.tracking() {
-        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
-            tracked,
-        );
-    }
-    file.finish_created().map_err(err)
-}
-/// A fresh stderr leaf is private and creation-bound before any inherited
-/// writer can append. Existing caller-owned leaves are never origin-attested.
-fn open_private_append(path: &Path) -> Result<File, String> {
-    if !path.try_exists().map_err(err)? {
-        if let Err(error) = create_bound_private_control(path) {
-            if !path.try_exists().map_err(err)? {
-                return Err(error);
-            }
-        }
-    }
-    OpenOptions::new().append(true).open(path).map_err(err)
-}
-fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    write_private_json(path, value)
-}
-/// Capability-bearing JSON must be private from the instant its file exists.
-pub(crate) fn write_private_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    write_private_json_recorded(path, value).map(|_| ())
-}
-/// Actual creator/accepted-byte/rename evidence, suitable for a caller's
-/// prebound known-metadata record. This never attests an observed old file.
-pub(crate) fn write_private_json_recorded(
-    path: &Path,
-    value: &impl Serialize,
-) -> Result<
-    Option<crate::storage::maintenance::lifecycle::controls::WorkspaceControlPublication>,
-    String,
-> {
-    let temp = path.with_extension(format!("{}.tmp", random_id()?));
-    let fresh = FreshLifecycleFile::create(&temp)?;
-    let cleanup = (|| {
-        let identity = crate::storage::locks::file_identity(fresh.file()).ok()?;
-        let parent = temp.parent()?;
-        let directory = crate::storage::locks::RootedDirectory::open(
-            parent,
-            crate::storage::locks::path_identity(parent).ok()?,
-        )
-        .ok()?;
-        Some((directory, identity))
-    })();
-    let mut file =
-        crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile::from_created(
-            fresh, path,
-        );
-    if let Some(tracked) = file.tracking() {
-        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
-            tracked,
-        );
-    }
-    let result = (|| {
-        {
-            let mut writer = BufWriter::new(&mut file);
-            serde_json::to_writer(&mut writer, value).map_err(err)?;
-            writer.flush().map_err(err)?;
-        }
-        file.publish_recorded(path).map_err(err)
-    })();
-    if result.is_err() {
-        if let Some((directory, identity)) = cleanup {
-            if let Some(name) = temp.file_name() {
-                let _ = directory.unlink_file(name.as_encoded_bytes(), identity);
-            }
-        }
-    }
-    result
-}
-/// Exclusive direct output for a fresh worker request. Serialization remains
-/// streamed through a bounded buffer; the canonical collision is preserved.
-pub(crate) fn write_private_json_new(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    let fresh = FreshLifecycleFile::create(path)?;
-    let mut file =
-        crate::storage::maintenance::lifecycle::controls::WorkspaceControlFile::from_created(
-            fresh, path,
-        );
-    if let Some(tracked) = file.tracking() {
-        let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_control(
-            tracked,
-        );
-    }
-    {
-        let mut writer = BufWriter::new(&mut file);
-        serde_json::to_writer(&mut writer, value).map_err(err)?;
-        writer.flush().map_err(err)?;
-    }
-    file.finish_created().map_err(err)
-}
 
+mod append;
+mod fresh;
+mod publish;
+mod temporary;
+mod tracked;
+use append::{create_bound_private_control, open_private_append};
+use publish::write_json;
+pub(crate) use publish::{write_private_json, write_private_json_new, write_private_json_recorded};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 #[test]
 fn control_payload_rejects_oversized_commands() {
     assert!(control::payload("nonce", &"a".repeat(MAX_FRAME)).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn private_json_stream_writes_exact_encoding() {
+    let dir = std::env::temp_dir().join(random_id().unwrap());
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("value");
+    write_private_json_new(&path, &42).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"42");
+    fs::remove_dir_all(dir).unwrap();
 }
