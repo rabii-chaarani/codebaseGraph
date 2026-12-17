@@ -1,7 +1,5 @@
 use super::McpInstallOptions;
-use crate::agent_hooks::{resolve_agent_hook_clients, verify_agent_hooks};
 use crate::api::CodebaseGraphApi;
-use crate::daemon_service::{repository_fingerprint, verify_daemon_endpoint};
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -10,6 +8,10 @@ use std::{
     process::Command,
 };
 
+mod hooks;
+mod report;
+use hooks::verify_agent_hooks_for_install;
+pub(in crate::adapters::cli) use report::verify_mcp_install;
 pub(in crate::adapters::cli) fn attach_install_verification(
     mut payload: serde_json::Value,
     options: &McpInstallOptions,
@@ -52,133 +54,6 @@ fn attach_result_verification(result: &mut serde_json::Value, options: &McpInsta
     result["verification"] = verify_mcp_install(&descriptor, &client, scope, config_path);
     result["agent_hooks_verification"] =
         verify_agent_hooks_for_install(&descriptor, &client, options);
-}
-
-fn verify_agent_hooks_for_install(
-    descriptor: &serde_json::Value,
-    client: &str,
-    options: &McpInstallOptions,
-) -> serde_json::Value {
-    let selection = options.agent_hooks.as_str();
-    let clients = match resolve_agent_hook_clients(selection, client) {
-        Ok(clients) => clients,
-        Err(error) => return json!({"ok": false, "error": error}),
-    };
-    if clients.is_empty() {
-        return json!({
-            "ok": true,
-            "action": "not_applicable",
-            "selection": selection,
-            "clients": [],
-        });
-    }
-    let Some(config) = descriptor
-        .get("setup_config_path")
-        .and_then(serde_json::Value::as_str)
-    else {
-        return json!({
-            "ok": false,
-            "action": "not_applicable",
-            "selection": selection,
-            "error": "install response did not contain a setup config path",
-        });
-    };
-    let Some(root) = descriptor
-        .get("repo_root")
-        .and_then(serde_json::Value::as_str)
-    else {
-        return json!({
-            "ok": false,
-            "action": "not_applicable",
-            "selection": selection,
-            "error": "install response did not contain a repository root",
-        });
-    };
-    match verify_agent_hooks(
-        std::path::Path::new(root),
-        std::path::Path::new(config),
-        &clients,
-    ) {
-        Ok(payload) => payload,
-        Err(error) => json!({"ok": false, "selection": selection, "error": error}),
-    }
-}
-
-pub(in crate::adapters::cli) fn verify_mcp_install(
-    descriptor: &serde_json::Value,
-    client: &str,
-    scope: &str,
-    config_path: Option<&Path>,
-) -> serde_json::Value {
-    let repo_root = descriptor
-        .get("repo_root")
-        .and_then(serde_json::Value::as_str)
-        .map(Path::new);
-    let target = config_path
-        .map(Path::to_path_buf)
-        .map(Ok)
-        .unwrap_or_else(|| {
-            let root = repo_root
-                .ok_or_else(|| "install response did not contain a repository root".to_string())?;
-            let adapter = if client == "claude" && scope == "project" {
-                "claude-project"
-            } else {
-                client
-            };
-            crate::client_config::default_client_config_path(adapter, scope, root)
-        });
-    if descriptor
-        .get("transport")
-        .and_then(serde_json::Value::as_str)
-        == Some("streamable_http")
-    {
-        let endpoint = descriptor
-            .get("url")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default();
-        let fingerprint = descriptor
-            .get("repo_root")
-            .and_then(serde_json::Value::as_str)
-            .map(Path::new)
-            .map(repository_fingerprint);
-        let http = match verify_daemon_endpoint(endpoint, fingerprint.as_deref()) {
-            Ok(payload) => payload,
-            Err(error) => json!({"ok": false, "endpoint": endpoint, "error": error}),
-        };
-        let server_name = descriptor
-            .get("name")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default();
-        let visibility = verify_client_visibility(
-            client,
-            server_name,
-            repo_root,
-            target.as_deref().map_err(String::as_str),
-        );
-        return json!({
-            "ok": http.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false)
-                && visibility.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(true),
-            "http": http,
-            "client_visibility": visibility,
-        });
-    }
-    let stdio = verify_stdio(descriptor);
-    let server_name = descriptor
-        .get("name")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default();
-    let visibility = verify_client_visibility(
-        client,
-        server_name,
-        repo_root,
-        target.as_deref().map_err(String::as_str),
-    );
-    json!({
-        "ok": stdio.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false)
-            && visibility.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(true),
-        "stdio": stdio,
-        "client_visibility": visibility,
-    })
 }
 
 pub(in crate::adapters::cli) fn verify_stdio(descriptor: &serde_json::Value) -> serde_json::Value {
@@ -422,4 +297,12 @@ pub(in crate::adapters::cli) fn visibility_command(client: &str) -> Option<Vec<S
         ]),
         _ => None,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn failed_transport_cannot_be_hidden_by_client_visibility() {
+    let result = report::combined("http", json!({"ok":false}), json!({"ok":true}));
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["http"]["ok"], false);
 }
