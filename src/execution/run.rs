@@ -1,6 +1,8 @@
+mod collect;
 mod events;
 mod metrics;
 mod output;
+mod planned;
 mod progress;
 mod summary;
 use super::parallel::build_execution_plan;
@@ -69,61 +71,26 @@ fn execute_scanned_materialization(
     let materialization_paths = scan.supported.keys().cloned().collect::<Vec<_>>();
     let materialization_total = materialization_paths.len();
 
-    let mut parse_diagnostics = Vec::new();
-    let mut parse_seconds = 0.0;
-    let mut graph_build_seconds = 0.0;
     let mut staging_seconds = 0.0;
     let mut progress_events = progress::Progress::default();
-    let mut planned_entries = BTreeMap::new();
-    let mut transient_partitions = Vec::new();
-    transient_partitions
-        .try_reserve_exact(materialization_total)
-        .map_err(|error| {
-            NativeError::Io(std::io::Error::other(format!(
-                "failed to reserve transient artifact slots: {error}"
-            )))
-        })?;
-    transient_partitions.resize_with(materialization_total, || None);
-    let mut parsed_paths = BTreeSet::new();
-    let mut artifacts_reused = 0usize;
-    let mut artifacts_rebuilt = 0usize;
-
-    let execution_stats = build_execution_plan(
+    let planned::Planned {
+        diagnostics: parse_diagnostics,
+        parse_seconds,
+        graph_build_seconds,
+        entries: planned_entries,
+        mut transient,
+        parsed: parsed_paths,
+        reused: artifacts_reused,
+        rebuilt: artifacts_rebuilt,
+        high_water,
+    } = collect::plan(
         &scan,
         &materialization_paths,
         &artifact_store,
-        |index, result| {
-            parse_seconds += result.parse_seconds;
-            graph_build_seconds += result.graph_build_seconds;
-            parse_diagnostics.extend(result.diagnostics);
-            if result.reused_artifact {
-                artifacts_reused += 1;
-            } else {
-                artifacts_rebuilt += 1;
-                parsed_paths.insert(result.partition.entry.path.clone());
-            }
-            if request.progress {
-                progress_events.report(
-                    "parsed",
-                    index,
-                    materialization_total,
-                    &result.partition.entry.path,
-                );
-            }
-            if let Some(transient) = result.transient {
-                transient_partitions[index] = Some(transient);
-            }
-            planned_entries.insert(
-                result.partition.entry.path.clone(),
-                result.partition.entry.compact(),
-            );
-            Ok(())
-        },
+        &mut progress_events,
     )?;
-
     phase_timings.insert("parse_seconds".to_string(), parse_seconds);
     phase_timings.insert("graph_build_seconds".to_string(), graph_build_seconds);
-
     let scan::SourceScan {
         input: request,
         profiles,
@@ -136,7 +103,7 @@ fn execute_scanned_materialization(
     let mut materialized_entries = BTreeMap::new();
     let mut rebuilt_entries = BTreeMap::new();
     for (index, path) in materialization_paths.iter().enumerate() {
-        let transient = transient_partitions[index].take();
+        let transient = transient[index].take();
         let partition = if let Some(transient) = transient.as_ref() {
             let snapshot = &supported[path];
             transient.load(&ArtifactExpectations {
@@ -202,7 +169,7 @@ fn execute_scanned_materialization(
     response.artifacts_rebuilt = artifacts_rebuilt;
     response.graph_build_digest = Some(graph_build_digest);
 
-    summary::apply(&mut response, metrics, execution_stats.high_water_bytes);
+    summary::apply(&mut response, metrics, high_water);
     Ok(response)
 }
 
@@ -255,4 +222,11 @@ fn progress_keeps_only_the_last_frame_for_each_phase() {
     assert_eq!(progress.0.len(), 2);
     assert_eq!(progress.0["parsed"].current, 2);
     assert_eq!(progress.0["parsed"].path.as_deref(), Some("b"));
+}
+#[cfg(test)]
+#[test]
+fn transient_slots_are_reserved_empty_for_every_path() {
+    let slots = collect::slots(3).unwrap();
+    assert_eq!(slots.len(), 3);
+    assert!(slots.iter().all(Option::is_none));
 }
