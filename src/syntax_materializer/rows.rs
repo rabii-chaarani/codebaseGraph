@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct GraphNodeRow {
     pub(crate) id: String,
     pub(crate) table: String,
@@ -53,9 +53,8 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn graph_rows_roundtrip_through_json() {
-        let node = GraphNodeRow {
+    pub(super) fn example_node() -> GraphNodeRow {
+        GraphNodeRow {
             id: "node:1".to_string(),
             table: "Function".to_string(),
             label: "main".to_string(),
@@ -73,8 +72,10 @@ mod tests {
             capture_name: "definition.function".to_string(),
             summary: "fn main()".to_string(),
             metadata: json!({"role":"entrypoint"}),
-        };
-        let edge = GraphEdgeRow {
+        }
+    }
+    pub(super) fn example_edge() -> GraphEdgeRow {
+        GraphEdgeRow {
             id: "edge:1".to_string(),
             edge_type: "Calls".to_string(),
             source_id: "node:1".to_string(),
@@ -88,12 +89,25 @@ mod tests {
             byte_start: Some(10),
             byte_end: Some(18),
             metadata: json!({"via":"call_expression"}),
-        };
-
+        }
+    }
+    #[test]
+    fn graph_rows_roundtrip_through_json() {
+        let node = example_node();
+        let edge = example_edge();
         let encoded = serde_json::to_string(&(node.clone(), edge.clone())).unwrap();
         let decoded: (GraphNodeRow, GraphEdgeRow) = serde_json::from_str(&encoded).unwrap();
 
         assert_eq!(decoded.0, node);
         assert_eq!(decoded.1, edge);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn absent_field_name_is_omitted() {
+    let mut edge = tests::example_edge();
+    edge.field_name = None;
+    let value = serde_json::to_value(edge).unwrap();
+    assert!(value.get("field_name").is_none());
 }

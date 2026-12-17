@@ -1785,15 +1785,36 @@ async fn preview_http_dispatches_health_and_serves_static_content_with_security_
 
 #[test]
 fn wiki_graph_context_and_service_do_not_import_graph_internals() {
-    let graph_context = include_str!("../src/graph_context.rs");
-    let refresh = include_str!("../src/refresh.rs");
-    let service = include_str!("../src/service.rs");
-    for source in [graph_context, refresh, service] {
-        assert!(!source.contains("api::core"));
-        assert!(!source.contains("api::refresh"));
-        assert!(!source.contains("crate::storage"));
-        assert!(!source.contains("src/adapters"));
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for entry in walkdir::WalkDir::new(&root) {
+        let entry = entry.expect("walk wiki source");
+        let path = entry.path();
+        let relative = path.strip_prefix(&root).unwrap();
+        if path.extension().is_none_or(|ext| ext != "rs")
+            || !["graph_context", "refresh", "service"]
+                .iter()
+                .any(|module| {
+                    relative.starts_with(module)
+                        || relative == std::path::Path::new(&format!("{module}.rs"))
+                })
+        {
+            continue;
+        }
+        let source = std::fs::read_to_string(path).expect("read wiki source");
+        for forbidden in [
+            "api::core",
+            "api::refresh",
+            "crate::storage",
+            "src/adapters",
+        ] {
+            assert!(
+                !source.contains(forbidden),
+                "{} imports {forbidden}",
+                relative.display()
+            );
+        }
     }
+    let refresh = include_str!("../src/refresh/graph.rs");
     assert!(refresh.contains("OperationRequest::Refresh"));
     assert!(refresh.contains("CodebaseGraphApi::new"));
 }

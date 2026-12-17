@@ -1,0 +1,21 @@
+use super::*;
+impl McpServeOptions {
+    pub(super) fn parse_refresh(
+        &mut self,
+        args: &[String],
+        index: usize,
+    ) -> Result<Option<usize>, String> {
+        let flag = args[index].as_str();
+        let value = || required_arg(args, index, flag);
+        match flag {
+            "--refresh-policy" => {
+                self.refresh_policy = Some(values::parse_refresh_policy(value()?)?)
+            }
+            "--refresh-backend" => {
+                self.refresh_backend = Some(values::parse_refresh_backend(value()?)?)
+            }
+            _ => return self.parse_limits(args, index),
+        }
+        Ok(Some(index + 2))
+    }
+}

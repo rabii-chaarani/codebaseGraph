@@ -7,11 +7,11 @@ use crate::protocol::{
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::fmt::Write as _;
 
-const ARTIFACT_KEY_BYTES: usize = 32;
-const ARTIFACT_KEY_HEX_LEN: usize = ARTIFACT_KEY_BYTES * 2;
-
+mod encoding;
+pub(super) use encoding::{decode_key, hex_lower};
+mod validation;
+pub(super) use validation::{is_valid_artifact_prefix, validate_artifact_key};
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct ArtifactKeyInput<'a> {
     pub(crate) source_root: &'a str,
@@ -61,39 +61,6 @@ impl ArtifactStore {
     }
 }
 
-pub(super) fn validate_artifact_key(artifact_key: &str) -> Result<(), NativeError> {
-    if artifact_key.len() != ARTIFACT_KEY_HEX_LEN {
-        return Err(NativeError::InvalidInput(format!(
-            "artifact key must be {ARTIFACT_KEY_HEX_LEN} hex characters"
-        )));
-    }
-    if !artifact_key
-        .bytes()
-        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    {
-        return Err(NativeError::InvalidInput(
-            "artifact key must be lowercase hexadecimal".to_string(),
-        ));
-    }
-    Ok(())
-}
-
-pub(super) fn is_valid_artifact_prefix(prefix: &str) -> bool {
-    prefix.len() == 2
-        && prefix
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-pub(super) fn decode_key(text: &str) -> [u8; 32] {
-    let mut key = [0; 32];
-    for (i, pair) in text.as_bytes().chunks_exact(2).enumerate() {
-        let digit = |b: u8| if b <= b'9' { b - b'0' } else { b - b'a' + 10 };
-        key[i] = (digit(pair[0]) << 4) | digit(pair[1]);
-    }
-    key
-}
-
 pub(crate) fn artifact_key(input: &ArtifactKeyInput<'_>) -> Result<String, NativeError> {
     let material = ArtifactKeyMaterial {
         artifact_format_version: ARTIFACT_FORMAT_VERSION,
@@ -113,10 +80,10 @@ pub(crate) fn artifact_key(input: &ArtifactKeyInput<'_>) -> Result<String, Nativ
     Ok(hex_lower(digest.as_ref()))
 }
 
-pub(super) fn hex_lower(bytes: &[u8]) -> String {
-    let mut output = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        write!(&mut output, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    output
+#[cfg(test)]
+#[test]
+fn artifact_hex_rejects_uppercase_and_non_ascii() {
+    assert!(validation::lower_hex("09af"));
+    assert!(!validation::lower_hex("0A"));
+    assert!(!validation::lower_hex("٠"));
 }

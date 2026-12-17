@@ -52,38 +52,6 @@ pub(super) enum SearchLayer {
     Syntax,
 }
 
-impl SearchLayer {
-    pub(super) fn from_schema(value: &str) -> Self {
-        if value == "syntax" {
-            Self::Syntax
-        } else {
-            Self::Semantic
-        }
-    }
-
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            Self::Semantic => "semantic",
-            Self::Syntax => "syntax",
-        }
-    }
-
-    pub(super) fn code(self) -> u8 {
-        match self {
-            Self::Semantic => 0,
-            Self::Syntax => 1,
-        }
-    }
-
-    pub(super) fn from_code(code: u8) -> Option<Self> {
-        match code {
-            0 => Some(Self::Semantic),
-            1 => Some(Self::Syntax),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RankedDocument {
     pub(crate) id: String,
@@ -124,16 +92,13 @@ pub(super) struct StagedNode {
     pub(super) tree_sitter_node_type: String,
 }
 
-impl StagedNode {
-    pub(super) fn field(&self, name: &str) -> &str {
-        match name {
-            "label" => &self.label,
-            "path" => &self.path,
-            "qualified_name" => &self.qualified_name,
-            "summary" => &self.summary,
-            "text" => &self.text,
-            "tree_sitter_node_type" => &self.tree_sitter_node_type,
-            _ => "",
-        }
-    }
+mod code;
+mod fields;
+mod layer;
+#[cfg(test)]
+#[test]
+fn layer_decoding_rejects_unknown_wire_codes() {
+    assert_eq!(code::decode(0), Some(SearchLayer::Semantic));
+    assert_eq!(code::decode(1), Some(SearchLayer::Syntax));
+    assert_eq!(code::decode(2), None);
 }

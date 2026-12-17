@@ -1,4 +1,3 @@
-use super::config::{repository_fingerprint, service_id, stable_daemon_port, McpDaemonSpec};
 use super::lifecycle::reconciliation_reasons;
 #[cfg(unix)]
 use super::service::commands::service_not_loaded;
@@ -7,6 +6,7 @@ use super::service::status::{parse_launchd_status, parse_systemd_status, Platfor
 use super::state::{
     read_daemon_failure, write_daemon_failure, McpDaemonState, MAX_FAILURE_MESSAGE_BYTES,
 };
+use super::{repository_fingerprint, service_id, stable_daemon_port, McpDaemonSpec};
 use serde_json::json;
 use std::env;
 use std::fs;
@@ -246,4 +246,66 @@ fn manager_missing_messages_are_recognized_without_localized_status_parsing() {
     assert!(service_not_loaded(&output(
         "The system cannot find the file specified"
     )));
+}
+
+#[test]
+fn service_identity_is_stable_through_neutral_boundary() {
+    let fingerprint = "1234567890abcdef00";
+    let id = super::identity::service_id(fingerprint);
+    assert_eq!(id, "io.codebasegraph.mcp.1234567890abcdef");
+    assert_eq!(id, crate::daemon_service::service_id(fingerprint));
+}
+#[test]
+fn daemon_port_accepts_only_nonzero_u16() {
+    assert!(super::config::parse_port("0").is_err());
+    assert!(super::config::parse_port("65536").is_err());
+    assert_eq!(super::config::parse_port("65535").unwrap(), 65535);
+}
+#[test]
+fn daemon_message_limit_stops_at_utf8_boundary() {
+    assert_eq!(super::state::truncate_utf8("aé", 2), "a");
+    assert_eq!(super::state::truncate_utf8("aé", 3), "aé");
+}
+#[test]
+fn rollback_retains_both_failures() {
+    assert_eq!(
+        super::lifecycle::rollback_message("start".into(), Some("stop".into())),
+        "start; additionally failed to roll back the service: stop"
+    );
+}
+#[test]
+fn recovery_requires_running_since_last_failure() {
+    use super::lifecycle::status::recovered;
+    assert_eq!(recovered(true, Some(3), Some(3)), Some(true));
+    assert_eq!(recovered(false, Some(4), Some(3)), Some(false));
+    assert_eq!(recovered(true, None, Some(3)), None);
+}
+#[test]
+fn probe_requires_both_tool_schemas() {
+    let data = serde_json::json!({"result":{"tools":[{"name":"graph_health","inputSchema":{}}]}});
+    assert!(super::probe::schemas::required_tool_count(&data).is_err());
+}
+#[test]
+fn shutdown_needs_post_and_the_control_token() {
+    use super::serve::authorized;
+    assert!(authorized("POST", Some("abc"), "abc"));
+    assert!(!authorized("GET", Some("abc"), "abc"));
+    assert!(!authorized("POST", None, "abc"));
+    assert!(!authorized("POST", Some("other"), "abc"));
+}
+#[test]
+fn missing_unit_wins_over_active_state() {
+    assert_eq!(
+        super::service::status::systemd_state(Some("not-found"), Some("active"), None),
+        "not_loaded"
+    );
+}
+#[test]
+fn platform_programs_are_explicit() {
+    use super::service::PlatformService;
+    let service = PlatformService::Systemd {
+        spec: spec(),
+        path: "unit".into(),
+    };
+    assert_eq!(service.program(), "systemctl");
 }

@@ -3,19 +3,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{
-    authoring::{
-        CreateBundleRequest, CreateBundleResult, CreatePageRequest, CreatePageResult,
-        PopulatePageRequest, PopulatePageResult,
-    },
-    diagnostic::Diagnostic,
-    memory::{
-        MemoryRecallResult, MemoryRecord, RecallMemoryRequest, RecordMemoryRequest,
-        TransitionMemoryRequest,
-    },
-    model::{Bundle, Concept, Directory, Link, LogEntry, WikiProjection},
-    search::SearchResult,
-};
+use crate::{authoring, diagnostic::Diagnostic, memory, model, search::SearchResult};
+mod conversions;
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,12 +22,12 @@ pub enum WikiOperationRequest {
     Health(HealthRequest),
     ValidateBundle(ValidateBundleRequest),
     CheckLinks(CheckLinksRequest),
-    CreateBundle(CreateBundleRequest),
-    CreatePage(CreatePageRequest),
-    PopulatePage(PopulatePageRequest),
-    RecordMemory(RecordMemoryRequest),
-    RecallMemory(RecallMemoryRequest),
-    TransitionMemory(TransitionMemoryRequest),
+    CreateBundle(authoring::CreateBundleRequest),
+    CreatePage(authoring::CreatePageRequest),
+    PopulatePage(authoring::PopulatePageRequest),
+    RecordMemory(memory::RecordMemoryRequest),
+    RecallMemory(memory::RecallMemoryRequest),
+    TransitionMemory(memory::TransitionMemoryRequest),
     BuildProjection(BuildProjectionRequest),
     ListBundles(ListBundlesRequest),
     GetDirectory(GetDirectoryRequest),
@@ -94,11 +85,11 @@ pub struct SearchConceptsRequest {
     pub concept_type: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
-    #[serde(default = "default_search_limit")]
+    #[serde(default = "default_page_size")]
     pub limit: usize,
 }
 
-fn default_search_limit() -> usize {
+fn default_page_size() -> usize {
     20
 }
 
@@ -114,16 +105,12 @@ pub struct GetNeighborhoodRequest {
     pub concept_id: String,
     #[serde(default = "default_neighborhood_depth")]
     pub depth: usize,
-    #[serde(default = "default_neighborhood_limit")]
+    #[serde(default = "default_page_size")]
     pub limit: usize,
 }
 
 fn default_neighborhood_depth() -> usize {
     1
-}
-
-fn default_neighborhood_limit() -> usize {
-    20
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -166,21 +153,21 @@ pub struct BuildSiteRequest {
 pub enum WikiOperationResponse {
     Health(HealthResponse),
     Validation(ValidationResponse),
-    BundleCreated(CreateBundleResult),
-    PageCreated(CreatePageResult),
-    PagePopulated(PopulatePageResult),
-    MemoryRecorded(MemoryRecord),
-    MemoryRecalled(Vec<MemoryRecallResult>),
-    MemoryTransitioned(MemoryRecord),
+    BundleCreated(authoring::CreateBundleResult),
+    PageCreated(authoring::CreatePageResult),
+    PagePopulated(authoring::PopulatePageResult),
+    MemoryRecorded(memory::MemoryRecord),
+    MemoryRecalled(Vec<memory::MemoryRecallResult>),
+    MemoryTransitioned(memory::MemoryRecord),
     ProjectionBuilt(ProjectionBuiltResponse),
     Bundles(Vec<BundleSummary>),
-    Directory(Directory),
-    Concept(Concept),
+    Directory(model::Directory),
+    Concept(model::Concept),
     Search(Vec<SearchResult>),
-    Backlinks(Vec<Link>),
+    Backlinks(Vec<model::Link>),
     Neighborhood(NeighborhoodResponse),
     Diagnostics(Vec<Diagnostic>),
-    RecentChanges(Vec<LogEntry>),
+    RecentChanges(Vec<model::LogEntry>),
     SiteRendered(SiteRenderedResponse),
 }
 
@@ -199,7 +186,7 @@ pub struct ValidationResponse {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ProjectionBuiltResponse {
-    pub projection: WikiProjection,
+    pub projection: model::WikiProjection,
     pub cache_hit: bool,
 }
 
@@ -212,23 +199,11 @@ pub struct BundleSummary {
     pub directory_count: usize,
 }
 
-impl From<&Bundle> for BundleSummary {
-    fn from(bundle: &Bundle) -> Self {
-        Self {
-            id: bundle.id.clone(),
-            title: bundle.title.clone(),
-            okf_version: bundle.okf_version.clone(),
-            concept_count: bundle.concepts.len(),
-            directory_count: bundle.directories.len(),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct NeighborhoodResponse {
     pub concept_id: String,
-    pub outgoing: Vec<Link>,
-    pub backlinks: Vec<Link>,
+    pub outgoing: Vec<model::Link>,
+    pub backlinks: Vec<model::Link>,
     pub graph_context: Option<GraphContextSummary>,
 }
 
@@ -268,32 +243,3 @@ pub struct WikiApiError {
     pub details: Option<Value>,
     pub retryable: bool,
 }
-
-impl WikiApiError {
-    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self {
-            code: code.into(),
-            message: message.into(),
-            details: None,
-            retryable: false,
-        }
-    }
-
-    pub fn details(mut self, details: Value) -> Self {
-        self.details = Some(details);
-        self
-    }
-
-    pub fn retryable(mut self, retryable: bool) -> Self {
-        self.retryable = retryable;
-        self
-    }
-}
-
-impl std::fmt::Display for WikiApiError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}: {}", self.code, self.message)
-    }
-}
-
-impl std::error::Error for WikiApiError {}
