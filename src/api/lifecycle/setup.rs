@@ -74,77 +74,18 @@ struct SetupChanges {
     materialization: Value,
 }
 
-mod prepare;
-mod snapshots;
-impl SetupPlan<'_> {
-    fn payload(&self, changes: SetupChanges) -> Value {
-        let paths = &self.paths;
-        let runtime = resolved_install_runtime(self.source_root);
-        let materialization = changes.materialization;
-        json!({
-            "ok": true,
-            "repo_root": self.source_root,
-            "repo_name": paths.repo_name,
-            "state_dir": paths.state_dir,
-            "db_path": runtime
-                .as_ref()
-                .map(|runtime| runtime.db_path.clone())
-                .unwrap_or_else(|_| active_db_path(paths)),
-            "database_path": runtime
-                .as_ref()
-                .map(|runtime| runtime.db_path.clone())
-                .unwrap_or_else(|_| active_db_path(paths)),
-            "manifest_path": runtime
-                .as_ref()
-                .map(|runtime| runtime.manifest_path.clone())
-                .unwrap_or_else(|_| active_manifest_path(paths)),
-            "config_path": paths.config_path,
-            "storage_root": runtime
-                .as_ref()
-                .ok()
-                .and_then(|runtime| runtime.storage_root.clone())
-                .unwrap_or_else(|| paths.state_dir.join("storage")),
-            "storage_format": runtime
-                .as_ref()
-                .map(|runtime| runtime.storage_format())
-                .unwrap_or("managed_v2"),
-            "writable": runtime
-                .as_ref()
-                .map(|runtime| runtime.writable)
-                .unwrap_or(true),
-            "active_generation": runtime
-                .as_ref()
-                .ok()
-                .and_then(|runtime| runtime.active_generation.clone())
-                .or_else(|| active_generation_id(paths)),
-            "pending_runs": runtime
-                .as_ref()
-                .map(|runtime| runtime.pending_runs)
-                .unwrap_or(0),
-            "cleanup_pending": runtime
-                .as_ref()
-                .map(|runtime| runtime.cleanup_pending)
-                .unwrap_or(false),
-            "config_action": changes.config_action,
-            "mcp_config": changes.mcp_config,
-            "agent_hooks": changes.agent_hooks,
-            "instructions": changes.instructions,
-            "materialization": materialization,
-            "database_written": materialization.get("database_written").cloned().unwrap_or(json!(false)),
-            "skipped": materialization.get("skipped").cloned().unwrap_or(json!(0)),
-            "node_rows": materialization.get("node_rows").cloned().unwrap_or(json!(0)),
-            "edge_rows": materialization.get("edge_rows").cloned().unwrap_or(json!(0)),
-            "connector_rows": materialization.get("connector_rows").cloned().unwrap_or(json!(0)),
-            "diagnostics": materialization.get("diagnostics").cloned().unwrap_or(json!([])),
-        })
-    }
-}
 mod apply;
 mod daemon;
 mod message;
+mod paths;
+mod payload;
+mod prepare;
 mod preview;
 mod restore;
 mod rollback;
+mod snapshots;
+mod storage;
+mod summary;
 mod write;
 
 #[cfg(test)]
@@ -175,4 +116,14 @@ fn setup_plan_keeps_git_and_mode() {
     let settings = prepare::materialize(&options, root, &GraphStatePaths::derive(root));
     assert!(settings.use_git && settings.include_fts);
     assert_eq!(settings.mode, "full");
+}
+
+#[cfg(test)]
+#[test]
+fn absent_counts_are_zero() {
+    let mut result = json!({});
+    summary::attach(&mut result, json!({}));
+    assert_eq!(result["database_written"], false);
+    assert_eq!(result["node_rows"], 0);
+    assert_eq!(result["diagnostics"], json!([]));
 }
