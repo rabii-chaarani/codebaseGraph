@@ -1,3 +1,7 @@
+#[cfg(debug_assertions)]
+mod quoted;
+#[cfg(debug_assertions)]
+mod staged;
 use super::rss::sample_process_rss;
 use super::{connect_ladybug_database, open_ladybug_database_with_threads};
 use crate::error::NativeError;
@@ -378,120 +382,21 @@ pub(crate) fn execute_phase_file(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(debug_assertions)]
-fn copy_source_metadata(statement: &str) -> Option<(String, u64)> {
-    let source = statement.split_once(" FROM ")?.1.trim_start();
-    let quote = source.chars().next()?;
-    if quote != '\"' && quote != '\'' {
-        return None;
-    }
-    let mut value = String::new();
-    let mut escaped = false;
-    for character in source[quote.len_utf8()..].chars() {
-        if escaped {
-            value.push(match character {
-                'n' => '\n',
-                'r' => '\r',
-                't' => '\t',
-                other => other,
-            });
-            escaped = false;
-        } else if character == '\\' {
-            escaped = true;
-        } else if character == quote {
-            let bytes = fs::metadata(&value).ok()?.len();
-            return Some((value, bytes));
-        } else {
-            value.push(character);
-        }
-    }
-    None
-}
-
+mod copy_source;
 #[cfg(debug_assertions)]
-fn test_process_instance() -> Result<&'static str, String> {
-    static INSTANCE: OnceLock<Result<String, String>> = OnceLock::new();
-    INSTANCE
-        .get_or_init(|| {
-            let mut bytes = [0; 32];
-            getrandom::fill(&mut bytes)
-                .map_err(|error| format!("failed to identify test phase process: {error}"))?;
-            Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
-        })
-        .as_ref()
-        .map(String::as_str)
-        .map_err(Clone::clone)
-}
-
+mod escape;
 #[cfg(debug_assertions)]
-fn record_test_phase_result(request: &LadybugWritePhaseRequest) -> Result<(), String> {
-    let Some(directory) = std::env::var_os("CODEBASE_GRAPH_TEST_COPY_RESULT_DIR") else {
-        return Ok(());
-    };
-    let directory = PathBuf::from(directory);
-    fs::create_dir_all(&directory)
-        .map_err(|error| format!("failed to create test phase result directory: {error}"))?;
-    let (phase, copy_index, copy_total, target) = match &request.phase {
-        LadybugWritePhase::Schema { .. } => ("schema", None, None, None),
-        LadybugWritePhase::Copy {
-            index,
-            total,
-            statement,
-            ..
-        } => (
-            "copy",
-            Some(*index),
-            Some(*total),
-            Some(copy_target(statement).to_string()),
-        ),
-        LadybugWritePhase::Index { table } => ("index", None, None, Some(table.clone())),
-        LadybugWritePhase::PostCopy { .. } => ("postcopy", None, None, None),
-    };
-    let mut trace = serde_json::to_value(request)
-        .map_err(|error| format!("failed to encode test phase request: {error}"))?;
-    let object = trace
-        .as_object_mut()
-        .ok_or_else(|| "test phase request did not encode as an object".to_string())?;
-    object.insert("phase_kind".into(), serde_json::json!(phase));
-    object.insert("copy_index".into(), serde_json::json!(copy_index));
-    object.insert("copy_total".into(), serde_json::json!(copy_total));
-    object.insert("target".into(), serde_json::json!(target));
-    let staged = match &request.phase {
-        LadybugWritePhase::Copy { statement, .. } => copy_source_metadata(statement),
-        _ => None,
-    };
-    object.insert(
-        "staged_file_path".into(),
-        serde_json::json!(staged.as_ref().map(|(path, _)| path)),
-    );
-    object.insert(
-        "staged_file_bytes".into(),
-        serde_json::json!(staged.as_ref().map(|(_, bytes)| bytes)),
-    );
-    object.insert("pid".into(), serde_json::json!(std::process::id()));
-    object.insert(
-        "process_instance".into(),
-        serde_json::json!(test_process_instance()?),
-    );
-    object.insert("success".into(), serde_json::json!(true));
-    let trace_path = directory.join("phases.jsonl");
-    let mut trace_file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&trace_path)
-        .map_err(|error| format!("failed to open test phase results: {error}"))?;
-    writeln!(trace_file, "{trace}")
-        .map_err(|error| format!("failed to write test phase result: {error}"))?;
-    if matches!(&request.phase, LadybugWritePhase::Copy { .. })
-        && directory.join("FAIL_AFTER_COPY").exists()
-    {
-        return Err(
-            "COPY result acknowledgement failed: Buffer manager exception: the buffer pool is full"
-                .to_string(),
-        );
-    }
-    Ok(())
-}
-
+mod event;
+#[cfg(debug_assertions)]
+mod instance;
+#[cfg(debug_assertions)]
+mod trace;
+#[cfg(debug_assertions)]
+use copy_source::copy_source_metadata;
+#[cfg(debug_assertions)]
+use instance::test_process_instance;
+#[cfg(debug_assertions)]
+use trace::record_test_phase_result;
 fn validate_phase_protocol(version: u64) -> Result<(), String> {
     if version != PHASE_PROTOCOL_VERSION {
         return Err(format!(
@@ -873,4 +778,10 @@ mod tests;
 fn utf8_truncation_does_not_split_codepoints() {
     assert_eq!(utf8::truncate_utf8_head("a水", 2), "a");
     assert_eq!(utf8::truncate_utf8_tail("水a", 2), "a");
+}
+
+#[cfg(all(test, debug_assertions))]
+#[test]
+fn copy_source_decodes_tab_escape() {
+    assert_eq!(escape::unescape('t'), '\t');
 }
