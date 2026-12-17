@@ -24,138 +24,18 @@ use refresh::*;
 mod scalars;
 use scalars::*;
 
-pub(crate) fn serialize_search_block(payload: &serde_json::Value) -> String {
-    let results = value_array(payload, "results");
-    let mut lines = vec![format!(
-        "q {} layer={}",
-        block_value(value_str(payload, "query")),
-        block_value(value_str(payload, "layer"))
-    )];
-    let mut current_path: Option<String> = None;
-    for result in results {
-        let result_path = value_str(result, "path").to_string();
-        if current_path.as_deref() != Some(result_path.as_str()) {
-            if lines.len() > 1 {
-                lines.push(String::new());
-            }
-            lines.push(format!("file path {}", block_value(&result_path)));
-            current_path = Some(result_path);
-        }
-        let mut result_parts = vec![
-            format!("- {}", value_str(result, "type")),
-            block_value(value_str(result, "label")),
-            block_span(result.get("span")),
-        ];
-        if let Some(rank_score) = result.get("rank_score").and_then(serde_json::Value::as_f64) {
-            result_parts.push(format!("rank_score={rank_score:.2}"));
-        }
-        if let Some(id) = result.get("id").and_then(serde_json::Value::as_str) {
-            result_parts.push(format!("id={}", block_value(id)));
-        }
-        let layer = value_str(result, "layer");
-        if !layer.is_empty() {
-            result_parts.push(format!("layer={}", block_value(layer)));
-        }
-        let summary = value_str(result, "summary");
-        if !summary.is_empty() && summary != value_str(result, "label") {
-            result_parts.push(format!("summary={}", block_value(summary)));
-        }
-        lines.push(result_parts.join(" "));
-    }
-    format!("{}\n", lines.join("\n"))
-}
-
-pub(crate) fn serialize_query_block(payload: &serde_json::Value) -> String {
-    let rows = value_array(payload, "rows");
-    let columns = query_columns(value_str(payload, "statement"));
-    let mut lines = vec![format!(
-        "query rows={} truncated={}",
-        payload
-            .get("row_count")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(rows.len() as u64),
-        value_bool(payload, "truncated")
-    )];
-    lines.push(format!(
-        "statement {}",
-        block_value(value_str(payload, "statement"))
-    ));
-    if !columns.is_empty() {
-        lines.push(format!("columns {}", columns.join(",")));
-    }
-    for (index, row) in rows.iter().enumerate() {
-        let values = row
-            .as_array()
-            .cloned()
-            .unwrap_or_else(|| vec![(*row).clone()]);
-        let row_text = if !columns.is_empty() && columns.len() == values.len() {
-            columns
-                .iter()
-                .zip(values.iter())
-                .map(|(column, value)| format!("{column}={}", block_json_value(value)))
-                .collect::<Vec<_>>()
-                .join(" ")
-        } else {
-            values
-                .iter()
-                .map(block_json_value)
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        lines.push(
-            format!("row {} {}", index + 1, row_text)
-                .trim_end()
-                .to_string(),
-        );
-    }
-    format!("{}\n", lines.join("\n"))
-}
-
-pub(crate) fn serialize_context_block(payload: &serde_json::Value) -> String {
-    let mut lines = vec![format!(
-        "context {} id={} layer={} profile={}",
-        value_str(payload, "node_type"),
-        block_value(value_str(payload, "node_id")),
-        block_value(value_str(payload, "layer")),
-        block_value(value_str(payload, "profile"))
-    )];
-    let mut current_path: Option<String> = None;
-    for context in value_array(payload, "context") {
-        let context_path = value_str(context, "path").to_string();
-        if current_path.as_deref() != Some(context_path.as_str()) {
-            if lines.len() > 1 {
-                lines.push(String::new());
-            }
-            lines.push(format!("file path {}", block_value(&context_path)));
-            current_path = Some(context_path);
-        }
-        let mut parts = vec![
-            value_str(context, "direction").to_string(),
-            value_str(context, "relation").to_string(),
-            value_str(context, "type").to_string(),
-            block_value(value_str(context, "label")),
-            block_span(context.get("span")),
-        ];
-        let summary = value_str(context, "summary");
-        if !summary.is_empty() && summary != value_str(context, "label") {
-            parts.push(format!("summary={}", block_value(summary)));
-        }
-        if let Some(field_name) = context
-            .get("field_name")
-            .and_then(serde_json::Value::as_str)
-        {
-            parts.push(format!("field_name={}", block_value(field_name)));
-        }
-        if let Some(child_index) = context
-            .get("child_index")
-            .and_then(serde_json::Value::as_i64)
-        {
-            parts.push(format!("child_index={child_index}"));
-        }
-        lines.push(parts.join(" ").trim_end().to_string());
-    }
-    format!("{}\n", lines.join("\n"))
-}
+#[path = "presentation_support/paths.rs"]
+mod paths;
+use paths::*;
+#[path = "presentation_support/search.rs"]
+mod search;
+pub(crate) use search::*;
+#[path = "presentation_support/query.rs"]
+mod query;
+pub(crate) use query::*;
+#[path = "presentation_support/context.rs"]
+mod context;
+pub(crate) use context::*;
 
 pub(crate) fn serialize_plan_block(payload: &serde_json::Value) -> String {
     let mut lines = vec![format!(
@@ -432,4 +312,12 @@ fn health_counts_default_only_for_invalid_values() {
     let data = serde_json::json!({"a":42,"b":-1});
     assert_eq!(health::count(&data, "a"), 42);
     assert_eq!(health::count(&data, "b"), 0);
+}
+
+#[cfg(test)]
+#[test]
+fn query_row_uses_names_only_when_lengths_match() {
+    let row = serde_json::json!([2]);
+    assert_eq!(query::row_text(&["n".into()], &row), "n=2");
+    assert_eq!(query::row_text(&[], &row), "2");
 }
