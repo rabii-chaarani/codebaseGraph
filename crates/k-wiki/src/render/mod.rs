@@ -139,127 +139,6 @@ impl Renderer {
         &self.routes
     }
 
-    pub fn render_site(
-        &self,
-        projection: &WikiProjection,
-        context: &RenderContext,
-    ) -> Result<RenderSite, RenderError> {
-        let stylesheet = self.routes.asset(STYLESHEET_PATH)?;
-        let mut pages = Vec::new();
-
-        pages.push(self.render_home_page(projection, &stylesheet.route)?);
-
-        for bundle in &projection.bundles {
-            let bundle_index = BundleIndex::new(bundle)?;
-            pages.push(self.render_bundle_page(
-                bundle,
-                &bundle_index,
-                context,
-                &stylesheet.route,
-            )?);
-
-            for directory in bundle
-                .directories
-                .iter()
-                .filter(|directory| !directory.path.is_empty())
-            {
-                pages.push(self.render_directory_page(
-                    bundle,
-                    &bundle_index,
-                    directory,
-                    context,
-                    &stylesheet.route,
-                )?);
-            }
-
-            for concept in &bundle.concepts {
-                pages.push(self.render_concept_page(
-                    bundle,
-                    &bundle_index,
-                    concept,
-                    context,
-                    &stylesheet.route,
-                )?);
-            }
-
-            for concept_type in &bundle_index.types {
-                pages.push(self.render_type_page(
-                    bundle,
-                    &bundle_index,
-                    concept_type,
-                    context,
-                    &stylesheet.route,
-                )?);
-            }
-
-            for tag in &bundle_index.tags {
-                pages.push(self.render_tag_page(
-                    bundle,
-                    &bundle_index,
-                    tag,
-                    context,
-                    &stylesheet.route,
-                )?);
-            }
-
-            pages.push(self.render_search_page(bundle, &bundle_index, &stylesheet.route)?);
-            pages.push(self.render_graph_page(
-                bundle,
-                &bundle_index,
-                context,
-                &stylesheet.route,
-            )?);
-            pages.push(self.render_changes_page(bundle, &bundle_index, &stylesheet.route)?);
-            pages.push(self.render_diagnostics_page(bundle, &bundle_index, &stylesheet.route)?);
-        }
-
-        pages.sort_by(|left, right| left.route.cmp(&right.route));
-
-        let mut manifest_entries = Vec::new();
-        for page in &pages {
-            manifest_entries.push(ManifestEntry {
-                kind: page.kind,
-                route: page.route.clone(),
-                output_path: page.output_path.to_string_lossy().into_owned(),
-                title: page.title.clone(),
-            });
-        }
-
-        let mut assets = vec![RenderedAsset {
-            route: stylesheet.route.clone(),
-            output_path: stylesheet.output_path.clone(),
-            content_type: "text/css; charset=utf-8".to_owned(),
-            bytes: WIKI_STYLESHEET.as_bytes().to_vec(),
-        }];
-
-        let manifest_route = self.routes.asset(ROUTE_MANIFEST_PATH)?;
-        manifest_entries.push(ManifestEntry {
-            kind: RouteKind::Manifest,
-            route: manifest_route.route.clone(),
-            output_path: manifest_route.output_path.to_string_lossy().into_owned(),
-            title: "Route manifest".to_owned(),
-        });
-
-        let manifest = RouteManifest {
-            entries: manifest_entries,
-        };
-
-        let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(RenderError::serde)?;
-        assets.push(RenderedAsset {
-            route: manifest_route.route,
-            output_path: manifest_route.output_path,
-            content_type: "application/json".to_owned(),
-            bytes: manifest_bytes,
-        });
-        assets.sort_by(|left, right| left.route.cmp(&right.route));
-
-        Ok(RenderSite {
-            pages,
-            assets,
-            manifest,
-        })
-    }
-
     fn render_home_page(
         &self,
         projection: &WikiProjection,
@@ -893,7 +772,7 @@ struct RenderLayout<'a> {
     footer: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct BundleIndex<'a> {
     directories: BTreeMap<&'a str, &'a Directory>,
     concepts: BTreeMap<&'a str, &'a Concept>,
@@ -907,111 +786,6 @@ struct BundleIndex<'a> {
 }
 
 impl<'a> BundleIndex<'a> {
-    fn new(bundle: &'a Bundle) -> Result<Self, RenderError> {
-        let mut directories = BTreeMap::new();
-        for directory in &bundle.directories {
-            directories.insert(directory.path.as_str(), directory);
-        }
-
-        let mut concepts = BTreeMap::new();
-        let mut sorted_concepts = bundle.concepts.iter().collect::<Vec<_>>();
-        sorted_concepts.sort_by(|left, right| left.id.cmp(&right.id));
-
-        let mut concepts_by_type: BTreeMap<&str, Vec<&Concept>> = BTreeMap::new();
-        let mut concepts_by_tag: BTreeMap<&str, Vec<&Concept>> = BTreeMap::new();
-        let mut types = BTreeSet::new();
-        let mut tags = BTreeSet::new();
-        let mut change_entries = Vec::new();
-        let mut derived_diagnostics = Vec::new();
-
-        for concept in &bundle.concepts {
-            concepts.insert(concept.id.as_str(), concept);
-            concepts_by_type
-                .entry(concept.concept_type.as_str())
-                .or_default()
-                .push(concept);
-            types.insert(concept.concept_type.as_str());
-            for tag in &concept.tags {
-                concepts_by_tag
-                    .entry(tag.as_str())
-                    .or_default()
-                    .push(concept);
-                tags.insert(tag.as_str());
-            }
-
-            if let Some(timestamp) = &concept.timestamp {
-                change_entries.push(ChangeEntry {
-                    sort_key: timestamp.clone(),
-                    date: timestamp.clone(),
-                    title: concept.display_title().to_owned(),
-                    summary: concept
-                        .description
-                        .clone()
-                        .unwrap_or_else(|| "Concept timestamp".to_owned()),
-                    href: None,
-                });
-            }
-
-            for link in &concept.outbound_links {
-                if matches!(link.status, LinkStatus::Broken | LinkStatus::Rejected) {
-                    let code = if link.status == LinkStatus::Broken {
-                        "broken_link"
-                    } else {
-                        "rejected_link"
-                    };
-                    derived_diagnostics.push(RenderedDiagnostic {
-                        anchor: broken_link_anchor(&concept.id, &link.raw_href),
-                        severity: DiagnosticSeverity::Warning,
-                        code: code.to_owned(),
-                        source_path: concept.source_path.clone(),
-                        line: None,
-                        message: format!(
-                            "{} from {}: {}",
-                            diagnostic_label(link.status),
-                            concept.id,
-                            link.raw_href
-                        ),
-                    });
-                }
-            }
-        }
-
-        for concepts in concepts_by_type.values_mut() {
-            concepts.sort_by(|left, right| left.id.cmp(&right.id));
-        }
-        for concepts in concepts_by_tag.values_mut() {
-            concepts.sort_by(|left, right| left.id.cmp(&right.id));
-        }
-
-        for directory in &bundle.directories {
-            for entry in &directory.log_entries {
-                change_entries.push(ChangeEntry {
-                    sort_key: entry.date.clone(),
-                    date: entry.date.clone(),
-                    title: format!(
-                        "{}: {}",
-                        entry.category,
-                        display_directory_path(&entry.scope_path)
-                    ),
-                    summary: entry.text.clone(),
-                    href: None,
-                });
-            }
-        }
-
-        Ok(Self {
-            directories,
-            concepts,
-            sorted_concepts,
-            concepts_by_type,
-            concepts_by_tag,
-            types,
-            tags,
-            change_entries,
-            derived_diagnostics,
-        })
-    }
-
     fn root_directory(&self) -> Option<&'a Directory> {
         self.directories.get("").copied()
     }
@@ -1165,8 +939,18 @@ mod anchors;
 use anchors::*;
 mod diagnostics;
 use diagnostics::*;
+mod append_bundle;
+mod append_content;
+mod append_facets;
+mod append_sections;
 mod breadcrumbs;
 mod layout;
+mod manifest;
 mod navigation;
+mod site;
+use manifest::*;
+mod bundle_index;
+mod changes;
+mod link_warnings;
 #[cfg(test)]
 mod tests;
