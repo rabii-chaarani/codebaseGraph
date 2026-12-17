@@ -35,123 +35,13 @@ mod lookup;
 mod urls;
 use command::inspect_client_registration;
 pub(super) use inspect::inspect_client_endpoint_registration;
-pub(super) fn rename_client_registration(
-    adapter: &str,
-    existing: &str,
-    source_name: &str,
-    destination_name: &str,
-) -> Result<RenamedNativeConfig, String> {
-    if inspect_client_endpoint_registration(adapter, existing, source_name)?
-        .as_ref()
-        .is_some_and(|entry| entry.transport == "streamable_http")
-    {
-        return rename_http_client_registration(adapter, existing, source_name, destination_name);
-    }
-    match adapter {
-        "codex" => rename_codex_registration(existing, source_name, destination_name),
-        "hermes" => rename_hermes_registration(existing, source_name, destination_name),
-        "claude" | "claude-project" | "lmstudio" | "github-copilot" | "openclaw" | "generic" => {
-            rename_json_registration(adapter, existing, source_name, destination_name)
-        }
-        other => Err(format!("Unsupported MCP client adapter: {other}")),
-    }
-}
-
-fn rename_http_client_registration(
-    adapter: &str,
-    existing: &str,
-    source_name: &str,
-    destination_name: &str,
-) -> Result<RenamedNativeConfig, String> {
-    match adapter {
-        "codex" => {
-            let source = find_toml_block(existing, source_name)
-                .ok_or_else(|| format!("MCP server {source_name} was not found"))?;
-            let source_url = parse_toml_http_url(&source)
-                .ok_or_else(|| format!("MCP server {source_name} is not an HTTP entry"))?;
-            if let Some(destination) = find_toml_block(existing, destination_name) {
-                if parse_toml_http_url(&destination).as_deref() != Some(source_url.as_str()) {
-                    return Err(format!(
-                        "refusing to rename MCP server {source_name}: destination {destination_name} has a different endpoint"
-                    ));
-                }
-                return Ok(RenamedNativeConfig {
-                    text: remove_toml_block(existing, source_name).0,
-                    action: "deduplicated".to_string(),
-                    registration: None,
-                });
-            }
-            let renamed = source.replace(
-                &format!("[mcp_servers.{source_name}]"),
-                &format!("[mcp_servers.{destination_name}]"),
-            );
-            let without_source = remove_toml_block(existing, source_name).0;
-            Ok(RenamedNativeConfig {
-                text: upsert_toml_block(&without_source, destination_name, &renamed).0,
-                action: "renamed".to_string(),
-                registration: None,
-            })
-        }
-        "hermes" => {
-            let (mut entries, _) = parse_hermes_endpoint_entries(existing)?;
-            let source = entries
-                .get(source_name)
-                .cloned()
-                .ok_or_else(|| format!("MCP server {source_name} was not found"))?;
-            let action = if let Some(destination) = entries.get(destination_name) {
-                if destination != &source {
-                    return Err(format!(
-                        "refusing to rename MCP server {source_name}: destination {destination_name} has a different endpoint"
-                    ));
-                }
-                "deduplicated"
-            } else {
-                entries.insert(destination_name.to_string(), source);
-                "renamed"
-            };
-            entries.remove(source_name);
-            let patch = hermes_yaml_block_from_endpoint_entries(&entries);
-            Ok(RenamedNativeConfig {
-                text: if entries.is_empty() {
-                    remove_marked_block(existing).0
-                } else {
-                    upsert_marked_block(existing, &patch).0
-                },
-                action: action.to_string(),
-                registration: None,
-            })
-        }
-        "claude" | "claude-project" | "lmstudio" | "github-copilot" | "openclaw" | "generic" => {
-            let mut payload = serde_json::from_str::<serde_json::Value>(existing)
-                .map_err(|error| format!("MCP config must contain a JSON object: {error}"))?;
-            let container = json_container_mut(&mut payload, &json_adapter_root_path(adapter))?;
-            let source = container
-                .get(source_name)
-                .cloned()
-                .ok_or_else(|| format!("MCP server {source_name} was not found"))?;
-            let action = if let Some(destination) = container.get(destination_name) {
-                if destination != &source {
-                    return Err(format!(
-                        "refusing to rename MCP server {source_name}: destination {destination_name} has a different endpoint"
-                    ));
-                }
-                "deduplicated"
-            } else {
-                container.insert(destination_name.to_string(), source);
-                "renamed"
-            };
-            container.remove(source_name);
-            Ok(RenamedNativeConfig {
-                text: serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
-                    + "\n",
-                action: action.to_string(),
-                registration: None,
-            })
-        }
-        other => Err(format!("Unsupported MCP client adapter: {other}")),
-    }
-}
-
+mod json_move;
+mod move_http;
+mod rename;
+mod toml_move;
+mod yaml_move;
+use move_http::rename_http_client_registration;
+pub(super) use rename::rename_client_registration;
 pub(super) fn render_client_config(
     adapter: &str,
     existing: Option<&str>,
@@ -283,5 +173,14 @@ fn http_inspection_finds_nested_servers() {
     assert_eq!(
         lookup::url("openclaw", data, "test").unwrap().as_deref(),
         Some("endpoint")
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn http_rename_keeps_destination_on_conflict() {
+    let data = r#"{"servers":{"a":{"url":"one"},"b":{"url":"two"}}}"#;
+    assert!(
+        matches!(json_move::rename("github-copilot",data,"a","b"),Err(message) if message.contains("different endpoint"))
     );
 }
