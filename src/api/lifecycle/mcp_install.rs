@@ -206,46 +206,14 @@ struct InstallRollback<'a> {
     native_registration: bool,
 }
 
-impl InstallRollback<'_> {
-    fn restore_config(&self) -> Result<(), String> {
-        match &self.config {
-            Some((path, previous)) => restore_file(path, previous.as_deref()),
-            None => Ok(()),
-        }
-    }
+mod restore;
+mod rollback;
 
-    fn finish(self, error: String, daemon: Option<&Value>, setup_path: Option<&Path>) -> String {
-        let mut errors = Vec::new();
-        if let Some(path) =
-            setup_path.filter(|_| daemon.is_some_and(|payload| payload["action"] == "started"))
-        {
-            if let Err(cleanup) = stop_managed_daemon(path, true, false) {
-                errors.push(format!("daemon rollback failed: {cleanup}"));
-            }
-        }
-        if let Err(cleanup) = self.restore_config() {
-            errors.push(format!("config rollback failed: {cleanup}"));
-        }
-        restore_files(&self.hooks, "hook", &mut errors);
-        restore_files(&self.registrations, "MCP registration", &mut errors);
-        if self.native_registration {
-            errors.push(
-                "native client registration rollback is best effort; inspect the host config if native installation ran"
-                    .to_string(),
-            );
-        }
-        if errors.is_empty() {
-            error
-        } else {
-            format!("{error}; {}", errors.join("; "))
-        }
-    }
-}
-
-fn restore_files(snapshots: &FileSnapshots, label: &str, errors: &mut Vec<String>) {
-    for (path, previous) in snapshots {
-        if let Err(cleanup) = restore_file(path, previous.as_deref()) {
-            errors.push(format!("{label} rollback failed: {cleanup}"));
-        }
-    }
+#[cfg(test)]
+#[test]
+fn rollback_keeps_primary_first() {
+    assert_eq!(
+        rollback::describe("one".into(), vec!["two".into(), "three".into()], false),
+        "one; two; three"
+    );
 }
