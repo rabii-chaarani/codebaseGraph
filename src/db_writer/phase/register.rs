@@ -1,25 +1,26 @@
 use super::*;
-
 use crate::storage::{
-    layout::root::FreshReferenceRoot,
-    maintenance::lifecycle::{controls::WorkspaceRegistration, ownership::ReferenceMutation},
+    locks::{self, FileIdentity, LockedFile},
+    maintenance::lifecycle::controls::WorkspaceRegistration,
     run_workspace::ParentRunScope,
 };
-pub(super) fn register(
-    workspace: &Path,
-    fresh: &FreshReferenceRoot,
-    parent: ParentRunScope,
-    mutation: ReferenceMutation<'static>,
-) -> Result<Option<PhaseWorkspaceOwner>, NativeError> {
-    let directory = crate::storage::locks::RootedDirectory::open(workspace, fresh.identity())?;
-    let owner = crate::storage::locks::create_new_coordination_in(
-        &directory,
-        b"lease.lock",
-        &workspace.join("lease.lock"),
-    )?;
 
+pub(super) fn create(
+    workspace: &Path,
+    parent_scope: Option<ParentRunScope>,
+) -> Result<Option<Location>, NativeError> {
+    let mutation = claim::mutation(parent_scope.as_ref())?;
+    let _startup = claim::startup(parent_scope.as_ref())?;
+    let Some(fresh) = crate::storage::layout::create_fresh_reference_root(workspace)? else {
+        return Ok(None);
+    };
+    let path = workspace.join("request.json");
+    let (Some(parent), Some(mutation)) = (parent_scope, mutation) else {
+        return Ok(Some(Location { path, owner: None }));
+    };
+    let owner = lease(workspace, fresh.identity())?;
     let registration = WorkspaceRegistration::create_with_parent(
-        fresh,
+        &fresh,
         parent.domain(),
         &mutation,
         &owner,
@@ -28,10 +29,10 @@ pub(super) fn register(
     )
     .ok()
     .flatten();
-    Ok(registration.map(|registration| PhaseWorkspaceOwner {
-        registration,
-        owner,
-        mutation,
-        _parent: parent,
-    }))
+    let owner = claim::retain(registration, owner, mutation, parent);
+    Ok(Some(Location { path, owner }))
+}
+fn lease(workspace: &Path, identity: FileIdentity) -> Result<LockedFile, NativeError> {
+    let directory = locks::RootedDirectory::open(workspace, identity)?;
+    locks::create_new_coordination_in(&directory, b"lease.lock", &workspace.join("lease.lock"))
 }
