@@ -285,3 +285,11 @@ fn probe_requires_both_tool_schemas() {
     let data = serde_json::json!({"result":{"tools":[{"name":"graph_health","inputSchema":{}}]}});
     assert!(super::probe::schemas::required_tool_count(&data).is_err());
 }
+#[test]
+fn shutdown_needs_post_and_the_control_token() {
+    use super::serve::authorized;
+    assert!(authorized("POST", Some("abc"), "abc"));
+    assert!(!authorized("GET", Some("abc"), "abc"));
+    assert!(!authorized("POST", None, "abc"));
+    assert!(!authorized("POST", Some("other"), "abc"));
+}
