@@ -30,82 +30,12 @@ pub(super) enum StorageExecution {
     },
 }
 
-impl StorageExecution {
-    pub(super) fn phase_owner_scope(
-        &self,
-    ) -> Option<crate::storage::run_workspace::ParentRunScope> {
-        match self {
-            Self::Direct { workspace, .. } => workspace.phase_owner_scope(),
-            Self::Managed { session, .. } => session.phase_owner_scope(),
-        }
-    }
-
-    pub(super) fn phase_workspace_root(&self) -> PathBuf {
-        match self {
-            Self::Direct { session, .. } => session.phase_workspace_root(),
-            Self::Managed { session, .. } => session.phase_workspace_root(),
-        }
-    }
-
-    pub(super) fn storage_format(&self) -> &'static str {
-        match self {
-            Self::Direct { .. } => "direct",
-            Self::Managed { .. } => "managed_v2",
-        }
-    }
-
-    pub(super) fn active_generation(&self) -> Option<String> {
-        match self {
-            Self::Direct { .. } => None,
-            Self::Managed { session, .. } => session
-                .base_generation
-                .as_ref()
-                .map(|generation| generation.generation_id.clone()),
-        }
-    }
-
-    pub(super) fn request_db_path(&self) -> PathBuf {
-        match self {
-            Self::Direct { session, .. } => session.db_candidate_path(),
-            Self::Managed { session, .. } => session.candidate_db_path(),
-        }
-    }
-
-    pub(super) fn request_manifest_path(&self) -> PathBuf {
-        match self {
-            Self::Direct { session, .. } => session.manifest_candidate_path(),
-            Self::Managed { session, .. } => session.candidate_manifest_path(),
-        }
-    }
-
-    pub(super) fn staging_root(&self) -> PathBuf {
-        match self {
-            Self::Direct { workspace, .. } => workspace.staging_root(),
-            Self::Managed { session, .. } => session.staging_root().unwrap_or_else(|| {
-                run_root_from_candidate(session.candidate.paths().root()).join("staging")
-            }),
-        }
-    }
-
-    pub(super) fn previous_manifest(&self) -> &Option<NativeManifest> {
-        match self {
-            Self::Direct {
-                previous_manifest, ..
-            }
-            | Self::Managed {
-                previous_manifest, ..
-            } => previous_manifest,
-        }
-    }
-
-    pub(super) fn artifact_root(&self) -> &Path {
-        match self {
-            Self::Direct { artifact_root, .. } | Self::Managed { artifact_root, .. } => {
-                artifact_root
-            }
-        }
-    }
-}
+mod base;
+mod paths;
+mod phase;
+mod status;
+#[cfg(test)]
+pub(super) use paths::run_root_from_candidate;
 pub(super) fn prepare_storage_execution(
     options: &MaterializeOptions,
 ) -> Result<StorageExecution, String> {
@@ -194,14 +124,6 @@ pub(super) fn prepare_storage_execution(
             })
         }
     }
-}
-
-pub(super) fn run_root_from_candidate(candidate_root: &Path) -> PathBuf {
-    candidate_root
-        .parent()
-        .and_then(Path::parent)
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| candidate_root.to_path_buf())
 }
 
 mod candidate;
