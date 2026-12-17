@@ -38,7 +38,7 @@ pub(super) fn commands(
         .collect();
 
     let mut commands = Vec::new();
-    if matches!(selected, Cohort::All | Cohort::Unit) && target == NativeTarget::WindowsX86_64 {
+    if selected.requires_preflight(target) {
         commands.push(windows_preflight(&base));
     }
     match selected {
