@@ -78,94 +78,33 @@ impl ArtifactStore {
             eprintln!("artifact origin publication lease unavailable");
         }
         let prefix_name = &artifact_key.as_bytes()[..2];
-        let prefix = match root.create_directory(prefix_name) {
-            Ok(dir) => {
-                root.sync_namespace()?;
-                dir
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                root.open_directory(prefix_name)?
-            }
-            Err(error) => return Err(error.into()),
-        };
-        let key_bytes = decode_key(artifact_key);
-        let partition_digest = partition_payload_sha256(partition)?;
-        let mut nonce = [0; 32];
-        getrandom::fill(&mut nonce)
-            .map_err(|_| NativeError::InvalidInput("artifact_creation_nonce_unavailable".into()))?;
-        let temp_name = format!(".tmp-{artifact_key}-{}", hex_lower(&nonce));
-        let temp = root.create_directory(temp_name.as_bytes())?;
-        let mut payload = match temp.create_new(ENVELOPE_FILE_NAME.as_bytes()) {
-            Ok(file) => file,
-            Err(error) => {
-                let _ = root.remove_empty_directory(temp_name.as_bytes(), temp.identity());
-                return Err(error.into());
-            }
-        };
-        let payload_identity = file_identity(&payload)?;
-        #[cfg(test)]
-        producer_hook("created", &temp);
-        let mut origin = publication.as_ref().and_then(|lease| {
-            trace_origin_result!(
-                "creation",
-                OriginWriter::create(lease, &temp, &payload, key_bytes, true, true)
-            )
-            .ok()
-        });
-        let receipt_identity = origin.as_ref().map(OriginWriter::receipt_identity);
-        if let Some(origin) = origin.as_mut() {
-            let _ = trace_origin_result!("writing", origin.writing());
-        }
-        let prepared = (|| -> Result<(u64, [u8; 32]), NativeError> {
-            let bytes = write_envelope_file_and_sync(
-                &mut payload,
-                artifact_key,
-                &partition_digest,
-                partition,
-            )?;
-            temp.sync_namespace()?;
-            root.sync_namespace()?;
-            if let Some(origin) = origin.as_mut() {
-                let _ = trace_origin_result!(
-                    "completion",
-                    origin.complete(&temp, &payload, bytes.0, bytes.1)
-                );
-            }
-            Ok(bytes)
-        })();
-        #[cfg(test)]
-        producer_hook("prepared", &temp);
-        let accepted = match prepared {
-            Ok(accepted) => accepted,
-            Err(error) => {
+
+        let prefix = prefix::open(&root, prefix_name)?;
+        let staged = stage::create(&root, artifact_key, partition, publication.as_ref())?;
+        let stage::Staged {
+            temp,
+            temp_name,
+            payload,
+            mut origin,
+            payload_identity,
+            receipt_identity,
+            prepared,
+        } = staged;
+        let accepted = prepared
+            .and_then(|bytes| {
+                verify::current(&self.root, &root, prefix_name, &prefix)?;
+                verify_created_shape(&temp, payload_identity, receipt_identity)?;
+                Ok(bytes)
+            })
+            .inspect_err(|_| {
                 cleanup_created(
                     &root,
                     &temp,
                     temp_name.as_bytes(),
                     payload_identity,
                     receipt_identity,
-                );
-                return Err(error);
-            }
-        };
-        let current = (|| -> Result<(), NativeError> {
-            if !publication_parent_is_current(&self.root, &root, prefix_name, &prefix)? {
-                return Err(NativeError::InvalidInput(
-                    "artifact_publication_parent_changed".into(),
-                ));
-            }
-            verify_created_shape(&temp, payload_identity, receipt_identity)
-        })();
-        if let Err(error) = current {
-            cleanup_created(
-                &root,
-                &temp,
-                temp_name.as_bytes(),
-                payload_identity,
-                receipt_identity,
-            );
-            return Err(error);
-        }
+                )
+            })?;
         // Windows cannot rename a directory containing open child files. Keep
         // real root/publication ownership and the pinned directory, while the
         // consumed creator supplies the only possible receipt continuation.
@@ -298,3 +237,17 @@ use candidate::Candidate;
 
 mod current;
 mod payload;
+#[cfg(test)]
+#[test]
+fn temporary_name_includes_key_and_nonce() {
+    assert_eq!(
+        temporary::name("ab", &[255; 32]),
+        format!(".tmp-ab-{}", "ff".repeat(32))
+    );
+}
+
+mod prefix;
+mod prepare;
+mod stage;
+mod temporary;
+mod verify;
