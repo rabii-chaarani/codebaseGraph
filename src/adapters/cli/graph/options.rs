@@ -85,194 +85,18 @@ pub(crate) struct GraphSearchOptions {
     pub(crate) output: MetadataOutputOptions,
 }
 
-impl GraphSearchOptions {
-    pub(crate) fn parse(args: &[String]) -> Result<Self, String> {
-        let mut query = None;
-        let mut layer = "semantic".to_string();
-        let mut limit = 3_usize;
-        let mut profile = "brief".to_string();
-        let mut budget = 600_usize;
-        let mut context_limit = 3_usize;
-        let mut max_depth = None;
-        let mut detail = "standard".to_string();
-        let mut repo_root = None;
-        let mut config = None;
-        let mut db = None;
-        let mut manifest = None;
-        let mut output_args = Vec::new();
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
-                "-h" | "--help" | "--json" | "--pretty" | "--format" | "--output-format" => {
-                    output_args.push(args[index].clone());
-                    if matches!(args[index].as_str(), "--format" | "--output-format") {
-                        if let Some(value) = args.get(index + 1) {
-                            output_args.push(value.clone());
-                        }
-                        index += 2;
-                    } else {
-                        index += 1;
-                    }
-                }
-                "--limit" => {
-                    limit = parse_usize_arg(args, index, "--limit")?;
-                    index += 2;
-                }
-                "--layer" => {
-                    layer = required_arg(args, index, "--layer")?.to_string();
-                    index += 2;
-                }
-                "--profile" => {
-                    profile = required_arg(args, index, "--profile")?.to_string();
-                    index += 2;
-                }
-                "--budget" => {
-                    budget = parse_usize_arg(args, index, "--budget")?;
-                    index += 2;
-                }
-                "--context-limit" => {
-                    context_limit = parse_usize_arg(args, index, "--context-limit")?;
-                    index += 2;
-                }
-                "--max-depth" => {
-                    max_depth = Some(parse_usize_arg(args, index, "--max-depth")?);
-                    index += 2;
-                }
-                "--snippet-context-lines" => {
-                    let _ = required_arg(args, index, args[index].as_str())?;
-                    index += 2;
-                }
-                "--include-snippets" => {
-                    index += 1;
-                }
-                "--no-semantic" => {
-                    index += 1;
-                }
-                "--no-confidence" => {
-                    index += 1;
-                }
-                "--include-evidence" => {
-                    index += 1;
-                }
-                "--detail" => {
-                    let value = required_arg(args, index, "--detail")?;
-                    detail = value.to_string();
-                    index += 2;
-                }
-                "--repo-root" | "--source-root" => {
-                    repo_root = Some(PathBuf::from(required_arg(args, index, "--repo-root")?));
-                    index += 2;
-                }
-                "--config" => {
-                    config = Some(PathBuf::from(required_arg(args, index, "--config")?));
-                    index += 2;
-                }
-                "--db" => {
-                    db = Some(PathBuf::from(required_arg(args, index, "--db")?));
-                    index += 2;
-                }
-                "--manifest" => {
-                    manifest = Some(PathBuf::from(required_arg(args, index, "--manifest")?));
-                    index += 2;
-                }
-                "--no-refresh" | "--include-structured-content" => {
-                    index += 1;
-                }
-                "--context" | "--output" => {
-                    let _ = required_arg(args, index, args[index].as_str())?;
-                    index += 2;
-                }
-                other if other.starts_with('-') => {
-                    return Err(format!(
-                        "unknown codebase-search option: {other}\n\n{}",
-                        graph_search_help()
-                    ));
-                }
-                value => {
-                    if query.is_some() {
-                        return Err("codebase-search accepts exactly one query".to_string());
-                    }
-                    query = Some(value.to_string());
-                    index += 1;
-                }
-            }
-        }
-        let output = MetadataOutputOptions::parse(&output_args, "codebase-search")?;
-        if output.help {
-            return Ok(Self {
-                query: String::new(),
-                layer,
-                limit,
-                profile,
-                budget,
-                context_limit,
-                max_depth,
-                detail,
-                repo_root,
-                config,
-                db,
-                manifest,
-                output,
-            });
-        }
-        let query = query.unwrap_or_default();
-        Ok(Self {
-            query,
-            layer,
-            limit,
-            profile,
-            budget,
-            context_limit,
-            max_depth,
-            detail,
-            repo_root,
-            config,
-            db,
-            manifest,
-            output,
-        })
-    }
-}
-
+mod compatibility;
+mod context;
+mod search;
+mod search_limits;
+mod search_output;
+mod search_paths;
+mod search_values;
 #[derive(Debug)]
 pub(crate) struct GraphContextOptions {
     pub(in crate::adapters::cli) search: GraphSearchOptions,
     pub(in crate::adapters::cli) node_id: Option<String>,
     pub(in crate::adapters::cli) node_type: Option<String>,
-}
-
-impl GraphContextOptions {
-    pub(in crate::adapters::cli) fn parse(args: &[String]) -> Result<Self, String> {
-        let mut search_args = Vec::new();
-        let mut node_id = None;
-        let mut node_type = None;
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
-                "--node-id" => {
-                    node_id = Some(required_arg(args, index, "--node-id")?.to_string());
-                    index += 2;
-                }
-                "--node-type" => {
-                    node_type = Some(required_arg(args, index, "--node-type")?.to_string());
-                    index += 2;
-                }
-                other => {
-                    search_args.push(other.to_string());
-                    index += 1;
-                }
-            }
-        }
-        let mut search = GraphSearchOptions::parse(&search_args)?;
-        if node_id.is_some() && node_type.is_some() {
-            search.query.clear();
-        }
-        Ok(Self {
-            search,
-            node_id,
-            node_type,
-        })
-    }
 }
 
 #[cfg(test)]
@@ -310,4 +134,12 @@ fn syntax_format_override_is_ordered() {
     assert_eq!(output.consume(&args, 0).unwrap(), Some(1));
     assert_eq!(output.consume(&args, 1).unwrap(), Some(2));
     assert_eq!(output.format, "block");
+}
+#[cfg(test)]
+#[test]
+fn search_output_flags_retain_their_immediate_values() {
+    let mut flags = Vec::new();
+    let args = vec!["--format".to_owned(), "--json".to_owned()];
+    assert_eq!(search_output::collect(&args, 0, &mut flags), Some(2));
+    assert_eq!(flags, args);
 }
