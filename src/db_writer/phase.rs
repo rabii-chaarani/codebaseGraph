@@ -135,6 +135,7 @@ struct Location {
     path: PathBuf,
     owner: Option<PhaseWorkspaceOwner>,
 }
+mod claim;
 mod register;
 mod request;
 mod workspace;
@@ -178,3 +179,13 @@ use scope::with_phase_workspace_root;
 pub(crate) use scope::{phase_has_parent_workspace, with_phase_workspace_scope};
 pub(super) use settings::phase_worker_available;
 pub(crate) use settings::register_phase_worker_executable;
+
+#[cfg(test)]
+#[test]
+fn phase_registration_never_reuses_existing_workspace() {
+    let dir = std::env::temp_dir().join(format!("phase-claim-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let result = register::create(&dir, None).unwrap();
+    assert!(result.is_none());
+    fs::remove_dir(dir).unwrap();
+}
