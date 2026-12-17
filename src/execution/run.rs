@@ -1,3 +1,6 @@
+mod metrics;
+mod output;
+mod summary;
 use super::parallel::build_execution_plan;
 use super::timing::elapsed_seconds;
 use crate::artifact_store::{ArtifactExpectations, ArtifactStore};
@@ -190,36 +193,7 @@ fn execute_scanned_materialization(
     drop(parsed_paths);
     drop(artifact_store);
 
-    let mut search_backend = None;
-    let mut search_spill_bytes = 0_u64;
-    let mut search_high_water_bytes = None;
-    if request.include_fts {
-        let search_started = Instant::now();
-        let search = search_index::build(search_index::SearchIndexBuildRequest {
-            db_path: Path::new(&request.db_path),
-            staging_dir: Path::new(&request.staging_dir),
-            chunk_bytes: spill_chunk_bytes,
-        })?;
-        search_backend = Some(search.metadata);
-        search_spill_bytes = search.spill_bytes;
-        search_high_water_bytes = Some(search.high_water_bytes);
-        phase_timings.insert(
-            "search_index_seconds".to_string(),
-            elapsed_seconds(search_started),
-        );
-    }
-
-    let graph_write_started = Instant::now();
-    let database_metrics = staging_writer::write_graph_rows(
-        &request,
-        &staging.copy_statements,
-        search_backend.is_some(),
-    )?;
-    phase_timings.insert(
-        "database_write_seconds".to_string(),
-        elapsed_seconds(graph_write_started),
-    );
-
+    let metrics = output::write(&request, &staging, spill_chunk_bytes, &mut phase_timings)?;
     let mut response = NativeSyntaxMaterializationResponse::from_parts(
         snapshots,
         diff,
@@ -234,23 +208,8 @@ fn execute_scanned_materialization(
     response.artifacts_reused = artifacts_reused;
     response.artifacts_rebuilt = artifacts_rebuilt;
     response.graph_build_digest = Some(graph_build_digest);
-    response.search_backend = search_backend;
-    response.spill_bytes = response.spill_bytes.saturating_add(search_spill_bytes);
-    response
-        .phase_high_water_marks
-        .insert("parse".to_string(), execution_stats.high_water_bytes);
-    if let Some(high_water_bytes) = search_high_water_bytes {
-        response
-            .phase_high_water_marks
-            .insert("search_index".to_string(), high_water_bytes);
-    }
-    if database_metrics.high_water_bytes > 0 {
-        response.phase_high_water_marks.insert(
-            "database_write".to_string(),
-            database_metrics.high_water_bytes,
-        );
-    }
-    response.database_written = true;
+
+    summary::apply(&mut response, metrics, execution_stats.high_water_bytes);
     Ok(response)
 }
 
@@ -284,4 +243,12 @@ fn planned_key_reports_missing_manifest_path() {
         .unwrap_err()
         .to_string()
         .contains("lost.py"));
+}
+#[cfg(test)]
+#[test]
+fn write_metrics_are_empty_until_database_loading() {
+    let m = metrics::Metrics::default();
+    assert!(m.backend.is_none());
+    assert!(m.search.is_none());
+    assert_eq!((m.spill, m.database), (0, 0));
 }
