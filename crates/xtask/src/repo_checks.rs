@@ -10,48 +10,26 @@ use std::path::Path;
 
 const CONFIRMATIONS: &[&str] = &["release-environment", "private-vulnerability-reporting"];
 
+mod options;
+#[cfg(test)]
+mod tests;
+mod values;
+#[derive(Default)]
+struct Gate {
+    production: bool,
+    require_conda: bool,
+    source_sha: Option<String>,
+    release_candidate: bool,
+    confirmations: BTreeSet<String>,
+}
 pub(crate) fn release_gate(args: Vec<String>) -> Result<(), String> {
-    let mut production = false;
-    let mut require_conda = false;
-    let mut source_sha = None;
-    let mut release_candidate = false;
-    let mut confirmations = BTreeSet::new();
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
-            "--production" => production = true,
-            "--require-conda" => require_conda = true,
-            "--release-candidate" => release_candidate = true,
-            "--source-sha" => {
-                index += 1;
-                let sha = args
-                    .get(index)
-                    .ok_or_else(|| "--source-sha requires a value".to_string())?;
-                if source_sha.replace(sha.clone()).is_some() {
-                    return Err("--source-sha may only be provided once".to_string());
-                }
-            }
-            "--confirm" => {
-                index += 1;
-                let flag = args
-                    .get(index)
-                    .ok_or_else(|| "--confirm requires a value".to_string())?;
-                confirmations.insert(flag.clone());
-            }
-            other => return Err(format!("unknown release-gate option: {other}")),
-        }
-        index += 1;
-    }
-
-    if release_candidate && source_sha.is_none() {
-        return Err("--release-candidate requires --source-sha".to_string());
-    }
-    if let Some(source_sha) = source_sha.as_deref() {
+    let gate = options::parse(args.into_iter())?;
+    if let Some(source_sha) = gate.source_sha.as_deref() {
         ci::verify_checkout(Path::new("."), source_sha)?;
     }
 
     let mut issues = Vec::new();
-    if release_candidate {
+    if gate.release_candidate {
         if let Err(error) = ci::validate_release_candidate(Path::new("."), None) {
             issues.push(format!("FAIL: release-candidate-invalid: {error}."));
         }
@@ -63,17 +41,22 @@ pub(crate) fn release_gate(args: Vec<String>) -> Result<(), String> {
     check_release_please_config(&mut issues);
     check_workflows(&mut issues);
     check_no_legacy_surfaces(&mut issues);
-    if require_conda {
+    if gate.require_conda {
         check_conda_recipe(&mut issues);
     }
-    if production {
-        for flag in CONFIRMATIONS {
-            if !confirmations.contains(*flag) {
-                issues.push(format!("FAIL: external-confirmation-missing: production release requires --confirm {flag}."));
-            }
+    if gate.production {
+        check_confirmations(&gate.confirmations, &mut issues);
+    }
+    finish(issues)
+}
+fn check_confirmations(confirmations: &BTreeSet<String>, issues: &mut Vec<String>) {
+    for flag in CONFIRMATIONS {
+        if !confirmations.contains(*flag) {
+            issues.push(format!("FAIL: external-confirmation-missing: production release requires --confirm {flag}."));
         }
     }
-
+}
+fn finish(issues: Vec<String>) -> Result<(), String> {
     if issues.is_empty() {
         println!("release gate passed");
         Ok(())
