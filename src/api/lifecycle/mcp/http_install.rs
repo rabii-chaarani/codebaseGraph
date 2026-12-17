@@ -16,14 +16,7 @@ pub(super) fn install_mcp_http_endpoint(
     endpoint: &McpEndpointDescriptor,
     options: &McpClientInstallOptions,
 ) -> Result<serde_json::Value, String> {
-    let client = options.client.trim().to_ascii_lowercase();
-    let scope = options.scope.trim().to_ascii_lowercase();
-    if client != "all" && !supported_mcp_clients().contains(&client.as_str()) {
-        return Err(format!("unsupported MCP client: {client}"));
-    }
-    if !matches!(scope.as_str(), "local" | "user" | "project") {
-        return Err("MCP install scope must be local, user, or project".to_string());
-    }
+    let (client, scope) = selection::validate(&options.client, &options.scope)?;
     if client != "all" {
         return install_mcp_http_client_configuration(
             &client, &scope, descriptor, endpoint, options,
@@ -38,51 +31,19 @@ pub(super) fn install_mcp_http_endpoint(
         install_mcp_http_client_configuration(candidate, &scope, descriptor, endpoint, &preflight)?;
     }
     if options.dry_run {
-        let results = clients
-            .iter()
-            .map(|client| {
-                let mut child = options.clone();
-                child.client = (*client).to_string();
-                install_mcp_http_client_configuration(client, &scope, descriptor, endpoint, &child)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        return Ok(json!({"results": results}));
+        return preview::report(&scope, descriptor, endpoint, options);
     }
-
-    let mut snapshots = BTreeMap::<PathBuf, Option<Vec<u8>>>::new();
-    for candidate in clients {
-        let target = resolve_mcp_target(candidate, &scope, descriptor, None)?;
-        if let Some(path) = target.path {
-            snapshots
-                .entry(path.clone())
-                .or_insert(snapshot_file(&path)?);
-        }
-    }
-    let mut results = Vec::new();
-    for candidate in clients {
-        let mut child = options.clone();
-        child.client = (*candidate).to_string();
-        match install_mcp_http_client_configuration(candidate, &scope, descriptor, endpoint, &child)
-        {
-            Ok(result) => results.push(result),
-            Err(error) => {
-                for (path, previous) in &snapshots {
-                    let _ = restore_file(path, previous.as_deref());
-                }
-                return Err(format!(
-                    "HTTP MCP registration failed for {candidate}; all prior file changes were rolled back: {error}"
-                ));
-            }
-        }
-    }
-    Ok(json!({"results": results}))
+    all::apply(&scope, descriptor, endpoint, options)
 }
-
+mod all;
 mod client;
 mod endpoint;
 mod file;
 mod manual;
+mod preview;
 mod result;
+mod selection;
+mod snapshot;
 use crate::api::lifecycle::mcp::types::ResolvedMcpTarget;
 use client::install_mcp_http_client_configuration;
 use endpoint::endpoint_json;
@@ -97,4 +58,14 @@ fn desktop_rejects_http_target() {
         path: Some("claude_desktop_config.json".into()),
     };
     assert!(file::path("claude", &t).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn http_scope_validation_normalizes_client() {
+    assert_eq!(
+        selection::validate(" ALL ", " Project ").unwrap(),
+        ("all".into(), "project".into())
+    );
+    assert!(selection::validate("codex", "system").is_err());
 }
