@@ -8,6 +8,7 @@ use std::{
 };
 
 #[cfg(all(test, unix))]
+#[path = "release/tests/workflow/mod.rs"]
 mod workflow_tests;
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
