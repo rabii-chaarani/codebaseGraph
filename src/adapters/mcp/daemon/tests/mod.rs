@@ -1,4 +1,3 @@
-use super::config::{repository_fingerprint, service_id, stable_daemon_port, McpDaemonSpec};
 use super::lifecycle::reconciliation_reasons;
 #[cfg(unix)]
 use super::service::commands::service_not_loaded;
@@ -7,6 +6,7 @@ use super::service::status::{parse_launchd_status, parse_systemd_status, Platfor
 use super::state::{
     read_daemon_failure, write_daemon_failure, McpDaemonState, MAX_FAILURE_MESSAGE_BYTES,
 };
+use super::{repository_fingerprint, service_id, stable_daemon_port, McpDaemonSpec};
 use serde_json::json;
 use std::env;
 use std::fs;
@@ -246,4 +246,12 @@ fn manager_missing_messages_are_recognized_without_localized_status_parsing() {
     assert!(service_not_loaded(&output(
         "The system cannot find the file specified"
     )));
+}
+
+#[test]
+fn service_identity_is_stable_through_neutral_boundary() {
+    let fingerprint = "1234567890abcdef00";
+    let id = super::identity::service_id(fingerprint);
+    assert_eq!(id, "io.codebasegraph.mcp.1234567890abcdef");
+    assert_eq!(id, crate::daemon_service::service_id(fingerprint));
 }

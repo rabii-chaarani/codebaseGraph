@@ -1,4 +1,5 @@
 mod config;
+mod identity;
 mod lifecycle;
 mod probe;
 mod process;
@@ -6,9 +7,8 @@ mod serve;
 mod service;
 mod state;
 
-pub(crate) use config::{
-    repository_fingerprint, service_id, stable_daemon_port, McpDaemonOptions, McpDaemonSpec,
-};
+pub(crate) use config::{McpDaemonOptions, McpDaemonSpec};
+pub(crate) use identity::{repository_fingerprint, service_id, stable_daemon_port};
 pub(crate) use lifecycle::{start_mcp_daemon, status_mcp_daemon, stop_mcp_daemon};
 pub(crate) use probe::verify_daemon_endpoint;
 pub(crate) use serve::serve_mcp_daemon;
