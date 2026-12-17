@@ -6,3 +6,11 @@ fn route_rejects_encoded_separators() {
     }
     assert_eq!(decode::decode_segment("%C3%A9").unwrap(), "é");
 }
+#[test]
+fn markdown_rewrites_and_sanitizes_links() {
+    let links = HashMap::from([("old".into(), LinkTarget::href("/new"))]);
+    let page =
+        markdown::sanitize_markdown("[safe](old) <script>evil()</script>", &links, &[]).unwrap();
+    assert!(page.contains("href=\"/new\""));
+    assert!(!page.contains("evil"));
+}
