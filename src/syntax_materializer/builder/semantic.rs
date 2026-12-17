@@ -1,4 +1,8 @@
+mod annotations;
 mod assignment;
+mod metadata;
+mod parameters;
+mod returns;
 mod target;
 mod value;
 use super::{NativeBuilder, Owner};
@@ -25,174 +29,6 @@ impl NativeBuilder {
             capture.label = label;
         }
         self.emit_import(&capture, owner, syntax_id)
-    }
-
-    pub(in crate::syntax_materializer) fn emit_tree_parameters(
-        &mut self,
-        nodes: &NativeSyntaxArena<'_>,
-        function_node: TreeNodeRef<'_>,
-        callable: &GraphNodeRow,
-    ) -> Result<(), String> {
-        for (index, parameter_id) in parameter_child_ids(nodes, function_node)
-            .into_iter()
-            .enumerate()
-        {
-            let Some(parameter_node) = nodes.get_node(parameter_id) else {
-                continue;
-            };
-            let mut capture = parameter_capture(parameter_node, self.language.as_str());
-            if capture.label.is_empty() {
-                capture.label = format!("param_{index}");
-            }
-            let syntax_id = self.syntax_capture(&capture);
-            let parameter = self.semantic_node(
-                "Parameter",
-                &capture,
-                &capture.label,
-                &callable.id,
-                &callable.qualified_name,
-                None,
-            );
-            self.edge_if_allowed(
-                "HasParameter",
-                &callable.id,
-                &parameter.id,
-                "callable_parameter",
-                empty_metadata(),
-            )?;
-            self.derived_from(&parameter.id, &syntax_id)?;
-            if let Some(annotation) =
-                parameter_annotation_capture(nodes, parameter_node, self.language.as_str())
-            {
-                let type_node = self.emit_type_annotation_capture(
-                    &annotation,
-                    &parameter.id,
-                    &parameter.qualified_name,
-                )?;
-                self.edge_if_allowed(
-                    "HasTypeAnnotation",
-                    &parameter.id,
-                    &type_node.id,
-                    "parameter_annotation",
-                    empty_metadata(),
-                )?;
-            }
-        }
-        Ok(())
-    }
-
-    pub(in crate::syntax_materializer) fn emit_tree_return_type(
-        &mut self,
-        nodes: &NativeSyntaxArena<'_>,
-        function_node: TreeNodeRef<'_>,
-        callable: &GraphNodeRow,
-    ) -> Result<(), String> {
-        let Some(capture) = return_type_capture(nodes, function_node, self.language.as_str())
-        else {
-            return Ok(());
-        };
-        let syntax_id = self.syntax_capture(&capture);
-        let return_node = self.semantic_node(
-            "ReturnType",
-            &capture,
-            &capture.label,
-            &callable.id,
-            &callable.qualified_name,
-            None,
-        );
-        self.edge_if_allowed(
-            "HasReturnType",
-            &callable.id,
-            &return_node.id,
-            "callable_return_type",
-            empty_metadata(),
-        )?;
-        let type_node = self.emit_type_annotation_capture(
-            &capture,
-            &return_node.id,
-            &return_node.qualified_name,
-        )?;
-        self.edge_if_allowed(
-            "HasTypeAnnotation",
-            &return_node.id,
-            &type_node.id,
-            "return_type_annotation",
-            empty_metadata(),
-        )?;
-        self.derived_from(&return_node.id, &syntax_id)?;
-        Ok(())
-    }
-
-    pub(in crate::syntax_materializer) fn emit_type_annotation_capture(
-        &mut self,
-        capture: &Capture,
-        owner_id: &str,
-        owner_qualified_name: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let syntax_id = self.syntax_capture(capture);
-        let type_node = self.semantic_node(
-            "TypeAnnotation",
-            capture,
-            &capture.label,
-            owner_id,
-            owner_qualified_name,
-            None,
-        );
-        self.emit_reference_edges(&type_node, &type_node.label, "type_annotation")?;
-        self.derived_from(&type_node.id, &syntax_id)?;
-        Ok(type_node)
-    }
-
-    pub(in crate::syntax_materializer) fn emit_type_annotation_label(
-        &mut self,
-        label: &str,
-        source_capture: &Capture,
-        owner_id: &str,
-        owner_qualified_name: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let capture = Capture {
-            capture_name: "type.annotation".to_string(),
-            node_type: "type".to_string(),
-            label: label.to_string(),
-            text: label.to_string(),
-            line_start: source_capture.line_start,
-            line_end: source_capture.line_end,
-            byte_start: source_capture.byte_start,
-            byte_end: source_capture.byte_end,
-            fields: Vec::new(),
-        };
-        let syntax_id = self.syntax_capture(&capture);
-        let type_node = self.semantic_node(
-            "TypeAnnotation",
-            &capture,
-            &capture.label,
-            owner_id,
-            owner_qualified_name,
-            None,
-        );
-        self.emit_reference_edges(&type_node, &type_node.label, "type_annotation")?;
-        self.derived_from(&type_node.id, &syntax_id)?;
-        Ok(type_node)
-    }
-
-    pub(in crate::syntax_materializer) fn emit_parser_like_metadata_fields(
-        &mut self,
-        node: TreeNodeRef<'_>,
-        owner: &Owner,
-    ) -> Result<(), String> {
-        if self.language == "python" {
-            return Ok(());
-        }
-        for field_name in ["_field_types", "_field_descendant_types"] {
-            let Some(capture) = parser_like_metadata_capture(node, field_name) else {
-                continue;
-            };
-            let syntax_id = self.syntax_capture(&capture);
-            if let Some(table) = table_for_node_type(&capture.node_type, owner) {
-                self.emit_simple_semantic(&table, &capture, owner, &syntax_id)?;
-            }
-        }
-        Ok(())
     }
 
     pub(in crate::syntax_materializer) fn emit_import(
@@ -496,4 +332,12 @@ impl NativeBuilder {
 fn assignment_labels_are_language_specific() {
     assert_eq!(assignment::label("python", "x"), "Assignment");
     assert_eq!(assignment::label("rust", "x"), "x");
+}
+
+#[cfg(test)]
+#[test]
+fn unnamed_parameters_use_position() {
+    let mut label = String::new();
+    parameters::ensure_label(&mut label, 2);
+    assert_eq!(label, "param_2");
 }
