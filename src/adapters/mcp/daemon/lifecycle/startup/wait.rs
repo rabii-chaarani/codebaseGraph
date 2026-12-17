@@ -5,7 +5,7 @@ pub(super) fn wait_for_daemon(spec: &McpDaemonSpec) -> Result<McpDaemonState, Op
     while Instant::now() < deadline {
         if let Ok(state) = read_daemon_state(&spec.state_path()) {
             if probe_health(&state).is_ok() {
-                match verify(spec, &state) {
+                match verify::verify(spec, &state) {
                     Ok(()) => return Ok(state),
                     Err(error) => verification_error = Some(error),
                 }
