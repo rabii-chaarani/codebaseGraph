@@ -486,20 +486,6 @@ struct Occurrence {
     document_id: u64,
 }
 
-impl Ord for Occurrence {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.term
-            .cmp(&other.term)
-            .then_with(|| self.document_id.cmp(&other.document_id))
-    }
-}
-
-impl PartialOrd for Occurrence {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 struct OccurrenceSorter {
     root: PathBuf,
     chunk_limit: usize,
@@ -660,57 +646,8 @@ impl OccurrenceSorter {
     }
 }
 
-fn write_occurrence(writer: &mut impl Write, occurrence: &Occurrence) -> Result<(), NativeError> {
-    let length = u32::try_from(occurrence.term.len())
-        .map_err(|_| NativeError::InvalidInput("search term length exceeds u32".to_string()))?;
-    write_u32(writer, length)?;
-    writer.write_all(occurrence.term.as_bytes())?;
-    write_u64(writer, occurrence.document_id)?;
-    Ok(())
-}
-
 struct OccurrenceReader {
     reader: BufReader<File>,
-}
-
-impl OccurrenceReader {
-    fn open(path: &Path) -> Result<Self, NativeError> {
-        let mut reader = BufReader::with_capacity(MERGE_READER_BUFFER_BYTES, File::open(path)?);
-        read_magic(&mut reader, OCCURRENCES_MAGIC)?;
-        Ok(Self { reader })
-    }
-
-    fn next(&mut self) -> Result<Option<Occurrence>, NativeError> {
-        let mut length_bytes = [0_u8; 4];
-        let read = self.reader.read(&mut length_bytes[..1])?;
-        if read == 0 {
-            return Ok(None);
-        }
-        self.reader.read_exact(&mut length_bytes[1..])?;
-        let length = u32::from_le_bytes(length_bytes) as usize;
-        if length > MAX_TERM_BYTES {
-            return Err(NativeError::InvalidInput(format!(
-                "search occurrence term exceeds limit: {length} > {MAX_TERM_BYTES}"
-            )));
-        }
-        let mut bytes = Vec::new();
-        bytes.try_reserve_exact(length).map_err(|error| {
-            NativeError::Io(std::io::Error::other(format!(
-                "search occurrence allocation failed: {error}"
-            )))
-        })?;
-        bytes.resize(length, 0);
-        self.reader.read_exact(&mut bytes)?;
-        let term = String::from_utf8(bytes).map_err(|error| {
-            NativeError::InvalidInput(format!("invalid UTF-8 search occurrence: {error}"))
-        })?;
-        let mut document_bytes = [0_u8; 8];
-        self.reader.read_exact(&mut document_bytes)?;
-        Ok(Some(Occurrence {
-            term,
-            document_id: u64::from_le_bytes(document_bytes),
-        }))
-    }
 }
 
 #[derive(Eq, PartialEq)]
@@ -719,46 +656,16 @@ struct HeapOccurrence {
     reader_index: usize,
 }
 
-impl Ord for HeapOccurrence {
-    fn cmp(&self, other: &Self) -> Ordering {
-        other
-            .occurrence
-            .cmp(&self.occurrence)
-            .then_with(|| other.reader_index.cmp(&self.reader_index))
-    }
-}
-
-impl PartialOrd for HeapOccurrence {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-fn merge_occurrence_runs(inputs: &[PathBuf], output: &Path) -> Result<(), NativeError> {
-    let mut readers = inputs
-        .iter()
-        .map(|path| OccurrenceReader::open(path))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut heap = BinaryHeap::new();
-    for (reader_index, reader) in readers.iter_mut().enumerate() {
-        if let Some(occurrence) = reader.next()? {
-            heap.push(HeapOccurrence {
-                occurrence,
-                reader_index,
-            });
-        }
-    }
-    let mut writer = BufWriter::new(File::create(output)?);
-    write_magic(&mut writer, OCCURRENCES_MAGIC)?;
-    while let Some(item) = heap.pop() {
-        write_occurrence(&mut writer, &item.occurrence)?;
-        if let Some(occurrence) = readers[item.reader_index].next()? {
-            heap.push(HeapOccurrence {
-                occurrence,
-                reader_index: item.reader_index,
-            });
-        }
-    }
-    writer.flush()?;
-    Ok(())
+mod codec;
+mod merge;
+mod order;
+mod queue;
+mod reader;
+use codec::write_occurrence;
+use merge::merge_occurrence_runs;
+#[cfg(test)]
+#[test]
+fn occurrence_term_rejects_invalid_utf8_and_oversized_terms() {
+    assert!(codec::term(&mut &[0xff_u8][..], 1).is_err());
+    assert!(codec::term(&mut &[][..], MAX_TERM_BYTES + 1).is_err());
 }
