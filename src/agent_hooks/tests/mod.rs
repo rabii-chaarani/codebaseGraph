@@ -410,3 +410,12 @@ fn cached_context_is_advisory_and_delivered_once() {
     assert_eq!(direct["additionalContext"], delivered);
     assert!(claim::take_cached_context(root.path(), "session").is_none());
 }
+#[test]
+fn hook_working_directories_must_be_inside_the_repository() {
+    let root = std::env::current_dir().unwrap().canonicalize().unwrap();
+    assert!(workspace::validate_cwd(&json!({}), &root).is_ok());
+    let other = root.parent().unwrap();
+    assert!(workspace::validate_cwd(&json!({"cwd":other}), &root)
+        .unwrap_err()
+        .contains("does not belong"));
+}

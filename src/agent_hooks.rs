@@ -64,20 +64,6 @@ mod snapshot;
 use files::{load_json, write_json};
 use ownership::update_ownership;
 use snapshot::{restore_file, snapshot_file};
-fn config_root(config_path: &Path, config: &GraphInstallConfig) -> Result<PathBuf, String> {
-    let root = config
-        .repo_root
-        .clone()
-        .or_else(|| {
-            config_path
-                .parent()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
-        })
-        .ok_or_else(|| "setup config does not identify a repository root".to_string())?;
-    root.canonicalize()
-        .map_err(|error| format!("repository root is not readable: {error}"))
-}
 
 mod change;
 mod planning;
@@ -113,142 +99,14 @@ use claim::*;
 use health::*;
 use output::*;
 use purge::purge_cache;
-fn retryable(error: &str) -> bool {
-    let lower = error.to_ascii_lowercase();
-    [
-        "connect",
-        "timed out",
-        "timeout",
-        "refused",
-        "not running",
-        "startup",
-    ]
-    .iter()
-    .any(|term| lower.contains(term))
-}
 
-fn open_session_with_budget(
-    endpoint: &str,
-    fingerprint: &str,
-    deadline: Instant,
-) -> Result<McpLoopbackSession, String> {
-    let mut attempts = 0;
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err("agent hook graph lookup exceeded its deadline".to_string());
-        }
-        match McpLoopbackSession::connect(
-            endpoint,
-            Some(fingerprint),
-            remaining.min(MAX_HOOK_TIMEOUT),
-        ) {
-            Ok(session) => return Ok(session),
-            Err(error) if attempts == 0 && retryable(&error) => attempts += 1,
-            Err(error) => return Err(error),
-        }
-    }
-}
-
-fn call_session_with_budget(
-    session: &McpLoopbackSession,
-    repo_root: &Path,
-    name: &str,
-    arguments: Value,
-    deadline: Instant,
-) -> Result<Value, String> {
-    let remaining = deadline.saturating_duration_since(Instant::now());
-    if remaining.is_zero() {
-        return Err("agent hook graph lookup exceeded its deadline".to_string());
-    }
-    session.call_tool_with_deadline(
-        name,
-        arguments,
-        Some(repo_root),
-        remaining.min(MAX_HOOK_TIMEOUT),
-        deadline,
-    )
-}
-
-fn run_graph_context(input: &Value, config_path: &Path) -> Result<String, String> {
-    let config = read_install_config(config_path)?;
-    let root = config_root(config_path, &config)?;
-    let cwd = get_string(
-        input,
-        &[
-            "cwd",
-            "working_directory",
-            "workspaceRoot",
-            "workspace_root",
-        ],
-    )
-    .map(PathBuf::from)
-    .unwrap_or_else(|| root.clone());
-    let cwd = cwd
-        .canonicalize()
-        .map_err(|error| format!("hook working directory is not readable: {error}"))?;
-    if !cwd.starts_with(&root) {
-        return Err(format!(
-            "hook working directory {} does not belong to repository {}",
-            cwd.display(),
-            root.display()
-        ));
-    }
-    let endpoint = config
-        .mcp
-        .as_ref()
-        .and_then(|mcp| mcp.http.as_ref())
-        .map(|http| http.url.clone())
-        .filter(|url| !url.is_empty())
-        .ok_or_else(|| {
-            "setup config does not contain the managed loopback MCP endpoint".to_string()
-        })?;
-    let fingerprint = repository_fingerprint(&root);
-    let deadline = Instant::now() + HOOK_DEADLINE;
-    let session = open_session_with_budget(&endpoint, &fingerprint, deadline)?;
-    let health = call_session_with_budget(
-        &session,
-        &root,
-        "graph_health",
-        json!({"include_structured_content": true, "output_format": "json"}),
-        deadline,
-    )?;
-    let health_text = health_summary(&health);
-    let prompt = prompt_from_input(input);
-    let mut context = format!(
-        "Repository: {}\nGraph health: {}",
-        root.display(),
-        health_text
-    );
-    if let Some(advisory) = freshness_advisory(&health) {
-        context.push('\n');
-        context.push_str(&advisory);
-    }
-    if !prompt.is_empty() {
-        let search = call_session_with_budget(
-            &session,
-            &root,
-            "graph_search",
-            json!({
-                "query": prompt,
-                "layer": "semantic",
-                "detail": "slim",
-                "context_limit": 1,
-                "limit": 5,
-                "output_format": "block",
-                "include_structured_content": false,
-            }),
-            deadline,
-        )?;
-        context.push_str("\nSemantic graph search:\n");
-        context.push_str(&value_text(&search));
-    }
-    context.push_str(
-        "\nUse graph_context with change_impact, dependencies, callgraph, or runtime for deeper analysis.",
-    );
-    Ok(truncate_chars(&context, MAX_CONTEXT_CHARS))
-}
-
+mod context;
+mod lookup;
+mod session;
+mod workspace;
+use context::run_graph_context;
+use session::*;
+use workspace::{config_root, validate_cwd};
 pub(crate) fn run_agent_hook(client: AgentHookClient, config_path: &Path, input: &Value) -> Value {
     if client == AgentHookClient::GithubCopilot && env::var_os("COPILOT_AGENT_PROMPT").is_some() {
         return json!({});
