@@ -149,62 +149,15 @@ pub(super) fn should_traverse_child(
     true
 }
 
-pub(super) fn table_for_node_type(node_type: &str, owner: &Owner) -> Option<String> {
-    Some(
-        match node_type {
-            "import_statement"
-            | "import_from_statement"
-            | "import_declaration"
-            | "use_declaration"
-            | "preproc_include"
-            | "use_statement" => "ImportDeclaration",
-            "export_statement" | "export_clause" | "export_declaration" => "ExportDeclaration",
-            "class_definition"
-            | "class_declaration"
-            | "struct_item"
-            | "interface_declaration"
-            | "struct_specifier"
-            | "union_specifier"
-            | "enum_specifier"
-            | "class_specifier"
-            | "type_declaration" => "Class",
-            "function_definition"
-            | "function_declaration"
-            | "method_definition"
-            | "method_declaration"
-            | "function_item"
-            | "subroutine"
-            | "function" => {
-                if matches!(owner.table.as_str(), "Class" | "Component") {
-                    "Method"
-                } else {
-                    "Function"
-                }
-            }
-            "arg" => "Parameter",
-            "return_type" | "returns" => "ReturnType",
-            "type" | "type_identifier" | "qualified_type" | "type_annotation" | "annotation" => {
-                "TypeAnnotation"
-            }
-            "assignment" | "assignment_expression" => "Assignment",
-            "call"
-            | "call_expression"
-            | "invocation_expression"
-            | "call_statement"
-            | "subroutine_call" => "CallExpression",
-            "identifier" | "field_identifier" | "attribute" => "Reference",
-            "string" | "integer" | "float" | "true" | "false" | "null" | "none"
-            | "intrinsic_type" => "Literal",
-            "if_statement" | "for_statement" | "while_statement" | "match_statement"
-            | "switch_statement" => "ControlFlowBlock",
-            "try_statement" | "except_clause" | "catch_clause" | "raise_statement"
-            | "throw_statement" => "ExceptionFlow",
-            _ => return None,
-        }
-        .to_string(),
-    )
-}
-
+mod definitions;
+mod expressions;
+mod mapping;
+mod node_mapping;
+mod prefix;
+mod references;
+mod symbols;
+pub(super) use mapping::table_for_capture;
+pub(super) use node_mapping::table_for_node_type;
 pub(super) fn json_field_label(node: TreeNodeRef<'_>, field: &str) -> Option<String> {
     node.field_label(field)
 }
@@ -538,50 +491,9 @@ pub(super) fn metadata_value_label(value: &Value) -> Option<String> {
     }
 }
 
-pub(super) fn table_for_capture(capture: &str, owner: &Owner) -> Option<String> {
-    let normalized = capture.trim_start_matches('@');
-    Some(
-        match normalized {
-            "definition.class"
-            | "definition.struct"
-            | "definition.interface"
-            | "definition.enum"
-            | "definition.union" => "Class",
-            "definition.module" | "definition.namespace" | "definition.package" => "Module",
-            "definition.component" | "component" => "Component",
-            "definition.method" => "Method",
-            "definition.function" => {
-                if matches!(owner.table.as_str(), "Class" | "Component") {
-                    "Method"
-                } else {
-                    "Function"
-                }
-            }
-            "definition.parameter" | "parameter" => "Parameter",
-            "type.return" | "return_type" => "ReturnType",
-            "type" | "type.annotation" | "reference.type" => "TypeAnnotation",
-            "definition.type_alias" => "TypeAlias",
-            "definition.macro" => "Symbol",
-            "definition.constant" => "Constant",
-            "definition.variable" => "Variable",
-            "decorator" | "definition.decorator" => "Decorator",
-            "reference.import" | "reference.include" | "reference.require" | "reference.use"
-            | "import" => "ImportDeclaration",
-            "export" | "definition.export" => "ExportDeclaration",
-            "reference.call" | "call" => "CallExpression",
-            "entrypoint.api" => "APIEndpoint",
-            "endpoint" => "APIEndpoint",
-            "route" => "Route",
-            "doc.source" => "DocumentationSource",
-            "literal" | "string" | "number" => "Literal",
-            "control_flow" => "ControlFlowBlock",
-            "exception" | "raises" | "handles" => "ExceptionFlow",
-            value if value.starts_with("query.") => "Query",
-            value if value.starts_with("secret.") => "SecretRef",
-            value if value.starts_with("doc") => "DocumentationChunk",
-            value if value.starts_with("reference") => "Reference",
-            _ => return None,
-        }
-        .to_string(),
-    )
+#[cfg(test)]
+#[test]
+fn captured_references_keep_specific_overrides() {
+    assert_eq!(references::lookup("reference.call"), Some("CallExpression"));
+    assert_eq!(references::lookup("reference.other"), Some("Reference"));
 }
