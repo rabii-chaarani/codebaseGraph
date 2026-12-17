@@ -587,3 +587,51 @@ fn copy_statement_shapes(statements: &[String]) -> Vec<String> {
         })
         .collect()
 }
+
+#[test]
+fn spill_chunk_conversion_checks_platform_overflow() {
+    assert_eq!(limits::spill_bytes(1).unwrap(), 1024 * 1024);
+    assert!(limits::spill_bytes(u64::MAX).is_err());
+}
+
+#[test]
+fn planned_key_reports_missing_manifest_path() {
+    assert!(load::planned_key(&BTreeMap::new(), "lost.py")
+        .unwrap_err()
+        .to_string()
+        .contains("lost.py"));
+}
+
+#[test]
+fn write_metrics_are_empty_until_database_loading() {
+    let m = metrics::Metrics::default();
+    assert!(m.backend.is_none());
+    assert!(m.search.is_none());
+    assert_eq!((m.spill, m.database), (0, 0));
+}
+
+#[test]
+fn progress_keeps_only_the_last_frame_for_each_phase() {
+    let mut progress = progress::Progress::default();
+    progress.report("parsed", 0, 2, "a");
+    progress.report("parsed", 1, 2, "b");
+    progress.report("staged", 0, 2, "a");
+    assert_eq!(progress.0.len(), 2);
+    assert_eq!(progress.0["parsed"].current, 2);
+    assert_eq!(progress.0["parsed"].path.as_deref(), Some("b"));
+}
+
+#[test]
+fn transient_slots_are_reserved_empty_for_every_path() {
+    let slots = collect::slots(3).unwrap();
+    assert_eq!(slots.len(), 3);
+    assert!(slots.iter().all(Option::is_none));
+}
+
+#[test]
+fn staged_entries_start_empty() {
+    let entries = staged::Entries::default();
+    assert!(entries.rebuilt.is_empty());
+    assert!(entries.materialized.is_empty());
+    assert_eq!(entries.seconds, 0.0);
+}
