@@ -43,11 +43,7 @@ pub(crate) fn build_request(
     let mut exclude_patterns = config_rules.exclude_patterns;
     exclude_patterns.extend(options.exclude_patterns.clone());
     let ignore_patterns = read_codebase_graph_ignore(&source_root)?;
-    let candidate_paths = if options.candidate_paths.is_empty() {
-        git_candidate_paths(&source_root, options)?
-    } else {
-        normalized_candidate_paths(&options.candidate_paths)
-    };
+    let candidate_paths = candidates::select(&source_root, options)?;
     let staging_dir = paths.state_dir.join("native-staging");
     let artifact_root = paths.state_dir.join("artifacts");
     let spill_chunk_mib = options
@@ -154,67 +150,8 @@ pub(crate) fn read_codebase_graph_ignore(source_root: &Path) -> Result<Vec<Strin
         .collect())
 }
 
-fn git_candidate_paths(
-    source_root: &Path,
-    options: &MaterializeOptions,
-) -> Result<Vec<String>, String> {
-    if !options.use_git {
-        return Ok(Vec::new());
-    }
-    let mut paths = if options.git_diff && options.plan_only {
-        let base = options.git_base.as_deref().unwrap_or("HEAD");
-        git_paths(
-            source_root,
-            &["diff", "--name-only", "--diff-filter=ACMRTD", base, "--"],
-        )
-        .unwrap_or_default()
-    } else {
-        git_paths(
-            source_root,
-            &["ls-files", "--cached", "--others", "--exclude-standard"],
-        )
-        .unwrap_or_default()
-    };
-    if options.git_diff && options.plan_only {
-        if let Ok(untracked) =
-            git_paths(source_root, &["ls-files", "--others", "--exclude-standard"])
-        {
-            paths.extend(untracked);
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    Ok(paths)
-}
-
-fn git_paths(source_root: &Path, args: &[&str]) -> Result<Vec<String>, String> {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(source_root)
-        .output()
-        .map_err(|error| format!("failed to run git {}: {error}", args.join(" ")))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| line.replace('\\', "/"))
-        .collect())
-}
-
-fn normalized_candidate_paths(paths: &[String]) -> Vec<String> {
-    let mut paths = paths
-        .iter()
-        .map(|path| path.trim().trim_start_matches("./").replace('\\', "/"))
-        .filter(|path| !path.is_empty())
-        .collect::<Vec<_>>();
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
+mod candidates;
+mod git;
 pub(crate) fn default_excluded_parts() -> Vec<String> {
     [
         ".bzr",
@@ -259,3 +196,6 @@ pub(crate) fn read_request(path: &Path) -> Result<NativeSyntaxMaterializationReq
     serde_json::from_str(&text)
         .map_err(|error| format!("failed to parse native request {}: {error}", path.display()))
 }
+
+#[cfg(test)]
+mod tests;
