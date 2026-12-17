@@ -1,4 +1,3 @@
-
 use super::*;
 
 #[test]
@@ -299,4 +298,22 @@ fn progress_accepts_the_exact_bound_then_discards_overflow() {
     assert_eq!(bytes.len(), MAX_PROGRESS_FRAME_BYTES);
     assert!(!frame::append(&mut bytes, b"b"));
     assert!(bytes.is_empty());
+}
+#[test]
+fn unsupported_worker_protocol_is_rejected_before_execution() {
+    let path = std::env::temp_dir().join(format!(
+        "worker-invalid-{}-{}.json",
+        std::process::id(),
+        managed_generation_id()
+    ));
+    let payload = MaterializationWorkerRequest {
+        version: 0,
+        build_id: "invalid".into(),
+        options: MaterializeOptions::default(),
+        candidate_paths: None,
+    };
+    write_worker_request(&path, &payload).unwrap();
+    let error = request::read(&path).unwrap_err();
+    fs::remove_file(path).unwrap();
+    assert!(error.contains("unsupported materialization worker protocol"));
 }
