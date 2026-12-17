@@ -852,3 +852,16 @@ fn graph_query_rejects_write_like_statements() {
     .unwrap_err();
     assert!(error.contains("blocked keyword: DELETE"));
 }
+#[cfg(test)]
+#[test]
+fn graph_metadata_help_tracks_command_names() {
+    use crate::adapters::cli::format::graph;
+    assert_eq!(
+        crate::adapters::cli::format::metadata::metadata_help("codebase-search"),
+        graph::graph_search_help()
+    );
+    assert_eq!(
+        crate::adapters::cli::format::metadata::metadata_help("unknown"),
+        "codebase-graph metadata command"
+    );
+}

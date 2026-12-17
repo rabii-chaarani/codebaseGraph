@@ -1,4 +1,4 @@
-use super::super::{format::graph_health_help, graph::HealthOptions};
+use super::super::{format::graph::graph_health_help, graph::HealthOptions};
 use super::execute_api_request;
 use super::response::*;
 use crate::api::{HealthRequest, OperationRequest};

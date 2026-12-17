@@ -1,4 +1,4 @@
-use super::super::{format::graph_context_help, graph::GraphContextOptions};
+use super::super::{format::graph::graph_context_help, graph::GraphContextOptions};
 use super::execute_api_request;
 use super::response::*;
 use crate::api::{ContextRequest, OperationRequest};

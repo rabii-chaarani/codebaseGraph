@@ -1,6 +1,7 @@
+use crate::adapters::cli::format::metadata::metadata_help;
 use crate::adapters::{
     cli::{
-        format::{graph_health_help, graph_query_help, graph_search_help, metadata_help},
+        format::graph::{graph_health_help, graph_query_help, graph_search_help},
         util::parse_usize_arg,
     },
     required_arg,
@@ -110,7 +111,7 @@ mod maintenance_tests {
         let options = HealthOptions::parse(&arguments).unwrap();
         assert!(options.confirm_legacy_quiescence);
         assert!(options.json);
-        let help = crate::adapters::cli::format::graph_health_help();
+        let help = crate::adapters::cli::format::graph::graph_health_help();
         assert!(help.contains("--confirm-legacy-quiescence"));
         assert!(help.contains("stopped and upgraded"));
         assert!(HealthOptions::parse(&["--confirm-legacy-quiescence=true".into()]).is_err());

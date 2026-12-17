@@ -36,4 +36,4 @@ impl SyntaxCatalogOptions {
         })
     }
 }
-use crate::adapters::cli::format::graph_syntax_help;
+use crate::adapters::cli::format::graph::graph_syntax_help;
