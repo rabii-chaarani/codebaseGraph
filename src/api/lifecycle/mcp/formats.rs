@@ -42,130 +42,15 @@ mod toml_move;
 mod yaml_move;
 use move_http::rename_http_client_registration;
 pub(super) use rename::rename_client_registration;
-pub(super) fn render_client_config(
-    adapter: &str,
-    existing: Option<&str>,
-    descriptor: &McpServerDescriptor,
-    existing_entry_policy: McpExistingEntryPolicy,
-    legacy_server_names: &[String],
-) -> Result<RenderedNativeConfig, String> {
-    let mut rendered = match adapter {
-        "codex" => render_codex_config(existing, descriptor, existing_entry_policy),
-        "hermes" => render_hermes_config(existing, descriptor, existing_entry_policy),
-        "claude" | "claude-project" | "lmstudio" | "github-copilot" | "openclaw" | "generic" => {
-            render_json_config(adapter, existing, descriptor, existing_entry_policy)
-        }
-        other => Err(format!("Unsupported MCP client adapter: {other}")),
-    }?;
-    rendered.legacy_cleanup = apply_legacy_cleanup(
-        adapter,
-        rendered.text.as_str(),
-        descriptor.name.as_str(),
-        legacy_server_names,
-    )?;
-    if let Some(cleaned_text) = rendered
-        .legacy_cleanup
-        .get("text")
-        .and_then(serde_json::Value::as_str)
-    {
-        rendered.text = cleaned_text.to_string();
-    }
-    if rendered.action == "unchanged"
-        && rendered
-            .legacy_cleanup
-            .get("action")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|value| value != "unchanged")
-    {
-        rendered.action = "updated".to_string();
-    }
-    Ok(rendered)
-}
-
-pub(in crate::api::lifecycle) fn render_client_http_config(
-    adapter: &str,
-    existing: Option<&str>,
-    descriptor: &McpServerDescriptor,
-    endpoint: &McpEndpointDescriptor,
-    legacy_server_names: &[String],
-) -> Result<RenderedNativeConfig, String> {
-    let McpEndpointDescriptor::StreamableHttp { url, headers } = endpoint else {
-        return Err("HTTP renderer requires a Streamable HTTP endpoint".to_string());
-    };
-    let mut rendered = match adapter {
-        "codex" => render_codex_http_config(existing, descriptor, url, headers),
-        "hermes" => render_hermes_http_config(existing, descriptor, url),
-        "claude" | "claude-project" | "lmstudio" | "github-copilot" | "openclaw" | "generic" => {
-            render_json_http_config(adapter, existing, descriptor, url, headers)
-        }
-        other => Err(format!("Unsupported MCP client adapter: {other}")),
-    }?;
-    rendered.legacy_cleanup = apply_legacy_cleanup(
-        adapter,
-        rendered.text.as_str(),
-        descriptor.name.as_str(),
-        legacy_server_names,
-    )?;
-    if let Some(cleaned_text) = rendered
-        .legacy_cleanup
-        .get("text")
-        .and_then(serde_json::Value::as_str)
-    {
-        rendered.text = cleaned_text.to_string();
-    }
-    if rendered.action == "unchanged"
-        && rendered
-            .legacy_cleanup
-            .get("action")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|action| action != "unchanged")
-    {
-        rendered.action = "updated".to_string();
-    }
-    Ok(rendered)
-}
-
-pub(super) fn remove_client_config(
-    adapter: &str,
-    existing: Option<&str>,
-    server_name: &str,
-) -> Result<RemovedNativeConfig, String> {
-    match adapter {
-        "codex" => remove_codex_config(existing, server_name),
-        "hermes" => remove_hermes_config(existing, server_name),
-        "claude" | "claude-project" | "lmstudio" | "github-copilot" | "openclaw" | "generic" => {
-            remove_json_config(adapter, existing, server_name)
-        }
-        other => Err(format!("Unsupported MCP client adapter: {other}")),
-    }
-}
-
-fn apply_legacy_cleanup(
-    adapter: &str,
-    text: &str,
-    server_name: &str,
-    legacy_server_names: &[String],
-) -> Result<serde_json::Value, String> {
-    let mut current = text.to_string();
-    let mut removed = Vec::new();
-    for legacy_name in legacy_server_names {
-        if legacy_name == server_name {
-            continue;
-        }
-        let removed_config = remove_client_config(adapter, Some(&current), legacy_name)?;
-        if removed_config.action == "removed" {
-            removed.push(legacy_name.clone());
-            current = removed_config.text;
-        }
-    }
-    Ok(json!({
-        "action": if removed.is_empty() { "unchanged" } else { "removed" },
-        "requested": legacy_server_names,
-        "removed": removed,
-        "text": current,
-    }))
-}
-
+mod cleanup;
+mod http;
+mod legacy;
+mod remove;
+mod stdio;
+pub(in crate::api::lifecycle) use http::render_client_http_config;
+use legacy::apply_legacy_cleanup;
+pub(super) use remove::remove_client_config;
+pub(super) use stdio::render_client_config;
 #[cfg(test)]
 #[test]
 fn http_inspection_finds_nested_servers() {
@@ -183,4 +68,13 @@ fn http_rename_keeps_destination_on_conflict() {
     assert!(
         matches!(json_move::rename("github-copilot",data,"a","b"),Err(message) if message.contains("different endpoint"))
     );
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_cleanup_skips_active_name() {
+    let data = r#"{"servers":{"a":{}}}"#;
+    let report =
+        legacy::apply_legacy_cleanup("github-copilot", data, "a", &["a".to_string()]).unwrap();
+    assert_eq!(report["text"], data);
 }
