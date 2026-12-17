@@ -225,3 +225,9 @@ fn legacy_registration_needs_a_bundle_not_a_plain_directory() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+#[test]
+fn all_clients_is_case_insensitive_but_specific_spelling_is_preserved() {
+    let all = super::clients::selected(" All ");
+    assert_eq!(all, codebase_graph::api::supported_mcp_clients());
+    assert_eq!(super::clients::selected(" Codex "), ["Codex"]);
+}
