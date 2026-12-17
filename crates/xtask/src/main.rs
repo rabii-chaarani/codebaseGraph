@@ -16,6 +16,7 @@ mod wiki_smoke;
 mod workflows;
 
 #[cfg(test)]
+#[path = "macos/tests/installer.rs"]
 mod macos_installer_tests;
 #[cfg(test)]
 #[path = "tests/entrypoint.rs"]
