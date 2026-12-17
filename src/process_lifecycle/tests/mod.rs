@@ -256,3 +256,8 @@ fn missing_launch_blocks_guardian() {
     let dir = std::env::temp_dir().join(random_id().unwrap());
     assert!(lease::check(&dir, &dir.join("launch.json")).is_err());
 }
+
+#[test]
+fn windows_arguments_reject_embedded_nul() {
+    assert!(windows_argument::quoted_units(vec![65, 0, 66]).is_err());
+}
