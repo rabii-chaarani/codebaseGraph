@@ -225,3 +225,12 @@ fn package_version_span_accounts_for_indentation_and_unicode_comments() {
     let span = versions[0].1;
     assert_eq!(&bytes[span.start..span.end], b"2.4.6");
 }
+
+#[test]
+fn lock_package_stops_collecting_keys_at_non_package_table() {
+    let text =
+        b"[[package]]\nname = \"xtask\"\nversion = \"1.2.3\"\n[metadata]\nname = \"other\"\n";
+    let packages = crate::ci::lock::parse_lock_packages(text).unwrap();
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].name.as_deref(), Some("xtask"));
+}
