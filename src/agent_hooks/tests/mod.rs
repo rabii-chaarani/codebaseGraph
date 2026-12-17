@@ -386,3 +386,14 @@ fn missing_events_report_every_expected_handler() {
         .iter()
         .all(|r| r["ok"] == false && r["managed_handler_count"] == 0));
 }
+#[test]
+fn explicit_events_take_precedence_over_prompt_shape() {
+    assert_eq!(
+        event::event_from_input(&json!({"hook_event_name":"post-tool-use","prompt":"hello"})),
+        HookEvent::PostToolUse
+    );
+    assert_eq!(
+        event::event_from_input(&json!({"toolName":"read","toolResult":null})),
+        HookEvent::PostToolUse
+    );
+}
