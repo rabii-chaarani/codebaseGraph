@@ -16,10 +16,14 @@ fn only_a_missing_receipt_permits_attestation() {
 }
 #[test]
 fn temporary_name_includes_key_and_nonce() {
-    assert_eq!(
-        temporary::name("ab", &[255; 32]),
-        format!(".tmp-ab-{}", "ff".repeat(32))
-    );
+    use std::fmt::Write;
+    let mut nonce = [0; 32];
+    getrandom::fill(&mut nonce).unwrap();
+    let mut expected = String::from(".tmp-ab-");
+    for byte in nonce {
+        write!(expected, "{byte:02x}").unwrap();
+    }
+    assert_eq!(temporary::name("ab", &nonce), expected);
 }
 #[test]
 fn publication_requires_a_matching_partition_key() {
