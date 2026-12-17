@@ -1,4 +1,5 @@
 mod lookup;
+mod read_defaults;
 use crate::api::contracts::{
     ApiError, ContextRequest, HealthRequest, MaterializationRequest, McpInstallRequest,
     OperationInvocation, OperationRequest, QueryRequest, RefreshRequest,
@@ -23,54 +24,8 @@ mod arguments;
 mod health;
 mod read;
 use arguments::*;
-pub(crate) fn normalize_request(request: &OperationRequest) -> OperationRequest {
-    let mut normalized = request.clone();
-    match &mut normalized {
-        OperationRequest::Search(request) => {
-            request.query = request.query.trim().to_string();
-            normalize_layer(&mut request.layer);
-            default_string(&mut request.profile, DEFAULT_PROFILE);
-            default_string(&mut request.detail, DEFAULT_DETAIL);
-        }
-        OperationRequest::Context(request) => {
-            normalize_layer(&mut request.layer);
-            default_string(&mut request.profile, DEFAULT_PROFILE);
-            default_string(&mut request.detail, DEFAULT_DETAIL);
-            request.query = request
-                .query
-                .take()
-                .map(|query| query.trim().to_string())
-                .filter(|query| !query.is_empty());
-            request.node_id = normalized_optional_string(request.node_id.take());
-            request.node_type = normalized_optional_string(request.node_type.take());
-        }
-        OperationRequest::Query(request) => {
-            request.statement = request.statement.trim().to_string();
-        }
-        OperationRequest::Materialize(request) | OperationRequest::Plan(request) => {
-            normalize_materialization(request);
-        }
-        OperationRequest::Setup(request)
-        | OperationRequest::Reinstall(request)
-        | OperationRequest::Uninstall(request) => {
-            normalize_lifecycle(request);
-        }
-        OperationRequest::InstallMcp(request) => normalize_mcp_install(request),
-        OperationRequest::Refresh(request) => normalize_refresh(request),
-        OperationRequest::Catalog { kind, group, .. } => {
-            *kind = kind.trim().to_string();
-            *group = normalized_optional_string(group.take());
-        }
-        OperationRequest::Health(_) => {}
-    }
-    normalized
-}
-
-fn normalize_layer(layer: &mut String) {
-    *layer = layer.trim().to_ascii_lowercase();
-    default_string(layer, DEFAULT_LAYER);
-}
-
+mod defaults;
+pub(crate) use defaults::normalize_request;
 pub(crate) fn normalize_materialize_options(options: &mut MaterializeOptions) {
     default_string(&mut options.mode, DEFAULT_MATERIALIZATION_MODE);
     normalize_paths(&mut options.candidate_paths);
@@ -183,72 +138,12 @@ pub(crate) fn required_fields(operation_id: &str) -> &'static [&'static str] {
     }
 }
 
-fn normalize_materialization(request: &mut MaterializationRequest) {
-    default_string(&mut request.mode, DEFAULT_MATERIALIZATION_MODE);
-    request.source_root = normalized_optional_string(request.source_root.take());
-    if request.repo.repo_root.is_none() {
-        request.repo.repo_root = request.source_root.as_deref().map(std::path::PathBuf::from);
-    }
-    request.git_base = normalized_optional_string(request.git_base.take());
-    normalize_paths(&mut request.candidate_paths);
-}
-
-fn normalize_refresh(request: &mut RefreshRequest) {
-    default_string(&mut request.mode, DEFAULT_MATERIALIZATION_MODE);
-    normalize_paths(&mut request.paths);
-}
-
-fn normalize_lifecycle(request: &mut RepositoryLifecycleRequest) {
-    request.action = request.action.trim().to_string();
-    default_string(&mut request.mode, DEFAULT_MATERIALIZATION_MODE);
-    request.mcp_client = normalized_optional_string(request.mcp_client.take());
-    request.agent_hooks = normalize_agent_hooks_selection(&request.agent_hooks);
-    request.instructions_target = normalized_optional_string(request.instructions_target.take());
-}
-
-fn normalize_mcp_install(request: &mut McpInstallRequest) {
-    request.client = request.client.trim().to_ascii_lowercase();
-    request.scope = request.scope.trim().to_ascii_lowercase();
-    request.agent_hooks = normalize_agent_hooks_selection(&request.agent_hooks);
-    request.name = normalized_optional_string(request.name.take());
-    request.client_config_path = request
-        .client_config_path
-        .take()
-        .map(|path| expand_path(&path.to_string_lossy()));
-    request.repo.repo_root = request
-        .repo
-        .repo_root
-        .take()
-        .map(|path| expand_path(&path.to_string_lossy()));
-    request.repo.config_path = request
-        .repo
-        .config_path
-        .take()
-        .map(|path| expand_path(&path.to_string_lossy()));
-}
-
-fn normalize_agent_hooks_selection(value: &str) -> String {
-    let normalized = value.trim().to_ascii_lowercase();
-    if normalized.is_empty() {
-        "auto".to_string()
-    } else {
-        normalized
-    }
-}
-
-fn validate_agent_hooks_selection(value: &str) -> Result<(), ApiError> {
-    if matches!(
-        value,
-        "auto" | "none" | "codex" | "claude" | "github-copilot" | "all"
-    ) {
-        Ok(())
-    } else {
-        Err(ApiError::new(
-            "invalid_agent_hooks",
-            "agent_hooks must be auto, none, codex, claude, github-copilot, or all",
-        ))
-    }
-}
+mod materialize;
+use materialize::*;
+mod install;
+use install::*;
+mod hooks;
+use hooks::*;
 
 fn validate_search_fields(query: &str, detail: &str, limit: usize) -> Result<(), ApiError> {
     if query.trim().is_empty() {
@@ -351,29 +246,8 @@ fn validate_mcp_install(request: &McpInstallRequest) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn default_string(value: &mut String, default: &str) {
-    let normalized = value.trim();
-    *value = if normalized.is_empty() {
-        default.to_string()
-    } else {
-        normalized.to_string()
-    };
-}
-
-fn normalized_optional_string(value: Option<String>) -> Option<String> {
-    value
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-}
-
-fn normalize_paths(paths: &mut Vec<String>) {
-    for path in paths.iter_mut() {
-        *path = path.trim().trim_start_matches("./").replace('\\', "/");
-    }
-    paths.retain(|path| !path.is_empty());
-    paths.sort();
-    paths.dedup();
-}
+mod strings;
+use strings::*;
 
 #[cfg(test)]
 mod tests;
@@ -382,4 +256,12 @@ mod tests;
 fn health_confirmation_rejects_numeric_flags() {
     assert!(health::confirm(&json!({"confirm_legacy_quiescence":1})).is_err());
     assert!(!health::confirm(&json!({})).unwrap());
+}
+
+#[cfg(test)]
+#[test]
+fn normalize_paths_trims_sorts_and_deduplicates() {
+    let mut paths = vec!["./b".into(), "a".into(), " b ".into(), " ".into()];
+    strings::normalize_paths(&mut paths);
+    assert_eq!(paths, ["a", "b"]);
 }
