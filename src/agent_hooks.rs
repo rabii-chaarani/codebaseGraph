@@ -94,138 +94,14 @@ pub(crate) use remove::remove_agent_hooks;
 
 mod verify;
 pub(crate) use verify::verify_agent_hooks;
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum HookEvent {
-    SessionStart,
-    UserPromptSubmit,
-    PreToolUse,
-    PostToolUse,
-    SubagentStart,
-    Other,
-}
 
-fn event_from_input(input: &Value) -> HookEvent {
-    let event = ["hook_event_name", "hookEventName", "event", "type", "name"]
-        .iter()
-        .find_map(|key| input.get(*key).and_then(Value::as_str))
-        .unwrap_or("")
-        .to_ascii_lowercase()
-        .replace(['_', '-'], "");
-    let explicit = match event.as_str() {
-        "sessionstart" | "session" => HookEvent::SessionStart,
-        "userpromptsubmit" | "userpromptsubmitted" | "prompt" | "userprompt" => {
-            HookEvent::UserPromptSubmit
-        }
-        "pretooluse" | "pretool" => HookEvent::PreToolUse,
-        "posttooluse" | "posttool" => HookEvent::PostToolUse,
-        "subagentstart" | "subagent" => HookEvent::SubagentStart,
-        _ => HookEvent::Other,
-    };
-    if explicit != HookEvent::Other {
-        return explicit;
-    }
-
-    // Copilot CLI's native camelCase payloads identify the configured event by
-    // shape rather than including a hook-event-name field. Keep this inference
-    // deliberately narrow so arbitrary malformed input remains a no-op.
-    if input.get("prompt").and_then(Value::as_str).is_some() {
-        HookEvent::UserPromptSubmit
-    } else if input.get("toolResult").is_some()
-        || input.get("tool_result").is_some()
-        || input.get("tool_response").is_some()
-    {
-        HookEvent::PostToolUse
-    } else if input.get("toolName").is_some()
-        || input.get("tool_name").is_some()
-        || input.get("toolArgs").is_some()
-        || input.get("tool_input").is_some()
-    {
-        HookEvent::PreToolUse
-    } else if input.get("agentName").is_some()
-        || input.get("agent_id").is_some()
-        || input.get("agent_type").is_some()
-    {
-        HookEvent::SubagentStart
-    } else if input.get("source").is_some() || input.get("initialPrompt").is_some() {
-        HookEvent::SessionStart
-    } else {
-        HookEvent::Other
-    }
-}
-
-fn get_string<'a>(input: &'a Value, keys: &[&str]) -> Option<&'a str> {
-    keys.iter()
-        .find_map(|key| input.get(*key).and_then(Value::as_str))
-}
-
-fn truncate_chars(value: &str, max: usize) -> String {
-    value.chars().take(max).collect()
-}
-
-fn truncate_utf8_bytes(value: &str, max: usize) -> String {
-    if value.len() <= max {
-        return value.to_string();
-    }
-    let mut boundary = max;
-    while boundary > 0 && !value.is_char_boundary(boundary) {
-        boundary -= 1;
-    }
-    value[..boundary].to_string()
-}
-
-fn prompt_from_input(input: &Value) -> String {
-    truncate_utf8_bytes(
-        get_string(input, &["prompt", "user_prompt", "userPrompt", "message"]).unwrap_or(""),
-        MAX_PROMPT_BYTES,
-    )
-}
-
-fn input_session_id(input: &Value, prompt: &str) -> String {
-    get_string(
-        input,
-        &[
-            "session_id",
-            "sessionId",
-            "conversation_id",
-            "conversationId",
-        ],
-    )
-    .unwrap_or(prompt)
-    .to_string()
-}
-
-fn relevant_tool(input: &Value) -> bool {
-    let name = get_string(input, &["tool_name", "toolName", "tool", "name"])
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    name.is_empty()
-        || [
-            "edit",
-            "write",
-            "patch",
-            "replace",
-            "read",
-            "grep",
-            "glob",
-            "view",
-            "bash",
-            "shell",
-            "terminal",
-            "runin",
-            "createfile",
-            "create_file",
-            "create",
-        ]
-        .iter()
-        .any(|term| name.contains(term))
-}
-
-fn is_vscode_payload(input: &Value) -> bool {
-    input.get("tool_name").is_some()
-        || input.get("hook_event_name").is_some()
-        || input.get("workspace_folder").is_some()
-}
-
+mod event;
+mod inference;
+mod input;
+mod tool;
+use event::{event_from_input, HookEvent};
+use input::*;
+use tool::{is_vscode_payload, relevant_tool};
 fn hash_id(value: &str) -> String {
     let digest = Sha256::digest(value.as_bytes());
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
