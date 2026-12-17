@@ -205,3 +205,11 @@ fn memory_directories_reject_files_without_overwriting() {
     assert_eq!(fs::read_to_string(&file).unwrap(), "unchanged");
     fs::remove_dir_all(root).unwrap();
 }
+#[test]
+fn verification_rejects_non_string_arguments_before_registration() {
+    let payload = json!({"descriptor":{"command":"k-wiki","args":["mcp",false]}});
+    let result =
+        super::verification::verify_installed_server(&payload, std::path::Path::new("unused"));
+    assert_eq!(result["ok"], false);
+    assert!(result.to_string().contains("args were not strings"));
+}
