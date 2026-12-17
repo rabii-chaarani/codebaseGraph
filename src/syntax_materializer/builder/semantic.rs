@@ -1,5 +1,9 @@
 mod annotations;
 mod assignment;
+mod calls;
+mod declare;
+mod dependency;
+mod imports;
 mod metadata;
 mod parameters;
 mod returns;
@@ -15,163 +19,6 @@ use crate::syntax_materializer::{
 use serde_json::Value;
 
 impl NativeBuilder {
-    pub(in crate::syntax_materializer) fn emit_tree_import(
-        &mut self,
-        node: TreeNodeRef<'_>,
-        owner: &Owner,
-        syntax_id: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let mut capture = tree_capture(node);
-        if self.language == "python" {
-            capture.capture_name.clear();
-        }
-        if let Some(label) = import_label(node) {
-            capture.label = label;
-        }
-        self.emit_import(&capture, owner, syntax_id)
-    }
-
-    pub(in crate::syntax_materializer) fn emit_import(
-        &mut self,
-        capture: &Capture,
-        owner: &Owner,
-        syntax_id: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let imported = capture.label.clone();
-        let mut metadata = empty_metadata();
-        metadata.insert("imported_name".to_string(), Value::String(imported.clone()));
-        let semantic = self.semantic_node(
-            "ImportDeclaration",
-            capture,
-            &imported,
-            &owner.node_id,
-            "",
-            Some(metadata),
-        );
-        self.connect_owner(owner, &semantic)?;
-        let import_source_id = if matches!(
-            owner.table.as_str(),
-            "Repository"
-                | "SourceRoot"
-                | "File"
-                | "Module"
-                | "Class"
-                | "Function"
-                | "Method"
-                | "Component"
-        ) {
-            owner.node_id.clone()
-        } else {
-            owner.scope_id.clone()
-        };
-        self.edge_if_allowed(
-            "Imports",
-            &import_source_id,
-            &semantic.id,
-            "declares_import",
-            empty_metadata(),
-        )?;
-        self.derived_from(&semantic.id, syntax_id)?;
-        if !imported.is_empty() {
-            let path = self.path.clone();
-            let dependency = self.support_node("Dependency", &imported, &imported, &path);
-            self.edge(
-                "DependsOn",
-                &semantic.id,
-                &dependency.id,
-                "import_dependency",
-                empty_metadata(),
-            )?;
-            self.edge(
-                "EvidencedBy",
-                &dependency.id,
-                syntax_id,
-                "parser_evidence",
-                empty_metadata(),
-            )?;
-        }
-        Ok(semantic)
-    }
-
-    pub(in crate::syntax_materializer) fn emit_declaration(
-        &mut self,
-        table: &str,
-        capture: &Capture,
-        owner: &Owner,
-        syntax_id: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let semantic = self.semantic_node(
-            table,
-            capture,
-            &capture.label,
-            &owner.node_id,
-            &owner.qualified_name,
-            None,
-        );
-        self.connect_owner(owner, &semantic)?;
-        self.edge(
-            "Defines",
-            &owner.node_id,
-            &semantic.id,
-            &format!("defines_{}", table.to_lowercase()),
-            empty_metadata(),
-        )?;
-        if matches!(
-            owner.table.as_str(),
-            "Module" | "Scope" | "Class" | "Function" | "Method"
-        ) {
-            self.edge(
-                "Declares",
-                &owner.node_id,
-                &semantic.id,
-                &format!("declares_{}", table.to_lowercase()),
-                empty_metadata(),
-            )?;
-        }
-        self.derived_from(&semantic.id, syntax_id)?;
-        Ok(semantic)
-    }
-
-    pub(in crate::syntax_materializer) fn emit_call(
-        &mut self,
-        capture: &Capture,
-        owner: &Owner,
-        syntax_id: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let call = self.semantic_node(
-            "CallExpression",
-            capture,
-            &capture.label,
-            &owner.node_id,
-            &owner.qualified_name,
-            None,
-        );
-        self.connect_owner(owner, &call)?;
-        if matches!(
-            owner.table.as_str(),
-            "Function" | "Method" | "APIEndpoint" | "Route" | "Component"
-        ) {
-            self.edge_if_allowed(
-                "Calls",
-                &owner.node_id,
-                &call.id,
-                "body_call",
-                empty_metadata(),
-            )?;
-        }
-        if let Some(target) = self.emit_reference_edges(&call, &call.label, "call")? {
-            self.edge_if_allowed(
-                "Calls",
-                &call.id,
-                &target.id,
-                "call_target",
-                empty_metadata(),
-            )?;
-        }
-        self.derived_from(&call.id, syntax_id)?;
-        Ok(call)
-    }
-
     pub(in crate::syntax_materializer) fn emit_reference(
         &mut self,
         capture: &Capture,
@@ -340,4 +187,16 @@ fn unnamed_parameters_use_position() {
     let mut label = String::new();
     parameters::ensure_label(&mut label, 2);
     assert_eq!(label, "param_2");
+}
+
+#[cfg(test)]
+#[test]
+fn unknown_import_owners_use_scope() {
+    let owner = Owner {
+        node_id: "node".into(),
+        scope_id: "scope".into(),
+        table: "Expression".into(),
+        qualified_name: String::new(),
+    };
+    assert_eq!(imports::source(&owner), "scope");
 }
