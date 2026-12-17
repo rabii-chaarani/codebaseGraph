@@ -84,47 +84,9 @@ pub(super) struct RecordFileWriter<T: Serialize> {
     marker: PhantomData<T>,
 }
 
-impl<T: Serialize> RecordFileWriter<T> {
-    pub(super) fn create(path: &Path, metrics: SpillMetrics) -> Result<Self, NativeError> {
-        if let Some(parent) = path.parent() {
-            create_staging_directory(parent)?;
-        }
-        Ok(Self {
-            writer: BufWriter::new(StagingOutputFile::create(path)?),
-            metrics,
-            marker: PhantomData,
-        })
-    }
-
-    pub(super) fn push(&mut self, record: &T) -> Result<(), NativeError> {
-        let encoded = encode_record(record)?;
-        write_encoded(&mut self.writer, &encoded, &self.metrics)
-    }
-
-    pub(super) fn finish(self) -> Result<(), NativeError> {
-        finish_output(self.writer)
-    }
-}
-
 pub(super) struct RecordFileReader<T: DeserializeOwned> {
     reader: RunReader,
     marker: PhantomData<T>,
-}
-
-impl<T: DeserializeOwned> RecordFileReader<T> {
-    pub(super) fn open(path: &Path) -> Result<Self, NativeError> {
-        Ok(Self {
-            reader: RunReader::open(path)?,
-            marker: PhantomData,
-        })
-    }
-
-    pub(super) fn next(&mut self) -> Result<Option<T>, NativeError> {
-        self.reader
-            .read_record()?
-            .map(|encoded| serde_json::from_slice(&encoded).map_err(NativeError::from))
-            .transpose()
-    }
 }
 
 impl<T: SpillRecord> SortedStream<T> {
@@ -320,31 +282,6 @@ struct RunReader {
     reader: BufReader<File>,
 }
 
-impl RunReader {
-    fn open(path: &Path) -> Result<Self, NativeError> {
-        Ok(Self {
-            reader: BufReader::new(File::open(path)?),
-        })
-    }
-
-    fn read_record(&mut self) -> Result<Option<Vec<u8>>, NativeError> {
-        let mut prefix = [0_u8; LENGTH_PREFIX_BYTES];
-        let first = self.reader.read(&mut prefix[..1])?;
-        if first == 0 {
-            return Ok(None);
-        }
-        self.reader.read_exact(&mut prefix[1..])?;
-        let length = u32::from_le_bytes(prefix) as usize;
-        let mut encoded = Vec::new();
-        encoded
-            .try_reserve_exact(length)
-            .map_err(|_| NativeError::Io(io::Error::other("spill record allocation failed")))?;
-        encoded.resize(length, 0);
-        self.reader.read_exact(&mut encoded)?;
-        Ok(Some(encoded))
-    }
-}
-
 fn merge_run_group<T: SpillRecord>(
     inputs: &[RunDescriptor],
     output: &Path,
@@ -374,52 +311,17 @@ fn heap_item_bytes<T: SpillRecord>(key: &T::Key, encoded: &[u8]) -> Result<usize
         .ok_or_else(|| NativeError::InvalidInput("merge record size overflow".into()))
 }
 
-fn write_encoded(
-    writer: &mut impl Write,
-    encoded: &[u8],
-    metrics: &SpillMetrics,
-) -> Result<(), NativeError> {
-    let length = u32::try_from(encoded.len()).map_err(|_| {
-        NativeError::InvalidInput("spill record exceeds u32 encoding length".into())
-    })?;
-    writer.write_all(&length.to_le_bytes())?;
-    writer.write_all(encoded)?;
-    accounting::record_written(metrics, length);
-    Ok(())
-}
-
-pub(super) fn encode_record<T: Serialize>(value: &T) -> Result<Vec<u8>, NativeError> {
-    let mut writer = FallibleBuffer::default();
-    serde_json::to_writer(&mut writer, value)?;
-    Ok(writer.bytes)
-}
-
-pub(super) fn encode_output(
-    encode: impl FnOnce(&mut dyn Write) -> io::Result<()>,
-) -> Result<Vec<u8>, NativeError> {
-    let mut writer = FallibleBuffer::default();
-    encode(&mut writer)?;
-    Ok(writer.bytes)
-}
-
 #[derive(Default)]
 struct FallibleBuffer {
     bytes: Vec<u8>,
 }
 
-impl Write for FallibleBuffer {
-    fn write(&mut self, source: &[u8]) -> io::Result<usize> {
-        self.bytes
-            .try_reserve(source.len())
-            .map_err(|_| io::Error::other("record allocation failed"))?;
-        self.bytes.extend_from_slice(source);
-        Ok(source.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
+mod allocation;
+mod codec;
+mod decode;
+mod reader;
+mod records;
+use codec::write_encoded;
+pub(super) use codec::{encode_output, encode_record};
 #[cfg(test)]
 mod tests;

@@ -250,3 +250,11 @@ fn spill_buffer_charges_reject_size_overflow() {
     assert!(buffer::allocation::<TestRecord>(usize::MAX, &1).is_err());
     assert!(buffer::allocation::<TestRecord>(10, &1).unwrap() > 10 + LENGTH_PREFIX_BYTES);
 }
+#[test]
+fn record_codec_preserves_little_endian_prefix_and_body() {
+    let mut out = Vec::new();
+    let metrics = SpillMetrics::default();
+    codec::write_encoded(&mut out, b"abc", &metrics).unwrap();
+    assert_eq!(&out, b"\x03\x00\x00\x00abc");
+    assert_eq!(metrics.snapshot().0, 7);
+}
