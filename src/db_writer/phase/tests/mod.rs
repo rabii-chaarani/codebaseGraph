@@ -310,3 +310,92 @@ fn phase_request_v2_preserves_thread_setting() {
         }
     ));
 }
+
+#[test]
+fn utf8_truncation_does_not_split_codepoints() {
+    assert_eq!(utf8::truncate_utf8_head("a水", 2), "a");
+    assert_eq!(utf8::truncate_utf8_tail("水a", 2), "a");
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn copy_source_decodes_tab_escape() {
+    assert_eq!(escape::unescape('t'), '\t');
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn allocation_rejects_oversized_values() {
+    assert!(allocation::size("536870913").is_err());
+}
+
+#[test]
+fn phase_protocol_rejects_next_version() {
+    assert!(protocol::validate_phase_protocol(PHASE_PROTOCOL_VERSION + 1).is_err());
+}
+
+#[test]
+fn plain_request_creation_refuses_existing_files() {
+    let dir = std::env::temp_dir().join(format!(
+        "cbg-writer-output-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.as_path().join("request");
+    fs::write(&path, b"original").unwrap();
+    let request = LadybugWritePhaseRequest::new(
+        "db",
+        1,
+        LadybugWritePhase::Index {
+            table: "File".into(),
+        },
+    );
+    assert!(!output::create(&path, &request, false).unwrap());
+    assert_eq!(fs::read(path).unwrap(), b"original");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn local_request_path_includes_sequence() {
+    let location = request::local(Path::new("root"), 42);
+    assert!(location
+        .path
+        .ends_with(format!(".ladybug-phase-{}-42.json", std::process::id())));
+    assert!(location.owner.is_none());
+}
+
+#[test]
+fn bound_workspace_survives_cleanup() {
+    let dir = std::env::temp_dir().join(format!(
+        "cbg-writer-guard-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let workspace = dir.as_path();
+    let marker = workspace.join(".workspace.binding");
+    fs::write(&marker, b"bound").unwrap();
+    Paths {
+        workspace,
+        request: &workspace.join("request"),
+        stderr: &workspace.join("stderr"),
+    }
+    .cleanup();
+    assert!(marker.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn registry_workspace_uses_request_parent() {
+    assert_eq!(
+        launch::workspace_path(Path::new("root/request.json"), true),
+        Path::new("root")
+    );
+}
