@@ -24,57 +24,14 @@ const MAX_QUERY_TERMS: usize = 32;
 use super::model::MAX_DOCUMENT_RECORD_BYTES;
 const MAX_METADATA_BYTES: u64 = 64 * 1024;
 
-pub(crate) fn validate(
-    database_path: &Path,
-    metadata: &SearchBackendMetadata,
-) -> Result<(), NativeError> {
-    validate_metadata(database_path, metadata, true)?;
-    let mut offsets = File::open(sidecar_path(database_path, DOCUMENT_OFFSETS_SUFFIX))?;
-    let mut lengths = File::open(sidecar_path(database_path, DOCUMENT_LENGTHS_SUFFIX))?;
-    let mut documents = File::open(sidecar_path(database_path, DOCUMENTS_SUFFIX))?;
-    read_magic(&mut offsets, DOCUMENT_OFFSETS_MAGIC)?;
-    read_magic(&mut lengths, DOCUMENT_LENGTHS_MAGIC)?;
-    read_magic(&mut documents, DOCUMENTS_MAGIC)?;
-
-    let expected_offsets = (DOCUMENT_OFFSETS_MAGIC.len() as u64)
-        .checked_add(
-            metadata
-                .document_count
-                .checked_mul(DOCUMENT_OFFSET_BYTES)
-                .ok_or_else(|| invalid("search document-offset size overflow"))?,
-        )
-        .ok_or_else(|| invalid("search document-offset size overflow"))?;
-    let expected_lengths = (DOCUMENT_LENGTHS_MAGIC.len() as u64)
-        .checked_add(
-            metadata
-                .document_count
-                .checked_mul(DOCUMENT_STAT_BYTES)
-                .ok_or_else(|| invalid("search document-length size overflow"))?,
-        )
-        .ok_or_else(|| invalid("search document-length size overflow"))?;
-    if offsets.metadata()?.len() != expected_offsets {
-        return Err(invalid("search document-offset table has invalid length"));
-    }
-    if lengths.metadata()?.len() != expected_lengths {
-        return Err(invalid("search document-length table has invalid length"));
-    }
-    for document_id in 0..metadata.document_count {
-        let offset = read_u64(&mut offsets)?;
-        let stat = read_document_stat_at(
-            &mut lengths,
-            DOCUMENT_LENGTHS_MAGIC.len() as u64,
-            document_id,
-        )?;
-        let document = read_document_at(&mut documents, offset, MAX_DOCUMENT_RECORD_BYTES)?;
-        if document.index_order != stat.index_order || document.layer != stat.layer {
-            return Err(invalid(
-                "search document metadata does not match length table",
-            ));
-        }
-    }
-    validate_lexicon_and_postings(database_path, metadata)
-}
-
+mod compare;
+mod documents;
+mod files;
+mod manifest;
+mod tables;
+mod validate;
+use manifest::validate_metadata;
+pub(crate) use validate::validate;
 pub(crate) fn search(
     database_path: &Path,
     metadata: &SearchBackendMetadata,
@@ -217,51 +174,6 @@ pub(crate) fn search(
         });
     }
     Ok(results)
-}
-
-fn validate_metadata(
-    database_path: &Path,
-    metadata: &SearchBackendMetadata,
-    checksums: bool,
-) -> Result<(), NativeError> {
-    if metadata.backend != BACKEND_NAME || metadata.format_version != FORMAT_VERSION as u64 {
-        return Err(invalid("unsupported search sidecar backend metadata"));
-    }
-    let metadata_path = sidecar_path(database_path, METADATA_SUFFIX);
-    if fs::metadata(&metadata_path)?.len() > MAX_METADATA_BYTES {
-        return Err(invalid("search sidecar metadata exceeds the read limit"));
-    }
-    let file_metadata: SidecarFileMetadata = serde_json::from_slice(&fs::read(metadata_path)?)?;
-    if file_metadata.backend != metadata.backend
-        || file_metadata.format_version != metadata.format_version
-        || file_metadata.document_count != metadata.document_count
-        || file_metadata.term_count != metadata.term_count
-        || file_metadata.total_tokens != metadata.total_tokens
-    {
-        return Err(invalid(
-            "search sidecar file metadata does not match manifest metadata",
-        ));
-    }
-    for suffix in SIDECAR_SUFFIXES {
-        let expected = metadata
-            .files
-            .get(suffix)
-            .ok_or_else(|| invalid(&format!("search backend metadata is missing {suffix}")))?;
-        let path = sidecar_path(database_path, suffix);
-        if !path.is_file() {
-            return Err(invalid(&format!(
-                "search sidecar file is missing: {}",
-                path.display()
-            )));
-        }
-        if checksums && sha256_file(&path)? != *expected {
-            return Err(invalid(&format!(
-                "search sidecar checksum mismatch: {}",
-                path.display()
-            )));
-        }
-    }
-    Ok(())
 }
 
 fn validate_lexicon_and_postings(
@@ -444,4 +356,10 @@ fn round6(value: f64) -> f64 {
 
 fn invalid(message: &str) -> NativeError {
     NativeError::InvalidInput(message.to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn table_size_checks_header_overflow() {
+    assert!(tables::size(1, u64::MAX, 1, "overflow").is_err());
 }
