@@ -116,101 +116,16 @@ pub(crate) fn bind_repo_selector(selector: &RepoSelector) -> Result<RepoSelector
     })
 }
 
-pub(crate) fn resolve_repository_root(explicit: Option<&Path>) -> Result<PathBuf, String> {
-    if let Some(path) = explicit {
-        return canonical_repository_path(path);
-    }
-    let (config_path, config) = discover_install_config()?;
-    if let Some(config) = config {
-        if let Some(repo_root) = config.repo_root.as_deref() {
-            return canonical_config_repository_path(repo_root, config_path.as_deref());
-        }
-        if let Some(config_path) = config_path {
-            if let Some(root) = conventional_config_repository(&config_path) {
-                return root;
-            }
-        }
-    }
-    discover_repository_root()
-}
-
-fn discover_install_config() -> Result<(Option<PathBuf>, Option<GraphInstallConfig>), String> {
-    let current_dir = std::env::current_dir()
-        .map_err(|error| format!("failed to read current directory: {error}"))?;
-    for ancestor in current_dir.ancestors() {
-        let config_path = ancestor.join(".codebaseGraph").join("config.json");
-        if config_path.exists() {
-            let config_path = canonical_config_path(&config_path)?;
-            return Ok((
-                Some(config_path.clone()),
-                Some(read_install_config(&config_path)?),
-            ));
-        }
-    }
-    Ok((None, None))
-}
-
-fn discover_repository_root() -> Result<PathBuf, String> {
-    let current_dir = std::env::current_dir()
-        .map_err(|error| format!("failed to read current directory: {error}"))?;
-    if let Some(git_root) = current_dir
-        .ancestors()
-        .find(|ancestor| ancestor.join(".git").exists())
-    {
-        return canonical_repository_path(git_root);
-    }
-    canonical_repository_path(&current_dir)
-}
-
-fn canonical_repository_path(path: &Path) -> Result<PathBuf, String> {
-    let path = path
-        .canonicalize()
-        .map_err(|error| format!("failed to resolve repo root {}: {error}", path.display()))?;
-    if !path.is_dir() {
-        return Err(format!(
-            "resolved repository root is not a directory: {}",
-            path.display()
-        ));
-    }
-    Ok(path)
-}
-
-fn conventional_config_repository(config_path: &Path) -> Option<Result<PathBuf, String>> {
-    let state_dir = config_path.parent()?;
-    if state_dir.file_name()?.to_str()? != ".codebaseGraph" {
-        return None;
-    }
-    Some(canonical_repository_path(state_dir.parent()?))
-}
-
-fn canonical_config_path(path: &Path) -> Result<PathBuf, String> {
-    path.canonicalize().map_err(|error| {
-        format!(
-            "failed to resolve install config {}: {error}",
-            path.display()
-        )
-    })
-}
-
-fn canonical_config_repository_path(
-    path: &Path,
-    config_path: Option<&Path>,
-) -> Result<PathBuf, String> {
-    let resolved = if path.is_absolute() {
-        path.to_path_buf()
-    } else if let Some(config_path) = config_path {
-        config_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(path)
-    } else {
-        std::env::current_dir()
-            .map_err(|error| format!("failed to read current directory: {error}"))?
-            .join(path)
-    };
-    canonical_repository_path(&resolved)
-}
-
+mod canonical;
+mod conventional;
+mod discover;
+mod override_path;
+mod root;
+use canonical::*;
+use conventional::*;
+use discover::*;
+use override_path::*;
+pub(crate) use root::resolve_repository_root;
 pub(super) fn resolve_config_path(path: &Path, config_path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
@@ -222,33 +137,8 @@ pub(super) fn resolve_config_path(path: &Path, config_path: &Path) -> PathBuf {
     }
 }
 
-fn resolve_selector_path(path: &Path) -> Result<PathBuf, String> {
-    // Direct-layout journal and lock names hash the destination spelling. Keep
-    // that spelling stable for recovery; RepositoryIdentity canonicalizes the
-    // same paths separately when it compares repository identity.
-    if path.is_absolute() {
-        return Ok(path.to_path_buf());
-    }
-    std::env::current_dir()
-        .map(|current| current.join(path))
-        .map_err(|error| format!("failed to read current directory: {error}"))
-}
-
-fn safe_name(value: &str) -> String {
-    let normalized: String = value
-        .chars()
-        .map(|character| {
-            if character.is_alphanumeric() || character == '-' || character == '_' {
-                character
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let trimmed = normalized.trim_matches(['.', '_', '-']);
-    if trimmed.is_empty() {
-        "repository".to_string()
-    } else {
-        trimmed.to_string()
-    }
+#[cfg(test)]
+#[test]
+fn unsafe_only_names_have_a_default() {
+    assert_eq!(override_path::safe_name("---"), "repository");
 }
