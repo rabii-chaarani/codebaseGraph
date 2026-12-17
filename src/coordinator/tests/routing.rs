@@ -30,11 +30,15 @@ fn managed_coordinator_acquisition_preserves_real_fresh_root_enrollment() {
         !storage.exists(),
         "path-only observation created the producer namespace"
     );
-    assert!(paths.managed_initialization.is_some());
+    let layout = paths
+        .managed_initialization
+        .as_ref()
+        .expect("managed storage");
+    assert_eq!(layout.storage_root(), storage);
     let client =
         CoordinatorClient::connect_or_start(CoordinatorApiConfig::new(selector, None)).unwrap();
     assert!(paths.lock.exists());
-    let domain = ReferenceDomain::managed(&ManagedLayout::new(&storage)).unwrap();
+    let domain = ReferenceDomain::managed(layout).unwrap();
     assert!(
         matches!(
             observe_reference_epoch(&domain).unwrap(),
