@@ -95,72 +95,17 @@ mod prepare;
 mod ready;
 mod resolve;
 mod workdir;
-impl PreparedChild {
-    pub fn descriptor(&self) -> &BuildDescriptorV2 {
-        &self.descriptor
-    }
-    pub fn id(&self) -> u32 {
-        self.descriptor.worker_pid
-    }
-    pub fn start(&mut self) -> Result<(), String> {
-        control(&self.descriptor, "START")
-    }
-    pub fn take_stdout(&mut self) -> Option<ChildStdout> {
-        self.guardian.stdout.take()
-    }
-    pub fn try_wait(&mut self) -> Result<Option<ExitOutcome>, String> {
-        if let Some(outcome) = &self.outcome {
-            return Ok(self
-                .guardian
-                .try_wait()
-                .map_err(err)?
-                .map(|_| outcome.clone()));
-        }
-        match fs::read(self.descriptor.lifecycle_dir.join("receipt.json")) {
-            Ok(bytes) => {
-                let outcome: ExitOutcome = serde_json::from_slice(&bytes).map_err(err)?;
-                self.outcome = Some(outcome.clone());
-                Ok(self.guardian.try_wait().map_err(err)?.map(|_| outcome))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                if let Some(status) = self.guardian.try_wait().map_err(err)? {
-                    return Err(format!(
-                        "guardian exited {status} without cleanup receipt; containment_unknown"
-                    ));
-                }
-                Ok(None)
-            }
-            Err(e) => Err(err(e)),
-        }
-    }
-    pub fn wait(&mut self) -> Result<ExitOutcome, String> {
-        loop {
-            if let Some(o) = self.try_wait()? {
-                return Ok(o);
-            }
-            thread::sleep(TICK)
-        }
-    }
-    pub fn terminate(&mut self, reason: &str) -> Result<ExitOutcome, String> {
-        control(&self.descriptor, &format!("CANCEL {reason}"))?;
-        let deadline = Instant::now() + DEADLINE + Duration::from_secs(1);
-        loop {
-            if let Some(o) = self.try_wait()? {
-                return Ok(o);
-            }
-            if Instant::now() >= deadline {
-                return Err("containment_unknown: guardian teardown deadline expired".into());
-            }
-            thread::sleep(TICK)
-        }
-    }
-}
-impl Drop for PreparedChild {
-    fn drop(&mut self) {
-        self.owner.take();
-    }
-}
 
+mod cancel;
+mod internal;
+mod prepared;
+mod receipt;
+mod recover;
+mod wait;
+pub(crate) use internal::run_internal;
+pub(crate) fn recover_descriptor(d: &BuildDescriptorV2) -> Result<RecoveryOutcome, String> {
+    recover::resolve(d)
+}
 pub(crate) fn configure_inherited_command(command: &mut Command) -> Result<(), String> {
     platform::configure_inherited_command(command)
 }
@@ -174,67 +119,10 @@ pub(crate) fn validate_inherited_containment() -> Result<(), String> {
         Err("protected helper requires v2 build containment; restart the daemon".into())
     }
 }
-pub(crate) fn recover_descriptor(d: &BuildDescriptorV2) -> Result<RecoveryOutcome, String> {
-    if d.version != 2 {
-        return Ok(RecoveryOutcome::ContainmentUnknown(
-            "unsupported containment descriptor version; restart daemon".into(),
-        ));
-    }
-    if let Ok(bytes) = fs::read(d.lifecycle_dir.join("receipt.json")) {
-        let o: ExitOutcome = serde_json::from_slice(&bytes).map_err(err)?;
-        if o.containment_empty {
-            return Ok(RecoveryOutcome::Terminated(o));
-        }
-    }
-    if platform::recover_empty(d)? {
-        return Ok(RecoveryOutcome::Empty);
-    }
-    if control(d, "CANCEL recovery").is_err() {
-        return Ok(RecoveryOutcome::ContainmentUnknown(
-            "guardian unavailable and containment is not proven empty".into(),
-        ));
-    }
-    let deadline = Instant::now() + DEADLINE + Duration::from_secs(1);
-    loop {
-        if let Ok(bytes) = fs::read(d.lifecycle_dir.join("receipt.json")) {
-            let o: ExitOutcome = serde_json::from_slice(&bytes).map_err(err)?;
-            return Ok(if o.containment_empty {
-                RecoveryOutcome::Terminated(o)
-            } else {
-                RecoveryOutcome::ContainmentUnknown(o.to_string())
-            });
-        }
-        if Instant::now() >= deadline {
-            return Ok(RecoveryOutcome::ContainmentUnknown(
-                "recovery teardown deadline expired".into(),
-            ));
-        }
-        thread::sleep(TICK)
-    }
-}
 /// Checks all lifecycle leases, including workspaces lacking global worker state.
 /// The caller owns removal of the workspace and result files.
 pub(crate) fn cleanup_if_inactive(workspace: &Path) -> Result<bool, String> {
     crate::storage::containment::probe_registry(workspace)
-}
-pub(crate) fn run_internal(args: &[String]) -> Result<Option<()>, String> {
-    match args.first().map(String::as_str) {
-        Some("build-guardian-v2") => {
-            if args.len() != 2 {
-                return Err("guardian v2 requires exactly one launch path".into());
-            }
-            run_guardian(Path::new(&args[1]))?;
-            Ok(Some(()))
-        }
-        Some("contained-exec-v2") => {
-            if args.len() != 2 {
-                return Err("contained exec v2 requires exactly one launch path".into());
-            }
-            platform::run_exec(Path::new(&args[1]))?;
-            Ok(Some(()))
-        }
-        _ => Ok(None),
-    }
 }
 fn run_guardian(path: &Path) -> Result<(), String> {
     let launch: Launch = serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?;
@@ -449,4 +337,10 @@ fn resolve_workspace_keeps_program_relative() {
     assert!(spec.workspace.is_absolute());
     assert!(spec.stderr_path.is_absolute());
     assert_eq!(spec.program, Path::new("app"));
+}
+
+#[cfg(test)]
+#[test]
+fn internal_dispatch_requires_launch_path() {
+    assert!(run_internal(&["build-guardian-v2".into()]).is_err());
 }
