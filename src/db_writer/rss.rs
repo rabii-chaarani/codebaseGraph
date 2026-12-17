@@ -1,5 +1,18 @@
-use std::io;
-
+#[cfg(target_os = "macos")]
+#[path = "rss/mac.rs"]
+mod mac;
+#[cfg(target_os = "macos")]
+pub(crate) use mac::sample_process_rss;
+#[cfg(windows)]
+#[path = "rss/windows.rs"]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::sample_process_rss;
+#[cfg(target_os = "linux")]
+#[path = "rss/linux.rs"]
+mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::sample_process_rss;
 /// Ask the Rust and platform allocators to return unused pages to the OS.
 ///
 /// Materialization deliberately separates allocation-heavy Rust phases from
@@ -43,101 +56,10 @@ fn release_unused_platform_allocator_pages() -> u64 {
     0
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn sample_process_rss(pid: u32) -> io::Result<u64> {
-    let mut info = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
-    // SAFETY: `info` points to writable storage for the exact RUSAGE_INFO_V2
-    // structure requested, and `proc_pid_rusage` initializes it on success.
-    let status = unsafe {
-        libc::proc_pid_rusage(
-            i32::try_from(pid)
-                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "PID exceeds i32"))?,
-            libc::RUSAGE_INFO_V2,
-            info.as_mut_ptr().cast::<libc::rusage_info_t>(),
-        )
-    };
-    if status != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // `ri_phys_footprint` is the current physical charge attributed to this
-    // process. Unlike raw resident size, it excludes clean shared mappings, so
-    // adding parent and child values does not count the same Ladybug/runtime
-    // pages twice.
-    // SAFETY: a successful `proc_pid_rusage` call initialized `info` above.
-    Ok(unsafe { info.assume_init() }.ri_phys_footprint)
-}
-
-#[cfg(target_os = "linux")]
-pub(crate) fn sample_process_rss(pid: u32) -> io::Result<u64> {
-    let proportional_path = format!("/proc/{pid}/smaps_rollup");
-    let (contents, field) = match std::fs::read_to_string(&proportional_path) {
-        Ok(contents) => (contents, "Pss:"),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => (
-            std::fs::read_to_string(format!("/proc/{pid}/status"))?,
-            "VmRSS:",
-        ),
-        Err(error) => return Err(error),
-    };
-    let kib = parse_kib_field(&contents, field)?;
-    kib.checked_mul(1024)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "memory sample overflowed u64"))
-}
-
-#[cfg(target_os = "linux")]
-fn parse_kib_field(contents: &str, field: &str) -> io::Result<u64> {
-    contents
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix(field)
-                .and_then(|value| value.split_whitespace().next())
-                .and_then(|value| value.parse::<u64>().ok())
-        })
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!("{field} is missing")))
-}
-
-#[cfg(windows)]
-pub(crate) fn sample_process_rss(pid: u32) -> io::Result<u64> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::ProcessStatus::{
-        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
-    };
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
-    };
-
-    // SAFETY: the handle is checked before use and closed on every path below.
-    let handle =
-        unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid) };
-    if handle.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    let counters_size = u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>())
-        .expect("PROCESS_MEMORY_COUNTERS_EX size should fit u32");
-    let mut counters = PROCESS_MEMORY_COUNTERS_EX {
-        cb: counters_size,
-        ..Default::default()
-    };
-    // SAFETY: `counters` is correctly sized and writable for the duration of the call.
-    let status = unsafe {
-        GetProcessMemoryInfo(
-            handle,
-            (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast::<PROCESS_MEMORY_COUNTERS>(),
-            counters_size,
-        )
-    };
-    // SAFETY: `handle` was returned by `OpenProcess` and has not been closed yet.
-    unsafe { CloseHandle(handle) };
-    if status == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    u64::try_from(counters.PrivateUsage)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "private usage exceeds u64"))
-}
-
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-pub(crate) fn sample_process_rss(_pid: u32) -> io::Result<u64> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
+pub(crate) fn sample_process_rss(_pid: u32) -> std::io::Result<u64> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
         "RSS sampling is unsupported on this platform",
     ))
 }
@@ -160,4 +82,10 @@ mod tests {
 
         let _released_bytes_or_status = release_unused_allocator_pages();
     }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn linux_memory_field_rejects_missing_pss() {
+    assert!(linux::parse_kib_field("VmRSS: 10 kB", "Pss:").is_err());
 }
