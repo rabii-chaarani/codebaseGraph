@@ -13,24 +13,6 @@ pub struct WikiProjection {
     pub bundles: Vec<Bundle>,
 }
 
-impl WikiProjection {
-    pub fn new(generated_at: impl Into<String>, source_revision: Option<String>) -> Self {
-        Self {
-            schema_version: WIKI_SCHEMA_VERSION,
-            generated_at: generated_at.into(),
-            source_revision,
-            bundles: Vec::new(),
-        }
-    }
-
-    pub fn normalize(&mut self) {
-        self.bundles.sort_by(|left, right| left.id.cmp(&right.id));
-        for bundle in &mut self.bundles {
-            bundle.normalize();
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Bundle {
     pub id: String,
@@ -43,36 +25,6 @@ pub struct Bundle {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-impl Bundle {
-    pub fn normalize(&mut self) {
-        self.directories
-            .sort_by(|left, right| left.path.cmp(&right.path));
-        self.concepts.sort_by(|left, right| left.id.cmp(&right.id));
-        self.diagnostics.sort_by(|left, right| {
-            (
-                &left.source_path,
-                left.line,
-                &left.code,
-                &left.severity,
-                &left.message,
-            )
-                .cmp(&(
-                    &right.source_path,
-                    right.line,
-                    &right.code,
-                    &right.severity,
-                    &right.message,
-                ))
-        });
-        for directory in &mut self.directories {
-            directory.normalize();
-        }
-        for concept in &mut self.concepts {
-            concept.normalize();
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Directory {
     pub path: String,
@@ -83,23 +35,6 @@ pub struct Directory {
     pub child_directories: Vec<String>,
     pub concept_ids: Vec<String>,
     pub log_entries: Vec<LogEntry>,
-}
-
-impl Directory {
-    pub fn normalize(&mut self) {
-        self.child_directories.sort();
-        self.child_directories.dedup();
-        self.concept_ids.sort();
-        self.concept_ids.dedup();
-        self.log_entries.sort_by(|left, right| {
-            (&right.date, &left.scope_path, &left.category, &left.text).cmp(&(
-                &left.date,
-                &right.scope_path,
-                &right.category,
-                &right.text,
-            ))
-        });
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -128,24 +63,6 @@ pub struct Concept {
     pub outbound_links: Vec<Link>,
     pub backlinks: Vec<Link>,
     pub citations: Vec<Citation>,
-}
-
-impl Concept {
-    pub fn normalize(&mut self) {
-        self.tags.sort();
-        self.tags.dedup();
-        self.headings
-            .sort_by(|left, right| (&left.id, left.level).cmp(&(&right.id, right.level)));
-        self.outbound_links.sort();
-        self.outbound_links.dedup();
-        self.backlinks.sort();
-        self.backlinks.dedup();
-        self.citations.sort_by_key(|citation| citation.number);
-    }
-
-    pub fn display_title(&self) -> &str {
-        self.title.as_deref().unwrap_or(&self.id)
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -190,50 +107,6 @@ pub struct LogEntry {
     pub links: Vec<String>,
 }
 
+mod normalize;
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn public_projection_round_trips_deterministically() {
-        let mut projection = WikiProjection::new("fixed", Some("abc123".into()));
-        projection.bundles.push(Bundle {
-            id: "zeta".into(),
-            concepts: vec![Concept {
-                id: "concept".into(),
-                bundle_id: "zeta".into(),
-                source_path: "concept.md".into(),
-                concept_type: "decision".into(),
-                tags: vec!["rust".into(), "architecture".into(), "rust".into()],
-                ..Concept::default()
-            }],
-            ..Bundle::default()
-        });
-        projection.normalize();
-
-        let first = serde_json::to_vec_pretty(&projection).expect("serialize projection");
-        let decoded: WikiProjection =
-            serde_json::from_slice(&first).expect("deserialize projection");
-        let second = serde_json::to_vec_pretty(&decoded).expect("serialize projection again");
-
-        assert_eq!(first, second);
-        assert_eq!(
-            decoded.bundles[0].concepts[0].tags,
-            ["architecture", "rust"]
-        );
-    }
-
-    #[test]
-    fn diagnostic_serialization_never_requires_absolute_paths() {
-        let diagnostic = Diagnostic::error(
-            "invalid_frontmatter",
-            "concepts/example.md",
-            Some(3),
-            "frontmatter is invalid",
-        );
-        let json = serde_json::to_string(&diagnostic).expect("serialize diagnostic");
-
-        assert!(json.contains("concepts/example.md"));
-        assert!(!json.contains(std::path::MAIN_SEPARATOR_STR.repeat(2).as_str()));
-    }
-}
+mod tests;

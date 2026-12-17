@@ -20,34 +20,6 @@ pub struct Diagnostic {
     pub message: String,
 }
 
-impl Diagnostic {
-    pub fn error(
-        code: impl Into<String>,
-        source_path: impl Into<String>,
-        line: Option<usize>,
-        message: impl Into<String>,
-    ) -> Self {
-        Self {
-            severity: DiagnosticSeverity::Error,
-            code: code.into(),
-            source_path: source_path.into(),
-            line,
-            message: message.into(),
-        }
-    }
-
-    pub fn warning(
-        code: impl Into<String>,
-        source_path: impl Into<String>,
-        line: Option<usize>,
-        message: impl Into<String>,
-    ) -> Self {
-        Self {
-            severity: DiagnosticSeverity::Warning,
-            code: code.into(),
-            source_path: source_path.into(),
-            line,
-            message: message.into(),
-        }
-    }
-}
+mod constructors;
+#[cfg(test)]
+mod tests;
