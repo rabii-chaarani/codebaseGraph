@@ -153,93 +153,11 @@ mod presence;
 use direct::resolve_direct_runtime;
 use direct_read::resolve_direct_read;
 pub(super) use presence::direct_run_presence;
-// Required recovery may have no run journal to replay while optional cleanup
-// controls remain unusable. Keep that legacy pending diagnostic conservative
-// through fixed, noncreating observations; do not scan or repair graph state.
-fn managed_cleanup_controls_pending(layout: &ManagedLayout) -> bool {
-    use {
-        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    };
-    let Ok(domain) = ReferenceDomain::managed(layout) else {
-        return true;
-    };
-    let Ok(EpochObservation::Verified(epoch)) = observe_reference_epoch(&domain) else {
-        return true;
-    };
-    if epoch.counter() == u64::MAX {
-        return true;
-    }
-    match fs::symlink_metadata(domain.artifact_root().join(".reference-epoch")) {
-        Ok(metadata) => !metadata.is_file() || metadata.permissions().readonly(),
-        Err(_) => true,
-    }
-}
-
-fn resolve_managed_runtime(
-    repo_root: PathBuf,
-    paths: RepoPaths,
-    config_path: PathBuf,
-    config: Option<&GraphInstallConfig>,
-) -> Result<RepoRuntime, String> {
-    let storage_root = config
-        .and_then(|value| value.storage_root.as_deref())
-        .map(|path| resolve_config_path(path, &config_path))
-        .unwrap_or_else(|| {
-            RepositoryLayout::new(&paths.state_dir)
-                .managed()
-                .storage_root()
-                .to_path_buf()
-        });
-    let store = GraphStorage::managed(storage_root.clone());
-    let recovery = store
-        .recover_for_read()
-        .map_err(|error| error.to_string())?;
-    let cleanup_pending = recovery.janitor.pending || !recovery.recovery.observation_complete;
-    let cleanup = recovery.janitor.legacy;
-    let snapshot = store
-        .resolve_active_read()
-        .map_err(|error| error.to_string())?;
-    let (db_path, manifest_path, active_generation, active_read) = match snapshot {
-        Some(snapshot) => {
-            let snapshot = Arc::new(snapshot);
-            (
-                snapshot.db_path.clone(),
-                snapshot.manifest_path.clone(),
-                Some(snapshot.generation_id.clone()),
-                Some(snapshot),
-            )
-        }
-        None => (
-            paths.db_path.clone(),
-            paths.manifest_path.clone(),
-            None,
-            None,
-        ),
-    };
-    let cleanup_pending = cleanup_pending
-        || (active_read.is_some()
-            && managed_cleanup_controls_pending(&ManagedLayout::new(&storage_root)));
-    Ok(RepoRuntime {
-        repo_root,
-        state_dir: paths.state_dir,
-        db_path,
-        manifest_path,
-        config_path: Some(config_path),
-        storage_mode: StorageMode::ManagedV2,
-        storage_root: Some(storage_root),
-        active_generation,
-        writable: true,
-        cleanup_pending: cleanup_pending
-            || cleanup.retired_generations_pending > 0
-            || cleanup.run_recovery.skipped_locked > 0,
-        pending_runs: cleanup.run_recovery.skipped_locked,
-        active_read,
-        direct_read: None,
-    })
-}
-
+mod cleanup;
+mod managed;
+mod recovery;
+use cleanup::managed_cleanup_controls_pending;
+use managed::resolve_managed_runtime;
 #[cfg(test)]
 #[test]
 fn direct_locations_honor_explicit_database() {
@@ -251,4 +169,17 @@ fn direct_locations_honor_explicit_database() {
     let (db, manifest) = direct::locations(&selector, None, Path::new("cfg"), &paths);
     assert_eq!(db, Path::new("chosen"));
     assert_eq!(manifest, paths.manifest_path);
+}
+
+#[cfg(test)]
+#[test]
+fn managed_root_resolves_from_configuration() {
+    let cfg = GraphInstallConfig {
+        storage_root: Some("store".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        managed::root(Some(&cfg), Path::new("a/config"), Path::new("b")),
+        Path::new("a/store")
+    );
 }
