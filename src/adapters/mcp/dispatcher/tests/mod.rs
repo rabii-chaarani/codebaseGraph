@@ -209,3 +209,15 @@ fn pending_result_expires_at_the_deadline() {
     assert!(results::expire(&mut c, now));
     assert!(!results::expire(&mut c, now));
 }
+#[cfg(test)]
+#[test]
+fn shutdown_waits_for_active_execution() {
+    let mut dispatcher = Dispatcher {
+        shutting_down: true,
+        active_job: Some(1),
+        ..Default::default()
+    };
+    assert!(!dispatcher.done(None));
+    dispatcher.active_job = None;
+    assert!(dispatcher.done(None));
+}
