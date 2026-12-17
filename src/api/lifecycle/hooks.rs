@@ -146,176 +146,21 @@ pub(super) fn reconcile_agent_hooks_for_lifecycle(
     Ok(payload)
 }
 
-fn configured_agent_hook_clients(
-    config_path: &Path,
-) -> Result<Vec<crate::agent_hooks::AgentHookClient>, String> {
-    if !config_path.exists() {
-        return Ok(Vec::new());
-    }
-    let payload = read_json_file(config_path)?;
-    let Some(installed) = payload
-        .get("agent_hooks")
-        .and_then(|value| value.get("installed_clients"))
-        .and_then(serde_json::Value::as_array)
-    else {
-        return Ok(Vec::new());
-    };
-    let mut clients = Vec::new();
-    for value in installed.iter().filter_map(serde_json::Value::as_str) {
-        if let Ok(mut resolved) = crate::agent_hooks::resolve_agent_hook_clients(value, "none") {
-            if let Some(client) = resolved.pop() {
-                if !clients.contains(&client) {
-                    clients.push(client);
-                }
-            }
-        }
-    }
-    Ok(clients)
-}
+mod persist;
+mod selection;
+pub(super) use persist::*;
+mod recorded;
+use recorded::configured_agent_hook_clients;
+mod uninstall;
+pub(super) use uninstall::remove_all_agent_hooks_for_uninstall;
+mod snapshot;
+pub(super) use snapshot::*;
+mod preserve;
+pub(super) use preserve::*;
 
-pub(super) fn persist_agent_hooks_config(
-    config_path: &Path,
-    selection: &str,
-    mcp_client: &str,
-    union_existing: bool,
-) -> Result<(), String> {
-    if !config_path.exists() {
-        return Ok(());
-    }
-    let mut payload = read_json_file(config_path)?;
-    let mut clients = match selection {
-        "none" => Vec::new(),
-        "all" => vec!["codex", "claude", "github-copilot"],
-        "codex" => vec!["codex"],
-        "claude" => vec!["claude"],
-        "github-copilot" => vec!["github-copilot"],
-        "auto" => match mcp_client {
-            "codex" => vec!["codex"],
-            "claude" | "claude-project" => vec!["claude"],
-            "github-copilot" => vec!["github-copilot"],
-            "all" => vec!["codex", "claude", "github-copilot"],
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    };
-    if union_existing {
-        if let Some(existing) = payload
-            .get("agent_hooks")
-            .and_then(|value| value.get("installed_clients"))
-            .and_then(serde_json::Value::as_array)
-        {
-            for client in existing.iter().filter_map(serde_json::Value::as_str) {
-                if !clients.contains(&client) {
-                    clients.push(client);
-                }
-            }
-            clients.sort_unstable();
-        }
-    }
-    payload["agent_hooks"] = json!({
-        "format_version": 1,
-        "policy": "advisory",
-        "installed_clients": clients,
-    });
-    write_json_atomically(config_path, &payload).map_err(|error| {
-        format!(
-            "failed to persist agent-hook ownership in {}: {error}",
-            config_path.display()
-        )
-    })
-}
-
-pub(super) fn snapshot_agent_hook_files(
-    options: &LifecycleOptions,
-    repo_root: &Path,
-) -> Result<BTreeMap<PathBuf, Option<Vec<u8>>>, String> {
-    let mut clients =
-        crate::agent_hooks::resolve_agent_hook_clients(&options.agent_hooks, &options.mcp_client)?;
-    let config_path = repo_root.join(".codebaseGraph/config.json");
-    for client in configured_agent_hook_clients(&config_path)? {
-        if !clients.contains(&client) {
-            clients.push(client);
-        }
-    }
-    let mut snapshots = BTreeMap::new();
-    for client in clients {
-        let path = crate::agent_hooks::hook_target_path(repo_root, client);
-        snapshots.insert(path.clone(), snapshot_file(&path)?);
-    }
-    Ok(snapshots)
-}
-
-pub(super) fn snapshot_agent_hook_files_for_selection(
-    selection: &str,
-    mcp_client: &str,
-    repo_root: &Path,
-) -> Result<BTreeMap<PathBuf, Option<Vec<u8>>>, String> {
-    let clients = crate::agent_hooks::resolve_agent_hook_clients(selection, mcp_client)?;
-    let mut snapshots = BTreeMap::new();
-    for client in clients {
-        let path = crate::agent_hooks::hook_target_path(repo_root, client);
-        snapshots.insert(path.clone(), snapshot_file(&path)?);
-    }
-    Ok(snapshots)
-}
-
-pub(super) fn preserve_agent_hooks_config(
-    config_path: &Path,
-    previous: Option<&[u8]>,
-) -> Result<(), String> {
-    let Some(previous) = previous else {
-        return Ok(());
-    };
-    let previous = serde_json::from_slice::<serde_json::Value>(previous).map_err(|error| {
-        format!(
-            "failed to decode previous setup config {} while preserving agent hooks: {error}",
-            config_path.display()
-        )
-    })?;
-    let Some(agent_hooks) = previous.get("agent_hooks") else {
-        return Ok(());
-    };
-    let mut current = read_json_file(config_path)?;
-    current["agent_hooks"] = agent_hooks.clone();
-    write_json_atomically(config_path, &current).map_err(|error| {
-        format!(
-            "failed to preserve agent-hook ownership in {}: {error}",
-            config_path.display()
-        )
-    })
-}
-
-pub(super) fn remove_all_agent_hooks_for_uninstall(
-    repo_root: &Path,
-    config_path: &Path,
-    dry_run: bool,
-) -> Result<serde_json::Value, String> {
-    if !config_path.exists() {
-        return Ok(json!({
-            "action": "not_applicable",
-            "selection": "all",
-            "clients": [],
-            "reason": "repository setup config is unavailable",
-        }));
-    }
-    let payload = read_json_file(config_path)?;
-    let clients = if payload
-        .get("agent_hooks")
-        .and_then(|value| value.get("installed_clients"))
-        .and_then(serde_json::Value::as_array)
-        .is_some()
-    {
-        configured_agent_hook_clients(config_path)?
-    } else {
-        crate::agent_hooks::resolve_agent_hook_clients("all", "all")?
-    };
-    if clients.is_empty() {
-        return Ok(json!({
-            "action": "unchanged",
-            "selection": "recorded",
-            "clients": [],
-            "reason": "no managed agent-hook clients recorded",
-        }));
-    }
-    crate::agent_hooks::remove_agent_hooks(repo_root, config_path, &clients, dry_run)
+#[cfg(test)]
+#[test]
+fn project_alias_is_automatic_only() {
+    assert_eq!(selection::installed("auto", "claude-project"), ["claude"]);
+    assert!(selection::installed("claude-project", "claude").is_empty());
 }
