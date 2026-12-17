@@ -451,7 +451,7 @@ fn candidate_metadata_rejects_leading_zero_in_all_candidate_entrypoints() {
     assert!(super::super::ci::validate_release_candidate(&fixture.root, None).is_err());
     assert!(super::super::ci::validate_release_candidate(&fixture.root, Some("01.2.3")).is_err());
     assert!(super::super::ci::validate_release_tag("v01.2.3").is_err());
-    assert!(super::super::verify_release_version("v01.2.3").is_err());
+    assert!(crate::release_metadata::verify_release_version("v01.2.3").is_err());
 }
 
 #[test]

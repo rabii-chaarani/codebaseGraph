@@ -3662,3 +3662,27 @@ fn docs_python_exception_rejects_component_aliases_and_symlinks() {
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&outside).unwrap();
 }
+
+#[test]
+fn missing_and_unknown_subcommands_keep_distinct_diagnostics() {
+    assert!(crate::commands::run(std::iter::empty())
+        .unwrap_err()
+        .starts_with("usage:"));
+    for (command, error) in [
+        ("missing", "unknown xtask command: missing"),
+        (
+            "verify-crate-size",
+            "verify-crate-size requires a .crate path",
+        ),
+        ("smoke-artifact", "smoke-artifact requires a binary path"),
+        (
+            "verify-release-version",
+            "verify-release-version requires a vX.Y.Z tag",
+        ),
+    ] {
+        assert_eq!(
+            crate::commands::run(std::iter::once(command.to_owned())).unwrap_err(),
+            error
+        );
+    }
+}
