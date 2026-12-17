@@ -172,145 +172,14 @@ fn worker_limit(parallel: bool, limit: usize, path_count: usize) -> usize {
     }
 }
 
-fn build_partition_for_path_with_workers(
-    scan: &scan::SourceScan,
-    path: &str,
-    artifact_store: &ArtifactStore,
-) -> Result<PartitionBuildResult, NativeError> {
-    let Some(snapshot) = scan.supported.get(path) else {
-        return Err(NativeError::InvalidInput(format!(
-            "missing scanned source for artifact rebuild: {path}"
-        )));
-    };
-    let Some(language) = snapshot.language.as_deref() else {
-        return Err(NativeError::InvalidInput(format!(
-            "missing language for artifact rebuild: {path}"
-        )));
-    };
-    let Some(profile) = scan
-        .profiles
-        .iter()
-        .find(|profile| profile.language == language)
-    else {
-        return Err(NativeError::InvalidInput(format!(
-            "missing language profile for artifact rebuild: {path}"
-        )));
-    };
-
-    // A manifest schema upgrade requires one bounded rebuild so the artifact is
-    // regenerated under the new schema. Other full-rebuild causes (for example
-    // a compatibility-digest change or an explicit full build) may still reuse
-    // a byte-compatible raw artifact.
-    let previous_entry = scan
-        .input
-        .previous_manifest
-        .as_ref()
-        .filter(|manifest| manifest.schema_version == scan.input.manifest_schema_version)
-        .and_then(|manifest| manifest.files.get(path));
-    build_partition_for_snapshot(
-        &scan.input,
-        snapshot,
-        profile,
-        previous_entry,
-        artifact_store,
-    )
-}
-
-fn build_partition_for_snapshot(
-    request: &NativeSyntaxMaterializationRequest,
-    snapshot: &SourceSnapshot,
-    profile: &LanguageProfile,
-    previous_entry: Option<&crate::protocol::ManifestEntry>,
-    artifact_store: &ArtifactStore,
-) -> Result<PartitionBuildResult, NativeError> {
-    let artifact_key = ArtifactStore::key_for_request(request, snapshot, Some(profile))?;
-    if previous_entry.and_then(|entry| entry.artifact_key.as_deref()) == Some(artifact_key.as_str())
-    {
-        if let Some(partition) = artifact_store.load_partition(
-            &artifact_key,
-            &ArtifactExpectations {
-                path: &snapshot.path,
-                content_hash: &snapshot.content_hash,
-                language: snapshot.language.as_deref().unwrap_or_default(),
-            },
-        )? {
-            let accounted_bytes = partition_accounted_bytes(&partition, snapshot.byte_len);
-            return Ok(PartitionBuildResult {
-                partition,
-                diagnostics: Vec::new(),
-                parse_seconds: 0.0,
-                graph_build_seconds: 0.0,
-                reused_artifact: true,
-                transient: None,
-                accounted_bytes,
-            });
-        }
-    }
-    let snapshot = scan::spool_snapshot_for_build(request, snapshot)?;
-    let parse_started = Instant::now();
-    let mut parse_snapshot = snapshot.clone();
-    parse_snapshot.source = Some(read_snapshotted_source(&snapshot)?);
-    let parse = parser::parse_file(&parse_snapshot, profile)?;
-    drop(parse_snapshot);
-    let parse_seconds = elapsed_seconds(parse_started);
-    let diagnostics = parse.diagnostics.clone();
-    let graph_build_started = Instant::now();
-    let mut partition = partition_builder::build_partition(request, &snapshot, parse)?;
-    partition.set_artifact_key(artifact_key.clone());
-    let accounted_bytes = partition_accounted_bytes(&partition, snapshot.byte_len);
-    let graph_build_seconds = elapsed_seconds(graph_build_started);
-    let transient = match artifact_store.store_partition(&artifact_key, &partition) {
-        Ok(_) => None,
-        Err(error) if crate::artifact_store::is_canonical_payload_conflict(&error) => {
-            Some(crate::artifact_store::TransientPartition::create(
-                Path::new(&request.staging_dir),
-                &artifact_key,
-                &partition,
-            )?)
-        }
-        Err(error) => return Err(error),
-    };
-    let mut diagnostics = diagnostics;
-    if transient.is_some() {
-        diagnostics.push(format!("artifact cache publication conflict for {}; rebuilt from scanned source using a per-run copy; canonical cache preserved", snapshot.path));
-    }
-    Ok(PartitionBuildResult {
-        partition,
-        diagnostics,
-        parse_seconds,
-        graph_build_seconds,
-        reused_artifact: false,
-        transient,
-        accounted_bytes,
-    })
-}
-
-fn read_snapshotted_source(snapshot: &SourceSnapshot) -> Result<String, NativeError> {
-    let source_capacity = usize::try_from(snapshot.byte_len).map_err(|_| {
-        NativeError::InvalidInput(format!(
-            "source is too large to represent on this platform: {}",
-            snapshot.path
-        ))
-    })?;
-    let mut source = String::new();
-    source.try_reserve_exact(source_capacity).map_err(|error| {
-        NativeError::Io(std::io::Error::other(format!(
-            "failed to reserve source buffer: {error}"
-        )))
-    })?;
-    File::open(&snapshot.absolute_path)?.read_to_string(&mut source)?;
-    if source.len() as u64 != snapshot.byte_len
-        || hash::sha256_file(std::path::Path::new(&snapshot.absolute_path))?
-            != snapshot.content_hash
-    {
-        return Err(NativeError::InvalidInput(format!(
-            "source snapshot changed before parsing: {}",
-            snapshot.path
-        )));
-    }
-    Ok(source)
-}
-
+mod build;
+mod cached;
+mod publication;
+mod read;
+mod resolve;
+mod source;
+use read::read_snapshotted_source;
+use resolve::build_partition_for_path_with_workers;
 mod edges;
 mod memory;
 mod nodes;
@@ -339,4 +208,13 @@ fn partition_budget_saturates_at_the_stream_buffer() {
         ARTIFACT_STREAM_WORKING_BYTES
     );
     assert_eq!(memory::partition_working_bytes(u64::MAX - 1, 1), u64::MAX);
+}
+#[cfg(test)]
+#[test]
+fn snapshot_lookup_reports_the_missing_path() {
+    let profiles = Vec::new();
+    assert!(resolve::find_profile(&profiles, "python", "lost.py")
+        .unwrap_err()
+        .to_string()
+        .contains("lost.py"));
 }
