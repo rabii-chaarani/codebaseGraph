@@ -13,3 +13,10 @@ fn mismatched_hash_identifies_bundle() {
         .to_string()
         .contains("content hash mismatch for bundle abc"));
 }
+#[test]
+fn pointer_matches_issued_token() {
+    let token = ProjectionStore::default().begin_generation();
+    let pointer = generation::pointer(&token);
+    assert_eq!(pointer.generation_id, token.generation_id);
+    assert_eq!(pointer.sequence, token.sequence);
+}
