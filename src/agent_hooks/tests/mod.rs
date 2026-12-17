@@ -397,3 +397,16 @@ fn explicit_events_take_precedence_over_prompt_shape() {
         HookEvent::PostToolUse
     );
 }
+#[test]
+fn cached_context_is_advisory_and_delivered_once() {
+    let root = TempRootGuard::new("bounded-delivery");
+    cache::write_cache(root.path(), "session", "prompt", "context");
+    let delivered = claim::take_cached_context(root.path(), "session").unwrap();
+    let direct = output::hook_output(
+        AgentHookClient::GithubCopilot,
+        HookEvent::UserPromptSubmit,
+        "context".into(),
+    );
+    assert_eq!(direct["additionalContext"], delivered);
+    assert!(claim::take_cached_context(root.path(), "session").is_none());
+}
