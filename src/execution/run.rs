@@ -254,43 +254,8 @@ fn execute_scanned_materialization(
     Ok(response)
 }
 
-fn load_planned_partition(
-    supported: &BTreeMap<String, crate::protocol::SourceSnapshot>,
-    path: &str,
-    planned_entries: &BTreeMap<String, ManifestEntry>,
-    artifact_store: &ArtifactStore,
-) -> Result<GraphPartition, NativeError> {
-    let snapshot = supported.get(path).ok_or_else(|| {
-        NativeError::InvalidInput(format!(
-            "missing scanned source metadata after execution planning: {path}"
-        ))
-    })?;
-    let planned_entry = planned_entries.get(path).ok_or_else(|| {
-        NativeError::InvalidInput(format!(
-            "missing planned manifest entry after artifact persistence: {path}"
-        ))
-    })?;
-    let artifact_key = planned_entry.artifact_key.as_deref().ok_or_else(|| {
-        NativeError::InvalidInput(format!(
-            "missing artifact key after execution planning: {path}"
-        ))
-    })?;
-    artifact_store
-        .load_partition(
-            artifact_key,
-            &ArtifactExpectations {
-                path,
-                content_hash: &snapshot.content_hash,
-                language: snapshot.language.as_deref().unwrap_or_default(),
-            },
-        )?
-        .ok_or_else(|| {
-            NativeError::InvalidInput(format!(
-                "persisted artifact could not be reloaded after execution planning: {path}"
-            ))
-        })
-}
-
+mod load;
+use load::load_planned_partition;
 #[cfg(test)]
 fn unique_manifest_ids(
     entries: &BTreeMap<String, crate::protocol::ManifestEntry>,
@@ -311,4 +276,12 @@ mod tests;
 fn spill_chunk_conversion_checks_platform_overflow() {
     assert_eq!(limits::spill_bytes(1).unwrap(), 1024 * 1024);
     assert!(limits::spill_bytes(u64::MAX).is_err());
+}
+#[cfg(test)]
+#[test]
+fn planned_key_reports_missing_manifest_path() {
+    assert!(load::planned_key(&BTreeMap::new(), "lost.py")
+        .unwrap_err()
+        .to_string()
+        .contains("lost.py"));
 }
