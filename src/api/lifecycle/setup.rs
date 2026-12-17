@@ -74,58 +74,9 @@ struct SetupChanges {
     materialization: Value,
 }
 
-impl<'a> SetupPlan<'a> {
-    fn prepare(options: &'a LifecycleOptions, source_root: &'a Path) -> Result<Self, String> {
-        let paths = GraphStatePaths::derive(source_root);
-        reject_state_dir_root(source_root)?;
-        let hooks_require_daemon = !crate::agent_hooks::resolve_agent_hook_clients(
-            &options.agent_hooks,
-            &options.mcp_client,
-        )?
-        .is_empty();
-        let materialize_options = MaterializeOptions {
-            source_root: Some(source_root.to_path_buf()),
-            config: Some(paths.config_path.clone()),
-            mode: options.mode.clone(),
-            include_fts: options.include_fts,
-            use_git: true,
-            ..MaterializeOptions::default()
-        };
-        let daemon_port = selected_daemon_port(&paths, source_root, options.mcp_daemon_port)?;
-        let config_payload = setup_config_payload(&paths, source_root, daemon_port);
-        let instructions_path = instruction_target_path(source_root, &options.instructions_target)?;
-        let state_dir_existed = paths.state_dir.exists();
-        let graph_state_existed = managed_install_exists(&paths);
-        let config = snapshot_file(&paths.config_path)?;
-        let instructions = instructions_path
-            .as_ref()
-            .map(|path| snapshot_file(path).map(|previous| (path.clone(), previous)))
-            .transpose()?;
-        let daemon_existed = paths.state_dir.join("mcp-daemon.json").exists();
-        let hooks = snapshot_agent_hook_files(options, source_root)?;
-        let registrations = snapshot_mcp_registration_files(options, &paths)?;
-
-        Ok(Self {
-            options,
-            source_root,
-            paths,
-            materialize_options,
-            daemon_port,
-            hooks_require_daemon,
-            config_payload,
-            instructions_path,
-            graph_state_existed,
-            before: SetupSnapshots {
-                state_dir_existed,
-                config,
-                instructions,
-                daemon_existed,
-                hooks,
-                registrations,
-            },
-        })
-    }
-
+mod prepare;
+mod snapshots;
+impl SetupPlan<'_> {
     fn payload(&self, changes: SetupChanges) -> Value {
         let paths = &self.paths;
         let runtime = resolved_install_runtime(self.source_root);
@@ -203,4 +154,25 @@ fn primary_error_precedes_daemon_failure() {
         rollback::describe("failed".into(), Some("busy".into())),
         "failed; daemon rollback failed: busy"
     );
+}
+
+#[cfg(test)]
+#[test]
+fn setup_plan_keeps_git_and_mode() {
+    let options = LifecycleOptions {
+        mode: "full".into(),
+        include_fts: true,
+        mcp_client: "none".into(),
+        agent_hooks: "none".into(),
+        mcp_config_path: None,
+        skip_mcp_config: true,
+        mcp_transport: McpTransport::default(),
+        mcp_daemon_port: None,
+        dry_run: true,
+        instructions_target: "auto".into(),
+    };
+    let root = Path::new("repo");
+    let settings = prepare::materialize(&options, root, &GraphStatePaths::derive(root));
+    assert!(settings.use_git && settings.include_fts);
+    assert_eq!(settings.mode, "full");
 }
