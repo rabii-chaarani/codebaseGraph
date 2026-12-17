@@ -273,3 +273,10 @@ fn rollback_retains_both_failures() {
         "start; additionally failed to roll back the service: stop"
     );
 }
+#[test]
+fn recovery_requires_running_since_last_failure() {
+    use super::lifecycle::status::recovered;
+    assert_eq!(recovered(true, Some(3), Some(3)), Some(true));
+    assert_eq!(recovered(false, Some(4), Some(3)), Some(false));
+    assert_eq!(recovered(true, None, Some(3)), None);
+}

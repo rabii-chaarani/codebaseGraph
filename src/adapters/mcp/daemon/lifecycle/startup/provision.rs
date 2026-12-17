@@ -18,7 +18,7 @@ pub(super) fn install(
 ) -> Result<(), String> {
     if let Err(error) = service.install_and_start() {
         record_service_failure_if_newer(spec, attempt_started_at, "service_install", &error);
-        return Err(rollback(service, error));
+        return Err(rollback::rollback(service, error));
     }
     Ok(())
 }
