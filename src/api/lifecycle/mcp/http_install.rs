@@ -78,110 +78,23 @@ pub(super) fn install_mcp_http_endpoint(
     Ok(json!({"results": results}))
 }
 
-fn install_mcp_http_client_configuration(
-    client: &str,
-    scope: &str,
-    descriptor: &McpServerDescriptor,
-    endpoint: &McpEndpointDescriptor,
-    options: &McpClientInstallOptions,
-) -> Result<serde_json::Value, String> {
-    let target = resolve_mcp_target(
-        client,
-        scope,
-        descriptor,
-        options.client_config_path.clone(),
-    )?;
-    if target.locality == McpTargetLocality::Manual {
-        return Ok(json!({
-            "action": "manual_remote_required",
-            "client": client,
-            "scope": target.scope,
-            "server_name": descriptor.name,
-            "method": "manual_metadata",
-            "path": serde_json::Value::Null,
-            "command": serde_json::Value::Null,
-            "descriptor": {
-                "name": descriptor.name,
-                "transport": "remote_https",
-                "repo_root": descriptor.repo_root,
-                "tool_policy": descriptor.tool_policy,
-            },
-            "entry": serde_json::Value::Null,
-            "payload": {
-                "public_https_required": true,
-                "loopback_registered": false,
-                "tunnel_provisioned": false,
-                "instructions": "Deploy codebase-graph behind a publicly reachable HTTPS endpoint and register that URL manually."
-            },
-            "target_locality": target.locality.as_str(),
-            "legacy_cleanup": manual_legacy_cleanup_payload(client, &options.legacy_server_names),
-        }));
-    }
-    if client == "claude"
-        && target.path.as_ref().is_some_and(|path| {
-            path.file_name().and_then(|name| name.to_str()) == Some("claude_desktop_config.json")
-        })
-    {
-        return Err(
-            "Claude Desktop does not accept the managed loopback HTTP registration; use --mcp-transport stdio explicitly or target Claude Code"
-                .to_string(),
-        );
-    }
-    let path = target.path.clone().ok_or_else(|| {
-        format!(
-            "no file-backed MCP config target is available for {}",
-            target.client
-        )
-    })?;
-    let existing = read_optional_text(&path)?;
-    let adapter = adapter_id(&target.client, &target.scope);
-    let rendered = render_client_http_config(
-        adapter,
-        existing.as_deref(),
-        descriptor,
-        endpoint,
-        &options.legacy_server_names,
-    )?;
-    if !options.dry_run && rendered.action != "unchanged" {
-        write_text_atomic(&path, &rendered.text)?;
-    }
-    Ok(json!({
-        "action": if options.dry_run { "dry_run" } else { rendered.action.as_str() },
-        "client": target.client,
-        "scope": target.scope,
-        "server_name": descriptor.name,
-        "method": "file_adapter",
-        "path": path,
-        "command": serde_json::Value::Null,
-        "descriptor": endpoint_json(descriptor, endpoint),
-        "entry": rendered.entry,
-        "patch": rendered.patch,
-        "payload": rendered.payload,
-        "target_locality": target.locality.as_str(),
-        "legacy_cleanup": rendered.legacy_cleanup,
-        "restart_required": rendered.action == "updated",
-        "restart_instructions": if rendered.action == "updated" {
-            Some(format!("Restart {} so any existing host-owned stdio process is released.", target.client))
-        } else {
-            None
-        },
-    }))
-}
+mod client;
+mod endpoint;
+mod file;
+mod manual;
+mod result;
+use crate::api::lifecycle::mcp::types::ResolvedMcpTarget;
+use client::install_mcp_http_client_configuration;
+use endpoint::endpoint_json;
 
-fn endpoint_json(
-    descriptor: &McpServerDescriptor,
-    endpoint: &McpEndpointDescriptor,
-) -> serde_json::Value {
-    match endpoint {
-        McpEndpointDescriptor::Stdio { .. } => descriptor.as_json(),
-        McpEndpointDescriptor::StreamableHttp { url, headers } => json!({
-            "name": descriptor.name,
-            "transport": "streamable_http",
-            "url": url,
-            "headers": headers,
-            "repo_root": descriptor.repo_root,
-            "setup_config_path": descriptor.setup_config_path,
-            "tool_policy": descriptor.tool_policy,
-        }),
-    }
+#[cfg(test)]
+#[test]
+fn desktop_rejects_http_target() {
+    let t = ResolvedMcpTarget {
+        client: "claude".into(),
+        scope: "user".into(),
+        locality: McpTargetLocality::Shared,
+        path: Some("claude_desktop_config.json".into()),
+    };
+    assert!(file::path("claude", &t).is_err());
 }
