@@ -1,15 +1,6 @@
 use super::build::tokenize;
-use super::io::{
-    read_document_at, read_document_stat_at, read_lexicon_entry, read_magic, read_u32, read_u64,
-    sha256_file,
-};
-use super::model::{
-    RankedDocument, SearchLayer, SidecarFileMetadata, BACKEND_NAME, DOCUMENTS_MAGIC,
-    DOCUMENTS_SUFFIX, DOCUMENT_LENGTHS_MAGIC, DOCUMENT_LENGTHS_SUFFIX, DOCUMENT_OFFSETS_MAGIC,
-    DOCUMENT_OFFSETS_SUFFIX, DOCUMENT_OFFSET_BYTES, DOCUMENT_STAT_BYTES, FORMAT_VERSION,
-    LEXICON_MAGIC, LEXICON_SUFFIX, METADATA_SUFFIX, POSTINGS_MAGIC, POSTINGS_SUFFIX, POSTING_BYTES,
-    SIDECAR_SUFFIXES,
-};
+use super::io::*;
+use super::model::*;
 use super::sidecar_path;
 use crate::error::NativeError;
 use crate::protocol::SearchBackendMetadata;
@@ -21,7 +12,6 @@ use std::path::Path;
 
 const MAX_TERM_BYTES: usize = 256;
 const MAX_QUERY_TERMS: usize = 32;
-use super::model::MAX_DOCUMENT_RECORD_BYTES;
 const MAX_METADATA_BYTES: u64 = 64 * 1024;
 
 mod compare;
@@ -32,153 +22,24 @@ mod tables;
 mod validate;
 use manifest::validate_metadata;
 pub(crate) use validate::validate;
-pub(crate) fn search(
-    database_path: &Path,
-    metadata: &SearchBackendMetadata,
-    query: &str,
-    layer: &str,
-    limit: usize,
-) -> Result<Vec<RankedDocument>, NativeError> {
-    if limit == 0 || metadata.document_count == 0 {
-        return Ok(Vec::new());
-    }
-    validate_metadata(database_path, metadata, false)?;
-    let requested_layer = match layer {
-        "semantic" => SearchLayer::Semantic,
-        "syntax" => SearchLayer::Syntax,
-        _ => {
-            return Err(NativeError::InvalidInput(format!(
-                "sidecar search requires semantic or syntax layer, received {layer}"
-            )))
-        }
-    };
-    let mut query_terms = BTreeSet::new();
-    tokenize(query, |term| {
-        if query_terms.len() < MAX_QUERY_TERMS || query_terms.contains(&term) {
-            query_terms.insert(term);
-        }
-        Ok(())
-    })?;
-    if query_terms.is_empty() {
-        return Ok(Vec::new());
-    }
-    let lexicon_entries = find_lexicon_entries(database_path, &query_terms)?;
-    if lexicon_entries.is_empty() {
-        return Ok(Vec::new());
-    }
 
-    let postings_path = sidecar_path(database_path, POSTINGS_SUFFIX);
-    let mut cursors = Vec::new();
-    for entry in lexicon_entries.values() {
-        cursors.push(PostingCursor::open(
-            &postings_path,
-            entry.postings_offset,
-            entry.document_frequency,
-            inverse_document_frequency(metadata.document_count, entry.document_frequency),
-        )?);
-    }
-    let mut heap = BinaryHeap::new();
-    for (cursor_index, cursor) in cursors.iter_mut().enumerate() {
-        if let Some(posting) = cursor.next()? {
-            heap.push(HeapPosting {
-                document_id: posting.0,
-                term_frequency: posting.1,
-                cursor_index,
-            });
-        }
-    }
-
-    let mut lengths = File::open(sidecar_path(database_path, DOCUMENT_LENGTHS_SUFFIX))?;
-    read_magic(&mut lengths, DOCUMENT_LENGTHS_MAGIC)?;
-    let average_length = if metadata.document_count == 0 {
-        0.0
-    } else {
-        metadata.total_tokens as f64 / metadata.document_count as f64
-    };
-    let mut best = Vec::new();
-    while let Some(first) = heap.pop() {
-        let document_id = first.document_id;
-        let mut postings = vec![first];
-        while heap
-            .peek()
-            .is_some_and(|posting| posting.document_id == document_id)
-        {
-            if let Some(posting) = heap.pop() {
-                postings.push(posting);
-            }
-        }
-        let stat = read_document_stat_at(
-            &mut lengths,
-            DOCUMENT_LENGTHS_MAGIC.len() as u64,
-            document_id,
-        )?;
-        let mut score = 0.0_f64;
-        for posting in postings {
-            score += bm25_term_score(
-                posting.term_frequency,
-                stat.length,
-                average_length,
-                cursors[posting.cursor_index].idf,
-            );
-            if let Some(next) = cursors[posting.cursor_index].next()? {
-                heap.push(HeapPosting {
-                    document_id: next.0,
-                    term_frequency: next.1,
-                    cursor_index: posting.cursor_index,
-                });
-            }
-        }
-        if stat.layer == requested_layer {
-            retain_best(
-                &mut best,
-                Candidate {
-                    document_id,
-                    index_order: stat.index_order,
-                    score: round6(score),
-                },
-                limit,
-            );
-        }
-    }
-    best.sort_by(candidate_order);
-
-    let mut offsets = File::open(sidecar_path(database_path, DOCUMENT_OFFSETS_SUFFIX))?;
-    let mut documents = File::open(sidecar_path(database_path, DOCUMENTS_SUFFIX))?;
-    read_magic(&mut offsets, DOCUMENT_OFFSETS_MAGIC)?;
-    read_magic(&mut documents, DOCUMENTS_MAGIC)?;
-    let mut results = Vec::new();
-    results.try_reserve_exact(best.len()).map_err(|error| {
-        NativeError::Io(std::io::Error::other(format!(
-            "search result allocation failed: {error}"
-        )))
-    })?;
-    for candidate in best {
-        let offset_position = (DOCUMENT_OFFSETS_MAGIC.len() as u64)
-            .checked_add(
-                candidate
-                    .document_id
-                    .checked_mul(DOCUMENT_OFFSET_BYTES)
-                    .ok_or_else(|| invalid("search document-offset position overflow"))?,
-            )
-            .ok_or_else(|| invalid("search document-offset position overflow"))?;
-        offsets.seek(SeekFrom::Start(offset_position))?;
-        let document_offset = read_u64(&mut offsets)?;
-        let document =
-            read_document_at(&mut documents, document_offset, MAX_DOCUMENT_RECORD_BYTES)?;
-        results.push(RankedDocument {
-            id: document.id,
-            node_type: document.node_type,
-            index_order: document.index_order as usize,
-            layer: document.layer.as_str().to_string(),
-            score: candidate.score,
-        });
-    }
-    Ok(results)
-}
-
+mod cursor;
+mod cursors;
+mod group;
+mod query;
+mod rank;
+mod results;
+mod score;
+mod select;
+use rank::{candidate_order, retain_best};
+use score::{bm25_term_score, inverse_document_frequency, round6};
+mod search;
+pub(crate) use search::search;
 mod dictionary;
 mod entries;
+mod fetch;
 mod find;
+mod lengths;
 mod postings;
 mod sequence;
 use dictionary::validate_lexicon_and_postings;
@@ -189,28 +50,6 @@ struct PostingCursor {
     idf: f64,
 }
 
-impl PostingCursor {
-    fn open(path: &Path, offset: u64, count: u32, idf: f64) -> Result<Self, NativeError> {
-        let mut file = File::open(path)?;
-        file.seek(SeekFrom::Start(offset))?;
-        Ok(Self {
-            file,
-            remaining: count,
-            idf,
-        })
-    }
-
-    fn next(&mut self) -> Result<Option<(u64, u32)>, NativeError> {
-        if self.remaining == 0 {
-            return Ok(None);
-        }
-        let document_id = read_u64(&mut self.file)?;
-        let term_frequency = read_u32(&mut self.file)?;
-        self.remaining -= 1;
-        Ok(Some((document_id, term_frequency)))
-    }
-}
-
 #[derive(Eq, PartialEq)]
 struct HeapPosting {
     document_id: u64,
@@ -218,72 +57,11 @@ struct HeapPosting {
     cursor_index: usize,
 }
 
-impl Ord for HeapPosting {
-    fn cmp(&self, other: &Self) -> Ordering {
-        other
-            .document_id
-            .cmp(&self.document_id)
-            .then_with(|| other.cursor_index.cmp(&self.cursor_index))
-    }
-}
-
-impl PartialOrd for HeapPosting {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 #[derive(Clone, Debug)]
 struct Candidate {
     document_id: u64,
     index_order: u32,
     score: f64,
-}
-
-fn candidate_order(left: &Candidate, right: &Candidate) -> Ordering {
-    right
-        .score
-        .partial_cmp(&left.score)
-        .unwrap_or(Ordering::Equal)
-        .then_with(|| left.index_order.cmp(&right.index_order))
-        .then_with(|| left.document_id.cmp(&right.document_id))
-}
-
-fn retain_best(best: &mut Vec<Candidate>, candidate: Candidate, limit: usize) {
-    best.push(candidate);
-    if best.len() <= limit {
-        return;
-    }
-    if let Some(worst) = best
-        .iter()
-        .enumerate()
-        .max_by(|(_, left), (_, right)| candidate_order(left, right))
-        .map(|(index, _)| index)
-    {
-        best.swap_remove(worst);
-    }
-}
-
-fn inverse_document_frequency(document_count: u64, document_frequency: u32) -> f64 {
-    let n = document_count as f64;
-    let df = document_frequency as f64;
-    (1.0 + ((n - df + 0.5) / (df + 0.5))).ln()
-}
-
-fn bm25_term_score(term_frequency: u32, length: u32, average_length: f64, idf: f64) -> f64 {
-    const K1: f64 = 1.2;
-    const B: f64 = 0.75;
-    let tf = term_frequency as f64;
-    let length_ratio = if average_length > 0.0 {
-        length as f64 / average_length
-    } else {
-        0.0
-    };
-    idf * ((tf * (K1 + 1.0)) / (tf + K1 * (1.0 - B + B * length_ratio)))
-}
-
-fn round6(value: f64) -> f64 {
-    (value * 1_000_000.0).round() / 1_000_000.0
 }
 
 fn invalid(message: &str) -> NativeError {
@@ -305,4 +83,21 @@ fn lexicon_rejects_repeated_term() {
         document_frequency: 1,
     };
     assert!(sequence::check(Some(&e.term), 0, &e).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn query_normalizes_duplicates() {
+    assert_eq!(query::terms("A a").unwrap().len(), 1);
+}
+
+fn matching_entries(
+    database_path: &Path,
+    query: &str,
+) -> Result<BTreeMap<String, LexiconEntry>, NativeError> {
+    let terms = query::terms(query)?;
+    if terms.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    find_lexicon_entries(database_path, &terms)
 }
