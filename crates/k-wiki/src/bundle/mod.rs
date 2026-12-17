@@ -32,19 +32,6 @@ pub struct BundleEntry {
     pub document: BundleDocument,
 }
 
-impl BundleEntry {
-    pub fn frontmatter(&self) -> Option<&DocumentFrontmatter> {
-        match &self.document.frontmatter_state {
-            FrontmatterState::Parsed(frontmatter) => Some(frontmatter),
-            FrontmatterState::Absent | FrontmatterState::Invalid => None,
-        }
-    }
-
-    pub fn is_root_index(&self) -> bool {
-        self.kind == BundleEntryKind::Index && self.source_path == ROOT_INDEX_PATH
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BundleEntryKind {
     Concept,
@@ -72,16 +59,6 @@ pub struct DocumentFrontmatter {
     pub fields: StandardFrontmatter,
     pub extensions: BTreeMap<String, JsonValue>,
     pub key_lines: BTreeMap<String, usize>,
-}
-
-impl DocumentFrontmatter {
-    pub fn line_for(&self, key: &str) -> Option<usize> {
-        self.key_lines.get(key).copied()
-    }
-
-    pub fn first_key_line(&self) -> Option<usize> {
-        self.key_lines.values().copied().min()
-    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -134,320 +111,6 @@ pub fn load_bundle(root: impl AsRef<Path>) -> io::Result<LoadedBundle> {
     Ok(bundle)
 }
 
-fn parse_markdown_entry(
-    source_path: &str,
-    content: &str,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> BundleEntry {
-    let kind = classify_entry(source_path);
-    let split = split_frontmatter(content);
-    let mut document = BundleDocument {
-        has_frontmatter: split.frontmatter.is_some(),
-        frontmatter_state: FrontmatterState::Absent,
-        body_markdown: split.body.to_owned(),
-        body_start_line: split.body_start_line,
-    };
-
-    if split.missing_closing_delimiter {
-        diagnostics.push(Diagnostic::error(
-            "invalid_frontmatter",
-            source_path,
-            Some(1),
-            "frontmatter is missing a closing delimiter",
-        ));
-        document.frontmatter_state = FrontmatterState::Invalid;
-    } else if let Some(frontmatter_source) = split.frontmatter {
-        let key_lines = frontmatter_key_lines(frontmatter_source, split.frontmatter_start_line);
-        match yaml_serde::from_str::<YamlValue>(frontmatter_source) {
-            Ok(YamlValue::Mapping(mapping)) => {
-                let frontmatter =
-                    parse_frontmatter_mapping(source_path, mapping, key_lines, diagnostics);
-                document.frontmatter_state = FrontmatterState::Parsed(Box::new(frontmatter));
-            }
-            Ok(_) => {
-                diagnostics.push(Diagnostic::error(
-                    "invalid_frontmatter",
-                    source_path,
-                    Some(split.frontmatter_start_line),
-                    "frontmatter must be a YAML mapping",
-                ));
-                document.frontmatter_state = FrontmatterState::Invalid;
-            }
-            Err(error) => {
-                diagnostics.push(Diagnostic::error(
-                    "invalid_frontmatter",
-                    source_path,
-                    error.location().map(|location| {
-                        let relative_line = location
-                            .line()
-                            .min(frontmatter_source.lines().count().max(1));
-                        split.frontmatter_start_line + relative_line - 1
-                    }),
-                    yaml_error_message(
-                        &error,
-                        "frontmatter contains invalid YAML",
-                        split.frontmatter_start_line,
-                    ),
-                ));
-                document.frontmatter_state = FrontmatterState::Invalid;
-            }
-        }
-    }
-
-    BundleEntry {
-        source_path: source_path.to_owned(),
-        kind,
-        document,
-    }
-}
-
-fn parse_frontmatter_mapping(
-    source_path: &str,
-    mapping: yaml_serde::Mapping,
-    key_lines: BTreeMap<String, usize>,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> DocumentFrontmatter {
-    let mut fields = StandardFrontmatter::default();
-    let mut extensions = BTreeMap::new();
-
-    for (raw_key, raw_value) in mapping {
-        let Some(key) = raw_key.as_str().map(str::to_owned) else {
-            diagnostics.push(Diagnostic::error(
-                "invalid_frontmatter",
-                source_path,
-                Some(1),
-                "frontmatter keys must be strings",
-            ));
-            continue;
-        };
-        let line = key_lines.get(&key).copied();
-
-        match key.as_str() {
-            "type" => {
-                fields.type_name =
-                    parse_optional_string(source_path, line, "type", &raw_value, diagnostics, true);
-            }
-            "title" => {
-                fields.title = parse_optional_string(
-                    source_path,
-                    line,
-                    "title",
-                    &raw_value,
-                    diagnostics,
-                    false,
-                );
-            }
-            "description" => {
-                fields.description = parse_optional_string(
-                    source_path,
-                    line,
-                    "description",
-                    &raw_value,
-                    diagnostics,
-                    false,
-                );
-            }
-            "resource" => {
-                fields.resource = parse_optional_string(
-                    source_path,
-                    line,
-                    "resource",
-                    &raw_value,
-                    diagnostics,
-                    false,
-                );
-            }
-            "timestamp" => {
-                fields.timestamp = parse_optional_string(
-                    source_path,
-                    line,
-                    "timestamp",
-                    &raw_value,
-                    diagnostics,
-                    false,
-                );
-            }
-            "okf_version" => {
-                fields.okf_version = parse_optional_string(
-                    source_path,
-                    line,
-                    "okf_version",
-                    &raw_value,
-                    diagnostics,
-                    false,
-                );
-            }
-            "tags" => {
-                fields.tags = parse_tags(source_path, line, &raw_value, diagnostics);
-            }
-            _ => {
-                if let Some(json_value) =
-                    yaml_value_to_json(source_path, line, &raw_value, diagnostics)
-                {
-                    extensions.insert(key, json_value);
-                }
-            }
-        }
-    }
-
-    DocumentFrontmatter {
-        fields,
-        extensions,
-        key_lines,
-    }
-}
-
-fn parse_optional_string(
-    source_path: &str,
-    line: Option<usize>,
-    key: &str,
-    value: &YamlValue,
-    diagnostics: &mut Vec<Diagnostic>,
-    reject_empty: bool,
-) -> Option<String> {
-    match value.as_str().map(str::trim) {
-        Some(text) if !text.is_empty() => Some(text.to_owned()),
-        Some(_) if reject_empty => {
-            diagnostics.push(Diagnostic::error(
-                "invalid_frontmatter",
-                source_path,
-                line,
-                format!("field '{key}' must not be empty"),
-            ));
-            None
-        }
-        Some(_) => None,
-        None => {
-            diagnostics.push(Diagnostic::error(
-                "invalid_frontmatter",
-                source_path,
-                line,
-                format!("field '{key}' must be a string"),
-            ));
-            None
-        }
-    }
-}
-
-fn parse_tags(
-    source_path: &str,
-    line: Option<usize>,
-    value: &YamlValue,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> Vec<String> {
-    if let Some(text) = value.as_str() {
-        return vec![text.trim().to_owned()];
-    }
-
-    let Some(sequence) = value.as_sequence() else {
-        diagnostics.push(Diagnostic::error(
-            "invalid_frontmatter",
-            source_path,
-            line,
-            "field 'tags' must be a string or sequence of strings",
-        ));
-        return Vec::new();
-    };
-
-    let mut tags = Vec::new();
-    for item in sequence {
-        match item.as_str().map(str::trim) {
-            Some(tag) if !tag.is_empty() => tags.push(tag.to_owned()),
-            _ => diagnostics.push(Diagnostic::error(
-                "invalid_frontmatter",
-                source_path,
-                line,
-                "field 'tags' must contain only non-empty strings",
-            )),
-        }
-    }
-    tags
-}
-
-fn yaml_value_to_json(
-    source_path: &str,
-    line: Option<usize>,
-    value: &YamlValue,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> Option<JsonValue> {
-    match value {
-        YamlValue::Null => Some(JsonValue::Null),
-        YamlValue::Bool(value) => Some(JsonValue::Bool(*value)),
-        YamlValue::Number(value) => serde_json::to_value(value).ok(),
-        YamlValue::String(value) => Some(JsonValue::String(value.clone())),
-        YamlValue::Sequence(values) => {
-            let mut items = Vec::with_capacity(values.len());
-            for value in values {
-                items.push(yaml_value_to_json(source_path, line, value, diagnostics)?);
-            }
-            Some(JsonValue::Array(items))
-        }
-        YamlValue::Mapping(values) => {
-            let mut object = serde_json::Map::with_capacity(values.len());
-            for (key, value) in values {
-                let Some(key) = key.as_str() else {
-                    diagnostics.push(Diagnostic::error(
-                        "invalid_frontmatter",
-                        source_path,
-                        line,
-                        "extension mappings must use string keys",
-                    ));
-                    return None;
-                };
-                object.insert(
-                    key.to_owned(),
-                    yaml_value_to_json(source_path, line, value, diagnostics)?,
-                );
-            }
-            Some(JsonValue::Object(object))
-        }
-        YamlValue::Tagged(_) => {
-            diagnostics.push(Diagnostic::error(
-                "invalid_frontmatter",
-                source_path,
-                line,
-                "frontmatter YAML tags are not supported",
-            ));
-            None
-        }
-    }
-}
-
-fn classify_entry(source_path: &str) -> BundleEntryKind {
-    if source_path.ends_with("/index.md") || source_path == ROOT_INDEX_PATH {
-        BundleEntryKind::Index
-    } else if source_path.ends_with("/log.md") || source_path == "log.md" {
-        BundleEntryKind::Log
-    } else {
-        BundleEntryKind::Concept
-    }
-}
-
-fn frontmatter_key_lines(frontmatter: &str, start_line: usize) -> BTreeMap<String, usize> {
-    let mut key_lines = BTreeMap::new();
-    for (index, raw_line) in frontmatter.lines().enumerate() {
-        let trimmed = raw_line.trim_end_matches('\r');
-        if trimmed.trim().is_empty()
-            || trimmed.starts_with('#')
-            || raw_line.starts_with(' ')
-            || raw_line.starts_with('\t')
-            || raw_line.starts_with('-')
-        {
-            continue;
-        }
-        let Some((key, _)) = trimmed.split_once(':') else {
-            continue;
-        };
-        let key = key.trim().trim_matches('"').trim_matches('\'');
-        if !key.is_empty() {
-            key_lines
-                .entry(key.to_owned())
-                .or_insert(start_line + index);
-        }
-    }
-    key_lines
-}
-
 mod root;
 use root::*;
 mod walk;
@@ -460,5 +123,26 @@ mod entry;
 use entry::*;
 mod order;
 use order::*;
+mod document;
+use document::*;
+mod state;
+use state::*;
+mod mapping;
+use mapping::*;
+mod fields;
+use fields::*;
+mod strings;
+use strings::*;
+mod tags;
+use tags::*;
+mod extensions;
+use extensions::*;
+mod objects;
+use objects::*;
+mod keys;
+use keys::*;
+mod kind;
+use kind::*;
+mod accessors;
 #[cfg(test)]
 mod tests;
