@@ -120,49 +120,8 @@ pub(super) struct ReinstallState {
     pub(super) backup_path: Option<PathBuf>,
 }
 
-pub(super) fn reinstall_state(
-    repo_root: &Path,
-    paths: &GraphStatePaths,
-    dry_run: bool,
-) -> Result<ReinstallState, String> {
-    if !paths.state_dir.exists() {
-        return Ok(ReinstallState {
-            payload: json!({
-                "action": "unchanged",
-                "path": paths.state_dir,
-                "backup_path": serde_json::Value::Null,
-            }),
-            backup_path: None,
-        });
-    }
-    let backup_path = next_backup_path(repo_root, &paths.state_dir)?;
-    if dry_run {
-        return Ok(ReinstallState {
-            payload: json!({
-                "action": "dry_run",
-                "path": paths.state_dir,
-                "backup_path": backup_path,
-            }),
-            backup_path: None,
-        });
-    }
-    fs::rename(&paths.state_dir, &backup_path).map_err(|error| {
-        format!(
-            "failed to move existing graph state {} to {}: {error}",
-            paths.state_dir.display(),
-            backup_path.display()
-        )
-    })?;
-    Ok(ReinstallState {
-        payload: json!({
-            "action": "backed_up",
-            "path": paths.state_dir,
-            "backup_path": backup_path,
-        }),
-        backup_path: Some(backup_path),
-    })
-}
-
+mod move_state;
+pub(super) use move_state::reinstall_state;
 mod choose;
 mod delete;
 mod names;
@@ -206,4 +165,12 @@ fn backup_suffix_must_be_numeric() {
         Some("a.codebaseGraph.reinstall-backup-a"),
         "a"
     ));
+}
+
+#[cfg(test)]
+#[test]
+fn preview_has_no_restorable_backup() {
+    let state = move_state::preview(Path::new("state"), "dry_run", Some(Path::new("backup")));
+    assert!(state.backup_path.is_none());
+    assert_eq!(state.payload["backup_path"], "backup");
 }
