@@ -114,66 +114,14 @@ struct ExecutionWorker {
     thread: Option<JoinHandle<()>>,
 }
 
-impl ExecutionWorker {
-    fn start(options: McpHttpOptions) -> Result<Self, String> {
-        let (sender, jobs) = mpsc::sync_channel(1);
-        let (results, receiver) = mpsc::channel();
-        let thread = thread::Builder::new()
-            .name("mcp-http-executor".to_string())
-            .spawn(move || execution_worker_loop(options, jobs, results))
-            .map_err(|error| format!("failed to start MCP HTTP execution worker: {error}"))?;
-        Ok(Self {
-            sender,
-            receiver,
-            thread: Some(thread),
-        })
-    }
-
-    fn stop_and_join(&mut self) {
-        let _ = self.sender.send(WorkerMessage::Stop);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-impl Drop for ExecutionWorker {
-    fn drop(&mut self) {
-        self.stop_and_join();
-    }
-}
-
-fn execution_worker_loop(
-    options: McpHttpOptions,
-    jobs: Receiver<WorkerMessage>,
-    results: Sender<WorkerResult>,
-) {
-    while let Ok(message) = jobs.recv() {
-        match message {
-            WorkerMessage::Stop => break,
-            WorkerMessage::Execute(job) => {
-                let response = catch_unwind(AssertUnwindSafe(|| {
-                    let mut state = job.state;
-                    handle_mcp_http_request_with_context(
-                        &options,
-                        &mut state,
-                        job.request,
-                        job.message,
-                        job.context,
-                    )
-                }))
-                .unwrap_or_else(|_| {
-                    HttpResponse::json(500, json!({"error":"MCP execution worker failed"}))
-                });
-                let _ = results.send(WorkerResult {
-                    connection_id: job.connection_id,
-                    response,
-                });
-            }
-        }
-    }
-}
-
+mod chunk;
+mod results;
+mod worker;
+mod writer;
+use chunk::write_chunk;
+use results::drain_worker_results;
+#[cfg(test)]
+use writer::response_deadline_expired;
 pub(crate) fn serve_http_dispatcher<F>(
     listener: TcpListener,
     options: &McpHttpOptions,
@@ -373,50 +321,7 @@ where
             }
         }
 
-        let now = Instant::now();
-        for connection in &mut connections {
-            let expired_request = connection
-                .waiting_job
-                .as_ref()
-                .filter(|waiting| waiting.deadline.is_some_and(|deadline| now >= deadline))
-                .map(|waiting| waiting.request.clone());
-            if connection.response_bytes.is_none() {
-                if let Some(request) = expired_request {
-                    connection.waiting_job = None;
-                    connection.set_response(deadline_tool_response(&request), now);
-                    deadline_expirations = deadline_expirations.saturating_add(1);
-                }
-            }
-            if connection.response_bytes.is_none() {
-                continue;
-            }
-            if response_deadline_expired(connection, now) {
-                connection.close = true;
-                deadline_expirations = deadline_expirations.saturating_add(1);
-                continue;
-            }
-            let Some(bytes) = connection.response_bytes.as_ref() else {
-                continue;
-            };
-            let end = (connection.response_offset + MAX_WRITE_PER_TICK).min(bytes.len());
-            match connection
-                .stream
-                .write(&bytes[connection.response_offset..end])
-            {
-                Ok(0) => connection.close = true,
-                Ok(written) => {
-                    made_progress = true;
-                    connection.response_offset += written;
-                    if connection.response_offset == bytes.len() {
-                        connection.close = true;
-                    }
-                }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) => connection.close = true,
-            }
-        }
-
+        made_progress |= writer::flush(&mut connections, &mut deadline_expirations, Instant::now());
         connections.retain(|connection| !connection.close);
         deadline_expirations = deadline_expirations.saturating_add(drain_worker_results(
             &worker.receiver,
@@ -461,53 +366,6 @@ fn coordinator_active(options: &McpHttpOptions) -> Option<bool> {
         .api
         .as_ref()
         .map_or(Some(false), |api| api.active_operation())
-}
-
-fn drain_worker_results(
-    receiver: &Receiver<WorkerResult>,
-    connections: &mut [Connection],
-    active_job: &mut Option<u64>,
-    now: Instant,
-) -> u64 {
-    let mut expired = 0_u64;
-    while let Ok(result) = receiver.try_recv() {
-        if *active_job == Some(result.connection_id) {
-            *active_job = None;
-        }
-        if let Some(connection) = connections
-            .iter_mut()
-            .find(|connection| connection.id == result.connection_id)
-        {
-            if connection.response_bytes.is_none() {
-                let expired_wait = connection
-                    .waiting_job
-                    .as_ref()
-                    .and_then(|waiting| waiting.deadline)
-                    .is_some_and(|deadline| now >= deadline);
-                if expired_wait {
-                    let request = connection
-                        .waiting_job
-                        .as_ref()
-                        .map(|waiting| waiting.request.clone());
-                    connection.waiting_job = None;
-                    if let Some(request) = request {
-                        connection.set_response(deadline_tool_response(&request), now);
-                    }
-                    expired = expired.saturating_add(1);
-                } else {
-                    connection.waiting_job = None;
-                    connection.set_response(result.response, now);
-                }
-            }
-        }
-    }
-    expired
-}
-
-fn response_deadline_expired(connection: &Connection, now: Instant) -> bool {
-    connection
-        .response_ready_at
-        .is_some_and(|ready| now.saturating_duration_since(ready) >= RESPONSE_TIMEOUT)
 }
 
 enum ReadProgress {
