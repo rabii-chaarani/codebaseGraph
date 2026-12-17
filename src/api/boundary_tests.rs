@@ -145,7 +145,7 @@ fn transport_adapters_use_only_the_public_api_facade() {
         include_str!("../adapters/cli/materialization/command.rs"),
         include_str!("../adapters/cli/watch/command.rs"),
         include_str!("../adapters/mcp/refresh.rs"),
-        include_str!("../adapters/mcp/tools.rs"),
+        &module_source("src/adapters/mcp/tools"),
     ] {
         assert!(
             source.contains("CodebaseGraphApi"),
@@ -189,13 +189,14 @@ fn command_subadapters_do_not_import_sibling_behavior() {
 
 #[test]
 fn transport_adapters_do_not_import_product_execution_services() {
+    let tools = module_source("src/adapters/mcp/tools");
     let adapters = [
         ("CLI dispatch", include_str!("../adapters/cli/dispatch.rs")),
         (
             "CLI materialization",
             include_str!("../adapters/cli/materialization/command.rs"),
         ),
-        ("MCP tools", include_str!("../adapters/mcp/tools.rs")),
+        ("MCP tools", tools.as_str()),
         (
             "watch command",
             include_str!("../adapters/cli/watch/command.rs"),
@@ -232,7 +233,7 @@ fn transport_adapters_do_not_import_product_execution_services() {
 
 #[test]
 fn mcp_tools_leave_product_request_and_refresh_policy_in_the_api() {
-    let source = include_str!("../adapters/mcp/tools.rs");
+    let source = module_source("src/adapters/mcp/tools");
     let forbidden = [
         "SearchRequest",
         "ContextRequest",
@@ -269,4 +270,24 @@ fn only_graph_writer_submits_database_updates() {
     for source in other_materialization_modules {
         assert!(!source.contains(&["write", "_database_with_metrics("].concat()));
     }
+}
+
+fn module_source(module: &str) -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(module);
+    let mut source = std::fs::read_to_string(root.with_extension("rs")).unwrap();
+    let mut pending = vec![root];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                if !path.ends_with("tests") {
+                    pending.push(path);
+                }
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                source.push('\n');
+                source.push_str(&std::fs::read_to_string(path).unwrap());
+            }
+        }
+    }
+    source
 }
