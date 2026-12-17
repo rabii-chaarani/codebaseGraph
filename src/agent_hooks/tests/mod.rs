@@ -350,3 +350,31 @@ fn ownership_is_sorted_and_preserves_other_clients() {
         ["claude", "codex", "other"]
     );
 }
+#[test]
+fn planning_leaves_missing_files_absent_and_reports_dry_run() {
+    let root = temp_root("plan");
+    let plan =
+        planning::install(&root, AgentHookClient::Claude, Path::new("config"), "cbg").unwrap();
+    assert!(!plan.path.exists());
+    assert_eq!(summary::report(vec![plan], true, true)["action"], "dry_run");
+}
+
+#[test]
+fn failed_ownership_update_restores_modified_files_and_removes_new_files() {
+    let root = TempRootGuard::new("ownership-rollback");
+    let config = root.path().join("setup.json");
+    let original = br#"{"agent_hooks":false}"#;
+    fs::write(&config, original).unwrap();
+    let clients = [AgentHookClient::Claude, AgentHookClient::Codex];
+    let existing = hook_target_path(root.path(), clients[0]);
+    fs::create_dir_all(existing.parent().unwrap()).unwrap();
+    let bytes = br#"{ "other": 42 }"#;
+    fs::write(&existing, bytes).unwrap();
+    let plan =
+        clients.map(|client| planning::install(root.path(), client, &config, "cbg").unwrap());
+    let error = transaction::apply(&plan, &config, Some(original), &clients, true).unwrap_err();
+    assert!(error.contains("agent_hooks must be an object"), "{error}");
+    assert_eq!(fs::read(existing).unwrap(), bytes);
+    assert_eq!(fs::read(config).unwrap(), original);
+    assert!(!plan[1].path.exists());
+}
