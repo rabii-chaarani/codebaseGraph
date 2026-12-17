@@ -14,3 +14,10 @@ fn markdown_rewrites_and_sanitizes_links() {
     assert!(page.contains("href=\"/new\""));
     assert!(!page.contains("evil"));
 }
+#[test]
+fn navigation_escapes_label_and_target() {
+    let item = LinkItem::new("<item>", "/?a&b");
+    let panel = links::render_link_list_panel("Links", &[item]);
+    assert!(panel.contains("&lt;item&gt;"));
+    assert!(panel.contains("/?a&amp;b"));
+}
