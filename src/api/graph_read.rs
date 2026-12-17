@@ -20,36 +20,8 @@ pub(crate) struct GraphSearchRequest {
     pub(crate) detail: String,
 }
 
-pub(crate) fn count_graph_nodes(db_path: &Path) -> Result<u64, String> {
-    let db = retry_transient_database(READ_RETRY_POLICY, || open_ladybug_database(db_path, true))
-        .map_err(|error| error.to_string())?;
-    let conn = connect_ladybug_database(&db).map_err(|error| error.to_string())?;
-    let mut result = conn
-        .query("MATCH (n) RETURN count(n) AS total_nodes LIMIT 1")
-        .map_err(|error| format!("failed to query graph health: {error}"))?;
-    let row = result
-        .next()
-        .ok_or_else(|| "graph health query returned no rows".to_string())?;
-    row.first()
-        .and_then(value_to_u64)
-        .ok_or_else(|| "graph health query returned a non-numeric node count".to_string())
-}
-
-pub(crate) fn count_graph_edges(db_path: &Path) -> Result<u64, String> {
-    let db = retry_transient_database(READ_RETRY_POLICY, || open_ladybug_database(db_path, true))
-        .map_err(|error| error.to_string())?;
-    let conn = connect_ladybug_database(&db).map_err(|error| error.to_string())?;
-    let mut result = conn
-        .query("MATCH ()-[r]->() RETURN count(r) AS total_edges LIMIT 1")
-        .map_err(|error| format!("failed to query graph edge count: {error}"))?;
-    let row = result
-        .next()
-        .ok_or_else(|| "graph edge count query returned no rows".to_string())?;
-    row.first()
-        .and_then(value_to_u64)
-        .ok_or_else(|| "graph edge count query returned a non-numeric count".to_string())
-}
-
+mod counts;
+pub(crate) use counts::{count_graph_edges, count_graph_nodes};
 mod search;
 pub(crate) use search::execute_graph_search;
 mod fts;
@@ -206,64 +178,11 @@ fn syntax_context_relations() -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn validate_read_only_statement(statement: &str) -> Result<(), String> {
-    let stripped = statement.trim().trim_end_matches(';');
-    if stripped.contains(';') {
-        return Err("graph_query accepts one read-only statement at a time".to_string());
-    }
-    for keyword in [
-        "ALTER", "ATTACH", "CALL", "COPY", "CREATE", "DELETE", "DETACH", "DROP", "EXPORT",
-        "IMPORT", "INSERT", "INSTALL", "LOAD", "MERGE", "REMOVE", "RENAME", "SET", "TRUNCATE",
-        "UPDATE", "USE",
-    ] {
-        if contains_keyword(stripped, keyword) {
-            return Err(format!(
-                "graph_query is read-only; blocked keyword: {keyword}"
-            ));
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn execute_read_only_query(
-    db_path: &Path,
-    statement: &str,
-    parameters: &serde_json::Map<String, serde_json::Value>,
-    limit: usize,
-) -> Result<(Vec<Vec<serde_json::Value>>, bool), String> {
-    let db = retry_transient_database(READ_RETRY_POLICY, || open_ladybug_database(db_path, true))
-        .map_err(|error| error.to_string())?;
-    let conn = connect_ladybug_database(&db).map_err(|error| error.to_string())?;
-    let mut result = if parameters.is_empty() {
-        conn.query(statement)
-            .map_err(|error| format!("failed to execute graph query: {error}"))?
-    } else {
-        let named_parameters = lbug_query_parameters(parameters)?;
-        let mut prepared = conn
-            .prepare(statement)
-            .map_err(|error| format!("failed to prepare graph query: {error}"))?;
-        if !prepared.is_read_only() {
-            return Err("graph-query prepared statement is not read-only".to_string());
-        }
-        let execute_parameters = named_parameters
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.clone()))
-            .collect();
-        conn.execute(&mut prepared, execute_parameters)
-            .map_err(|error| format!("failed to execute graph query: {error}"))?
-    };
-    let mut rows = Vec::new();
-    let mut truncated = false;
-    for row in result.by_ref().take(limit + 1) {
-        if rows.len() == limit {
-            truncated = true;
-            break;
-        }
-        rows.push(row.into_iter().map(json_safe_value).collect());
-    }
-    Ok((rows, truncated))
-}
-
+mod query;
+mod results;
+pub(crate) use query::execute_read_only_query;
+mod validate;
+pub(crate) use validate::validate_read_only_statement;
 pub(crate) fn cypher_single_quoted(value: &str) -> String {
     value.replace('\\', "\\\\").replace('\'', "\\'")
 }
@@ -295,66 +214,12 @@ mod integer;
 mod json_value;
 mod scalar;
 use json_value::json_safe_value;
-fn contains_keyword(statement: &str, keyword: &str) -> bool {
-    let uppercase = statement.to_ascii_uppercase();
-    let mut search_start = 0;
-    while let Some(index) = uppercase[search_start..].find(keyword) {
-        let absolute_index = search_start + index;
-        let before = uppercase[..absolute_index]
-            .chars()
-            .next_back()
-            .map(is_keyword_char)
-            .unwrap_or(false);
-        let after = uppercase[absolute_index + keyword.len()..]
-            .chars()
-            .next()
-            .map(is_keyword_char)
-            .unwrap_or(false);
-        if !before && !after {
-            return true;
-        }
-        search_start = absolute_index + keyword.len();
-    }
-    false
-}
-
-fn is_keyword_char(character: char) -> bool {
-    character.is_ascii_alphanumeric() || character == '_'
-}
-
-fn lbug_query_parameters(
-    parameters: &serde_json::Map<String, serde_json::Value>,
-) -> Result<Vec<(String, Value)>, String> {
-    let mut converted = Vec::with_capacity(parameters.len());
-    for (name, value) in parameters {
-        if name.trim().is_empty() {
-            return Err("graph_query parameter names must not be blank".to_string());
-        }
-        converted.push((name.clone(), json_parameter_to_lbug_value(value)?));
-    }
-    Ok(converted)
-}
-
-fn json_parameter_to_lbug_value(value: &serde_json::Value) -> Result<Value, String> {
-    match value {
-        serde_json::Value::Bool(value) => Ok(Value::Bool(*value)),
-        serde_json::Value::Number(value) => {
-            if let Some(value) = value.as_i64() {
-                Ok(Value::Int64(value))
-            } else if let Some(value) = value.as_u64() {
-                Ok(Value::UInt64(value))
-            } else if let Some(value) = value.as_f64() {
-                Ok(Value::Double(value))
-            } else {
-                Err("graph_query numeric parameter is not representable".to_string())
-            }
-        }
-        serde_json::Value::String(value) => Ok(Value::String(value.clone())),
-        serde_json::Value::Null | serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
-            Ok(Value::Json(value.clone()))
-        }
-    }
-}
+mod keyword;
+use keyword::*;
+mod parameters;
+use parameters::*;
+mod binding;
+use binding::*;
 
 fn query_relation_neighbors(
     conn: &Connection,
@@ -584,4 +449,13 @@ fn graph_json_preserves_large_int_as_text() {
         json!(i128::MAX.to_string())
     );
     assert_eq!(count_value::value_to_u64(&Value::Int8(-1)), None);
+}
+
+#[cfg(test)]
+#[test]
+fn graph_rows_report_truncation_on_extra_row_only() {
+    for n in [1, 2] {
+        let rows = (0..n).map(|_| vec![Value::Int64(3)]);
+        assert_eq!(results::collect(rows, 1), (vec![vec![json!(3)]], n > 1));
+    }
 }
