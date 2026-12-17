@@ -176,81 +176,13 @@ pub(crate) fn search(
     Ok(results)
 }
 
-fn validate_lexicon_and_postings(
-    database_path: &Path,
-    metadata: &SearchBackendMetadata,
-) -> Result<(), NativeError> {
-    let mut lexicon = BufReader::new(File::open(sidecar_path(database_path, LEXICON_SUFFIX))?);
-    let mut postings = File::open(sidecar_path(database_path, POSTINGS_SUFFIX))?;
-    read_magic(&mut lexicon, LEXICON_MAGIC)?;
-    read_magic(&mut postings, POSTINGS_MAGIC)?;
-    let postings_length = postings.metadata()?.len();
-    let mut previous_term: Option<String> = None;
-    let mut expected_offset = POSTINGS_MAGIC.len() as u64;
-    let mut term_count = 0_u64;
-    while let Some(entry) = read_lexicon_entry(&mut lexicon, MAX_TERM_BYTES)? {
-        if previous_term
-            .as_ref()
-            .is_some_and(|term| term >= &entry.term)
-        {
-            return Err(invalid("search lexicon is not strictly sorted"));
-        }
-        if entry.postings_offset != expected_offset {
-            return Err(invalid(
-                "search lexicon has a non-contiguous postings offset",
-            ));
-        }
-        postings.seek(SeekFrom::Start(entry.postings_offset))?;
-        let mut previous_document = None;
-        for _ in 0..entry.document_frequency {
-            let document_id = read_u64(&mut postings)?;
-            let term_frequency = read_u32(&mut postings)?;
-            if document_id >= metadata.document_count || term_frequency == 0 {
-                return Err(invalid("search posting contains invalid values"));
-            }
-            if previous_document.is_some_and(|previous| previous >= document_id) {
-                return Err(invalid("search postings are not strictly document-sorted"));
-            }
-            previous_document = Some(document_id);
-        }
-        expected_offset = expected_offset
-            .checked_add(entry.document_frequency as u64 * POSTING_BYTES)
-            .ok_or_else(|| invalid("search postings size overflow"))?;
-        previous_term = Some(entry.term);
-        term_count = term_count
-            .checked_add(1)
-            .ok_or_else(|| invalid("search term count overflow"))?;
-    }
-    if term_count != metadata.term_count || expected_offset != postings_length {
-        return Err(invalid(
-            "search lexicon/postings counts do not match metadata",
-        ));
-    }
-    Ok(())
-}
-
-fn find_lexicon_entries(
-    database_path: &Path,
-    query_terms: &BTreeSet<String>,
-) -> Result<BTreeMap<String, super::model::LexiconEntry>, NativeError> {
-    let mut reader = BufReader::new(File::open(sidecar_path(database_path, LEXICON_SUFFIX))?);
-    read_magic(&mut reader, LEXICON_MAGIC)?;
-    let mut found = BTreeMap::new();
-    let last_query = query_terms
-        .iter()
-        .next_back()
-        .map(String::as_str)
-        .unwrap_or("");
-    while let Some(entry) = read_lexicon_entry(&mut reader, MAX_TERM_BYTES)? {
-        if query_terms.contains(&entry.term) {
-            found.insert(entry.term.clone(), entry);
-        } else if entry.term.as_str() > last_query {
-            break;
-        }
-    }
-    Ok(found)
-}
-
+mod dictionary;
+mod entries;
+mod find;
+mod postings;
+mod sequence;
+use dictionary::validate_lexicon_and_postings;
+use find::find_lexicon_entries;
 struct PostingCursor {
     file: File,
     remaining: u32,
@@ -362,4 +294,15 @@ fn invalid(message: &str) -> NativeError {
 #[test]
 fn table_size_checks_header_overflow() {
     assert!(tables::size(1, u64::MAX, 1, "overflow").is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn lexicon_rejects_repeated_term() {
+    let e = crate::search_index::model::LexiconEntry {
+        term: "a".into(),
+        postings_offset: 0,
+        document_frequency: 1,
+    };
+    assert!(sequence::check(Some(&e.term), 0, &e).is_err());
 }
