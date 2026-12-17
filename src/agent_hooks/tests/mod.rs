@@ -419,3 +419,18 @@ fn hook_working_directories_must_be_inside_the_repository() {
         .unwrap_err()
         .contains("does not belong"));
 }
+#[test]
+fn native_pre_tool_does_not_consume_the_post_tool_advisory() {
+    let guard = TempRootGuard::new("native-post");
+    let root = guard.path();
+    write_cache(root, "s", "p", "cached");
+    let input = json!({"sessionId":"s","toolName":"read"});
+    assert_eq!(
+        delivery::cached(HookEvent::PreToolUse, &input, Some(root)),
+        json!({})
+    );
+    assert_eq!(
+        delivery::cached(HookEvent::PostToolUse, &input, Some(root))["advisory"],
+        true
+    );
+}
