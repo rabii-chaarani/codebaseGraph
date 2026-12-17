@@ -1,17 +1,17 @@
 mod diff;
+mod discovery;
 use crate::error::NativeError;
 use crate::hash;
 use crate::profiles::ProfileSet;
 use crate::protocol::{
     LanguageProfile, ManifestDiff, NativeSyntaxMaterializationRequest, SourceSnapshot,
 };
-use crate::source_selection::SourceSelection;
+
 use diff::{compute_diff, requires_full_source_rebuild};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
 
 const SOURCE_SNAPSHOT_ATTEMPTS: usize = 3;
 const SOURCE_SNAPSHOT_DIRECTORY: &str = "source-snapshots";
@@ -30,95 +30,13 @@ pub(crate) fn scan_sources(
 ) -> Result<SourceScan, NativeError> {
     request.validate_execution_options()?;
     validate_profile_grammar_versions(&request.profiles)?;
-    let source_root = PathBuf::from(&request.source_root);
     let profiles = ProfileSet::new(&request.profiles);
-    let excluded_parts = request
-        .excluded_parts
-        .iter()
-        .cloned()
-        .collect::<BTreeSet<_>>();
-    let selection = SourceSelection::new(
-        &excluded_parts,
-        &request.include_patterns,
-        &request.exclude_patterns,
-        &request.ignore_patterns,
-    );
     let full_rebuild = requires_full_source_rebuild(request);
-    let mut snapshots = BTreeMap::new();
-    let mut supported = BTreeMap::new();
-    let mut diagnostics = Vec::new();
-
-    let walker = WalkDir::new(&source_root)
-        .sort_by_file_name()
-        .into_iter()
-        .filter_entry(|entry| {
-            if entry.path() == source_root || !entry.file_type().is_dir() {
-                return true;
-            }
-            relative_path(entry.path(), &source_root)
-                .map(|relative| selection.should_descend(&relative))
-                .unwrap_or(false)
-        });
-    for entry in walker {
-        let entry = entry.map_err(|error| NativeError::InvalidInput(error.to_string()))?;
-        let path = entry.path();
-        if path == source_root {
-            continue;
-        }
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let relative_path = relative_path(path, &source_root)?;
-        if !selection.includes_file(&relative_path) {
-            diagnostics.push(format!("Ignored file: {relative_path}"));
-            continue;
-        }
-        let language = profiles.language_for_path(path);
-        let content_hash = if language.is_some() {
-            hash::sha256_file(path).map_err(|error| {
-                if error.kind() == std::io::ErrorKind::NotFound {
-                    NativeError::SourceChanged {
-                        path: relative_path.clone(),
-                    }
-                } else {
-                    NativeError::Io(error)
-                }
-            })?
-        } else {
-            String::new()
-        };
-        if language.is_none() {
-            diagnostics.push(format!("Skipped unsupported file: {relative_path}"));
-        }
-        let byte_len = if language.is_some() {
-            fs::metadata(path)
-                .map_err(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound {
-                        NativeError::SourceChanged {
-                            path: relative_path.clone(),
-                        }
-                    } else {
-                        NativeError::Io(error)
-                    }
-                })?
-                .len()
-        } else {
-            0
-        };
-        let snapshot = SourceSnapshot {
-            path: relative_path.clone(),
-            absolute_path: path.to_string_lossy().to_string(),
-            content_hash,
-            language,
-            byte_len,
-            source: None,
-        };
-        if snapshot.language.is_some() {
-            supported.insert(relative_path.clone(), snapshot.clone());
-        }
-        snapshots.insert(relative_path, snapshot);
-    }
-
+    let discovery::Files {
+        mut snapshots,
+        mut supported,
+        diagnostics,
+    } = discovery::collect(request, &profiles)?;
     let diff = compute_diff(request, &supported, full_rebuild);
     let rebuild_paths = diff.rebuild_paths().into_iter().collect::<BTreeSet<_>>();
     spool_supported_snapshots(request, &mut snapshots, &mut supported, &rebuild_paths)?;
@@ -340,14 +258,6 @@ fn validate_profile_grammar_versions(profiles: &[LanguageProfile]) -> Result<(),
         }
     }
     Ok(())
-}
-
-fn relative_path(path: &Path, source_root: &Path) -> Result<String, NativeError> {
-    Ok(path
-        .strip_prefix(source_root)
-        .map_err(|error| NativeError::InvalidInput(error.to_string()))?
-        .to_string_lossy()
-        .replace('\\', "/"))
 }
 
 #[cfg(test)]
