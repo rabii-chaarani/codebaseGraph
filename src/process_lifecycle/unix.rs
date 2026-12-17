@@ -25,116 +25,11 @@ pub(super) struct Contained {
     _lifetime_writer: File,
     teardown_attempted: bool,
 }
+mod fifo;
+mod launch;
+mod lifetime;
+mod spawn;
 impl Contained {
-    pub fn spawn(spec: &SpawnSpec, d: &mut BuildDescriptorV2) -> Result<Self, String> {
-        let path = d.lifecycle_dir.join("writers.fifo");
-        // The covered creator pins the genuinely new FIFO before any child
-        // can inherit it. Linux does not support user xattrs on FIFOs; the
-        // private hardlink preserves its identity until terminal disposal.
-        let created =
-            crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedFifo::create_new(
-                &path,
-            )
-            .map_err(err)?;
-        let fifo = if let Some(created) = created {
-            let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_fifo(
-                &created,
-            );
-            created.file().try_clone().map_err(err)?
-        } else {
-            let cpath = CString::new(path.as_os_str().as_encoded_bytes()).map_err(err)?;
-            if unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) } != 0 {
-                return Err(err(io::Error::last_os_error()));
-            }
-            OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-                .open(&path)
-                .map_err(err)?
-        };
-        let metadata = fifo.metadata().map_err(err)?;
-        d.proof = ContainmentProof::UnixFifo {
-            path: path.clone(),
-            device: metadata.dev(),
-            inode: metadata.ino(),
-        };
-        let writer = OpenOptions::new()
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-            .open(&path)
-            .map_err(err)?;
-        let mut pipe = [-1; 2];
-        if unsafe { libc::pipe(pipe.as_mut_ptr()) } != 0 {
-            return Err(err(io::Error::last_os_error()));
-        }
-        let lifetime_reader = unsafe { File::from_raw_fd(pipe[0]) };
-        let lifetime_writer = unsafe { File::from_raw_fd(pipe[1]) };
-        for fd in pipe {
-            if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
-                return Err(err(io::Error::last_os_error()));
-            }
-        }
-        let watch_fd = lifetime_reader.as_raw_fd();
-        let spec_path = d.lifecycle_dir.join("exec.json");
-        write_json(
-            &spec_path,
-            &Launch {
-                spec: spec.clone(),
-                descriptor: d.clone(),
-                workspace_startup: None,
-            },
-        )?;
-        let mut command = Command::new(std::env::current_exe().map_err(err)?);
-        command
-            .args(["__codebase_graph_internal", "contained-exec-v2"])
-            .arg(&spec_path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit());
-        command
-            .env(FD_ENV, writer.as_raw_fd().to_string())
-            .env(PROOF_ENV, &spec_path)
-            .env(WATCH_ENV, watch_fd.to_string());
-        let fd = writer.as_raw_fd();
-        unsafe {
-            command.pre_exec(move || {
-                if libc::setpgid(0, 0) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                if libc::fcntl(fd, libc::F_SETFD, 0) < 0
-                    || libc::fcntl(watch_fd, libc::F_SETFD, 0) < 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        write_json(&d.lifecycle_dir.join("proof.json"), d)?;
-        let mut child = command.spawn().map_err(err)?;
-        let gate = child.stdin.take();
-        let mut contained = Self {
-            child,
-            gate,
-            fifo,
-            writer: Some(writer),
-            proof: d.clone(),
-            _lifetime_writer: lifetime_writer,
-            teardown_attempted: false,
-        };
-        drop(lifetime_reader);
-        let deadline = Instant::now() + DEADLINE;
-        while !d.lifecycle_dir.join("inherited.ack").exists() {
-            if contained.exited()? || Instant::now() >= deadline {
-                let _ = contained.teardown(Instant::now() + DEADLINE);
-                return Err(
-                    "contained worker failed inheritance acknowledgement before START".into(),
-                );
-            }
-            thread::sleep(TICK);
-        }
-        contained.writer.take();
-        Ok(contained)
-    }
     pub fn id(&self) -> u32 {
         self.child.id()
     }
@@ -590,3 +485,17 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 }
+
+#[cfg(test)]
+#[test]
+fn lifetime_pipe_has_close_on_exec() {
+    let (r, w) = lifetime::pipe().unwrap();
+    for f in [r, w] {
+        let flags = unsafe { libc::fcntl(f.as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0);
+        assert_ne!(flags & libc::FD_CLOEXEC, 0);
+    }
+}
+
+mod ack;
+mod private_fifo;
