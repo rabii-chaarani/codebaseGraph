@@ -126,122 +126,17 @@ pub(super) fn run_isolated_phase(request: &LadybugWritePhaseRequest) -> Result<u
     let executable = PHASE_WORKER_EXECUTABLE.get().ok_or_else(|| {
         NativeError::InvalidInput("Ladybug phase worker executable is not registered".to_string())
     })?;
-    // The private guardian may launch from its own workspace. Preserve the
-    // caller's database target and request identity across that boundary.
-    let mut absolute_request = request.clone();
-    if absolute_request.db_path.is_relative() {
-        absolute_request.db_path = std::env::current_dir()?.join(&absolute_request.db_path);
-    }
-    let request = &absolute_request;
-    let inherited = process_lifecycle::inherited_containment().map_err(NativeError::Database)?;
-    let registry_root = if inherited {
-        None
-    } else {
-        PHASE_WORKSPACE_ROOT
-            .with(|slot| slot.borrow().clone())
-            .map(|root| {
-                if root.is_absolute() {
-                    Ok(root)
-                } else {
-                    std::env::current_dir().map(|cwd| cwd.join(root))
-                }
-            })
-            .transpose()?
-    };
-    let (request_path, phase_owner) = write_phase_request_owned(request, registry_root.as_deref())?;
-    let mut command = traced_phase_command(executable, request, &request_path)?;
-    command
-        .arg("__codebase_graph_internal")
-        .arg("ladybug-write-phase-v2")
-        .arg(&request_path);
-    let stderr_path = request_path.with_extension("stderr");
-    if phase_owner.is_some() {
-        if let Ok(Some(output)) =
-            crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile::create_new(
-                &stderr_path,
-            )
-        {
-            // The guardian will append accepted OS bytes to this exact inode.
-            // Bound creation provenance owns incomplete output; it does not
-            // certify loader usability or pretend to hash child-owned writes.
-            let _ = crate::storage::maintenance::lifecycle::origin::record_created_workspace_output(
-                &output,
-            );
-        }
-    }
-    if !inherited {
-        let workspace = if registry_root.is_some() {
-            request_path
-                .parent()
-                .expect("phase request has a parent")
-                .to_path_buf()
-        } else {
-            // Lower-level pipeline callers without storage ownership retain
-            // their local fallback; API callers always supply a stable root.
-            request_path.with_extension("containment")
-        };
-        let result = run_guarded_phase(
-            request,
-            executable,
-            command,
-            &request_path,
-            &stderr_path,
-            workspace,
-        );
-        if let Some(owner) = phase_owner {
-            owner.finish_if_empty();
-        }
-        return result;
-    }
-    // Preserve the root guardian's proof writer through both the native child
-    // and the optional /usr/bin/time wrapper.
-    process_lifecycle::configure_inherited_command(&mut command).map_err(NativeError::Database)?;
-    let stderr = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&stderr_path)?;
-    command.stdout(Stdio::null()).stderr(Stdio::from(stderr));
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(error) => {
-            cleanup_phase_files(&request_path, &stderr_path);
-            return Err(NativeError::Database(format!(
-                "failed to start Ladybug write phase: {error}"
-            )));
-        }
-    };
-    let mut high_water_bytes = 0_u64;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {}
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(NativeError::Database(format!(
-                    "failed to supervise Ladybug phase: {error}; retain {} until build containment is empty",
-                    request_path.display()
-                )));
-            }
-        }
-        let observed = sample_process_rss(child.id())
-            .unwrap_or(0)
-            .saturating_add(sample_process_rss(std::process::id()).unwrap_or(0));
-        high_water_bytes = high_water_bytes.max(observed);
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    };
-    if !status.success() {
-        let stderr = read_error_tail(&stderr_path).unwrap_or_default();
-        return Err(NativeError::Database(isolated_phase_error(
-            request,
-            &status.to_string(),
-            &stderr,
-        )));
-    }
-    cleanup_phase_files(&request_path, &stderr_path);
-    Ok(high_water_bytes)
-}
 
+    let request = binding::absolute(request)?;
+    let inherited = process_lifecycle::inherited_containment().map_err(NativeError::Database)?;
+    let registry_root = binding::registry(inherited)?;
+    launch::run(&request, executable, inherited, registry_root)
+}
+mod binding;
+mod inherited;
+mod launch;
+mod monitor;
+mod stderr;
 struct Paths<'a> {
     request: &'a Path,
     stderr: &'a Path,
@@ -467,4 +362,13 @@ fn bound_workspace_survives_cleanup() {
     .cleanup();
     assert!(marker.exists());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn registry_workspace_uses_request_parent() {
+    assert_eq!(
+        launch::workspace_path(Path::new("root/request.json"), true),
+        Path::new("root")
+    );
 }
