@@ -129,7 +129,7 @@ fn git_acquisition_failures_select_full_and_same_sha_is_full() {
 
 #[test]
 fn raw_diff_parser_accepts_newline_names_and_rejects_unknown_or_truncated_records() {
-    use crate::ci::parse_raw_diff;
+    use crate::ci::diff::parse_raw_diff;
 
     let valid = b":100644 100644 1111111111111111111111111111111111111111 2222222222222222222222222222222222222222 M\0a\nfile.txt\0";
     let parsed = parse_raw_diff(valid).unwrap();
@@ -284,4 +284,17 @@ fn mode_rejects_duplicate_flags_before_querying_git() {
         crate::ci::mode::run_ci_mode(args).unwrap_err(),
         "ci-mode option repeated: --repo"
     );
+}
+
+#[test]
+fn raw_diff_preserves_distinct_failures_for_added_and_unrecognized_status() {
+    use crate::ci::diff::parse_raw_diff;
+    for (status, reason) in [("A", "changed-path-set"), ("?", "git-acquisition-failed")] {
+        let record = format!(
+            ":100644 100644 {} {} {status}\0file\0",
+            "a".repeat(40),
+            "b".repeat(40)
+        );
+        assert_eq!(parse_raw_diff(record.as_bytes()).err(), Some(reason));
+    }
 }
