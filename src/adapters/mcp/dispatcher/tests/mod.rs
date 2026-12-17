@@ -196,3 +196,16 @@ fn request_target_drops_query_only() {
         ("POST".to_owned(), "/mcp".to_owned())
     );
 }
+#[cfg(test)]
+#[test]
+fn pending_result_expires_at_the_deadline() {
+    let (server, _client) = stream_pair();
+    let mut c = Connection::new(77, server);
+    let now = Instant::now();
+    c.waiting_job = Some(WaitingJob {
+        deadline: Some(now),
+        request: graph_search_request(),
+    });
+    assert!(results::expire(&mut c, now));
+    assert!(!results::expire(&mut c, now));
+}
