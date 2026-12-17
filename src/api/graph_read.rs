@@ -50,86 +50,10 @@ pub(crate) fn count_graph_edges(db_path: &Path) -> Result<u64, String> {
         .ok_or_else(|| "graph edge count query returned a non-numeric count".to_string())
 }
 
-pub(crate) fn execute_graph_search(
-    db_path: &Path,
-    manifest_path: &Path,
-    options: &GraphSearchRequest,
-) -> Result<Vec<serde_json::Value>, String> {
-    let db = open_ladybug_database_with_config(db_path, SystemConfig::default().read_only(true))
-        .map_err(|error| error.to_string())?;
-    let conn =
-        Connection::new(&db).map_err(|error| format!("failed to connect to graph: {error}"))?;
-    let candidate_limit = options.limit.clamp(10, 50);
-    let (semantic_hits, syntax_hits) = match search_backend_metadata(manifest_path)? {
-        Some(metadata) => search_sidecar(&conn, db_path, &metadata, options, candidate_limit)?,
-        None => search_ladybug_fts(&conn, options, candidate_limit)?,
-    };
-    let hits = select_search_hits(options, semantic_hits, syntax_hits);
-    let mut payloads = Vec::new();
-    for hit in hits {
-        let context = if options.context_limit > 0 && options.budget > 0 {
-            execute_graph_context(db_path, &hit.id, &hit.node_type, options)?
-        } else {
-            Vec::new()
-        };
-        let mut payload = hit.into_json(options);
-        if payload
-            .get("context")
-            .and_then(serde_json::Value::as_array)
-            .is_some()
-        {
-            payload["context"] = serde_json::Value::Array(context);
-        }
-        payloads.push(payload);
-    }
-    Ok(payloads)
-}
-
-fn search_ladybug_fts(
-    conn: &Connection,
-    options: &GraphSearchRequest,
-    candidate_limit: usize,
-) -> Result<(Vec<SearchHitRow>, Vec<SearchHitRow>), String> {
-    crate::db_writer::preseed_ladybug_extensions(true).map_err(|error| error.to_string())?;
-    conn.query("LOAD fts")
-        .map_err(|error| format!("failed to load FTS extension for graph search: {error}"))?;
-    let schema = metadata_payload(GRAPH_SCHEMA_JSON)?;
-    let mut semantic_hits = Vec::new();
-    let mut syntax_hits = Vec::new();
-    let mut order = 0_usize;
-    for index in value_array(&schema, "search_indexes") {
-        let index_layer = search_index_layer(index);
-        if !search_layer_includes(&options.layer, index_layer) {
-            continue;
-        }
-        let index_name = value_str(index, "name");
-        for node_type in index
-            .get("node_types")
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-        {
-            let full_index_name = format!("{index_name}_{node_type}");
-            let hits = search_fts_index(
-                conn,
-                node_type,
-                &full_index_name,
-                &options.query,
-                candidate_limit,
-                order,
-                index_layer,
-            )?;
-            if index_layer == "syntax" {
-                syntax_hits.extend(hits);
-            } else {
-                semantic_hits.extend(hits);
-            }
-            order += 1;
-        }
-    }
-    Ok((semantic_hits, syntax_hits))
-}
+mod search;
+pub(crate) use search::execute_graph_search;
+mod fts;
+use fts::search_ladybug_fts;
 
 mod sidecar;
 use sidecar::search_sidecar;
@@ -248,17 +172,8 @@ fn order_context_rows(
     context
 }
 
-fn search_index_layer(index: &serde_json::Value) -> &str {
-    match value_str(index, "layer") {
-        "syntax" => "syntax",
-        _ => "semantic",
-    }
-}
-
-fn search_layer_includes(requested_layer: &str, index_layer: &str) -> bool {
-    requested_layer == "hybrid" || requested_layer == index_layer
-}
-
+mod layers;
+use layers::*;
 mod selection;
 use selection::*;
 fn context_relations(
@@ -723,4 +638,14 @@ fn backend_rows_keep_rank_and_column_order() {
         ("abc", "label", 1.25, 3)
     );
     assert_eq!(hit.line_start, None);
+}
+
+#[cfg(test)]
+#[test]
+fn fts_skips_non_string_node_types() {
+    let index = json!({"node_types":["File",null,"Function"]});
+    assert_eq!(
+        layers::node_types(&index).collect::<Vec<_>>(),
+        ["File", "Function"]
+    );
 }
