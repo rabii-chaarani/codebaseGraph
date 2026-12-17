@@ -293,3 +293,10 @@ fn shutdown_needs_post_and_the_control_token() {
     assert!(!authorized("POST", None, "abc"));
     assert!(!authorized("POST", Some("other"), "abc"));
 }
+#[test]
+fn missing_unit_wins_over_active_state() {
+    assert_eq!(
+        super::service::status::systemd_state(Some("not-found"), Some("active"), None),
+        "not_loaded"
+    );
+}
