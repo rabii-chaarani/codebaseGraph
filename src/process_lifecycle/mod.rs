@@ -169,3 +169,6 @@ use publish::write_json;
 pub(crate) use publish::{write_private_json, write_private_json_new, write_private_json_recorded};
 #[cfg(test)]
 mod tests;
+
+#[cfg(any(windows, test))]
+mod windows_argument;
