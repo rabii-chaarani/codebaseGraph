@@ -264,7 +264,7 @@ impl DirectoryDraft {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct ParsedMarkdown {
     headings: Vec<Heading>,
     fragments: BTreeSet<String>,
@@ -616,252 +616,13 @@ enum ResolvePathError {
     },
 }
 
-fn parse_markdown(body: &str) -> ParsedMarkdown {
-    let mut headings = Vec::new();
-    let mut heading_counts = BTreeMap::<String, usize>::new();
-    let mut fragments = BTreeSet::<String>::new();
-    let mut links = Vec::<ParsedLink>::new();
-    let mut current_heading = Option::<(u8, String)>::None;
-    let mut current_link = Option::<LinkCapture>::None;
-
-    for (event, range) in Parser::new(body).into_offset_iter() {
-        match event {
-            Event::Start(Tag::Heading { level, .. }) => {
-                current_heading = Some((heading_level(level), String::new()));
-            }
-            Event::End(TagEnd::Heading(_)) => {
-                if let Some((level, text)) = current_heading.take() {
-                    let text = text.trim().to_string();
-                    if !text.is_empty() {
-                        let slug = unique_slug(&text, &mut heading_counts);
-                        fragments.insert(slug.clone());
-                        headings.push(Heading {
-                            level,
-                            id: slug,
-                            text,
-                        });
-                    }
-                }
-            }
-            Event::Start(Tag::Link { dest_url, .. }) => {
-                current_link = Some(LinkCapture {
-                    raw_href: dest_url.to_string(),
-                    context: String::new(),
-                    line: Some(line_number(body, range.start)),
-                });
-            }
-            Event::End(TagEnd::Link) => {
-                if let Some(link) = current_link.take() {
-                    let raw_href = link.raw_href;
-                    let fragment = split_fragment(&raw_href)
-                        .1
-                        .filter(|fragment| !fragment.is_empty())
-                        .map(slugify_fragment);
-                    links.push(ParsedLink {
-                        raw_href,
-                        fragment,
-                        context: normalize_context(&link.context),
-                        line: link.line,
-                    });
-                }
-            }
-            Event::Text(text) | Event::Code(text) => {
-                if let Some((_, current)) = current_heading.as_mut() {
-                    current.push_str(text.as_ref());
-                }
-                if let Some(current) = current_link.as_mut() {
-                    current.context.push_str(text.as_ref());
-                }
-            }
-            Event::SoftBreak | Event::HardBreak => {
-                if let Some((_, current)) = current_heading.as_mut() {
-                    current.push(' ');
-                }
-                if let Some(current) = current_link.as_mut() {
-                    current.context.push(' ');
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let citations = extract_citations(body);
-    ParsedMarkdown {
-        headings,
-        fragments,
-        links,
-        citations,
-    }
+#[derive(Default)]
+struct Capture {
+    parsed: ParsedMarkdown,
+    counts: BTreeMap<String, usize>,
+    heading: Option<(u8, String)>,
+    link: Option<LinkCapture>,
 }
-
-fn extract_citations(body: &str) -> Vec<Citation> {
-    let lines = body.lines().collect::<Vec<_>>();
-    let mut citations = Vec::new();
-    let mut in_citations = false;
-    let mut citations_level = 0usize;
-    let mut index = 0usize;
-
-    while index < lines.len() {
-        let line = lines[index];
-        if let Some((level, heading)) = parse_heading_line(line.trim()) {
-            if heading.eq_ignore_ascii_case("citations") {
-                in_citations = true;
-                citations_level = level;
-                index += 1;
-                continue;
-            }
-            if in_citations && level <= citations_level {
-                break;
-            }
-        }
-
-        if in_citations {
-            if let Some((number, text, consumed)) = parse_list_item(&lines, index) {
-                citations.push(Citation {
-                    number,
-                    href: extract_first_href(&text),
-                    text,
-                });
-                index += consumed;
-                continue;
-            }
-        }
-
-        index += 1;
-    }
-
-    citations
-}
-
-fn parse_log_entries(log: &LogSource) -> (Vec<LogEntry>, Vec<Diagnostic>) {
-    let lines = log.body_markdown.lines().collect::<Vec<_>>();
-    let mut entries = Vec::new();
-    let mut diagnostics = Vec::new();
-    let mut current_date = Option::<String>::None;
-    let mut current_category = "update".to_string();
-    let mut index = 0usize;
-
-    while index < lines.len() {
-        let line = lines[index].trim();
-        if let Some((_, heading)) = parse_heading_line(line) {
-            if is_iso_date(heading) {
-                current_date = Some(heading.to_string());
-                current_category = "update".to_string();
-            } else if current_date.is_some() {
-                current_category = heading.to_string();
-            }
-            index += 1;
-            continue;
-        }
-
-        if let Some((_, text, consumed)) = parse_list_item(&lines, index) {
-            if let Some(date) = current_date.clone() {
-                entries.push(LogEntry {
-                    scope_path: log.scope_path.clone(),
-                    date,
-                    category: current_category.clone(),
-                    text: text.clone(),
-                    links: extract_all_hrefs(&text),
-                });
-            } else {
-                diagnostics.push(Diagnostic::warning(
-                    "invalid_log_entry",
-                    log.source_path.clone(),
-                    Some(index + 1),
-                    "log entries must appear under an ISO date heading",
-                ));
-            }
-            index += consumed;
-            continue;
-        }
-
-        index += 1;
-    }
-
-    (entries, diagnostics)
-}
-
-fn parse_list_item(lines: &[&str], start: usize) -> Option<(u32, String, usize)> {
-    let line = lines.get(start)?.trim_end();
-    let (number, content) = parse_list_marker(line.trim_start())?;
-    let mut parts = vec![content.trim().to_string()];
-    let mut consumed = 1usize;
-
-    while let Some(next) = lines.get(start + consumed) {
-        let trimmed = next.trim_end();
-        if trimmed.trim().is_empty() {
-            break;
-        }
-        if parse_heading_line(trimmed.trim()).is_some()
-            || parse_list_marker(trimmed.trim_start()).is_some()
-        {
-            break;
-        }
-        if next.starts_with(' ') || next.starts_with('\t') {
-            parts.push(trimmed.trim().to_string());
-            consumed += 1;
-            continue;
-        }
-        break;
-    }
-
-    Some((number, parts.join(" "), consumed))
-}
-
-fn parse_list_marker(line: &str) -> Option<(u32, &str)> {
-    if let Some(rest) = line.strip_prefix("- ") {
-        return Some((1, rest));
-    }
-
-    if let Some(rest) = line.strip_prefix("* ") {
-        return Some((1, rest));
-    }
-
-    let marker = line
-        .chars()
-        .take_while(|ch| ch.is_ascii_digit())
-        .collect::<String>();
-    if marker.is_empty() {
-        return None;
-    }
-
-    let rest = line.get(marker.len()..)?;
-    let rest = rest.strip_prefix(". ")?;
-    Some((marker.parse().ok()?, rest))
-}
-
-fn parse_heading_line(line: &str) -> Option<(usize, &str)> {
-    let hashes = line.chars().take_while(|ch| *ch == '#').count();
-    if hashes == 0 {
-        return None;
-    }
-    let text = line.get(hashes..)?.trim();
-    if text.is_empty() {
-        None
-    } else {
-        Some((hashes, text))
-    }
-}
-
-fn extract_first_href(text: &str) -> Option<String> {
-    extract_all_hrefs(text).into_iter().next()
-}
-
-fn extract_all_hrefs(text: &str) -> Vec<String> {
-    let mut hrefs = Vec::new();
-    let mut remaining = text;
-    while let Some(start) = remaining.find("](") {
-        let candidate = &remaining[start + 2..];
-        if let Some(end) = candidate.find(')') {
-            hrefs.push(candidate[..end].to_string());
-            remaining = &candidate[end + 1..];
-        } else {
-            break;
-        }
-    }
-    hrefs
-}
-
 mod tree;
 use tree::*;
 mod titles;
@@ -890,5 +651,22 @@ mod directory_body;
 use directory_body::*;
 mod concept_list;
 use concept_list::*;
+mod list;
+use list::*;
+mod markers;
+use markers::*;
+mod heading_line;
+use heading_line::*;
+mod hrefs;
+use hrefs::*;
+mod markdown;
+use markdown::*;
+mod capture;
+mod citations;
+use citations::*;
+mod log_entries;
+use log_entries::*;
+mod log_fields;
+use log_fields::*;
 #[cfg(test)]
 mod tests;
