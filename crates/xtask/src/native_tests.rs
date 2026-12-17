@@ -1,7 +1,6 @@
 use crate::args::parse_options;
 use crate::args::required_option;
 use crate::native_capture::capture_native_test_cli;
-use crate::native_capture::native_test_command;
 use crate::native_target::ensure_native_host;
 use crate::native_target::NativeTarget;
 use crate::support::run_command;
@@ -10,7 +9,6 @@ use crate::support::sha256_file;
 use crate::support::unique_temp_dir;
 use serde_json::json;
 use serde_json::Value;
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -54,160 +52,18 @@ impl Drop for CapturedCli {
     }
 }
 
+mod cohort;
+mod commands;
+mod inventory;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Cohort {
+pub(super) enum Cohort {
     All,
     Unit,
     Generation,
     Integration,
 }
-impl Cohort {
-    fn parse(value: &str) -> Result<Self, String> {
-        match value {
-            "all" => Ok(Self::All),
-            "unit" => Ok(Self::Unit),
-            "generation" => Ok(Self::Generation),
-            "integration" => Ok(Self::Integration),
-            _ => Err(format!("unsupported native test cohort: {value}")),
-        }
-    }
-    fn name(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Unit => "unit",
-            Self::Generation => "generation",
-            Self::Integration => "integration",
-        }
-    }
-}
-
-fn cohort(package: &str, kind: &str, name: &str) -> Option<Cohort> {
-    match kind {
-        "lib" | "bin" | "example" => Some(Cohort::Unit),
-        "test" if package == "codebase-graph" && name == "generation_storage" => {
-            Some(Cohort::Generation)
-        }
-        "test" | "doctest" => Some(Cohort::Integration),
-        _ => None,
-    }
-}
-
-fn inventory(metadata: &Value) -> Result<Vec<Value>, String> {
-    let members = metadata["workspace_members"]
-        .as_array()
-        .ok_or("missing workspace members")?;
-    let mut inventory = Vec::new();
-    for package in metadata["packages"].as_array().ok_or("missing packages")? {
-        if !members.contains(&package["id"]) {
-            continue;
-        }
-        let package_name = package["name"].as_str().ok_or("missing package name")?;
-        for target in package["targets"].as_array().ok_or("missing targets")? {
-            let name = target["name"].as_str().ok_or("missing target name")?;
-            for kind in target["kind"].as_array().ok_or("missing target kind")? {
-                let kind = kind.as_str().ok_or("invalid target kind")?;
-                let mut kinds = Vec::new();
-                if target["test"] == true {
-                    kinds.push(kind);
-                }
-                if target["doctest"] == true {
-                    kinds.push("doctest");
-                }
-                for kind in kinds {
-                    if let Some(cohort) = cohort(package_name, kind, name) {
-                        inventory.push(json!({"package":package_name,"target":name,
-                            "kind":kind,"cohort":cohort.name()}));
-                    }
-                }
-            }
-        }
-    }
-    Ok(inventory)
-}
-
-fn windows_preflight(base: &[String]) -> Vec<String> {
-    let mut regressions = base.to_vec();
-    regressions.extend(
-        [
-            "--lib",
-            "--",
-            "storage::locks::",
-            "maintenance_legacy_bootstrap::",
-            "dc_workspace_root_removal_restarts",
-            "managed_read_recovery_does_not_recreate",
-            "dc_generation_actual_",
-            "dc_generation_engine_actual_",
-            "maintenance_projection::tests::",
-            "busy_writer_is_reported",
-            "dc_s2_current_v2_receipt",
-            "dc_s5_canonical_only_real_producer_spare_key",
-            "dc_s5_artifact_use_lease_defers_obsolete_key_until_release",
-            "dc_s5_real_copied_orphan_staging_requires_confirmation_then_retires_without_source_edit",
-            "dc_s5_real_reader_lease_protects_predecessor_until_release",
-        ]
-        .map(str::to_owned),
-    );
-    regressions
-}
-
-fn commands(target: NativeTarget, selected: Cohort, inventory: &[Value]) -> Vec<Vec<String>> {
-    let base: Vec<String> = native_test_command(target)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-    if selected == Cohort::All {
-        let mut commands = Vec::new();
-        if target == NativeTarget::WindowsX86_64 {
-            commands.push(windows_preflight(&base));
-        }
-        let mut complete = base;
-        complete.push("--no-fail-fast".into());
-        commands.push(complete);
-        return commands;
-    }
-    let mut commands = Vec::new();
-    if selected == Cohort::Unit {
-        if target == NativeTarget::WindowsX86_64 {
-            commands.push(windows_preflight(&base));
-        }
-        let mut command = base.clone();
-        command.extend(["--lib", "--bins", "--examples"].map(str::to_owned));
-        commands.push(command);
-    } else {
-        let mut packages: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for entry in inventory
-            .iter()
-            .filter(|e| e["cohort"] == selected.name() && e["kind"] == "test")
-        {
-            packages
-                .entry(entry["package"].as_str().unwrap().into())
-                .or_default()
-                .insert(entry["target"].as_str().unwrap().into());
-        }
-        for (package, tests) in packages {
-            let mut command: Vec<String> = base
-                .iter()
-                .filter(|s| *s != "--workspace")
-                .cloned()
-                .collect();
-            if target == NativeTarget::WindowsX86_64 {
-                let features = command.iter().position(|s| s == "--features").unwrap() + 1;
-                command[features] = format!("{package}/bundled-windows-extensions");
-            }
-            command.extend(["--package".into(), package]);
-            for test in tests {
-                command.extend(["--test".into(), test]);
-            }
-            commands.push(command);
-        }
-        if selected == Cohort::Integration {
-            let mut command = base;
-            command.push("--doc".into());
-            commands.push(command);
-        }
-    }
-    commands
-}
+use commands::commands;
+use inventory::inventory;
 
 pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     let options = parse_options(&args, &["--target", "--cohort", "--shard"])?;
@@ -376,71 +232,4 @@ fn list_tests(args: &[String], extra: &[&str], executable: &Path) -> Result<Vec<
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn captured_cli_survives_cargo_replacing_its_output() {
-        let root = unique_temp_dir("native-cli-copy-test").unwrap();
-        let source = root.join("original");
-        fs::write(&source, b"compiler artifact").unwrap();
-        let captured = CapturedCli::copy(&source, "captured").unwrap();
-        let directory = captured.directory.clone();
-        fs::write(source, b"later Cargo output").unwrap();
-        assert_eq!(
-            fs::read(&captured.executable).unwrap(),
-            b"compiler artifact"
-        );
-        drop(captured);
-        assert!(!directory.exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn windows_regressions_precede_the_complete_unfiltered_suite() {
-        let commands = commands(NativeTarget::WindowsX86_64, Cohort::All, &[]);
-        assert_eq!(commands.len(), 2);
-        assert!(commands[0].contains(&"--lib".into()));
-        assert!(commands[0].contains(&"--workspace".into()));
-        assert!(!commands[0].contains(&"--package".into()));
-        assert!(commands[0].contains(&"--".into()));
-        assert!(commands[1].contains(&"--workspace".into()));
-        assert!(!commands[1].contains(&"--".into()));
-        assert!(commands[1].contains(&"--no-fail-fast".into()));
-        let unit = super::commands(NativeTarget::WindowsX86_64, Cohort::Unit, &[]);
-        assert_eq!(unit.len(), 2);
-        assert!(unit[1].contains(&"--lib".into()));
-        let inventory = vec![
-            json!({"package":"codebase-graph","target":"generation_storage","kind":"test","cohort":"generation"}),
-        ];
-        let generation =
-            super::commands(NativeTarget::WindowsX86_64, Cohort::Generation, &inventory);
-        assert!(generation[0].contains(&"codebase-graph/bundled-windows-extensions".into()));
-        assert!(!generation[0].iter().any(|s| s.contains("k-wiki/bundled")));
-    }
-    #[test]
-    fn partitions_every_test_target_and_keeps_new_integration_targets() {
-        let metadata = json!({"workspace_members":["root","wiki"],"packages":[
-            {"id":"root","name":"codebase-graph","targets":[
-                {"name":"codebase_graph","kind":["lib"],"test":true,"doctest":true},
-                {"name":"codebase-graph","kind":["bin"],"test":true,"doctest":false},
-                {"name":"generation_storage","kind":["test"],"test":true,"doctest":false},
-                {"name":"future_test","kind":["test"],"test":true,"doctest":false}]},
-            {"id":"wiki","name":"k-wiki","targets":[
-                {"name":"generation_storage","kind":["test"],"test":true,"doctest":false}]}]});
-        let inventory = inventory(&metadata).unwrap();
-        assert_eq!(inventory.len(), 6);
-        assert_eq!(
-            inventory
-                .iter()
-                .filter(|x| x["cohort"] == "generation")
-                .count(),
-            1
-        );
-        let selected = commands(NativeTarget::MacosArm64, Cohort::Integration, &inventory);
-        assert_eq!(selected.len(), 3);
-        assert!(selected[0].contains(&"future_test".into()));
-        assert!(!selected[0].contains(&"generation_storage".into()));
-        assert!(selected[1].contains(&"generation_storage".into()));
-        assert!(selected[2].contains(&"--doc".into()));
-        assert!(Cohort::parse("invalid").is_err());
-    }
-}
+mod tests;
