@@ -118,207 +118,9 @@ pub struct RenderSite {
     pub manifest: RouteManifest,
 }
 
-impl RenderSite {
-    pub fn write_to(&self, output_root: impl AsRef<Path>) -> Result<(), RenderError> {
-        let output_root = output_root.as_ref();
-        fs::create_dir_all(output_root).map_err(RenderError::io)?;
-
-        for page in &self.pages {
-            let destination = contained_output_path(output_root, &page.output_path)?;
-            if let Some(parent) = destination.parent() {
-                fs::create_dir_all(parent).map_err(RenderError::io)?;
-            }
-            fs::write(destination, page.html.as_bytes()).map_err(RenderError::io)?;
-        }
-
-        for asset in &self.assets {
-            let destination = contained_output_path(output_root, &asset.output_path)?;
-            if let Some(parent) = destination.parent() {
-                fs::create_dir_all(parent).map_err(RenderError::io)?;
-            }
-            fs::write(destination, &asset.bytes).map_err(RenderError::io)?;
-        }
-
-        Ok(())
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RouteHelper {
     base_segments: Vec<String>,
-}
-
-impl RouteHelper {
-    pub fn new(base_path: impl AsRef<str>) -> Result<Self, RenderError> {
-        let mut base_segments = Vec::new();
-        for segment in base_path.as_ref().split('/') {
-            if segment.is_empty() {
-                continue;
-            }
-            base_segments.push(encode_segment(segment)?);
-        }
-        Ok(Self { base_segments })
-    }
-
-    pub fn decode_segment(segment: &str) -> Result<String, RenderError> {
-        decode_segment(segment)
-    }
-
-    pub fn home(&self) -> RouteTarget {
-        self.page(&[])
-    }
-
-    pub fn bundle(&self, bundle_id: &str) -> Result<RouteTarget, RenderError> {
-        Ok(self.page(&["b", &encode_segment(bundle_id)?]))
-    }
-
-    pub fn directory(
-        &self,
-        bundle_id: &str,
-        directory_path: &str,
-    ) -> Result<RouteTarget, RenderError> {
-        let mut segments = vec!["b".to_owned(), encode_segment(bundle_id)?, "d".to_owned()];
-        segments.extend(encode_path_segments(directory_path)?);
-        Ok(self.page_owned(segments))
-    }
-
-    pub fn concept(
-        &self,
-        bundle_id: &str,
-        concept_id: &str,
-        fragment: Option<&str>,
-    ) -> Result<RouteTarget, RenderError> {
-        let mut segments = vec!["b".to_owned(), encode_segment(bundle_id)?, "c".to_owned()];
-        segments.extend(encode_path_segments(concept_id)?);
-        Ok(self.page_owned_with_fragment(segments, fragment))
-    }
-
-    pub fn concept_source_directory(
-        &self,
-        bundle_id: &str,
-        concept_id: &str,
-    ) -> Result<RouteTarget, RenderError> {
-        let directory_path = concept_parent_path(concept_id);
-        if directory_path.is_empty() {
-            self.bundle(bundle_id)
-        } else {
-            self.directory(bundle_id, &directory_path)
-        }
-    }
-
-    pub fn type_facet(&self, bundle_id: &str, facet: &str) -> Result<RouteTarget, RenderError> {
-        Ok(self.page(&[
-            "b",
-            &encode_segment(bundle_id)?,
-            "type",
-            &encode_segment(facet)?,
-        ]))
-    }
-
-    pub fn tag_facet(&self, bundle_id: &str, facet: &str) -> Result<RouteTarget, RenderError> {
-        Ok(self.page(&[
-            "b",
-            &encode_segment(bundle_id)?,
-            "tag",
-            &encode_segment(facet)?,
-        ]))
-    }
-
-    pub fn search(&self, bundle_id: &str) -> Result<RouteTarget, RenderError> {
-        Ok(self.page(&["b", &encode_segment(bundle_id)?, "search"]))
-    }
-
-    pub fn graph(&self, bundle_id: &str) -> Result<RouteTarget, RenderError> {
-        Ok(self.page(&["b", &encode_segment(bundle_id)?, "graph"]))
-    }
-
-    pub fn changes(&self, bundle_id: &str) -> Result<RouteTarget, RenderError> {
-        Ok(self.page(&["b", &encode_segment(bundle_id)?, "changes"]))
-    }
-
-    pub fn diagnostics(
-        &self,
-        bundle_id: &str,
-        anchor: Option<&str>,
-    ) -> Result<RouteTarget, RenderError> {
-        Ok(self.page_with_fragment(&["b", &encode_segment(bundle_id)?, "diagnostics"], anchor))
-    }
-
-    pub fn asset(&self, relative_path: &str) -> Result<RouteTarget, RenderError> {
-        let mut segments = Vec::new();
-        for segment in relative_path.split('/') {
-            if segment.is_empty() {
-                continue;
-            }
-            segments.push(encode_segment(segment)?);
-        }
-        Ok(self.asset_owned(segments))
-    }
-
-    fn page(&self, segments: &[&str]) -> RouteTarget {
-        let owned = segments
-            .iter()
-            .map(|segment| (*segment).to_owned())
-            .collect();
-        self.page_owned(owned)
-    }
-
-    fn page_with_fragment(&self, segments: &[&str], fragment: Option<&str>) -> RouteTarget {
-        let owned = segments
-            .iter()
-            .map(|segment| (*segment).to_owned())
-            .collect();
-        self.page_owned_with_fragment(owned, fragment)
-    }
-
-    fn page_owned(&self, segments: Vec<String>) -> RouteTarget {
-        self.page_owned_with_fragment(segments, None)
-    }
-
-    fn page_owned_with_fragment(
-        &self,
-        segments: Vec<String>,
-        fragment: Option<&str>,
-    ) -> RouteTarget {
-        let mut route_segments = self.base_segments.clone();
-        route_segments.extend(segments.iter().cloned());
-
-        let mut route = String::from("/");
-        if !route_segments.is_empty() {
-            route.push_str(&route_segments.join("/"));
-            route.push('/');
-        }
-        if let Some(fragment) = fragment {
-            route.push('#');
-            route.push_str(&escape_fragment_identifier(fragment));
-        }
-
-        let mut output_path = PathBuf::new();
-        for segment in route_segments {
-            output_path.push(segment);
-        }
-        output_path.push("index.html");
-
-        RouteTarget { route, output_path }
-    }
-
-    fn asset_owned(&self, segments: Vec<String>) -> RouteTarget {
-        let mut route_segments = self.base_segments.clone();
-        route_segments.extend(segments.iter().cloned());
-
-        let route = if route_segments.is_empty() {
-            "/".to_owned()
-        } else {
-            format!("/{}", route_segments.join("/"))
-        };
-
-        let mut output_path = PathBuf::new();
-        for segment in route_segments {
-            output_path.push(segment);
-        }
-
-        RouteTarget { route, output_path }
-    }
 }
 
 #[derive(Debug)]
@@ -1954,167 +1756,6 @@ fn broken_link_anchor(concept_id: &str, raw_href: &str) -> String {
     format!("diag-{hash:016x}")
 }
 
-fn contained_output_path(output_root: &Path, relative_path: &Path) -> Result<PathBuf, RenderError> {
-    if relative_path.is_absolute() {
-        return Err(RenderError::new(format!(
-            "output path escapes render root: {}",
-            relative_path.display()
-        )));
-    }
-
-    let mut contained = PathBuf::from(output_root);
-    for component in relative_path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::Normal(segment) => contained.push(segment),
-            Component::ParentDir | Component::Prefix(_) | Component::RootDir => {
-                return Err(RenderError::new(format!(
-                    "output path escapes render root: {}",
-                    relative_path.display()
-                )))
-            }
-        }
-    }
-    Ok(contained)
-}
-
-fn encode_path_segments(path: &str) -> Result<Vec<String>, RenderError> {
-    split_logical_path(path)?
-        .into_iter()
-        .map(|segment| encode_segment(&segment))
-        .collect()
-}
-
-fn split_logical_path(path: &str) -> Result<Vec<String>, RenderError> {
-    let mut parts = Vec::new();
-    for segment in path.split('/') {
-        if segment.is_empty() {
-            continue;
-        }
-        validate_logical_segment(segment)?;
-        parts.push(segment.to_owned());
-    }
-    Ok(parts)
-}
-
-fn concept_parent_path(concept_id: &str) -> String {
-    let mut segments = concept_id
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect::<Vec<_>>();
-    if segments.len() <= 1 {
-        String::new()
-    } else {
-        segments.pop();
-        segments.join("/")
-    }
-}
-
-fn display_directory_path(path: &str) -> String {
-    if path.is_empty() {
-        "Bundle root".to_owned()
-    } else {
-        path.replace('/', " / ")
-    }
-}
-
-fn encode_segment(segment: &str) -> Result<String, RenderError> {
-    validate_logical_segment(segment)?;
-    let mut encoded = String::new();
-    for byte in segment.as_bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                encoded.push(char::from(*byte))
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    Ok(encoded)
-}
-
-fn decode_segment(segment: &str) -> Result<String, RenderError> {
-    let bytes = segment.as_bytes();
-    let mut decoded = Vec::new();
-    let mut index = 0usize;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'%' => {
-                if index + 2 >= bytes.len() {
-                    return Err(RenderError::new(format!(
-                        "invalid percent-encoding in route segment: {segment}"
-                    )));
-                }
-                let value = hex_value(bytes[index + 1])? << 4 | hex_value(bytes[index + 2])?;
-                decoded.push(value);
-                index += 3;
-            }
-            byte => {
-                decoded.push(byte);
-                index += 1;
-            }
-        }
-    }
-
-    let decoded = String::from_utf8(decoded)
-        .map_err(|_| RenderError::new(format!("route segment is not valid utf-8: {segment}")))?;
-    validate_logical_segment(&decoded)?;
-    Ok(decoded)
-}
-
-fn validate_logical_segment(segment: &str) -> Result<(), RenderError> {
-    if segment.is_empty() || segment == "." || segment == ".." {
-        return Err(RenderError::new(format!(
-            "route segment is not allowed: {segment}"
-        )));
-    }
-    if segment.contains('/') || segment.contains('\\') {
-        return Err(RenderError::new(format!(
-            "route segment contains a path separator: {segment}"
-        )));
-    }
-    if segment.chars().any(|character| character.is_control()) {
-        return Err(RenderError::new(format!(
-            "route segment contains control characters: {segment}"
-        )));
-    }
-    Ok(())
-}
-
-fn escape_html(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-
-fn escape_attribute(value: &str) -> String {
-    escape_html(value)
-}
-
-fn escape_fragment_identifier(fragment: &str) -> String {
-    fragment
-        .chars()
-        .map(|character| match character {
-            'A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '_' | ':' | '.' => character.to_string(),
-            _ => format!("{:x}", character as u32),
-        })
-        .collect()
-}
-
-fn hex_value(value: u8) -> Result<u8, RenderError> {
-    match value {
-        b'0'..=b'9' => Ok(value - b'0'),
-        b'a'..=b'f' => Ok(value - b'a' + 10),
-        b'A'..=b'F' => Ok(value - b'A' + 10),
-        _ => Err(RenderError::new(format!(
-            "invalid percent-encoded nibble: {}",
-            char::from(value)
-        ))),
-    }
-}
-
 fn render_bundle_diagnostics(
     bundle: &Bundle,
     derived: &[RenderedDiagnostic],
@@ -2154,3 +1795,27 @@ fn render_external_diagnostic(diagnostic: &Diagnostic) -> RenderedDiagnostic {
         message: diagnostic.message.clone(),
     }
 }
+mod containment;
+use containment::*;
+mod paths;
+use paths::*;
+mod encode;
+use encode::*;
+mod decode;
+use decode::*;
+mod segments;
+use segments::*;
+mod escape;
+use escape::*;
+mod hex;
+use hex::*;
+mod asset_target;
+mod assets;
+mod concept_routes;
+mod facets;
+mod output;
+mod routes;
+mod sections;
+mod targets;
+#[cfg(test)]
+mod tests;
