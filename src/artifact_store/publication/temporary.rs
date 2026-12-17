@@ -21,3 +21,12 @@ pub(super) fn create(
     };
     Ok((temp_name, temp, payload))
 }
+pub(super) fn created(
+    _temp: &RootedDirectory,
+    payload: &File,
+) -> Result<crate::storage::locks::FileIdentity, NativeError> {
+    let identity = file_identity(payload)?;
+    #[cfg(test)]
+    producer_hook("created", _temp);
+    Ok(identity)
+}
