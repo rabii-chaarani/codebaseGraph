@@ -54,10 +54,7 @@ impl ArtifactStore {
             )));
         }
         use crate::storage::maintenance::lifecycle::controls::try_begin_root_publication;
-        use {
-            crate::storage::maintenance::lifecycle::origin::OriginWriter,
-            crate::storage::maintenance::lifecycle::origin::ORIGIN_NAME,
-        };
+        use crate::storage::maintenance::lifecycle::origin::OriginWriter;
         let root = RootedDirectory::open(&self.root, path_identity(&self.root)?)?;
         let mut capability =
             trace_origin_result!("capability", mutation.artifact_root_producer_capability())
@@ -203,109 +200,16 @@ impl ArtifactStore {
                 Ok(ArtifactWriteOutcome::Written)
             }
             Err(rename_error) => {
-                let existing = (|| -> Result<ArtifactWriteOutcome, NativeError> {
-                    let directory = match prefix.open_directory(artifact_key.as_bytes()) {
-                        Ok(dir) => dir,
-                        Err(_) => return Err(NativeError::Io(rename_error)),
-                    };
-                    let existing = match directory.open_readonly_file(ENVELOPE_FILE_NAME.as_bytes())
-                    {
-                        Ok(existing) => existing,
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                            let Some(lease) = publication.as_ref() else {
-                                return Err(error.into());
-                            };
-                            if !crate::storage::maintenance::lifecycle::origin::observe_published_origin_without_payload(
-                                lease, &root, &directory, key_bytes,
-                            )? {
-                                return Err(error.into());
-                            }
-                            // Retirement can leave this exact key directory and
-                            // its old receipt behind after removing the payload.
-                            // Publish only our newly created inode into the absent
-                            // leaf; existing provenance and neighbors stay intact.
-                            if !publication_parent_is_current(
-                                &self.root,
-                                &root,
-                                prefix_name,
-                                &prefix,
-                            )? || prefix.open_directory(artifact_key.as_bytes())?.identity()
-                                != directory.identity()
-                            {
-                                return Err(NativeError::InvalidInput(
-                                    "artifact_publication_parent_changed".into(),
-                                ));
-                            }
-                            temp.rename_file_no_replace(
-                                ENVELOPE_FILE_NAME.as_bytes(),
-                                &directory,
-                                ENVELOPE_FILE_NAME.as_bytes(),
-                                payload_identity,
-                            )?;
-                            if !publication_parent_is_current(
-                                &self.root,
-                                &root,
-                                prefix_name,
-                                &prefix,
-                            )? || prefix.open_directory(artifact_key.as_bytes())?.identity()
-                                != directory.identity()
-                                || file_identity(
-                                    &directory.open_readonly_file(ENVELOPE_FILE_NAME.as_bytes())?,
-                                )? != payload_identity
-                            {
-                                return Err(NativeError::InvalidInput(
-                                    "artifact_published_incarnation_changed".into(),
-                                ));
-                            }
-                            directory.sync_namespace()?;
-                            temp.sync_namespace()?;
-                            // The temporary receipt binds its original directory.
-                            // It cannot attest this existing directory, and any
-                            // older receipt cannot attest the new payload inode.
-                            return Ok(ArtifactWriteOutcome::Written);
-                        }
-                        Err(error) => return Err(error.into()),
-                    };
-                    let payload = temp.open_readonly_file(ENVELOPE_FILE_NAME.as_bytes())?;
-                    if file_identity(&payload)? != payload_identity {
-                        return Err(NativeError::InvalidInput(
-                            "artifact_temporary_payload_changed".into(),
-                        ));
-                    }
-                    if !same_file_bytes(&existing, &payload)? {
-                        return Err(NativeError::InvalidInput(
-                            "artifact_existing_payload_differs_or_unproven".into(),
-                        ));
-                    }
-                    if prefix.open_directory(artifact_key.as_bytes())?.identity()
-                        != directory.identity()
-                    {
-                        return Err(NativeError::InvalidInput(
-                            "artifact_existing_directory_changed".into(),
-                        ));
-                    }
-                    // A genuine fresh byte-equal producer can attest this one
-                    // payload, never the existing directory or its neighbors.
-                    if let Some(lease) = publication.as_ref() {
-                        match directory.open_readonly_file(ORIGIN_NAME) {
-                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                                if let Ok(mut reused) = OriginWriter::create(
-                                    lease, &directory, &existing, key_bytes, false, false,
-                                ) {
-                                    if reused.writing().is_ok()
-                                        && reused
-                                            .complete(&directory, &existing, accepted.0, accepted.1)
-                                            .is_ok()
-                                    {
-                                        let _ = reused.published(lease, &directory);
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    Ok(ArtifactWriteOutcome::Reused)
-                })();
+                let existing = Candidate {
+                    root_path: &self.root,
+                    root: &root,
+                    prefix: &prefix,
+                    key: artifact_key,
+                    temp: &temp,
+                    payload_identity,
+                    accepted,
+                }
+                .existing(rename_error, publication.as_ref());
                 cleanup_created(
                     &root,
                     &temp,
@@ -375,3 +279,22 @@ fn comparison_rewinds_before_reading() {
     right.set_position(2);
     assert!(!contents::equal_contents(left, right).unwrap());
 }
+#[cfg(test)]
+#[test]
+fn only_a_missing_receipt_permits_attestation() {
+    assert!(attest::absent(Err(std::io::ErrorKind::NotFound.into())));
+    assert!(!attest::absent(Err(
+        std::io::ErrorKind::PermissionDenied.into()
+    )));
+}
+
+mod attest;
+mod candidate;
+mod existing;
+mod restore;
+mod reuse;
+use crate::storage::maintenance::lifecycle::controls::RootPublicationLease;
+use candidate::Candidate;
+
+mod current;
+mod payload;
