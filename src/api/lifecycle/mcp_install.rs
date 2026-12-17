@@ -37,58 +37,10 @@ struct InstallPlan {
     needs_local_daemon: bool,
 }
 
+mod endpoint;
+mod policy;
+mod prepare;
 impl InstallPlan {
-    fn prepare(request: &McpInstallRequest, runtime: &RepoRuntime) -> Result<Self, String> {
-        let transport = request.transport.resolved();
-        let http = if transport == McpTransport::HttpDaemon {
-            let path = runtime.config_path.as_deref().ok_or_else(|| {
-                "http-daemon transport requires an installed repository setup config".to_string()
-            })?;
-            Some(ensure_http_config(
-                path,
-                &runtime.repo_root,
-                request.daemon_port,
-                true,
-            )?)
-        } else {
-            None
-        };
-        let descriptor = descriptor_for(request, runtime)?;
-        let endpoint = match http {
-            Some(http) => McpEndpointDescriptor::StreamableHttp {
-                url: http.url,
-                headers: BTreeMap::new(),
-            },
-            None => descriptor.endpoint(transport)?,
-        };
-        let options = McpClientInstallOptions {
-            client: request.client.clone(),
-            scope: request.scope.clone(),
-            client_config_path: request.client_config_path.clone(),
-            dry_run: request.dry_run,
-            install_method: McpInstallMode::Auto,
-            existing_entry_policy: McpExistingEntryPolicy::Replace,
-            legacy_server_names: Vec::new(),
-        };
-        let mut preflight_options = options.clone();
-        preflight_options.dry_run = true;
-        let preflight = install_mcp_endpoint(&descriptor, &endpoint, &preflight_options)?;
-        let hooks_require_daemon =
-            !crate::agent_hooks::resolve_agent_hook_clients(&request.agent_hooks, &request.client)?
-                .is_empty();
-        let needs_local_daemon = hooks_require_daemon
-            || (transport == McpTransport::HttpDaemon
-                && (request.client == "all" || !manual_metadata_client(&request.client)));
-        Ok(Self {
-            transport,
-            descriptor,
-            endpoint,
-            options,
-            preflight,
-            needs_local_daemon,
-        })
-    }
-
     fn run(mut self, request: &McpInstallRequest, runtime: &RepoRuntime) -> Result<Value, String> {
         if request.dry_run {
             let daemon = self.start_daemon(request.daemon_port, true)?;
@@ -216,4 +168,11 @@ fn rollback_keeps_primary_first() {
         rollback::describe("one".into(), vec!["two".into(), "three".into()], false),
         "one; two; three"
     );
+}
+
+#[cfg(test)]
+#[test]
+fn hooks_require_daemon_even_for_stdio() {
+    assert!(policy::local(McpTransport::Stdio, "codex", true));
+    assert!(!policy::local(McpTransport::Stdio, "codex", false));
 }
