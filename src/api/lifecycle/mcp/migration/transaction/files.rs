@@ -1,20 +1,7 @@
 use super::*;
 use std::io::Write;
-fn create(path: &Path, text: &str) -> Result<(), String> {
-    let mut options = fs::OpenOptions::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options
-        .create_new(true)
-        .write(true)
-        .open(path)
-        .map_err(error)?;
-    file.write_all(text.as_bytes()).map_err(error)?;
-    file.sync_all().map_err(error)
-}
+mod private;
+use private::create;
 pub(super) fn backup(change: &Change, stamp: u128) -> Result<PathBuf, String> {
     let mut name = change.path.as_os_str().to_owned();
     name.push(format!(".v4-{stamp}.bak"));

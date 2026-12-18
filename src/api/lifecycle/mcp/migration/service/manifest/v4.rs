@@ -1,7 +1,7 @@
 use super::Spec;
 
 pub(in crate::api::lifecycle::mcp::migration::service) fn render_launchd(spec: &Spec) -> String {
-    let mut args = vec![spec.executable.to_string_lossy().to_string()];
+    let mut args = vec![super::BINARY.to_owned()];
     args.extend(spec.launch_args());
     let arguments = args
         .iter()
@@ -15,7 +15,7 @@ pub(in crate::api::lifecycle::mcp::migration::service) fn render_launchd(spec: &
 }
 
 pub(in crate::api::lifecycle::mcp::migration::service) fn render_systemd(spec: &Spec) -> String {
-    let command = std::iter::once(spec.executable.to_string_lossy().to_string())
+    let command = std::iter::once(super::BINARY.to_owned())
         .chain(spec.launch_args())
         .map(|arg| systemd_quote(&arg))
         .collect::<Vec<_>>()
@@ -37,7 +37,7 @@ pub(in crate::api::lifecycle::mcp::migration::service) fn render_task_scheduler(
         .join(" ");
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.4\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><RestartOnFailure><Interval>PT1M</Interval><Count>255</Count></RestartOnFailure></Settings>\n  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>\n  <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>{}</Arguments></Exec></Actions>\n</Task>\n",
-        xml_escape(&spec.executable.to_string_lossy()),
+        xml_escape(super::BINARY),
         xml_escape(&arguments)
     )
 }

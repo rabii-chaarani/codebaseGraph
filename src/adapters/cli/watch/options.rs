@@ -1,4 +1,4 @@
-use crate::adapters::cli::{format::setup_help, materialization_input::MaterializeOptions};
+use crate::adapters::cli::materialization_input::MaterializeOptions;
 use std::path::PathBuf;
 
 #[derive(Debug)]
@@ -34,12 +34,10 @@ pub(in crate::adapters::cli) struct SetupOptions {
 }
 
 mod backend;
-mod flags;
+
 mod parse;
-mod registration;
-mod selection;
+
 mod settings;
 mod setup;
-mod setup_mcp;
-mod targets;
+
 mod values;

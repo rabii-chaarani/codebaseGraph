@@ -1,4 +1,8 @@
 use super::*;
+use crate::api::context::{
+    GraphInstallAgentHooksConfig, GraphInstallConfig, GraphInstallMaterializationConfig,
+    GraphInstallMcpConfig, GraphInstallRefreshConfig, INSTALL_CONFIG_SCHEMA_VERSION,
+};
 pub(in crate::api::lifecycle) fn setup_config_payload(
     paths: &GraphStatePaths,
     repo_root: &Path,

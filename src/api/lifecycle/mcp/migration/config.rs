@@ -1,4 +1,7 @@
+use super::super::descriptor::build_mcp_descriptor;
+use super::super::types::McpServerDescriptor;
 use super::*;
+use serde_json::json;
 pub(super) fn read(path: &Path) -> Result<String, String> {
     let metadata = fs::symlink_metadata(path).map_err(error)?;
     if !metadata.is_file() || path.parent().is_some_and(Path::is_symlink) {
@@ -37,3 +40,6 @@ pub(super) fn render(payload: &mut Value, d: &McpServerDescriptor) -> Result<Str
         .map(|s| s + "\n")
         .map_err(error)
 }
+
+mod source;
+pub(super) use source::load;
