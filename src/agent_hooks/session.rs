@@ -14,21 +14,16 @@ pub(super) fn retryable(error: &str) -> bool {
 }
 
 pub(super) fn open_session_with_budget(
-    endpoint: &str,
-    fingerprint: &str,
+    selector: RepoSelector,
     deadline: Instant,
-) -> Result<McpLoopbackSession, String> {
+) -> Result<CoordinatorCodebaseGraphApi, String> {
     let mut attempts = 0;
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err("agent hook graph lookup exceeded its deadline".to_string());
         }
-        match McpLoopbackSession::connect(
-            endpoint,
-            Some(fingerprint),
-            remaining.min(MAX_HOOK_TIMEOUT),
-        ) {
+        match CoordinatorCodebaseGraphApi::connect(selector.clone(), None) {
             Ok(session) => return Ok(session),
             Err(error) if attempts == 0 && retryable(&error) => attempts += 1,
             Err(error) => return Err(error),
@@ -37,7 +32,7 @@ pub(super) fn open_session_with_budget(
 }
 
 pub(super) fn call_session_with_budget(
-    session: &McpLoopbackSession,
+    session: &CoordinatorCodebaseGraphApi,
     repo_root: &Path,
     name: &str,
     arguments: Value,
@@ -47,11 +42,23 @@ pub(super) fn call_session_with_budget(
     if remaining.is_zero() {
         return Err("agent hook graph lookup exceeded its deadline".to_string());
     }
-    session.call_tool_with_deadline(
-        name,
+    let invocation = OperationInvocation {
+        repo: RepoSelector {
+            repo_root: Some(repo_root.to_path_buf()),
+            ..Default::default()
+        },
         arguments,
-        Some(repo_root),
-        remaining.min(MAX_HOOK_TIMEOUT),
-        deadline,
-    )
+        output_format: if name == "health" {
+            OutputFormat::Typed
+        } else {
+            OutputFormat::Block
+        },
+    };
+    let context = ExecutionContext {
+        deadline: Some(deadline.min(Instant::now() + MAX_HOOK_TIMEOUT)),
+    };
+    session
+        .execute_invocation_with_context(name, &invocation, context)
+        .map(|response| response.payload)
+        .map_err(|error| error.message)
 }
