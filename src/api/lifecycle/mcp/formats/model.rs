@@ -23,7 +23,7 @@ pub(in crate::api::lifecycle::mcp) struct RenamedNativeConfig {
     pub(in crate::api::lifecycle::mcp) registration: Option<ManagedStdioEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::api::lifecycle) struct ManagedStdioEntry {
     pub(in crate::api::lifecycle) command: String,
     pub(in crate::api::lifecycle) args: Vec<String>,

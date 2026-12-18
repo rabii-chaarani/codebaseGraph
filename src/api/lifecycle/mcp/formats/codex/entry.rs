@@ -16,10 +16,23 @@ pub(in crate::api::lifecycle) fn parse_toml_stdio_entry(
     if entries.next().is_some() {
         return Err("ambiguous MCP TOML block".into());
     }
-    Ok(entry)
+    Ok(ManagedStdioEntry {
+        command: entry
+            .command
+            .ok_or("existing MCP TOML block is missing command")?,
+        args: entry
+            .args
+            .ok_or("existing MCP TOML block is missing args")?,
+    })
 }
 
 #[derive(serde::Deserialize)]
 struct Registration {
-    mcp_servers: std::collections::BTreeMap<String, ManagedStdioEntry>,
+    mcp_servers: std::collections::BTreeMap<String, Entry>,
+}
+
+#[derive(serde::Deserialize)]
+struct Entry {
+    command: Option<String>,
+    args: Option<Vec<String>>,
 }

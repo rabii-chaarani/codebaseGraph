@@ -22,7 +22,7 @@ pub(super) fn install_single_mcp_client(
     let legacy_migration = plan_legacy_migration(&resolved, &descriptor)?;
 
     let options = options(request, client, normalized_scope, &resolved);
-    let mut payload = install_mcp_server(&descriptor, &options)?;
+    let mut payload = manual::register(&resolved, &descriptor, &options)?;
     migrate(&mut payload, legacy_migration, &descriptor, request)?;
     Ok(payload)
 }
@@ -63,3 +63,4 @@ fn options(
         legacy_server_names,
     }
 }
+mod manual;
