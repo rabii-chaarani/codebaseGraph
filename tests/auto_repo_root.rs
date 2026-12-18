@@ -301,6 +301,7 @@ fn migrate_managed_stdio_is_transactional_and_repeatable() {
     let url = "http://127.0.0.1:42789/mcp";
     config["mcp"]["http"] = json!({"url":url,"transport_version":"streamable-http-v1","service_id":format!("io.codebasegraph.mcp.{}",&fingerprint[..16])});
     config["repo_name"] = json!("test");
+    config["repo_root"] = json!("..");
     config["extra"] = json!(42);
     fs::write(&path, config.to_string()).unwrap();
     let client = root.join(".mcp.json");
@@ -311,7 +312,7 @@ fn migrate_managed_stdio_is_transactional_and_repeatable() {
         format!("[mcp_servers.codebase_graph]\nurl = \"{url}\"\nstartup_timeout_sec = 60\n"),
     )
     .unwrap();
-    let mut payload = json!({"mcpServers":{"codebase_graph_test":{"type":"http","url":url},"foreign":{"command":"keep"}}});
+    let mut payload = json!({"mcpServers":{"codebase_graph_test":{"type":"http","url":url},"codebase_graph":{"type":"http","url":"http://127.0.0.1:42420/mcp"},"foreign":{"command":"keep"}}});
     fs::write(&client, payload.to_string()).unwrap();
     let invoke = |args: &[&str]| {
         std::process::Command::new(bin())
@@ -338,6 +339,10 @@ fn migrate_managed_stdio_is_transactional_and_repeatable() {
     let result = invoke(&[]);
     assert_success(&result);
     let migrated: serde_json::Value = serde_json::from_slice(&fs::read(&client).unwrap()).unwrap();
+    assert_eq!(
+        migrated["mcpServers"]["codebase_graph"],
+        payload["mcpServers"]["codebase_graph"]
+    );
     assert_eq!(
         migrated["mcpServers"]["foreign"],
         payload["mcpServers"]["foreign"]

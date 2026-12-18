@@ -15,7 +15,7 @@ pub(super) fn check(root: &Path, config: &Value, http: &Value) -> Result<Legacy,
     let fingerprint = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
     let id = format!("io.codebasegraph.mcp.{}", &fingerprint[..16]);
     if config["schema_version"] != 3
-        || fs::canonicalize(declared).map_err(error)? != root
+        || fs::canonicalize(root.join(".codebaseGraph").join(declared)).map_err(error)? != root
         || http["service_id"] != id
         || http["transport_version"] != "streamable-http-v1"
     {
