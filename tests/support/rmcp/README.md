@@ -1,7 +1,11 @@
 ## Stdio compatibility check
 
-In an empty temporary repository, add and stage a Python file containing
-`def calculate_invoice_total(quantity, unit_price): return quantity * unit_price`.
-Run `codebase-graph install --mcp-client none --agent-hooks none --instructions-target skip --skip-mcp-config`.
-From this checkout, use `python3 tests/support/rmcp/contract.py codebase-graph /absolute/path/to/fixture`.
-The inventory comes from v4.2.4. Compare repeated runs on the same machine with the same graph.
+The tool inventory in `tools.json` was captured from v4.2.4.
+Run `cargo test --locked --lib mcp_stdio_serves_tools_and_tool_errors`
+to compare the SDK response to the full catalog, including input schemas.
+
+For an independent client check, install a temporary repository containing
+a Python function named `calculate_invoice_total`. Launch the server with
+`mcp start --repo-root PATH --refresh-policy off`, initialize, list tools,
+and exercise each tool. Verify that a write query returns a tool error
+and the session still answers a ping.

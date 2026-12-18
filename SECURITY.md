@@ -24,7 +24,7 @@ The production security boundary is local-first:
 
 - The stdio MCP transport is intended for local MCP clients.
 - Each local client launches one stdio process with the permissions of its user. Only register a trusted executable and repository. Treat client configuration and migration backups as sensitive.
-- MCP has no HTTP listener or bearer-token option. The authenticated loopback coordinator is private to local graph processes. Never publish its address or credentials.
+- Version 5 removes `--allow-remote`, the MCP HTTP listener and the bearer-token option. The authenticated loopback coordinator is private to local graph processes. Never publish its address or credentials.
 - `graph_query` is intended to remain read-only. Do not relax query restrictions without a parser-level read-only proof or an explicit safe-procedure allowlist.
 - The Knowledge Wiki preview server is localhost-only. Remote binding requires a separate security design and is not enabled by a command-line override.
 - Knowledge Wiki authoring is limited to typed bundle/page operations beneath configured OKF roots. It must reject traversal, absolute paths, escaping symlinks, stale revisions, and arbitrary repository-file targets.

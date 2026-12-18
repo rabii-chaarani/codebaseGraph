@@ -239,6 +239,11 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
     assert_eq!(responses[6]["result"], json!({}));
     assert_eq!(responses[0]["result"]["protocolVersion"], "2025-11-25");
     let tools = responses[1]["result"]["tools"].as_array().unwrap();
+    let mut catalog = tools.clone();
+    catalog.sort_by_key(|tool| tool["name"].as_str().unwrap().to_owned());
+    let expected: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../../tests/support/rmcp/tools.json")).unwrap();
+    assert_eq!(catalog, expected);
     assert!(tools.iter().any(|tool| tool["name"] == "graph_health"));
     assert!(tools.iter().any(|tool| tool["name"] == "graph_search"));
     assert!(tools.iter().any(|tool| tool["name"] == "graph_query"));
