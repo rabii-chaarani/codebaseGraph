@@ -1,8 +1,8 @@
 mod split;
-use super::super as receipt;
 use super::{Receipt, Snapshot};
 use crate::storage::locks::created_file_nonce;
 use crate::storage::maintenance::collection::candidate::terminal::output::context::Context;
+use crate::storage::maintenance::collection::candidate::terminal::output::receipt;
 use crate::storage::maintenance::collection::candidate::terminal::scope::workspace_scope_matches;
 use crate::storage::maintenance::collection::candidate::{io, CandidateError, CandidateReport};
 

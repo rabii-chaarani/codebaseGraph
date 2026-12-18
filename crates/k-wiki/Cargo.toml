@@ -2,7 +2,7 @@
 name = "k-wiki"
 version = "4.2.4"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.90"
 description = "OKF knowledge wiki, projection builder, and MCP service."
 license = "MIT"
 repository = "https://github.com/rabii-chaarani/codebaseGraph"
@@ -21,7 +21,7 @@ graph-context = []
 bundled-windows-extensions = ["codebase-graph/bundled-windows-extensions"]
 
 [dependencies]
-# The patched 4.1 backport preserves the workspace's Rust 1.82 MSRV.
+# The patched 4.1 backport preserves the workspace's Rust 1.90 MSRV.
 ammonia = "~4.1.9"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 codebase-graph = { version = "4.2.4", path = "../.." }
