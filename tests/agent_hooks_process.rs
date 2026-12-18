@@ -1,16 +1,13 @@
 //! Process-level coverage for repository-local agent loop hooks.
 //!
-//! These tests intentionally use a minimal setup config without a graph store.
-//! Installation/rendering is configuration-only, while the runner is expected
-//! to fail open when the managed loopback daemon is not available.
+//! Exercise advisory fallback and real graph lookup without an MCP server.
 
 use fs2::FileExt;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::fs::OpenOptions;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::{Arc, Barrier};
@@ -343,60 +340,6 @@ fn text(path: &Path) -> String {
     fs::read_to_string(path).expect("read hook config")
 }
 
-fn repository_fingerprint(path: &Path) -> String {
-    let canonical = path.canonicalize().unwrap();
-    let digest = Sha256::digest(canonical.to_string_lossy().as_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn read_http_json(stream: &mut TcpStream) -> Value {
-    let mut request = Vec::new();
-    let mut chunk = [0_u8; 4096];
-    let header_end = loop {
-        let read = stream.read(&mut chunk).expect("read hook MCP request");
-        assert!(read > 0, "hook MCP request ended before its headers");
-        request.extend_from_slice(&chunk[..read]);
-        if let Some(index) = request.windows(4).position(|part| part == b"\r\n\r\n") {
-            break index + 4;
-        }
-    };
-    let headers = String::from_utf8_lossy(&request[..header_end]);
-    let content_length = headers
-        .lines()
-        .find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case("content-length")
-                .then(|| value.trim().parse::<usize>().unwrap())
-        })
-        .unwrap_or(0);
-    while request.len() - header_end < content_length {
-        let read = stream.read(&mut chunk).expect("read hook MCP body");
-        assert!(read > 0, "hook MCP request ended before its body");
-        request.extend_from_slice(&chunk[..read]);
-    }
-    if content_length == 0 {
-        json!({})
-    } else {
-        serde_json::from_slice(&request[header_end..header_end + content_length]).unwrap()
-    }
-}
-
-fn write_http_json(stream: &mut TcpStream, value: &Value, session: bool) {
-    let body = serde_json::to_vec(value).unwrap();
-    let session_header = if session {
-        "Mcp-Session-Id: hook-test-session\r\n"
-    } else {
-        ""
-    };
-    write!(
-        stream,
-        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{session_header}Content-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    )
-    .unwrap();
-    stream.write_all(&body).unwrap();
-}
-
 #[test]
 fn install_all_clients_preserves_foreign_hooks_and_is_idempotent() {
     let repo = TempRepo::new("merge");
@@ -642,94 +585,15 @@ fn verify_requires_a_managed_handler_for_every_required_event() {
 }
 
 #[test]
-fn prompt_hook_uses_one_loopback_session_for_health_and_semantic_search() {
-    let repo = TempRepo::new("loopback-search");
-    let listener = match TcpListener::bind("127.0.0.1:0") {
-        Ok(listener) => listener,
-        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => return,
-        Err(error) => panic!("bind fake hook MCP daemon: {error}"),
-    };
-    let port = listener.local_addr().unwrap().port();
-    write_json(
-        &repo.config(),
-        &json!({
-            "schema_version": 3,
-            "repo_root": repo.path.clone(),
-            "repo_name": "agent-hooks-test",
-            "mcp": {
-                "server_name": "codebase_graph",
-                "http": {"url": format!("http://127.0.0.1:{port}/mcp")}
-            }
-        }),
-    );
-    let fingerprint = repository_fingerprint(&repo.path);
-    let repo_root = repo.path.canonicalize().unwrap();
-    let server = thread::spawn(move || {
-        for request_index in 0..4 {
-            let (mut stream, _) = listener.accept().expect("accept hook MCP request");
-            let request = read_http_json(&mut stream);
-            match request_index {
-                0 => write_http_json(
-                    &mut stream,
-                    &json!({
-                        "server": "codebase-graph",
-                        "repository_fingerprint": fingerprint,
-                    }),
-                    false,
-                ),
-                1 => {
-                    assert_eq!(request["method"], "initialize");
-                    write_http_json(
-                        &mut stream,
-                        &json!({"jsonrpc":"2.0","id":1,"result":{}}),
-                        true,
-                    );
-                }
-                2 => {
-                    assert_eq!(request["params"]["name"], "graph_health");
-                    write_http_json(
-                        &mut stream,
-                        &json!({
-                            "jsonrpc":"2.0",
-                            "id":2,
-                            "result": {
-                                "structuredContent": {
-                                    "repo_root": repo_root,
-                                    "graph_readable": true,
-                                    "freshness": "current"
-                                },
-                                "content": [{"type":"text","text":"health ok"}],
-                                "isError": false
-                            }
-                        }),
-                        false,
-                    );
-                }
-                3 => {
-                    assert_eq!(request["params"]["name"], "graph_search");
-                    assert_eq!(request["params"]["arguments"]["layer"], "semantic");
-                    assert_eq!(request["params"]["arguments"]["detail"], "slim");
-                    assert_eq!(request["params"]["arguments"]["context_limit"], 1);
-                    assert_eq!(request["params"]["arguments"]["limit"], 5);
-                    assert_eq!(request["params"]["arguments"]["output_format"], "block");
-                    write_http_json(
-                        &mut stream,
-                        &json!({
-                            "jsonrpc":"2.0",
-                            "id":2,
-                            "result": {
-                                "content": [{"type":"text","text":"semantic-hook-result"}],
-                                "isError": false
-                            }
-                        }),
-                        false,
-                    );
-                }
-                _ => unreachable!(),
-            }
-        }
-    });
-
+fn prompt_hook_uses_repository_graph_without_a_daemon() {
+    let repo = TempRepo::new("coordinator-search");
+    fs::write(
+        repo.path.join("search.py"),
+        "def semantic_hook_result():\n    return 1\n",
+    )
+    .unwrap();
+    let build = run(&repo, &["build", "--repo-root", ".", "--mode", "full"]);
+    assert!(build.status.success(), "{build:?}");
     let output = run_with_stdin(
         &repo,
         &[
@@ -742,18 +606,21 @@ fn prompt_hook_uses_one_loopback_session_for_health_and_semantic_search() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"hook_event_name":"UserPromptSubmit","session_id":"loopback","cwd":".","prompt":"find the graph client"}"#,
+        br#"{"hook_event_name":"UserPromptSubmit","session_id":"loopback","cwd":".","prompt":"semantic_hook_result"}"#,
     );
     let payload = json_stdout(&output);
     assert!(payload["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap()
-        .contains("semantic-hook-result"));
-    server.join().expect("fake hook MCP daemon");
+        .contains("semantic_hook_result"));
+    assert!(payload["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap()
+        .contains("readable=true"));
 }
 
 #[test]
-fn runner_fail_open_handles_malformed_oversized_and_missing_daemon_inputs() {
+fn runner_fail_open_handles_malformed_oversized_and_missing_graph_inputs() {
     let repo = TempRepo::new("runner");
     let config_path = repo.config();
     let config = config_path.to_str().unwrap();
@@ -815,7 +682,7 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_daemon_inputs() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"hook_event_name":"UserPromptSubmit","prompt":"find the graph client","session_id":"runner-test"}"#,
+        br#"{"hook_event_name":"UserPromptSubmit","prompt":"semantic_hook_result","session_id":"runner-test"}"#,
     );
     let missing_json = json_stdout(&missing_daemon);
     assert_eq!(missing_json["advisory"], true);
@@ -836,7 +703,7 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_daemon_inputs() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"sessionId":"copilot-native","cwd":".","prompt":"find the graph client"}"#,
+        br#"{"sessionId":"copilot-native","cwd":".","prompt":"semantic_hook_result"}"#,
     );
     let copilot_json = json_stdout(&copilot_native);
     assert_eq!(copilot_json["advisory"], true);

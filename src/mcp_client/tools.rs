@@ -10,6 +10,7 @@ impl McpLoopbackSession {
         self.call_tool_inner(tool_name, arguments, expected_repo_root, timeout, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn call_tool_with_deadline(
         &self,
         tool_name: &str,
