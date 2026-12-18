@@ -7,7 +7,6 @@ use crate::api::materialization::{execute_candidate_materialization, Materialize
 use std::path::PathBuf;
 
 mod config;
-mod daemon;
 mod files;
 mod hooks;
 mod instructions;

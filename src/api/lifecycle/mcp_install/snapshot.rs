@@ -15,7 +15,6 @@ impl InstallPlan {
             &request.client,
             &runtime.repo_root,
         )?;
-        self.write_http_config(request, runtime)?;
         let registrations = snapshot_mcp_registration_files_for_request(request, &self.descriptor)?;
         Ok(InstallRollback {
             config,

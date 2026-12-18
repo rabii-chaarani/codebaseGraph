@@ -1,4 +1,3 @@
-use crate::api::lifecycle::config::select_available_daemon_port;
 use crate::api::lifecycle::hooks::persist_agent_hooks_config;
 use crate::api::lifecycle::instructions::{instruction_block, upsert_instruction_text};
 use crate::api::lifecycle::is_retryable_refresh_failure;
@@ -239,23 +238,6 @@ fn http_registration_shapes_match_every_loopback_harness() {
         assert!(!rendered.text.contains("command"), "{adapter}");
         assert!(rendered.text.contains("http://127.0.0.1:43123/mcp"));
     }
-}
-
-#[test]
-fn daemon_port_selection_migrates_collisions_but_rejects_unavailable_overrides() {
-    let selected = select_available_daemon_port(43_123, None, |candidate| {
-        if candidate < 43_126 {
-            Err("occupied".to_string())
-        } else {
-            Ok(())
-        }
-    })
-    .unwrap();
-    assert_eq!(selected, 43_126);
-
-    let error = select_available_daemon_port(43_123, Some(43_123), |_| Err("occupied".to_string()))
-        .unwrap_err();
-    assert!(error.contains("requested MCP daemon port 43123 is unavailable"));
 }
 
 #[test]

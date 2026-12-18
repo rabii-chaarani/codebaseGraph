@@ -1,5 +1,4 @@
 use crate::api::contracts::RepositoryLifecycleRequest;
-use crate::api::lifecycle::daemon::stop_managed_daemon;
 use crate::api::lifecycle::files::{restore_file, snapshot_file};
 use crate::api::lifecycle::hooks::{
     preserve_agent_hooks_config, reconcile_agent_hooks_for_lifecycle, snapshot_agent_hook_files,

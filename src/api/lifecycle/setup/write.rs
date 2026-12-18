@@ -1,7 +1,7 @@
 use super::*;
 impl SetupPlan<'_> {
     pub(super) fn write(&self) -> Result<SetupChanges, String> {
-        let config_action = write_setup_config(&self.paths, self.source_root, self.daemon_port)?;
+        let config_action = write_setup_config(&self.paths, self.source_root)?;
         if self.options.agent_hooks == "none" {
             preserve_agent_hooks_config(&self.paths.config_path, self.before.config.as_deref())?;
         }
