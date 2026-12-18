@@ -23,7 +23,12 @@ pub(super) fn json_file_would_change(
 }
 
 pub(super) fn server_command() -> String {
-    env::var("CODEBASE_GRAPH_SERVER_COMMAND").unwrap_or_else(|_| "codebase-graph".to_string())
+    env::var("CODEBASE_GRAPH_SERVER_COMMAND").unwrap_or_else(|_| {
+        env::current_exe()
+            .expect("running executable must be available")
+            .to_string_lossy()
+            .into_owned()
+    })
 }
 
 pub(super) fn require_stdio(path: &Path) -> Result<(), String> {
