@@ -1,6 +1,7 @@
 use super::*;
 use sha2::{Digest, Sha256};
 pub(super) struct Legacy {
+    pub(super) state_dir: PathBuf,
     pub(super) id: String,
     pub(super) url: String,
 }
@@ -27,7 +28,20 @@ pub(super) fn check(root: &Path, config: &Value, http: &Value) -> Result<Legacy,
         return Err("Noncanonical legacy URL".into());
     }
     Ok(Legacy {
+        state_dir: state_dir(root, config)?,
         id,
         url: url.into(),
     })
+}
+
+fn state_dir(root: &Path, config: &Value) -> Result<PathBuf, String> {
+    let default = root.join(".codebaseGraph");
+    match config.get("state_dir") {
+        None | Some(Value::Null) => Ok(default),
+        Some(Value::String(path)) => crate::api::context::resolve_identity_path(
+            Path::new(path),
+            Some(&default.join("config.json")),
+        ),
+        _ => Err("Invalid state_dir".into()),
+    }
 }
