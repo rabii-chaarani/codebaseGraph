@@ -3,6 +3,7 @@ use crate::api::lifecycle::files::read_json_file;
 use crate::api::lifecycle::mcp::target::expand_path;
 use crate::api::lifecycle::mcp::types::McpServerDescriptor;
 use crate::api::lifecycle::state::{safe_name, GraphStatePaths};
+#[cfg(test)]
 use serde_json::json;
 use std::path::{Path, PathBuf};
 

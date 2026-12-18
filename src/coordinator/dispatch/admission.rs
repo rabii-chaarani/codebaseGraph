@@ -28,6 +28,7 @@ impl ExecutionDispatcher {
         self.ready.notify_all();
     }
 
+    #[cfg(test)]
     pub(in crate::coordinator) fn active(&self) -> bool {
         self.active_snapshot.load(Ordering::Acquire)
     }

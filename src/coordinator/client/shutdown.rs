@@ -1,5 +1,6 @@
 use super::*;
 impl CoordinatorClient {
+    #[cfg(test)]
     /// Returns the local executor state, or `None` when this process is a follower
     /// or cannot take a nonblocking route snapshot.
     pub(crate) fn active_operation(&self) -> Option<bool> {

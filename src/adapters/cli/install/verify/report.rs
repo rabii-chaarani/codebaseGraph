@@ -1,5 +1,4 @@
 use super::*;
-use crate::daemon_service::{repository_fingerprint, verify_daemon_endpoint};
 use serde_json::Value;
 pub(in crate::adapters::cli) fn verify_mcp_install(
     descriptor: &serde_json::Value,
@@ -12,11 +11,7 @@ pub(in crate::adapters::cli) fn verify_mcp_install(
         .and_then(serde_json::Value::as_str)
         .map(Path::new);
     let target = target_path(client, scope, repo_root, config_path);
-    let (name, transport) = if descriptor["transport"] == "streamable_http" {
-        ("http", http(descriptor, repo_root))
-    } else {
-        ("stdio", verify_stdio(descriptor))
-    };
+    let (name, transport) = ("stdio", verify_stdio(descriptor));
     let server_name = descriptor
         .get("name")
         .and_then(serde_json::Value::as_str)
@@ -33,17 +28,6 @@ pub(in crate::adapters::cli) fn verify_mcp_install(
 pub(super) fn combined(name: &str, transport: Value, visibility: Value) -> Value {
     json!({"ok":transport["ok"].as_bool().unwrap_or(false) && visibility["ok"].as_bool().unwrap_or(true),
 (name):transport,"client_visibility":visibility})
-}
-fn http(descriptor: &Value, repo_root: Option<&Path>) -> Value {
-    let endpoint = descriptor
-        .get("url")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default();
-    let fingerprint = repo_root.map(repository_fingerprint);
-    match verify_daemon_endpoint(endpoint, fingerprint.as_deref()) {
-        Ok(payload) => payload,
-        Err(error) => json!({"ok": false, "endpoint": endpoint, "error": error}),
-    }
 }
 fn target_path(
     client: &str,

@@ -1,5 +1,6 @@
 use super::*;
 use std::io::{BufRead, BufReader};
+use std::net::{TcpListener, TcpStream};
 
 fn wait_until(message: &str, mut predicate: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -35,7 +36,7 @@ fn alive(pid: u32) -> bool {
 }
 
 // These PIDs are captured from the current fixture's ready/start handshake,
-// never from legacy recovery metadata or a production daemon.
+// never from legacy recovery metadata or a production server.
 #[cfg(unix)]
 fn pause(pid: u32) {
     assert_eq!(
@@ -513,8 +514,8 @@ fn verified_abandoned_guardian_is_terminated_before_automatic_refresh() {
     )
     .unwrap();
     assert_generation(&root, &previous);
-    let (daemon, port) = start_http_server(&config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
+
     wait_until("verified abandoned worker survived recovery", || {
         !alive(worker)
     });
@@ -527,7 +528,7 @@ fn verified_abandoned_guardian_is_terminated_before_automatic_refresh() {
     )
     .unwrap();
     wait_for_current_symbol(&mut session, "following_symbol", "follow_up.py");
-    drop(daemon);
+    drop(server);
     remove_quiescent_repo(&root);
 }
 
@@ -535,8 +536,8 @@ fn owner_exit_at_start_boundary(environment: &str, marker_name: &str, has_state:
     let (root, config, previous) = configured_repo();
     let barrier = root.join("start-barrier");
     fs::create_dir(&barrier).unwrap();
-    let (daemon, _) =
-        start_http_server_with_env(&config, &root, &[], &[(environment, barrier.as_path())]);
+    let (server, _session) =
+        start_stdio_with_env(&config, &root, &[], &[(environment, barrier.as_path())]);
     let mut marker = Value::Null;
     wait_until(
         "build did not reach its deterministic startup boundary",
@@ -572,14 +573,14 @@ fn owner_exit_at_start_boundary(environment: &str, marker_name: &str, has_state:
         "live startup lease was deleted before owner exit"
     );
     assert_generation(&root, &previous);
-    drop(daemon);
+    drop(server);
     wait_until("gated worker escaped after owner termination", || {
         !alive(worker)
     });
-    let (daemon, port) = start_http_server(&config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
+
     wait_for_current_symbol(&mut session, "pending_symbol", "pending.py");
-    drop(daemon);
+    drop(server);
     remove_quiescent_repo(&root);
 }
 
@@ -692,8 +693,8 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
     assert!(candidate_parent.is_dir());
     assert!(request_path.is_file());
 
-    let (daemon, port) = start_http_server(&config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
+
     let mut blocked = Value::Null;
     wait_until("automatic refresh did not retain its blocked work", || {
         blocked = session.health();
@@ -714,7 +715,7 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
         || !alive(phase_pid),
     );
     wait_for_current_symbol(&mut session, "pending_symbol", "pending.py");
-    drop(daemon);
+    drop(server);
     remove_quiescent_repo(&root);
 }
 
@@ -723,7 +724,7 @@ struct Fixture {
     config: PathBuf,
     barrier: PathBuf,
     previous_generation: Value,
-    daemon: Option<ChildGuard>,
+    server: Option<ChildGuard>,
     session: McpSession,
     descriptor: Value,
     phase_pid: u32,
@@ -761,8 +762,8 @@ impl Fixture {
         if timing {
             environment.push(("CODEBASE_GRAPH_PHASE_TIMING_DIR", timing_dir.as_path()));
         }
-        let (daemon, port) = start_http_server_with_env(&config, &root, &[], &environment);
-        let session = McpSession::start(port);
+        let (server, session) = start_stdio_with_env(&config, &root, &[], &environment);
+
         // Start the faulted build only after client setup is complete, so its
         // bounded native barrier cannot expire while MCP is initializing.
         fs::write(
@@ -804,7 +805,7 @@ impl Fixture {
             config,
             barrier,
             previous_generation,
-            daemon: Some(daemon),
+            server: Some(server),
             session,
             descriptor,
             phase_pid,
@@ -856,11 +857,11 @@ impl Drop for Fixture {
         for pid in self.paused.drain(..) {
             resume(pid);
         }
-        if let Some(mut daemon) = self.daemon.take() {
+        if let Some(mut server) = self.server.take() {
             if thread::panicking() {
-                let _ = daemon.0.kill();
-                let _ = daemon.0.wait();
-                if let Some(stderr) = daemon.0.stderr.take() {
+                let _ = server.0.kill();
+                let _ = server.0.wait();
+                if let Some(stderr) = server.0.stderr.take() {
                     let mut diagnostics = String::new();
                     let _ = stderr.take(64 * 1024).read_to_string(&mut diagnostics);
                     eprintln!("failed lifecycle fixture HTTP stderr:\n{diagnostics}");
@@ -1001,14 +1002,14 @@ fn owner_exit_cleans_paused_worker_and_loader_before_recovery() {
     fixture.pause(fixture.phase_pid);
     fixture.pause(fixture.worker());
     let worker = fixture.worker();
-    fixture.daemon.take();
+    fixture.server.take();
     wait_until("owner exit did not clean its stopped build tree", || {
         !alive(worker) && !alive(fixture.phase_pid)
     });
     fixture.paused.clear();
     fixture.unchanged();
     fixture.release();
-    let (daemon, port) = start_http_server_with_env(
+    let (server, session) = start_stdio_with_env(
         &fixture.config,
         &fixture.root,
         &[],
@@ -1017,8 +1018,8 @@ fn owner_exit_cleans_paused_worker_and_loader_before_recovery() {
             fixture.barrier.as_path(),
         )],
     );
-    fixture.daemon = Some(daemon);
-    fixture.session = McpSession::start(port);
+    fixture.server = Some(server);
+    fixture.session = session;
     fixture.verify_recovery();
 }
 
@@ -1028,8 +1029,8 @@ fn unavailable_guardian_preserves_paused_tree_evidence_until_emptiness_is_proven
     fixture.pause(fixture.phase_pid);
     fixture.pause(fixture.worker());
     fixture.pause(fixture.guardian());
-    fixture.daemon.take();
-    let (daemon, port) = start_http_server_with_env(
+    fixture.server.take();
+    let (server, session) = start_stdio_with_env(
         &fixture.config,
         &fixture.root,
         &[],
@@ -1038,8 +1039,8 @@ fn unavailable_guardian_preserves_paused_tree_evidence_until_emptiness_is_proven
             fixture.barrier.as_path(),
         )],
     );
-    fixture.daemon = Some(daemon);
-    fixture.session = McpSession::start(port);
+    fixture.server = Some(server);
+    fixture.session = session;
     let mut blocked = Value::Null;
     wait_until("lost guardian did not expose unknown containment", || {
         blocked = fixture.session.health();

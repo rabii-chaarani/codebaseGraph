@@ -8,11 +8,15 @@ use tokio::{
 
 pub(crate) fn serve_mcp_stdio(options: McpServeOptions) -> Result<(), String> {
     let server = GraphServer::start(options)?;
+    let api = server.options.api.clone();
     let runtime = Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| error.to_string())?;
     let result = runtime.block_on(async { server.run(rmcp::transport::stdio_pipes()).await });
+    if let Some(api) = api {
+        api.drain_owned_operation();
+    }
     runtime.shutdown_timeout(std::time::Duration::from_secs(2));
     result
 }
