@@ -660,7 +660,7 @@ fn mcp_install_preserves_explicit_stdio_compatibility() {
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
     assert_eq!(
         config["mcpServers"][server_name]["command"],
-        "codebase-graph"
+        std::env::current_exe().unwrap().to_str().unwrap()
     );
     assert_eq!(config["mcpServers"][server_name]["args"][0], "mcp");
     assert!(config["mcpServers"][server_name].get("url").is_none());

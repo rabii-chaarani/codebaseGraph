@@ -23,7 +23,12 @@ pub(super) fn json_file_would_change(
 }
 
 pub(super) fn server_command() -> String {
-    env::var("CODEBASE_GRAPH_SERVER_COMMAND").unwrap_or_else(|_| "codebase-graph".to_string())
+    env::var("CODEBASE_GRAPH_SERVER_COMMAND").unwrap_or_else(|_| {
+        env::current_exe()
+            .expect("running executable must be available")
+            .to_string_lossy()
+            .into_owned()
+    })
 }
 
 pub(super) fn require_stdio(path: &Path) -> Result<(), String> {
@@ -32,7 +37,7 @@ pub(super) fn require_stdio(path: &Path) -> Result<(), String> {
             .pointer("/mcp/http")
             .is_some_and(|v| !v.is_null())
     {
-        return Err("Legacy MCP daemon configuration found. Run codebase-graph mcp migrate --dry-run before changing this installation.".into());
+        return Err("Legacy MCP daemon configuration found. Use the matching v4 binary to run codebase-graph uninstall --dry-run and then uninstall to unregister its service and remove graph state before a clean install. To preserve the existing graph, keep using v4 until the migration step is available.".into());
     }
     Ok(())
 }

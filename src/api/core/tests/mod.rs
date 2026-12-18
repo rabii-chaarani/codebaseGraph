@@ -303,7 +303,7 @@ fn mcp_install_operation_preserves_unrelated_client_configuration() {
     assert_eq!(payload["mcpServers"]["unrelated"]["command"], "keep");
     assert_eq!(
         payload["mcpServers"]["codebase_graph_test"]["command"],
-        "codebase-graph"
+        std::env::current_exe().unwrap().to_str().unwrap()
     );
     let _ = fs::remove_dir_all(root);
 }
