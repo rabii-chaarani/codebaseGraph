@@ -1,9 +1,9 @@
 mod capture;
 mod register;
-use crate::api::contracts::{McpInstallRequest, McpTransport};
+use crate::api::contracts::McpInstallRequest;
 use crate::api::lifecycle::files::{read_json_file, snapshot_file};
 use crate::api::lifecycle::mcp::descriptor::build_mcp_descriptor;
-use crate::api::lifecycle::mcp::install::install_mcp_endpoint;
+use crate::api::lifecycle::mcp::install::install_mcp_server;
 use crate::api::lifecycle::mcp::registry::remove_mcp_server;
 use crate::api::lifecycle::mcp::target::{resolve_mcp_target, supported_mcp_clients};
 use crate::api::lifecycle::mcp::types::{

@@ -47,7 +47,6 @@ pub struct OperationInvocation {
 mod operation;
 mod output;
 mod selector;
-mod transport;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OutputFormat {
     #[default]
@@ -145,10 +144,6 @@ pub struct RepositoryLifecycleRequest {
     pub mcp_config_path: Option<PathBuf>,
     pub instructions_target: Option<String>,
     pub skip_mcp_config: bool,
-    #[serde(default)]
-    pub mcp_transport: McpTransport,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mcp_daemon_port: Option<u16>,
     pub mode: String,
     pub include_fts: bool,
 }
@@ -164,24 +159,11 @@ pub struct McpInstallRequest {
     #[serde(default = "default_agent_hooks_selection")]
     pub agent_hooks: String,
     pub dry_run: bool,
-    #[serde(default)]
-    pub transport: McpTransport,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub daemon_port: Option<u16>,
     pub output_format: OutputFormat,
 }
 
 fn default_agent_hooks_selection() -> String {
     "auto".to_string()
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum McpTransport {
-    #[default]
-    Auto,
-    Stdio,
-    HttpDaemon,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

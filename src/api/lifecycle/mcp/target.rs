@@ -7,24 +7,8 @@ use std::path::{Component, Path, PathBuf};
 
 pub fn mcp_harness_capabilities(client: &str, scope: &str) -> McpHarnessCapabilities {
     let adapter = adapter_id(client, scope);
-    if manual_metadata_client(adapter) {
-        McpHarnessCapabilities {
-            stdio: false,
-            loopback_streamable_http: false,
-            manual_remote_https: true,
-        }
-    } else if adapter == "claude-desktop" {
-        McpHarnessCapabilities {
-            stdio: true,
-            loopback_streamable_http: false,
-            manual_remote_https: false,
-        }
-    } else {
-        McpHarnessCapabilities {
-            stdio: true,
-            loopback_streamable_http: true,
-            manual_remote_https: false,
-        }
+    McpHarnessCapabilities {
+        stdio: !manual_metadata_client(adapter),
     }
 }
 

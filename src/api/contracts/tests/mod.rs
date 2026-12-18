@@ -43,8 +43,6 @@ fn lifecycle(action: &str) -> RepositoryLifecycleRequest {
         mcp_config_path: Some(PathBuf::from("/tmp/mcp.json")),
         instructions_target: None,
         skip_mcp_config: true,
-        mcp_transport: McpTransport::Auto,
-        mcp_daemon_port: None,
         mode: "full".to_string(),
         include_fts: true,
     }
@@ -136,8 +134,6 @@ fn public_operation_contracts_round_trip_without_transport_types() {
             client_config_path: Some(PathBuf::from("/tmp/mcp.json")),
             agent_hooks: "none".to_string(),
             dry_run: true,
-            transport: McpTransport::Auto,
-            daemon_port: None,
             output_format: OutputFormat::Typed,
         }),
         OperationRequest::Refresh(RefreshRequest {

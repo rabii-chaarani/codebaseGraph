@@ -13,7 +13,9 @@ pub(super) fn install_mcp_client_configuration(
     )?;
     let native_command = native_client_command(client, descriptor, &target.scope);
     if target.locality == McpTargetLocality::Manual {
-        return Ok(report::manual(client, &target, descriptor, options));
+        return Err(format!(
+            "{client} requires a remote server and does not support local stdio"
+        ));
     }
     let command = native_command.as_deref();
     let (process, error) = discovery::prepare(client, &target, descriptor, options, command)?;

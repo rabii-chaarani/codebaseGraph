@@ -6,18 +6,15 @@ use crate::api::lifecycle::mcp::formats::codex::{codex_toml_block, parse_toml_st
 use crate::api::lifecycle::mcp::formats::hermes::{hermes_yaml_block_from_entries, yaml_scalar};
 use crate::api::lifecycle::mcp::formats::hermes_syntax::parse_hermes_managed_entries;
 use crate::api::lifecycle::mcp::formats::model::{descriptor_signature, ManagedStdioEntry};
-use crate::api::lifecycle::mcp::formats::render_client_http_config;
-use crate::api::lifecycle::mcp::install::{
-    install_mcp_endpoint, install_mcp_server, native_client_command,
-};
+use crate::api::lifecycle::mcp::install::{install_mcp_server, native_client_command};
 use crate::api::lifecycle::mcp::registry::{
     inspect_mcp_server, remove_mcp_server, rename_mcp_server,
 };
 use crate::api::lifecycle::mcp::target::resolve_mcp_target;
 use crate::api::lifecycle::mcp::types::{
     McpClientInstallOptions, McpClientRemovalOptions, McpClientRenameOptions,
-    McpEndpointDescriptor, McpExistingEntryPolicy, McpInstallMode, McpServerDescriptor,
-    McpTargetLocality, ResolvedMcpTarget,
+    McpExistingEntryPolicy, McpInstallMode, McpServerDescriptor, McpTargetLocality,
+    ResolvedMcpTarget,
 };
 use crate::api::lifecycle::reinstall::{reinstall_state, run_reinstall_activation_boundary};
 #[cfg(unix)]
@@ -137,7 +134,6 @@ fn test_descriptor(repo_root: &Path, name: &str) -> McpServerDescriptor {
         timeout: 60,
         setup_config_path: Some(repo_root.join(".codebaseGraph/config.json")),
         tool_policy: Some("graph_query_read_only".to_string()),
-        manual_http_metadata: None,
     }
 }
 
@@ -191,172 +187,6 @@ fn install_options(
     }
 }
 
-fn http_endpoint() -> McpEndpointDescriptor {
-    McpEndpointDescriptor::StreamableHttp {
-        url: "http://127.0.0.1:43123/mcp".to_string(),
-        headers: BTreeMap::new(),
-    }
-}
-
-#[test]
-fn http_registration_shapes_match_every_loopback_harness() {
-    let repo = TestDir::new("http-registration-shapes");
-    let descriptor = test_descriptor(repo.path(), "codebase_graph_repo");
-    let endpoint = http_endpoint();
-    let cases = [
-        (
-            "codex",
-            json!({"url": "http://127.0.0.1:43123/mcp", "http_headers": {}, "startup_timeout_sec": 60}),
-        ),
-        (
-            "claude",
-            json!({"type": "http", "url": "http://127.0.0.1:43123/mcp"}),
-        ),
-        (
-            "claude-project",
-            json!({"type": "http", "url": "http://127.0.0.1:43123/mcp"}),
-        ),
-        (
-            "github-copilot",
-            json!({"type": "http", "url": "http://127.0.0.1:43123/mcp"}),
-        ),
-        ("lmstudio", json!({"url": "http://127.0.0.1:43123/mcp"})),
-        ("hermes", json!({"url": "http://127.0.0.1:43123/mcp"})),
-        (
-            "openclaw",
-            json!({"transport": "streamable-http", "url": "http://127.0.0.1:43123/mcp"}),
-        ),
-        (
-            "generic",
-            json!({"type": "http", "url": "http://127.0.0.1:43123/mcp"}),
-        ),
-    ];
-    for (adapter, expected) in cases {
-        let rendered =
-            render_client_http_config(adapter, None, &descriptor, &endpoint, &[]).unwrap();
-        assert_eq!(rendered.entry, expected, "{adapter}");
-        assert!(!rendered.text.contains("command"), "{adapter}");
-        assert!(rendered.text.contains("http://127.0.0.1:43123/mcp"));
-    }
-}
-
-#[test]
-fn http_registration_migrates_only_the_recognized_stdio_entry() {
-    let repo = TestDir::new("http-registration-migration");
-    let descriptor = test_descriptor(repo.path(), "codebase_graph_repo");
-    let endpoint = http_endpoint();
-    let existing = serde_json::to_string_pretty(&json!({
-        "mcpServers": {
-            "codebase_graph_repo": descriptor.stdio_entry(false, false),
-            "unrelated": {"command": "keep", "args": []}
-        }
-    }))
-    .unwrap();
-    let migrated =
-        render_client_http_config("generic", Some(&existing), &descriptor, &endpoint, &[]).unwrap();
-    assert_eq!(migrated.action, "updated");
-    assert!(migrated.text.contains("\"unrelated\""));
-    assert!(migrated.entry.get("command").is_none());
-
-    let custom = existing.replace("codebase-graph", "custom-server");
-    let error = render_client_http_config("generic", Some(&custom), &descriptor, &endpoint, &[])
-        .unwrap_err();
-    assert!(error.contains("not the recognized managed stdio entry"));
-}
-
-#[test]
-fn cloud_targets_require_public_https_without_exposing_loopback() {
-    let repo = TestDir::new("http-manual-cloud");
-    let descriptor = test_descriptor(repo.path(), "codebase_graph_repo");
-    for client in ["copilot-studio", "microsoft-copilot"] {
-        let result = install_mcp_endpoint(
-            &descriptor,
-            &http_endpoint(),
-            &McpClientInstallOptions {
-                client: client.to_string(),
-                scope: "user".to_string(),
-                client_config_path: None,
-                dry_run: false,
-                install_method: McpInstallMode::FileAdapter,
-                existing_entry_policy: McpExistingEntryPolicy::Replace,
-                legacy_server_names: Vec::new(),
-            },
-        )
-        .unwrap();
-        assert_eq!(result["action"], "manual_remote_required");
-        assert_eq!(result["payload"]["public_https_required"], true);
-        assert!(!result["payload"].to_string().contains("127.0.0.1"));
-    }
-}
-
-#[test]
-fn claude_desktop_path_is_rejected_for_loopback_http() {
-    let repo = TestDir::new("claude-desktop-http");
-    let descriptor = test_descriptor(repo.path(), "codebase_graph_repo");
-    let error = install_mcp_endpoint(
-        &descriptor,
-        &http_endpoint(),
-        &install_options("claude", "user", repo.join("claude_desktop_config.json")),
-    )
-    .unwrap_err();
-    assert!(error.contains("Claude Desktop"));
-}
-
-#[test]
-fn http_registration_can_be_inspected_renamed_and_removed() {
-    let repo = TestDir::new("http-registration-lifecycle");
-    let descriptor = test_descriptor(repo.path(), "codebase_graph_repo");
-    let config_path = repo.join("mcp.json");
-    install_mcp_endpoint(
-        &descriptor,
-        &http_endpoint(),
-        &install_options("generic", "project", config_path.clone()),
-    )
-    .unwrap();
-    let target = ResolvedMcpTarget {
-        client: "generic".to_string(),
-        scope: "project".to_string(),
-        locality: McpTargetLocality::RepositoryLocal,
-        path: Some(config_path.clone()),
-    };
-    let inspected = inspect_mcp_server(&descriptor.name, &target)
-        .unwrap()
-        .unwrap();
-    assert_eq!(inspected.transport, "streamable_http");
-    assert_eq!(inspected.url.as_deref(), Some("http://127.0.0.1:43123/mcp"));
-    assert!(inspected.command.is_empty());
-
-    let renamed = rename_mcp_server(
-        &descriptor.name,
-        "codebase_graph_renamed",
-        &McpClientRenameOptions {
-            target: target.clone(),
-            dry_run: false,
-        },
-    )
-    .unwrap();
-    assert_eq!(renamed["action"], "renamed");
-    assert!(inspect_mcp_server(&descriptor.name, &target)
-        .unwrap()
-        .is_none());
-    assert!(inspect_mcp_server("codebase_graph_renamed", &target)
-        .unwrap()
-        .is_some());
-
-    let removed = remove_mcp_server(
-        "codebase_graph_renamed",
-        &McpClientRemovalOptions {
-            target: target.clone(),
-            dry_run: false,
-        },
-    )
-    .unwrap();
-    assert_eq!(removed["action"], "removed");
-    assert!(inspect_mcp_server("codebase_graph_renamed", &target)
-        .unwrap()
-        .is_none());
-}
-
 fn hermes_block(name: &str, command: &str, args: &[&str]) -> String {
     let mut lines = vec![
         "# codebaseGraph MCP servers start".to_string(),
@@ -387,7 +217,6 @@ fn codex_toml_block_round_trips_windows_style_arguments() {
         timeout: 60,
         setup_config_path: Some(PathBuf::from(r"C:\workspace\.codebaseGraph\config.json")),
         tool_policy: Some("graph_query_read_only".to_string()),
-        manual_http_metadata: None,
     };
 
     let block = codex_toml_block(&descriptor);
@@ -425,7 +254,6 @@ fn native_client_commands_preserve_every_server_argument() {
         timeout: 60,
         setup_config_path: None,
         tool_policy: None,
-        manual_http_metadata: None,
     };
 
     assert_eq!(

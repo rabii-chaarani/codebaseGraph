@@ -41,8 +41,6 @@ impl Case {
                 client,
                 "--scope",
                 "user",
-                "--mcp-transport",
-                "stdio",
                 "--agent-hooks",
                 "none",
                 "--name",

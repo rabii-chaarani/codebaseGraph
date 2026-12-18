@@ -167,10 +167,7 @@ fn install_configures_selected_agent_hook_and_persists_advisory_ownership() {
 
 #[test]
 fn install_agent_hooks_needs_no_daemon_when_mcp_registration_is_skipped_or_stdio() {
-    for (label, extra) in [
-        ("skip", vec!["--skip-mcp-config"]),
-        ("stdio", vec!["--mcp-transport", "stdio"]),
-    ] {
+    for (label, extra) in [("skip", vec!["--skip-mcp-config"]), ("stdio", vec![])] {
         let root = unique_temp_dir(&format!("codebase-graph-rust-agent-hook-daemon-{label}"));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
@@ -613,7 +610,7 @@ fn mcp_install_writes_generic_client_config() {
 }
 
 #[test]
-fn mcp_install_preserves_explicit_stdio_compatibility() {
+fn mcp_install_writes_stdio_by_default() {
     let root = unique_temp_dir("codebase-graph-rust-mcp-stdio");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
@@ -643,8 +640,6 @@ fn mcp_install_preserves_explicit_stdio_compatibility() {
             "install",
             "--client",
             "generic",
-            "--mcp-transport",
-            "stdio",
             "--config-path",
             setup_config.to_str().unwrap(),
             "--client-config-path",
@@ -698,8 +693,6 @@ fn mcp_install_agent_hooks_requires_no_daemon_for_stdio_registration() {
             "install",
             "--client",
             "generic",
-            "--mcp-transport",
-            "stdio",
             "--agent-hooks",
             "codex",
             "--config-path",
@@ -723,46 +716,25 @@ fn mcp_install_agent_hooks_requires_no_daemon_for_stdio_registration() {
 }
 
 #[test]
-fn mcp_install_reports_copilot_studio_metadata() {
+fn mcp_install_rejects_http_only_clients() {
     let root = unique_temp_dir("codebase-graph-rust-copilot-install");
     fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
-    let config_path = root.join(".codebaseGraph").join("config.json");
-    let mut output = Vec::new();
-    run(
-        [
-            "mcp",
-            "install",
-            "--client",
-            "copilot-studio",
-            "--config-path",
-            config_path.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert_eq!(value["action"], "manual_remote_required");
-    assert_eq!(value["method"], "manual_metadata");
-    assert_eq!(value["payload"]["public_https_required"], true);
-    assert_eq!(value["payload"]["loopback_registered"], false);
-    assert!(!value.to_string().contains("127.0.0.1"));
+    for client in ["copilot-studio", "microsoft-copilot"] {
+        let error = run(
+            [
+                "mcp",
+                "install",
+                "--repo-root",
+                root.to_str().unwrap(),
+                "--client",
+                client,
+                "--dry-run",
+            ],
+            &mut Vec::new(),
+        )
+        .unwrap_err();
+        assert!(error.contains("stdio"), "{error}");
+    }
     let _ = fs::remove_dir_all(root);
 }
 
@@ -1006,8 +978,6 @@ fn install_restores_existing_files_when_mcp_registration_cannot_write() {
             "generic",
             "--mcp-config-path",
             client_config.to_str().unwrap(),
-            "--mcp-transport",
-            "stdio",
             "--agent-hooks",
             "none",
             "--instructions-target",

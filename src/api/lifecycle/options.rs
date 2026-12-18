@@ -11,8 +11,6 @@ impl LifecycleOptions {
             agent_hooks: request.agent_hooks.clone(),
             mcp_config_path: request.mcp_config_path.clone(),
             skip_mcp_config: request.skip_mcp_config,
-            mcp_transport: request.mcp_transport,
-            mcp_daemon_port: request.mcp_daemon_port,
             dry_run: request.dry_run,
             instructions_target: request
                 .instructions_target

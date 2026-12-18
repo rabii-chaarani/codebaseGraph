@@ -33,7 +33,6 @@ pub(in crate::api::lifecycle) fn build_mcp_descriptor(
         repo_root,
         timeout: 60,
         tool_policy: Some("graph_query_read_only".to_string()),
-        manual_http_metadata: None,
     })
 }
 mod command;

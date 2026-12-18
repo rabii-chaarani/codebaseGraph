@@ -41,8 +41,6 @@ fn request(options: &McpInstallOptions) -> OperationRequest {
         client_config_path: options.client_config_path.clone(),
         agent_hooks: options.agent_hooks.clone(),
         dry_run: options.dry_run,
-        transport: options.transport,
-        daemon_port: options.daemon_port,
         output_format: OutputFormat::Typed,
     })
 }
