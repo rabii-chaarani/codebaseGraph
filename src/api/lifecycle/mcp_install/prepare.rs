@@ -4,6 +4,9 @@ impl InstallPlan {
         request: &McpInstallRequest,
         runtime: &RepoRuntime,
     ) -> Result<Self, String> {
+        if let Some(path) = runtime.config_path.as_deref() {
+            super::super::config::require_stdio(path)?;
+        }
         let descriptor = descriptor_for(request, runtime)?;
         let options = policy::options(request);
         let preflight = preflight(&descriptor, options.clone())?;

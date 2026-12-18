@@ -542,7 +542,7 @@ fn reinstall_rejects_custom_mcp_entry_without_changing_it() {
         &mut output,
     )
     .unwrap_err();
-    assert!(error.contains("not the recognized managed stdio entry"));
+    assert!(error.contains("different command or args"));
     let client_payload: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
     assert_eq!(
