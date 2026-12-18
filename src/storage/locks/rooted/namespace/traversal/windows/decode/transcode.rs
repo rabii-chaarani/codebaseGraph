@@ -7,7 +7,8 @@ pub(super) fn decode_utf16<'a>(input: &[u8], output: &'a mut [u8]) -> io::Result
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|unit| u16::from_le_bytes(unit.try_into().unwrap())),
+            .copied()
+            .map(u16::from_le_bytes),
     ) {
         let scalar = scalar.map_err(|_| std::io::ErrorKind::InvalidData)?;
         let mut encoded = [0u8; 4];

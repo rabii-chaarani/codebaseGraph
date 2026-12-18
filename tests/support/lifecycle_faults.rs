@@ -1,3 +1,12 @@
+fn random_hex() -> String {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).unwrap();
+    bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()
+}
+
 use super::*;
 use std::io::{BufRead, BufReader};
 use std::net::{TcpListener, TcpStream};
@@ -449,14 +458,6 @@ fn verified_abandoned_guardian_is_terminated_before_automatic_refresh() {
     let lifecycle = workspace.join(".lifecycle-owned");
     fs::create_dir_all(&lifecycle).unwrap();
     fs::write(lifecycle.join("lease"), b"").unwrap();
-    let random_hex = || {
-        let mut bytes = [0_u8; 32];
-        getrandom::fill(&mut bytes).unwrap();
-        bytes
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    };
     let descriptor = json!({
         "version":2,"build_id":random_hex(),"lifecycle_dir":lifecycle,
         "endpoint":"","nonce":random_hex(),"worker_pid":0,"guardian_pid":0,
@@ -954,7 +955,7 @@ fn authenticated_cancellation_cleans_loader_and_retries_pending_edit() {
     let mut fixture = Fixture::new(false);
     fixture.pause(fixture.phase_pid);
     verify_bounded_control_channel(&fixture.descriptor);
-    let rejected = control(&fixture.descriptor, "CANCEL test", "incorrect-capability");
+    let rejected = control(&fixture.descriptor, "CANCEL test", &random_hex());
     assert_eq!(rejected.trim(), "ERR");
     assert!(alive(fixture.phase_pid));
     let reply = control(

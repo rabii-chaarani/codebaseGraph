@@ -266,7 +266,9 @@ fn dc_origin_missing_payload_refuses_unstamped_or_spoofed_receipt_birth() {
         if forged_marker {
             // A marker exists, but the actual creator nonce does not match
             // the operation copied into this otherwise rebound chain.
-            crate::storage::locks::set_created_file_nonce(&receipt, &[91; 32]).unwrap();
+            let mut forged = [0u8; 32];
+            getrandom::fill(&mut forged).unwrap();
+            crate::storage::locks::set_created_file_nonce(&receipt, &forged).unwrap();
         }
         let neighbor = dir.join("foreign-neighbor");
         fs::write(&neighbor, b"keep").unwrap();
