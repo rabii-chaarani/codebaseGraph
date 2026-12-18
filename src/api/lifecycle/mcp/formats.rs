@@ -75,3 +75,6 @@ fn legacy_cleanup_skips_active_name() {
         legacy::apply_legacy_cleanup("github-copilot", data, "a", &["a".to_string()]).unwrap();
     assert_eq!(report["text"], data);
 }
+
+mod migrate;
+pub(super) use migrate::migrate;
