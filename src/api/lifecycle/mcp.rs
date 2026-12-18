@@ -6,4 +6,5 @@ pub(in crate::api::lifecycle) mod registry;
 pub(in crate::api::lifecycle) mod target;
 pub(in crate::api::lifecycle) mod types;
 
+pub(crate) mod migration;
 mod selection;

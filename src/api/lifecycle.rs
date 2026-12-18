@@ -61,3 +61,4 @@ fn retry_requires_structured_source_change() {
     ));
     assert!(!retry::is_retryable_refresh_failure("not source_changed"));
 }
+pub(crate) use mcp::migration::Migration;
