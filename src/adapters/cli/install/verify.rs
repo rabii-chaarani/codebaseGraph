@@ -3,7 +3,6 @@ use crate::api::CodebaseGraphApi;
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Write,
     path::Path,
     process::Command,
 };
@@ -78,7 +77,8 @@ fn failed_transport_cannot_be_hidden_by_client_visibility() {
 #[test]
 fn probe_requests_preserve_search_target_and_order() {
     let requests = stdio::parse_stdio_json_lines(stdio::payload("example").as_bytes());
-    assert_eq!(requests.len(), 5);
-    assert_eq!(requests[3]["params"]["arguments"]["query"], "example");
-    assert_eq!(requests[4]["id"], 5);
+    assert_eq!(requests.len(), 6);
+    assert_eq!(requests[1]["method"], "notifications/initialized");
+    assert_eq!(requests[4]["params"]["arguments"]["query"], "example");
+    assert_eq!(requests[5]["id"], 5);
 }
