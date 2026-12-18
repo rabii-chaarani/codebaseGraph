@@ -123,79 +123,6 @@ fn mcp_test_graph_busy(request: &serde_json::Value, response: &serde_json::Value
         && response["result"]["structuredContent"]["error"]["retryable"] == true
 }
 
-fn mcp_test_stdio_requests(
-    options: &McpServeOptions,
-    requests: &[serde_json::Value],
-) -> Vec<serde_json::Value> {
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::{Shutdown, TcpListener, TcpStream};
-
-    struct Client {
-        input: BufReader<TcpStream>,
-        output: TcpStream,
-    }
-    impl Drop for Client {
-        fn drop(&mut self) {
-            let _ = self.output.shutdown(Shutdown::Both);
-        }
-    }
-
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let (mut server, _) = listener.accept().unwrap();
-    std::thread::scope(|scope| {
-        let worker = scope.spawn(move || {
-            let input = BufReader::new(server.try_clone().unwrap());
-            serve_mcp_stdio(options, input, &mut server)
-        });
-        // Declared after the worker so panic closes both directions before scope joins it.
-        let mut client = Client {
-            input: BufReader::new(stream.try_clone().unwrap()),
-            output: stream,
-        };
-        let deadline = Instant::now() + Duration::from_secs(15);
-        let mut last_busy = serde_json::Value::Null;
-        let mut responses = Vec::new();
-        for request in requests {
-            loop {
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                assert!(
-                    !remaining.is_zero(),
-                    "MCP fixture admission deadline expired for {request}; last busy: {last_busy}"
-                );
-                client.output.set_write_timeout(Some(remaining)).unwrap();
-                client
-                    .input
-                    .get_ref()
-                    .set_read_timeout(Some(remaining))
-                    .unwrap();
-                serde_json::to_writer(&mut client.output, request).unwrap();
-                client.output.write_all(b"\n").unwrap();
-                client.output.flush().unwrap();
-                let mut line = String::new();
-                assert_ne!(
-                    client.input.read_line(&mut line).unwrap_or_else(|error| {
-                        panic!("MCP read failed for {request}: {error}; last busy: {last_busy}")
-                    }),
-                    0,
-                    "MCP closed before response"
-                );
-                let response: serde_json::Value = serde_json::from_str(&line).unwrap();
-                assert_eq!(response["id"], request["id"], "MCP response: {response}");
-                if !mcp_test_graph_busy(request, &response) {
-                    responses.push(response);
-                    break;
-                }
-                assert!(Instant::now() < deadline, "MCP stayed busy: {response}");
-                last_busy = response;
-            }
-        }
-        drop(client);
-        worker.join().unwrap().unwrap();
-        responses
-    })
-}
-
 #[test]
 fn mcp_test_busy_retry_requires_matching_typed_predispatch_error() {
     let request = json!({"id": 3, "method": "tools/call", "params": {"name": "graph_health"}});
@@ -247,8 +174,9 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
             "jsonrpc": "2.0",
             "id": 1,
             "method": "initialize",
-            "params": {"protocolVersion": "2025-11-25"},
+            "params": {"protocolVersion": "2025-11-25", "clientInfo":{"name":"test","version":"1"},"capabilities":{}},
         }),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
         json!({
             "jsonrpc": "2.0",
             "id": 2,
@@ -290,6 +218,8 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
                 },
             },
         }),
+        json!({"jsonrpc":"2.0","id": "工具","method":"tools/call","params":{"name":"unknown","arguments":{}}}),
+        json!({"jsonrpc":"2.0","id":7,"method":"ping"}),
     ];
     let options = McpServeOptions {
         repo_root: Some(root.clone()),
@@ -302,9 +232,11 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
         spill_chunk_mib: None,
         max_parallelism: None,
     };
-    let responses = mcp_test_stdio_requests(&options, &requests);
+    let responses = exchange(&options, &requests, mcp_test_graph_busy);
 
-    assert_eq!(responses.len(), 5);
+    assert_eq!(responses.len(), 7);
+    assert_eq!(responses[5]["error"]["code"], -32602);
+    assert_eq!(responses[6]["result"], json!({}));
     assert_eq!(responses[0]["result"]["protocolVersion"], "2025-11-25");
     let tools = responses[1]["result"]["tools"].as_array().unwrap();
     assert!(tools.iter().any(|tool| tool["name"] == "graph_health"));
@@ -374,8 +306,9 @@ fn mcp_stdio_refresh_policy_off_is_watcher_free() {
             "jsonrpc": "2.0",
             "id": 1,
             "method": "initialize",
-            "params": {"protocolVersion": "2025-11-25"},
+            "params": {"protocolVersion": "2025-11-25", "clientInfo":{"name":"test","version":"1"},"capabilities":{}},
         }),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
         json!({
             "jsonrpc": "2.0",
             "id": 2,
@@ -385,13 +318,7 @@ fn mcp_stdio_refresh_policy_off_is_watcher_free() {
                 "arguments": {"include_structured_content": true},
             },
         }),
-    ]
-    .iter()
-    .map(serde_json::to_string)
-    .collect::<Result<Vec<_>, _>>()
-    .unwrap()
-    .join("\n")
-        + "\n";
+    ];
     let options = McpServeOptions {
         repo_root: Some(root.clone()),
         config: None,
@@ -403,13 +330,7 @@ fn mcp_stdio_refresh_policy_off_is_watcher_free() {
         spill_chunk_mib: None,
         max_parallelism: None,
     };
-    let mut output = Vec::new();
-    serve_mcp_stdio(&options, std::io::Cursor::new(input), &mut output).unwrap();
-    let responses = String::from_utf8(output)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
-        .collect::<Vec<_>>();
+    let responses = exchange(&options, &input, mcp_test_graph_busy);
     assert!(responses[1]["result"]["structuredContent"]["refresh"].is_null());
     let _ = fs::remove_dir_all(root);
 }

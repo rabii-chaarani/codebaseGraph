@@ -419,6 +419,12 @@ impl McpClient {
             .unwrap_or_else(|error| panic!("invalid MCP response for client {index}: {error}"));
         assert_eq!(response["id"], json!(index + 1));
         assert!(response.get("result").is_some());
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+        )
+        .unwrap();
         Self {
             child,
             stdin,

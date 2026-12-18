@@ -3,15 +3,12 @@ use crate::adapters::{
     mcp::{serve_mcp_http, serve_mcp_stdio, McpHttpOptions, McpServeOptions},
 };
 use crate::daemon_service::{serve_mcp_daemon, McpDaemonOptions};
-use std::io;
 
 pub(super) fn serve(args: &[String]) -> Option<Result<(), String>> {
     match args.get(1).map(String::as_str) {
-        Some("start") => Some(
-            McpServeOptions::parse(&args[2..], mcp_help()).and_then(|options| {
-                serve_mcp_stdio(&options, io::stdin().lock(), &mut io::stdout())
-            }),
-        ),
+        Some("start") => {
+            Some(McpServeOptions::parse(&args[2..], mcp_help()).and_then(serve_mcp_stdio))
+        }
         Some("http") => Some(
             McpHttpOptions::parse(&args[2..], mcp_help())
                 .and_then(|options| serve_mcp_http(&options)),
