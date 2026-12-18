@@ -10,8 +10,8 @@ pub(super) fn compress(state: &mut [u32; 5], chunk: &[u8]) {
 
 fn schedule(chunk: &[u8]) -> [u32; 80] {
     let mut words = [0u32; 80];
-    for (word, bytes) in words.iter_mut().zip(chunk.chunks_exact(4)) {
-        *word = u32::from_be_bytes(bytes.try_into().expect("four-byte chunk"));
+    for (word, bytes) in words.iter_mut().zip(chunk.as_chunks::<4>().0.iter()) {
+        *word = u32::from_be_bytes(*bytes);
     }
     for index in 16..80 {
         words[index] =

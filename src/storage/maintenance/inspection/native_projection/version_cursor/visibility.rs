@@ -2,7 +2,7 @@ use super::{ByteSource, NativeUnknown, VersionCursor};
 
 impl<S: ByteSource + ?Sized> VersionCursor<'_, S> {
     pub(in super::super) fn visible(&mut self, row: u64) -> Result<bool, NativeUnknown> {
-        if row % 2048 == 0 {
+        if row.is_multiple_of(2048) {
             self.read_vector(row / 2048)?;
         }
         let deleted = if self.deletion == 0 {

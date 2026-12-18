@@ -14,7 +14,12 @@ pub(in crate::storage::maintenance::inspection::validation) fn partition_id_matc
     let digest = sha1::hash(Input::read(source, path, KeyEncoding::JsonDecoded)?)?;
     let mut expected = [0; 20];
     let hex = b"0123456789abcdef";
-    for (pair, byte) in expected.chunks_exact_mut(2).zip(&digest[..10]) {
+    for (pair, byte) in expected
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(&digest[..10])
+    {
         pair[0] = hex[usize::from(byte >> 4)];
         pair[1] = hex[usize::from(byte & 15)];
     }

@@ -39,7 +39,7 @@ fn encode_identities(bytes: &mut [u8], facts: OriginFacts) {
         facts.payload,
         facts.receipt,
     ];
-    for (field, id) in bytes.chunks_exact_mut(16).zip(identities) {
+    for (field, id) in bytes.as_chunks_mut::<16>().0.iter_mut().zip(identities) {
         identity(field, id);
     }
 }

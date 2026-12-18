@@ -11,7 +11,10 @@ impl WorkspaceControl {
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, ControlFailure> {
         let (phase, disposition) = header::read(bytes)?;
         let mut counters = [0; 6];
-        for (out, field) in counters.iter_mut().zip(bytes[16..64].chunks_exact(8)) {
+        for (out, field) in counters
+            .iter_mut()
+            .zip(bytes[16..64].as_chunks::<8>().0.iter())
+        {
             *out = number(field);
         }
         sequence::validate(phase, disposition, counters[3], counters[4])?;

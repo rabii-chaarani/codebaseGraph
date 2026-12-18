@@ -11,8 +11,8 @@ pub(super) fn rows(
     frame: FramePayload<'_>,
 ) -> Result<(), FixedControlError> {
     if frame.kind.is_staging_rows() {
-        for row in frame.bytes.chunks_exact(768) {
-            let row = StagingRowWitness::decode(row.try_into().unwrap())
+        for row in frame.bytes.as_chunks::<768>().0.iter() {
+            let row = StagingRowWitness::decode(row)
                 .map_err(|_| FixedControlError::Invalid(FixedControlProblem::InvalidRecord))?;
             visits.emit(StagingReplayEvent::Row(row))?;
         }

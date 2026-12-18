@@ -5,11 +5,11 @@ const INITIAL: [u32; 5] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d
 pub(super) fn digest(input: &[u8]) -> [u8; 20] {
     let mut state = INITIAL;
     let message = padded_message(input);
-    for chunk in message.chunks_exact(64) {
+    for chunk in message.as_chunks::<64>().0.iter() {
         block::compress(&mut state, chunk);
     }
     let mut output = [0; 20];
-    for (dest, word) in output.chunks_exact_mut(4).zip(state) {
+    for (dest, word) in output.as_chunks_mut::<4>().0.iter_mut().zip(state) {
         dest.copy_from_slice(&word.to_be_bytes());
     }
     output
