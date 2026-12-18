@@ -1,4 +1,5 @@
 use super::*;
+use crate::api::RepoSelector;
 impl McpServeOptions {
     pub(crate) fn parse(args: &[String], help: &str) -> Result<Self, String> {
         let mut options = Self::default();

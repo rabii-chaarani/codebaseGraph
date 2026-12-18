@@ -1,4 +1,10 @@
+mod flags;
+mod registration;
+mod selection;
+mod setup_mcp;
+mod targets;
 use super::*;
+use crate::adapters::cli::format::setup_help;
 impl SetupOptions {
     pub(in crate::adapters::cli) fn parse(args: &[String]) -> Result<Self, String> {
         Self::parse_with_help(args, "install", setup_help())

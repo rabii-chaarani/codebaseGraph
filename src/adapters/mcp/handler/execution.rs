@@ -1,4 +1,8 @@
 use super::*;
+use rmcp::{
+    model::{CallToolRequestParams, CallToolResponse},
+    ErrorData,
+};
 impl GraphServer {
     pub(super) async fn execute(
         &self,

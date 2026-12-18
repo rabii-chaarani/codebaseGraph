@@ -1,4 +1,5 @@
 use super::*;
+use crate::adapters::required_arg;
 fn parse_positive_u64(value: &str, option: &str) -> Result<u64, String> {
     value
         .parse::<u64>()
