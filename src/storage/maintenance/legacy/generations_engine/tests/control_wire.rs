@@ -68,7 +68,7 @@ pub(super) fn checkpoint() -> [u8; 512] {
 }
 
 fn write_words(bytes: &mut [u8], words: &[u64]) {
-    for (word, field) in words.iter().zip(bytes.chunks_exact_mut(8)) {
+    for (word, field) in words.iter().zip(bytes.as_chunks_mut::<8>().0.iter_mut()) {
         field.copy_from_slice(&word.to_le_bytes());
     }
 }

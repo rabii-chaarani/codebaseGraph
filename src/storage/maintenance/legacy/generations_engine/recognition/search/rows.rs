@@ -19,7 +19,7 @@ fn read(
     remaining: u64,
     valid: impl Fn(&[u8; 12]) -> bool,
 ) -> Result<(), FixedControlError> {
-    if remaining % 12 != 0 {
+    if !remaining.is_multiple_of(12) {
         return Err(invalid());
     }
     let mut record = [0; 12];

@@ -2,16 +2,15 @@ use super::super::super::{codec::decode, history::ReceiptBinding, OriginFacts, O
 use crate::error::NativeError;
 use crate::storage::locks::file_identity;
 use std::fs::File;
-use std::slice::ChunksExact;
 
 pub(super) fn observe(
-    frames: &mut ChunksExact<'_, u8>,
+    frames: &[[u8; super::FRAME]],
     binding: &ReceiptBinding,
     payload: &File,
 ) -> Result<OriginObservation, NativeError> {
     let mut previous: Option<OriginFacts> = None;
-    for (index, image) in frames.enumerate() {
-        let Some(facts) = decode(image.try_into().unwrap()) else {
+    for (index, image) in frames.iter().enumerate() {
+        let Some(facts) = decode(image) else {
             return Ok(OriginObservation::Unknown("origin_frame_invalid"));
         };
         if !binding.matches_frame(index, &facts)

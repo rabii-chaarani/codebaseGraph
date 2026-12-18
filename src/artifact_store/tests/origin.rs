@@ -255,7 +255,7 @@ fn dc_origin_missing_payload_refuses_unstamped_or_spoofed_receipt_birth() {
             out[..8].copy_from_slice(&volume.to_le_bytes());
             out[8..16].copy_from_slice(&index.to_le_bytes());
         };
-        for image in spoofed.chunks_exact_mut(512) {
+        for image in spoofed.as_chunks_mut::<512>().0.iter_mut() {
             image[64..96].copy_from_slice(&decode_key(&key));
             put_identity(&mut image[208..224], directory_id);
             put_identity(&mut image[240..256], receipt_id);

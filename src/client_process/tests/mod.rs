@@ -345,7 +345,9 @@ fn decode_hex_arguments(path: &Path) -> Vec<String> {
             assert_eq!(line.len() % 2, 0);
             let bytes = line
                 .as_bytes()
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     let byte_text = std::str::from_utf8(pair).expect("hex is ASCII");
                     u8::from_str_radix(byte_text, 16).expect("valid hex byte")

@@ -4,7 +4,9 @@ pub(super) fn decode_utf16<'a>(input: &[u8], output: &'a mut [u8]) -> io::Result
     let mut written = 0usize;
     for scalar in char::decode_utf16(
         input
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|unit| u16::from_le_bytes(unit.try_into().unwrap())),
     ) {
         let scalar = scalar.map_err(|_| std::io::ErrorKind::InvalidData)?;

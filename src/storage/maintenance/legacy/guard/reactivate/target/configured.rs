@@ -16,7 +16,7 @@ fn configured_key(address: &SourceAddress<'_>) -> [u8; 64] {
     hash.update([0]);
     hash.update(address.manifest.as_os_str().as_encoded_bytes());
     let mut key = [0; 64];
-    for (digits, byte) in key.chunks_exact_mut(2).zip(hash.finalize()) {
+    for (digits, byte) in key.as_chunks_mut::<2>().0.iter_mut().zip(hash.finalize()) {
         digits[0] = b"0123456789abcdef"[(byte >> 4) as usize];
         digits[1] = b"0123456789abcdef"[(byte & 15) as usize];
     }

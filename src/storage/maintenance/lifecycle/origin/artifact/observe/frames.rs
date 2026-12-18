@@ -22,10 +22,10 @@ pub(super) fn read(
     let mut bytes = [0; MAX_BYTES];
     let image = &mut bytes[..before.len() as usize];
     (&*file).read_exact(image)?;
-    let mut frames = image.chunks_exact(FRAME);
-    let observation = fold::observe(&mut frames, binding, payload)?;
+    let (frames, remainder) = image.as_chunks::<FRAME>();
+    let observation = fold::observe(frames, binding, payload)?;
     let OriginObservation::Observed(facts) = observation else {
         return Ok(observation);
     };
-    payload::verify(facts, frames.remainder(), payload, cancel)
+    payload::verify(facts, remainder, payload, cancel)
 }

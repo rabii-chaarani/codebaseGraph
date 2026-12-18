@@ -3,7 +3,7 @@ use crate::storage::maintenance::legacy::generations_engine::invalid;
 use std::io::Read;
 
 pub(super) fn validate(file: &mut File, remaining: u64) -> Result<(), FixedControlError> {
-    if remaining % 8 != 0 {
+    if !remaining.is_multiple_of(8) {
         return Err(invalid());
     }
     let mut prior = None;

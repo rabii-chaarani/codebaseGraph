@@ -12,8 +12,13 @@ impl Recovery<'_> {
             report.unknown = true;
             return Ok(false);
         }
-        for (index, frame) in tail.chunks_exact(WORKSPACE_RETIRE_BYTES).enumerate() {
-            if !self.apply_receipt_frame(frame.try_into().unwrap(), index as u8 + 1, report)? {
+        for (index, frame) in tail
+            .as_chunks::<WORKSPACE_RETIRE_BYTES>()
+            .0
+            .iter()
+            .enumerate()
+        {
+            if !self.apply_receipt_frame(frame, index as u8 + 1, report)? {
                 return Ok(false);
             }
         }
