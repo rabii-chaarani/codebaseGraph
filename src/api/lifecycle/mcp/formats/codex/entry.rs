@@ -9,24 +9,17 @@ pub(super) fn toml_stdio_matches(
 pub(in crate::api::lifecycle) fn parse_toml_stdio_entry(
     block: &str,
 ) -> Result<ManagedStdioEntry, String> {
-    let mut command = None;
-    let mut args = None;
-    for line in block.lines() {
-        let trimmed = line.trim();
-        if let Some(value) = trimmed.strip_prefix("command = ") {
-            command = Some(
-                serde_json::from_str::<String>(value)
-                    .map_err(|_| "existing MCP TOML command is not parseable".to_string())?,
-            );
-        } else if let Some(value) = trimmed.strip_prefix("args = ") {
-            args = Some(
-                serde_json::from_str::<Vec<String>>(value)
-                    .map_err(|_| "existing MCP TOML args are not parseable".to_string())?,
-            );
-        }
+    let parsed: Registration = basic_toml::from_str(block)
+        .map_err(|_| "existing MCP TOML block is not parseable".to_string())?;
+    let mut entries = parsed.mcp_servers.into_values();
+    let entry = entries.next().ok_or("missing MCP server")?;
+    if entries.next().is_some() {
+        return Err("ambiguous MCP TOML block".into());
     }
-    Ok(ManagedStdioEntry {
-        command: command.ok_or_else(|| "existing MCP TOML block is missing command".to_string())?,
-        args: args.ok_or_else(|| "existing MCP TOML block is missing args".to_string())?,
-    })
+    Ok(entry)
+}
+
+#[derive(serde::Deserialize)]
+struct Registration {
+    mcp_servers: std::collections::BTreeMap<String, ManagedStdioEntry>,
 }

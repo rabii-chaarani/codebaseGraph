@@ -54,3 +54,20 @@ fn matching_previous_patch_stays_unchanged() {
         "unchanged"
     );
 }
+
+#[cfg(test)]
+#[test]
+fn codex_multiline_args_ignore_environment_fields() {
+    let block = r#"[mcp_servers.graph]
+command = "trusted"
+args = [
+  "mcp",
+  "start", # preserve comment
+]
+[mcp_servers.graph.env]
+command = "unrelated"
+"#;
+    let parsed = parse_toml_stdio_entry(block).unwrap();
+    assert_eq!(parsed.command, "trusted");
+    assert_eq!(parsed.args, ["mcp", "start"]);
+}
