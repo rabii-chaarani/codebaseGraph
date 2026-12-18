@@ -68,3 +68,19 @@ pub(super) fn database(path: &Path) -> Result<Arc<GuardedDatabase>, String> {
         .map(Arc::new)
         .map_err(|e| e.to_string())
 }
+
+pub(super) fn legacy_guard() -> std::sync::MutexGuard<'static, ()> {
+    static FTS: Mutex<()> = Mutex::new(());
+    FTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+pub(super) fn isolated(path: &Path) -> Result<Arc<GuardedDatabase>, String> {
+    open_ladybug_database_with_config(path, SystemConfig::default().read_only(true))
+        .map(Arc::new)
+        .map_err(|e| e.to_string())
+}
+pub(super) fn search_database(path: &Path) -> Result<Arc<GuardedDatabase>, String> {
+    match OWNER.with_borrow(Clone::clone) {
+        Some(pool) => pool.open(path),
+        None => isolated(path),
+    }
+}
