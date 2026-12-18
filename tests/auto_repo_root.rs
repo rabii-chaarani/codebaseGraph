@@ -304,6 +304,13 @@ fn migrate_managed_stdio_is_transactional_and_repeatable() {
     config["extra"] = json!(42);
     fs::write(&path, config.to_string()).unwrap();
     let client = root.join(".mcp.json");
+    let codex = root.join(".codex/config.toml");
+    fs::create_dir_all(codex.parent().unwrap()).unwrap();
+    fs::write(
+        &codex,
+        format!("[mcp_servers.codebase_graph]\nurl = \"{url}\"\nstartup_timeout_sec = 60\n"),
+    )
+    .unwrap();
     let mut payload = json!({"mcpServers":{"codebase_graph_test":{"type":"http","url":url},"foreign":{"command":"keep"}}});
     fs::write(&client, payload.to_string()).unwrap();
     let invoke = |args: &[&str]| {
@@ -342,6 +349,7 @@ fn migrate_managed_stdio_is_transactional_and_repeatable() {
     let updated: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(updated["extra"], 42);
     assert!(updated["mcp"].get("http").is_none());
+    assert!(fs::read_to_string(codex).unwrap().contains("command = "));
     let again = invoke(&[]);
     assert_success(&again);
     assert_eq!(

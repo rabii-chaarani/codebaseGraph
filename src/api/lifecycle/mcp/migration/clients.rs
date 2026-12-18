@@ -48,12 +48,12 @@ fn prepare(
         return Ok(None);
     }
     let before = config::read(&path)?;
-    if !before.contains(url) && !before.contains(&d.name) {
+    if !before.contains(url) {
         return Ok(None);
     }
-    let after = formats::migrate(adapter, &before, d, url)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    if after.is_none() && before.contains(url) {
+    let after =
+        convert(adapter, &before, d, url).map_err(|e| format!("{}: {e}", path.display()))?;
+    if after.as_deref().unwrap_or(&before).contains(url) {
         return Err(format!(
             "Unrecognized server name at {}. Inspect this registration before migrating.",
             path.display()
@@ -64,4 +64,17 @@ fn prepare(
         before,
         after,
     }))
+}
+
+fn convert(
+    adapter: &str,
+    text: &str,
+    d: &McpServerDescriptor,
+    url: &str,
+) -> Result<Option<String>, String> {
+    let mut legacy = d.clone();
+    legacy.name = "codebase_graph".into();
+    let first = formats::migrate(adapter, text, d, url)?;
+    let second = formats::migrate(adapter, first.as_deref().unwrap_or(text), &legacy, url)?;
+    Ok(second.or(first))
 }
