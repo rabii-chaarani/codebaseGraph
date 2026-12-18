@@ -6,6 +6,8 @@ pub(super) fn run(
 ) {
     while let Some((job, permit)) = worker_dispatcher.take() {
         let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _scope = super::super::dispatch::shared_read(&job.operation_id)
+                .then(|| crate::api::graph_read::session::enter(worker_dispatcher.pool.clone()));
             execute(&job, &worker_state, worker_execute.as_ref())
         }))
         .unwrap_or(None);

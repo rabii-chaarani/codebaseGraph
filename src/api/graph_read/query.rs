@@ -5,8 +5,7 @@ pub(crate) fn execute_read_only_query(
     parameters: &serde_json::Map<String, serde_json::Value>,
     limit: usize,
 ) -> Result<(Vec<Vec<serde_json::Value>>, bool), String> {
-    let db = retry_transient_database(READ_RETRY_POLICY, || open_ladybug_database(db_path, true))
-        .map_err(|error| error.to_string())?;
+    let db = session::database(db_path)?;
     let conn = connect_ladybug_database(&db).map_err(|error| error.to_string())?;
     let mut result = if parameters.is_empty() {
         conn.query(statement)

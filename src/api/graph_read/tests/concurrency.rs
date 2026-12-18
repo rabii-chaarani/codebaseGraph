@@ -62,3 +62,19 @@ fn write_one(db: &Database) {
     writer.query("CREATE (:T {id:1})").unwrap();
     writer.query("COMMIT").unwrap();
 }
+
+#[test]
+fn owner_shares_only_live_read_handles() {
+    use super::super::session::ReadPool;
+    let pool = ReadPool::default();
+    let root = std::env::temp_dir().join(format!("read-pool-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("test.ldb");
+    drop(Database::new(&path, SystemConfig::default().max_num_threads(1)).unwrap());
+    let first = pool.open(&path).unwrap();
+    let second = pool.open(&path).unwrap();
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    drop((first, second));
+    assert_eq!(pool.live(), 0);
+    std::fs::remove_dir_all(root).unwrap();
+}
