@@ -1,6 +1,6 @@
 [package]
 name = "codebase-graph"
-version = "4.2.4"
+version = "5.0.0"
 edition = "2021"
 rust-version = "1.90"
 description = "Native codebaseGraph CLI and MCP server for local code knowledge graphs."

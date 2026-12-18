@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.4...v5.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mcp:** Retire the HTTP MCP daemon, HTTP APIs and transport flags. Run codebase-graph mcp migrate before reconnecting local clients. Use SDK initialization and Rust 1.90 or newer.
+
+### Features
+
+* **mcp:** migrate to the official Rust SDK and stdio-only sessions ([b9f2f52](https://github.com/rabii-chaarani/codebaseGraph/commit/b9f2f52a48834a8a998616f91e661b21ad6cd07f))
+
 ## [4.2.4](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.3...v4.2.4) (2026-12-18)
 
 
