@@ -288,3 +288,65 @@ fn retired_mcp_commands_explain_stdio_migration() {
         );
     }
 }
+
+#[test]
+fn migrate_managed_stdio_is_transactional_and_repeatable() {
+    use sha2::{Digest, Sha256};
+    let root = unique_temp_dir("mcp-migrate");
+    setup_search_repo(&root);
+    let root = root.canonicalize().unwrap();
+    let path = root.join(".codebaseGraph/config.json");
+    let mut config: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let fingerprint = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
+    let url = "http://127.0.0.1:42789/mcp";
+    config["mcp"]["http"] = json!({"url":url,"transport_version":"streamable-http-v1","service_id":format!("io.codebasegraph.mcp.{}",&fingerprint[..16])});
+    config["repo_name"] = json!("test");
+    config["extra"] = json!(42);
+    fs::write(&path, config.to_string()).unwrap();
+    let client = root.join(".mcp.json");
+    let mut payload = json!({"mcpServers":{"codebase_graph_test":{"type":"http","url":url},"foreign":{"command":"keep"}}});
+    fs::write(&client, payload.to_string()).unwrap();
+    let invoke = |args: &[&str]| {
+        std::process::Command::new(bin())
+            .args(["mcp", "migrate"])
+            .args(args)
+            .current_dir(&root)
+            .env("HOME", &root)
+            .env("USERPROFILE", &root)
+            .output()
+            .unwrap()
+    };
+    assert_success(&invoke(&["--dry-run"]));
+    assert_eq!(fs::read_to_string(&client).unwrap(), payload.to_string());
+    assert_eq!(fs::read_to_string(&path).unwrap(), config.to_string());
+    payload["mcpServers"]["codebase_graph_test"]["headers"] = json!({"authorization":"custom"});
+    fs::write(&client, payload.to_string()).unwrap();
+    assert!(!invoke(&[]).status.success());
+    assert_eq!(fs::read_to_string(&path).unwrap(), config.to_string());
+    payload["mcpServers"]["codebase_graph_test"]
+        .as_object_mut()
+        .unwrap()
+        .remove("headers");
+    fs::write(&client, payload.to_string()).unwrap();
+    let result = invoke(&[]);
+    assert_success(&result);
+    let migrated: serde_json::Value = serde_json::from_slice(&fs::read(&client).unwrap()).unwrap();
+    assert_eq!(
+        migrated["mcpServers"]["foreign"],
+        payload["mcpServers"]["foreign"]
+    );
+    assert_eq!(
+        migrated["mcpServers"]["codebase_graph_test"]["args"][1],
+        "start"
+    );
+    let updated: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(updated["extra"], 42);
+    assert!(updated["mcp"].get("http").is_none());
+    let again = invoke(&[]);
+    assert_success(&again);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&again.stdout).unwrap()["action"],
+        "unchanged"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
