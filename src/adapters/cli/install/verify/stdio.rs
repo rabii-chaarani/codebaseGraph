@@ -38,9 +38,11 @@ pub(super) fn payload(descriptor_name: &str) -> String {
     [
         stdio_json_rpc_message(
             "initialize",
-            json!({"protocolVersion": CodebaseGraphApi::latest_mcp_protocol_version()}),
+            json!({"protocolVersion": CodebaseGraphApi::latest_mcp_protocol_version(),
+             "capabilities": {}, "clientInfo": {"name":"codebase-graph-verify","version":env!("CARGO_PKG_VERSION")}}),
             1,
         ),
+        format!("{}\n",json!({"jsonrpc":"2.0","method":"notifications/initialized"})),
         stdio_json_rpc_message("tools/list", json!({}), 2),
         stdio_json_rpc_message(
             "tools/call",
