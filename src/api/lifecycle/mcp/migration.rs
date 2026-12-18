@@ -49,7 +49,9 @@ impl Migration {
         let service = service::inspect(&root, &legacy)?;
         if self.dry_run {
             let paths = edits.iter().map(|c| &c.path).collect::<Vec<_>>();
-            return Ok(json!({"action":"dry_run","files":paths,"service":service.change().map(|c|&c.path)}));
+            return Ok(
+                json!({"action":"dry_run","files":paths,"service":service.change().map(|c|&c.path)}),
+            );
         }
         verify(&descriptor.as_json())?;
         transaction::commit(&edits, service)
