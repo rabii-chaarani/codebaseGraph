@@ -13,9 +13,6 @@ pub(super) fn commit(changes: &[Change], service: service::Retirement) -> Result
         .chain(service.change())
         .map(|c| backup(c, stamp))
         .collect::<Result<Vec<_>, _>>()?;
-    service
-        .retire()
-        .map_err(|e| format!("{e}. Backups {backups:?}"))?;
     for (index, change) in changes.iter().enumerate() {
         if let Err(problem) = publish(change, &change.before, &change.after) {
             let failures = rollback(&changes[..index]);
@@ -23,6 +20,10 @@ pub(super) fn commit(changes: &[Change], service: service::Retirement) -> Result
                 "{problem}. Rollback failures {failures:?}. Backups {backups:?}"
             ));
         }
+    }
+    if let Err(problem) = service.retire() {
+        let failures = rollback(changes);
+        return Err(format!("{problem}. Check the v4 service before restarting clients. Rollback failures {failures:?}. Backups {backups:?}"));
     }
     Ok(
         json!({"action":"migrated","backups":backups,"service":service.change().map(|c|&c.path),"verified":true}),

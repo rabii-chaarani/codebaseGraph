@@ -14,6 +14,7 @@ pub(super) fn read(path: &Path) -> Result<String, String> {
 }
 pub(super) fn descriptor(root: &Path, path: &Path) -> Result<McpServerDescriptor, String> {
     let mut d = build_mcp_descriptor(None, Some(path.to_owned()), Some(root.to_owned()))?;
+    d.repo_root = root.to_path_buf();
     d.command = std::env::current_exe()
         .map_err(error)?
         .into_os_string()
