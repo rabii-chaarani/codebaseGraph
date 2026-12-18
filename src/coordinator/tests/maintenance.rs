@@ -64,7 +64,6 @@ fn maintenance_permit_blocks_real_execution_until_actual_drop() {
     let job = dispatcher.take().unwrap();
     assert!(dispatcher.try_acquire_maintenance().is_none());
     drop(job);
-    dispatcher.finish_one();
     assert!(dispatcher.try_acquire_maintenance().is_some());
 }
 
@@ -76,7 +75,6 @@ fn maintenance_cannot_bypass_queued_or_active_real_execution() {
     let job = dispatcher.take().unwrap();
     assert!(dispatcher.try_acquire_maintenance().is_none());
     drop(job);
-    dispatcher.finish_one();
     let permit = dispatcher.try_acquire_maintenance().unwrap();
     dispatcher.stop_admission();
     assert!(dispatcher.active());
@@ -137,4 +135,29 @@ fn maintenance_panic_releases_slot_without_resurrecting_stopped_admission() {
     assert!(result.is_err());
     assert!(!dispatcher.active());
     assert!(dispatcher.try_acquire_maintenance().is_none());
+}
+
+#[test]
+fn four_reads_then_exclusive_and_bounded_waiters() {
+    let dispatcher = Arc::new(ExecutionDispatcher::configured(Default::default()));
+    for _ in 0..4 {
+        dispatcher.try_submit(maintenance_test_job()).unwrap();
+    }
+    let mut writer = maintenance_test_job();
+    writer.operation_id = "refresh".into();
+    dispatcher.try_submit(writer).unwrap();
+    for _ in 0..15 {
+        dispatcher.try_submit(maintenance_test_job()).unwrap();
+    }
+    assert!(dispatcher.try_submit(maintenance_test_job()).is_err());
+    for _ in 0..4 {
+        let (job, permit) = dispatcher.take().unwrap();
+        assert_eq!(job.operation_id, "health");
+        drop(permit);
+    }
+    let (job, permit) = dispatcher.take().unwrap();
+    assert_eq!(job.operation_id, "refresh");
+    assert!(dispatcher.try_acquire_maintenance().is_none());
+    drop(permit);
+    assert_eq!(dispatcher.take().unwrap().0.operation_id, "health");
 }

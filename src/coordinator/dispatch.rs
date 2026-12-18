@@ -1,8 +1,13 @@
 use super::connections::ConnectionPermit;
+use crate::api::context::QueryExecution;
 use crate::api::{ExecutionContext, OperationInvocation};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 #[derive(Debug)]
 pub(super) struct ExecutionJob {
@@ -16,18 +21,54 @@ pub(super) struct ExecutionJob {
 
 #[derive(Debug, Default)]
 pub(super) struct ExecutionDispatchState {
-    pub(super) job: Option<ExecutionJob>,
-    pub(super) active: bool,
+    waiting: VecDeque<Entry>,
+    runnable: VecDeque<Entry>,
+    bytes: usize,
+    active: usize,
+    exclusive: bool,
     stopping: bool,
 }
 
-#[derive(Debug, Default)]
-pub(crate) struct ExecutionDispatcher {
-    pub(super) state: Mutex<ExecutionDispatchState>,
-    ready: Condvar,
-    active_snapshot: AtomicBool,
+#[derive(Debug)]
+struct Entry {
+    job: ExecutionJob,
+    bytes: usize,
+    queued: Instant,
 }
 
+#[derive(Debug)]
+pub(crate) struct ExecutionDispatcher {
+    state: Mutex<ExecutionDispatchState>,
+    ready: Condvar,
+    active_snapshot: AtomicBool,
+    pub(super) limits: QueryExecution,
+}
+
+impl Default for ExecutionDispatcher {
+    fn default() -> Self {
+        Self::configured(QueryExecution {
+            max_concurrent_reads: 1,
+            max_queued_requests: 0,
+            ..Default::default()
+        })
+    }
+}
+
+impl ExecutionDispatcher {
+    pub(super) fn configured(limits: QueryExecution) -> Self {
+        Self {
+            state: Mutex::default(),
+            ready: Condvar::new(),
+            active_snapshot: AtomicBool::new(false),
+            limits,
+        }
+    }
+    fn lock(&self) -> std::sync::MutexGuard<'_, ExecutionDispatchState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+mod schedule;
 /// Noncloneable ownership of the dispatcher's real execution slot. It has no
 /// caller deadline: only completion/drop of the actual maintenance work releases
 /// admission, including when its initiating caller has gone away.

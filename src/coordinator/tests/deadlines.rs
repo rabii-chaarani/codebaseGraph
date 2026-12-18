@@ -222,13 +222,10 @@ fn expired_request_received_as_trickled_bytes_never_dispatches() {
     server.join().unwrap();
     // Inspect the actual dispatcher before an executor could consume a job.
     // An expired request must leave both its slot and queue untouched.
-    let dispatch = dispatcher.state.lock().unwrap();
-    assert!(!dispatch.active);
     assert!(
-        dispatch.job.is_none(),
+        dispatcher.idle(),
         "expired request entered the execution queue"
     );
-    drop(dispatch);
     let reply: CoordinatorReply = read_frame(&mut stream).unwrap();
     let CoordinatorReply::Failure(error) = reply else {
         panic!("expired request unexpectedly returned a graph result");
