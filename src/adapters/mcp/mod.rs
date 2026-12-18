@@ -1,12 +1,15 @@
 mod block;
 pub(crate) mod daemon;
 mod dispatcher;
+mod handler;
 mod http;
 mod options;
 mod protocol;
 mod refresh;
 mod state;
 mod stdio;
+#[cfg(test)]
+pub(crate) use stdio::exchange;
 mod tools;
 
 pub(crate) use http::serve_mcp_http;

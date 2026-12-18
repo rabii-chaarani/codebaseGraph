@@ -2475,7 +2475,7 @@ fn query_through_same_owner_mcp(root: &FixtureRoot, revision: usize) {
 }
 
 fn query_through_same_owner_mcp_path(root: &Path, revision: usize) {
-    use crate::adapters::mcp::{serve_mcp_stdio, McpServeOptions};
+    use crate::adapters::mcp::{exchange, McpServeOptions};
     let storage = root.join(".codebaseGraph/storage");
     let coordinator_before = fs::read(storage.join("coordinator.json")).unwrap();
     let options = McpServeOptions::parse(
@@ -2493,22 +2493,7 @@ fn query_through_same_owner_mcp_path(root: &Path, revision: usize) {
         json!({"jsonrpc":"2.0","method":"notifications/initialized","params":{}}),
         json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"graph_query","arguments":{"statement":"MATCH (n:Function) RETURN n.label ORDER BY n.label","limit":100,"include_structured_content":true}}}),
     ];
-    let input = messages
-        .iter()
-        .map(|message| format!("{message}\n"))
-        .collect::<String>();
-    let mut output = Vec::new();
-    serve_mcp_stdio(
-        &options,
-        std::io::Cursor::new(input.into_bytes()),
-        &mut output,
-    )
-    .unwrap();
-    let replies = std::str::from_utf8(&output)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .collect::<Vec<_>>();
+    let replies = exchange(&options, &messages, |_, _| false);
     let response = replies
         .iter()
         .find(|response| response["id"] == 2)

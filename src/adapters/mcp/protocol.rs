@@ -4,14 +4,6 @@ use crate::api::CodebaseGraphApi;
 use crate::api::ExecutionContext;
 use serde_json::json;
 
-pub(in crate::adapters) fn handle_mcp_message(
-    message: serde_json::Value,
-    session: &mut McpSession,
-    options: &McpServeOptions,
-) -> Option<serde_json::Value> {
-    handle_mcp_message_with_context(message, session, options, ExecutionContext::default())
-}
-
 mod request;
 pub(in crate::adapters) use request::handle_mcp_message_with_context;
 pub(in crate::adapters) fn parse_mcp_payload(data: &[u8]) -> Result<serde_json::Value, String> {

@@ -236,7 +236,7 @@ fn mcp_commands_auto_detect_installed_repo_root_from_nested_directory() {
         "jsonrpc": "2.0",
         "id": 1,
         "method": "initialize",
-        "params": {"protocolVersion": "2025-11-25"}
+        "params": {"protocolVersion": "2025-11-25","clientInfo":{"name":"test","version":"1"},"capabilities":{}}
     });
     let request = json!({
         "jsonrpc": "2.0",
@@ -247,19 +247,22 @@ fn mcp_commands_auto_detect_installed_repo_root_from_nested_directory() {
             "arguments": {"include_structured_content": true}
         }
     });
-    {
-        use std::io::Write;
-        let stdin = start.stdin.as_mut().unwrap();
-        writeln!(stdin, "{initialize}").unwrap();
-        writeln!(stdin, "{request}").unwrap();
-    }
-    let output = start.wait_with_output().unwrap();
-    assert_success(&output);
-    let responses = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(serde_json::from_str)
-        .collect::<Result<Vec<serde_json::Value>, _>>()
-        .unwrap();
+    use std::io::{BufRead, BufReader, Write};
+    let mut stdout = BufReader::new(start.stdout.take().unwrap()).lines();
+    let stdin = start.stdin.as_mut().unwrap();
+    writeln!(stdin, "{initialize}").unwrap();
+    let init = stdout.next().unwrap().unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+    )
+    .unwrap();
+    writeln!(stdin, "{request}").unwrap();
+    let health = stdout.next().unwrap().unwrap();
+    assert_success(&start.wait_with_output().unwrap());
+    let responses =
+        [init, health].map(|line| serde_json::from_str::<serde_json::Value>(&line).unwrap());
     let response = responses
         .iter()
         .find(|response| response["id"] == 2)
