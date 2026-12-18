@@ -4,7 +4,10 @@ pub(super) fn context(
     timeout_ms: Option<u64>,
     accepted_at: Instant,
 ) -> Result<ExecutionContext, ApiError> {
-    if timeout_ms.is_some() && !matches!(operation_id, "health" | "search") {
+    if timeout_ms.is_some()
+        && (!super::super::dispatch::shared_read(operation_id)
+            || !matches!(operation_id, "health" | "search"))
+    {
         return Err(ApiError::new(
             "invalid_coordinator_deadline",
             "bounded coordinator execution is only supported for health and search",

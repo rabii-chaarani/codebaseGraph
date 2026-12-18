@@ -8,6 +8,7 @@ pub(in crate::api::lifecycle) fn setup_config_payload(
     repo_root: &Path,
 ) -> serde_json::Value {
     serde_json::to_value(GraphInstallConfig {
+        query_execution: None,
         schema_version: Some(INSTALL_CONFIG_SCHEMA_VERSION),
         repo_root: Some(repo_root.to_path_buf()),
         repo_name: Some(paths.repo_name.clone()),

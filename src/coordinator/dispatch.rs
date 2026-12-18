@@ -47,3 +47,16 @@ fn stopped_dispatcher_refuses_reservations() {
     assert!(dispatcher.try_reserve().is_none());
     assert!(!dispatcher.active());
 }
+
+#[test]
+fn parallel_access_fails_closed() {
+    for id in ["health", "query", "search", "context"] {
+        assert!(shared_read(id));
+    }
+    for id in ["build", "refresh", "maintenance", "other", "QUERY"] {
+        assert!(!shared_read(id));
+    }
+}
+pub(super) fn shared_read(id: &str) -> bool {
+    matches!(id, "query" | "search" | "context" | "health")
+}
