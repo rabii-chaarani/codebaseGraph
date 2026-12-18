@@ -4,12 +4,12 @@ pub(super) fn run(
     worker_state: CoordinatorState,
     worker_execute: Arc<Execute>,
 ) {
-    while let Some(job) = worker_dispatcher.take() {
+    while let Some((job, permit)) = worker_dispatcher.take() {
         let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             execute(&job, &worker_state, worker_execute.as_ref())
         }))
         .unwrap_or(None);
-        worker_dispatcher.finish_one();
+        drop(permit);
         if let Some(reply) = reply {
             let registry = Arc::clone(&job._connection.registry);
             registry.send_response(job.stream, reply, job._connection);
