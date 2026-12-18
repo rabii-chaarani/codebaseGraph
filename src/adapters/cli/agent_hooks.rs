@@ -40,7 +40,7 @@ pub(in crate::adapters::cli) fn run_agent_hooks_command<W: Write>(
 }
 
 pub(in crate::adapters::cli) fn agent_hooks_help() -> &'static str {
-    "codebase-graph agent-hooks\n\nUSAGE:\n  codebase-graph agent-hooks install --client <codex|claude|github-copilot|all> [--repo-root <path>] [--config <path>] [--dry-run]\n  codebase-graph agent-hooks remove --client <codex|claude|github-copilot|all> [--repo-root <path>] [--config <path>] [--dry-run]\n  codebase-graph agent-hooks verify --client <codex|claude|github-copilot|all> [--repo-root <path>] [--config <path>]\n  codebase-graph agent-hooks run --client <codex|claude|github-copilot> --config <path> --managed-id codebase-graph-v1\n\nHooks are advisory, fail open within a bounded deadline, and use the existing managed loopback MCP daemon."
+    "codebase-graph agent-hooks\n\nUSAGE:\n  codebase-graph agent-hooks install --client <codex|claude|github-copilot|all> [--repo-root <path>] [--config <path>] [--dry-run]\n  codebase-graph agent-hooks remove --client <codex|claude|github-copilot|all> [--repo-root <path>] [--config <path>] [--dry-run]\n  codebase-graph agent-hooks verify --client <codex|claude|github-copilot|all> [--repo-root <path>] [--config <path>]\n  codebase-graph agent-hooks run --client <codex|claude|github-copilot> --config <path> --managed-id codebase-graph-v1\n\nHooks are advisory, fail open within a bounded deadline, and use the private repository coordinator."
 }
 
 mod action;

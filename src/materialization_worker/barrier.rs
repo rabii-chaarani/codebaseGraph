@@ -1,3 +1,4 @@
+#[cfg(debug_assertions)]
 use super::*;
 /// Deterministic fault boundary after durable recovery state and before START.
 /// The release binary deliberately ignores all test barrier configuration.
