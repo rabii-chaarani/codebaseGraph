@@ -5,13 +5,13 @@ pub(in crate::api::lifecycle) fn uninstall_payload_for_request(
 ) -> Result<serde_json::Value, String> {
     let paths = GraphStatePaths::derive(repo_root);
     let config_path = config(request, &paths);
+    crate::api::lifecycle::config::require_stdio(config_path)?;
     // Hooks are repository-scoped even when the MCP selection targets one client.
     let agent_hooks =
         remove_all_agent_hooks_for_uninstall(repo_root, config_path, request.dry_run)?;
     let server_name = uninstall_server_name(repo_root, config_path)?;
     let remove = |dry_run| clients::remove(request, repo_root, config_path, &server_name, dry_run);
     remove(true)?;
-    let daemon = stop_if_present(config_path, request.dry_run)?;
     let state = uninstall_state_dir(repo_root, &paths.state_dir, request.dry_run)?;
     let instructions = uninstall_instruction_blocks(repo_root, request.dry_run)?;
     let mcp_clients = remove(request.dry_run)?;
@@ -25,7 +25,6 @@ pub(in crate::api::lifecycle) fn uninstall_payload_for_request(
         "instructions": instructions,
         "mcp_clients": mcp_clients,
         "agent_hooks": agent_hooks,
-        "daemon": daemon,
     }))
 }
 

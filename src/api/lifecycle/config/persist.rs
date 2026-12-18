@@ -2,9 +2,8 @@ use super::*;
 pub(in crate::api::lifecycle) fn write_setup_config(
     paths: &GraphStatePaths,
     repo_root: &Path,
-    daemon_port: u16,
 ) -> Result<&'static str, String> {
-    let mut payload = setup_config_payload(paths, repo_root, daemon_port);
+    let mut payload = setup_config_payload(paths, repo_root);
     let mut action = "created";
     if paths.config_path.exists() {
         let previous = read_json_file(&paths.config_path)?;

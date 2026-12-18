@@ -10,8 +10,3 @@ pub(super) fn options(request: &McpInstallRequest) -> McpClientInstallOptions {
         legacy_server_names: Vec::new(),
     }
 }
-pub(super) fn local(transport: McpTransport, client: &str, hooks_require_daemon: bool) -> bool {
-    hooks_require_daemon
-        || (transport == McpTransport::HttpDaemon
-            && (client == "all" || !manual_metadata_client(client)))
-}

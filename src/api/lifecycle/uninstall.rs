@@ -1,5 +1,4 @@
 use crate::api::contracts::RepositoryLifecycleRequest;
-use crate::api::lifecycle::daemon::stop_managed_daemon;
 use crate::api::lifecycle::hooks::remove_all_agent_hooks_for_uninstall;
 use crate::api::lifecycle::instructions::uninstall_instruction_blocks;
 use crate::api::lifecycle::repository_mcp::{uninstall_mcp_clients, uninstall_server_name};
@@ -10,12 +9,6 @@ use std::path::Path;
 mod plan;
 pub(super) use plan::uninstall_payload_for_request;
 mod clients;
-fn stop_if_present(config_path: &Path, dry_run: bool) -> Result<Option<serde_json::Value>, String> {
-    config_path
-        .exists()
-        .then(|| stop_managed_daemon(config_path, true, dry_run))
-        .transpose()
-}
 fn uninstall_state_dir(
     repo_root: &Path,
     path: &Path,
