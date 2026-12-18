@@ -34,6 +34,5 @@ fn server(paths: &GraphStatePaths) -> GraphInstallMcpConfig {
             "--config".to_string(),
             paths.config_path.to_string_lossy().to_string(),
         ],
-        http: None,
     }
 }

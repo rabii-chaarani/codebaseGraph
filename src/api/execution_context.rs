@@ -2,9 +2,6 @@
 use crate::api::ApiError;
 use std::time::{Duration, Instant};
 
-pub(crate) const MAX_CONNECTIONS: usize = 32;
-pub(crate) const POLL_INTERVAL: Duration = Duration::from_millis(10);
-pub(crate) const HOOK_TIMEOUT_HEADER: &str = "x-codebasegraph-timeout-ms";
 pub(crate) const MAX_HOOK_TIMEOUT: Duration = Duration::from_millis(900);
 
 #[derive(Clone, Copy, Debug, Default)]

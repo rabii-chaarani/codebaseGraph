@@ -1,7 +1,4 @@
 use super::{format::mcp_help, install::run_mcp_install};
-use crate::daemon_service::{
-    start_mcp_daemon, status_mcp_daemon, stop_mcp_daemon, McpDaemonOptions,
-};
 use std::io::Write;
 
 pub(in crate::adapters::cli) fn run_mcp_command<W: Write>(
@@ -15,18 +12,7 @@ pub(in crate::adapters::cli) fn run_mcp_command<W: Write>(
         }
         Some("install") => run_mcp_install(&args[1..], stdout),
         Some("start") => Err("mcp start requires the process stdin/stdout transport; run it through the codebase-graph binary".to_string()),
-        Some("http") => Err("mcp http starts a blocking HTTP server; run it through the codebase-graph binary".to_string()),
-        Some("daemon") => run_mcp_daemon_command(&args[1..], stdout),
+        Some("http" | "daemon") => Err("HTTP MCP was retired. Use mcp start for stdio or mcp migrate --dry-run for existing installations.".into()),
         Some(command) => Err(format!("unknown mcp command: {command}\n\n{}", mcp_help())),
     }
 }
-mod daemon;
-use daemon::run_mcp_daemon_command;
-#[cfg(test)]
-#[test]
-fn serve_is_reserved_for_the_binary() {
-    assert!(daemon::action(&["serve".into()])
-        .unwrap_err()
-        .contains("blocking server"));
-}
-mod service;

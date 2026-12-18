@@ -272,3 +272,19 @@ fn mcp_commands_auto_detect_installed_repo_root_from_nested_directory() {
 
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn retired_mcp_commands_explain_stdio_migration() {
+    for command in ["daemon", "http"] {
+        let result = std::process::Command::new(bin())
+            .args(["mcp", command, "--invalid"])
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        let message = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            message.contains("mcp migrate") && message.contains("mcp start"),
+            "{message}"
+        );
+    }
+}

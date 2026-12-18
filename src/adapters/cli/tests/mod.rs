@@ -4,7 +4,7 @@ use crate::adapters::mcp::*;
 use notify::{Event, EventKind};
 use serde_json::json;
 use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeSet, VecDeque},
     env, fs,
     path::{Path, PathBuf},
     process::Command,

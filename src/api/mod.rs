@@ -28,9 +28,7 @@ pub use contracts::{
     SearchRequest,
 };
 pub use core::OperationDescriptor;
-pub(crate) use execution_context::{
-    ExecutionContext, HOOK_TIMEOUT_HEADER, MAX_CONNECTIONS, MAX_HOOK_TIMEOUT, POLL_INTERVAL,
-};
+pub(crate) use execution_context::{ExecutionContext, MAX_HOOK_TIMEOUT};
 pub(crate) use facade::CoordinatorCodebaseGraphApi;
 pub use facade::{CodebaseGraphApi, OperationExecutor};
 pub use lifecycle::{
