@@ -1,10 +1,12 @@
 use super::*;
+use crate::api::context::{
+    GraphInstallAgentHooksConfig, GraphInstallConfig, GraphInstallMaterializationConfig,
+    GraphInstallMcpConfig, GraphInstallRefreshConfig, INSTALL_CONFIG_SCHEMA_VERSION,
+};
 pub(in crate::api::lifecycle) fn setup_config_payload(
     paths: &GraphStatePaths,
     repo_root: &Path,
-    daemon_port: u16,
 ) -> serde_json::Value {
-    let fingerprint = repository_fingerprint(repo_root);
     serde_json::to_value(GraphInstallConfig {
         schema_version: Some(INSTALL_CONFIG_SCHEMA_VERSION),
         repo_root: Some(repo_root.to_path_buf()),
@@ -22,11 +24,11 @@ pub(in crate::api::lifecycle) fn setup_config_payload(
             policy: "advisory".to_string(),
             installed_clients: Vec::new(),
         }),
-        mcp: Some(server(paths, daemon_port, &fingerprint)),
+        mcp: Some(server(paths)),
     })
     .expect("managed install config should serialize")
 }
-fn server(paths: &GraphStatePaths, daemon_port: u16, fingerprint: &str) -> GraphInstallMcpConfig {
+fn server(paths: &GraphStatePaths) -> GraphInstallMcpConfig {
     GraphInstallMcpConfig {
         server_name: "codebase_graph".to_string(),
         command: vec![
@@ -36,10 +38,5 @@ fn server(paths: &GraphStatePaths, daemon_port: u16, fingerprint: &str) -> Graph
             "--config".to_string(),
             paths.config_path.to_string_lossy().to_string(),
         ],
-        http: Some(GraphInstallMcpHttpConfig {
-            url: format!("http://127.0.0.1:{daemon_port}/mcp"),
-            service_id: service_id(fingerprint),
-            transport_version: DAEMON_TRANSPORT_VERSION.to_string(),
-        }),
     }
 }

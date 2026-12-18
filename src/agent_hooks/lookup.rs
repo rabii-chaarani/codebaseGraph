@@ -1,16 +1,10 @@
 use super::*;
 pub(super) fn health(
-    session: &McpLoopbackSession,
+    session: &CoordinatorCodebaseGraphApi,
     root: &Path,
     deadline: Instant,
 ) -> Result<String, String> {
-    let health = call_session_with_budget(
-        session,
-        root,
-        "graph_health",
-        json!({"include_structured_content": true, "output_format": "json"}),
-        deadline,
-    )?;
+    let health = call_session_with_budget(session, root, "health", json!({}), deadline)?;
     let health_text = health_summary(&health);
     let mut context = format!(
         "Repository: {}\nGraph health: {}",
@@ -25,7 +19,7 @@ pub(super) fn health(
     Ok(context)
 }
 pub(super) fn search(
-    session: &McpLoopbackSession,
+    session: &CoordinatorCodebaseGraphApi,
     root: &Path,
     deadline: Instant,
     prompt: &str,
@@ -33,15 +27,13 @@ pub(super) fn search(
     call_session_with_budget(
         session,
         root,
-        "graph_search",
+        "search",
         json!({
             "query": prompt,
             "layer": "semantic",
             "detail": "slim",
             "context_limit": 1,
             "limit": 5,
-            "output_format": "block",
-            "include_structured_content": false,
         }),
         deadline,
     )

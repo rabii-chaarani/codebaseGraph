@@ -2,8 +2,6 @@ use super::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpHarnessCapabilities {
     pub stdio: bool,
-    pub loopback_streamable_http: bool,
-    pub manual_remote_https: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

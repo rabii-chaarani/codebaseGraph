@@ -12,12 +12,3 @@ pub(super) fn lifecycle(client: &str, expected_action: &str) -> Result<(), ApiEr
     }
     Ok(())
 }
-pub(super) fn daemon_port(port: Option<u16>) -> Result<(), ApiError> {
-    if port == Some(0) {
-        return Err(ApiError::new(
-            "invalid_mcp_daemon_port",
-            "MCP daemon port must be between 1 and 65535",
-        ));
-    }
-    Ok(())
-}

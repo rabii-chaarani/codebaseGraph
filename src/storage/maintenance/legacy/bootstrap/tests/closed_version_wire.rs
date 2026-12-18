@@ -65,7 +65,7 @@ fn checkpoint(phase: u8, version: u64) -> [u8; 512] {
 
 fn write_words(bytes: &mut [u8], words: &[u64]) {
     assert_eq!(bytes.len(), words.len() * 8);
-    for (word, chunk) in words.iter().zip(bytes.chunks_exact_mut(8)) {
+    for (word, chunk) in words.iter().zip(bytes.as_chunks_mut::<8>().0.iter_mut()) {
         chunk.copy_from_slice(&word.to_le_bytes());
     }
 }

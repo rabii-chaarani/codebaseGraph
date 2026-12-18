@@ -41,8 +41,6 @@ impl Case {
                 client,
                 "--scope",
                 "user",
-                "--mcp-transport",
-                "stdio",
                 "--agent-hooks",
                 "none",
                 "--name",
@@ -345,7 +343,9 @@ fn cod55_windows_claude_project_visibility_runs_in_selected_project() {
             .unwrap();
         let cwd_bytes = encoded_cwd
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect::<Vec<_>>();
         let observed_cwd = PathBuf::from(String::from_utf8(cwd_bytes).unwrap());

@@ -16,7 +16,7 @@ Agent-loop hooks connect repository-local coding-agent lifecycle events to the e
 
 ## Supported clients
 
-The first adapters target Codex, Claude Code, GitHub Copilot CLI, and Copilot in VS Code. Codex writes `.codex/hooks.json`, Claude writes `.claude/settings.json`, and the Copilot CLI/VS Code adapter writes `.github/hooks/codebase-graph.json`. Copilot cloud-agent events are a successful no-op because the local loopback daemon is unavailable there.
+The first adapters target Codex, Claude Code, GitHub Copilot CLI, and Copilot in VS Code. Codex writes `.codex/hooks.json`, Claude writes `.claude/settings.json`, and the Copilot CLI/VS Code adapter writes `.github/hooks/codebase-graph.json`. Copilot cloud-agent events are a successful no-op because the local coordinator is unavailable there.
 
 Repository setup selects hooks with `--agent-hooks <auto|none|codex|claude|github-copilot|all>`. The dedicated `agent-hooks install`, `remove`, `verify`, and `run` commands manage or execute the integration. Configuration merges preserve unrelated settings and managed entries are idempotent and removable.
 
@@ -27,7 +27,7 @@ agent lifecycle event
   -> client-specific hook envelope
   -> Agent Hook Adapter
   -> fixed repository setup identity
-  -> managed loopback MCP daemon
+  -> private repository coordinator
   -> graph_health
   -> bounded semantic graph_search
   -> advisory client context
@@ -47,6 +47,6 @@ Hooks are advisory and fail open within three seconds. They never approve permis
 
 Copilot cache consumers serialize each claim with a nonblocking exclusive OS file lock held through rename, reading, and marking delivery. A contending hook returns no context immediately and leaves the pending cache entry available for a later hook. The lock is shared across the repository's cache consumers, so it adds one stable `.claim.lock` file rather than one retained lock per session. Closing the handle or exiting the process releases the lock. The file itself is never removed on release or by cache expiry: replacing its filesystem identity would let concurrent processes lock different files under the same path. Rename alone is not the concurrency guard.
 
-Project-local hooks require client or workspace trust. Installation reports trust and reload guidance but does not bypass host policy. A malformed event, unavailable daemon or executable, stale/unknown graph, or repository identity mismatch produces a warning or no-op rather than cross-repository context.
+Project-local hooks require client or workspace trust. Installation reports trust and reload guidance but does not bypass host policy. A malformed event, unavailable coordinator or executable, stale/unknown graph, or repository identity mismatch produces a warning or no-op rather than cross-repository context.
 
 Related: [Public Operations and Runtime Paths](./operation-paths.md), [Graph Runtime Architecture](./graph-runtime.md), [Graph Freshness and Recovery](./graph-freshness-recovery.md).

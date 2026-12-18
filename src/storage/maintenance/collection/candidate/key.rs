@@ -8,7 +8,7 @@ pub(in crate::storage::maintenance::collection::candidate) fn decode_key(
 ) -> [u8; 32] {
     let mut key = [0; 32];
     let digit = |b: u8| if b <= b'9' { b - b'0' } else { b - b'a' + 10 };
-    for (i, pair) in name.chunks_exact(2).enumerate() {
+    for (i, pair) in name.as_chunks::<2>().0.iter().enumerate() {
         key[i] = digit(pair[0]) * 16 + digit(pair[1]);
     }
     key

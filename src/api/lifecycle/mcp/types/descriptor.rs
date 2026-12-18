@@ -8,7 +8,6 @@ pub struct McpServerDescriptor {
     pub timeout: u64,
     pub setup_config_path: Option<PathBuf>,
     pub tool_policy: Option<String>,
-    pub manual_http_metadata: Option<serde_json::Value>,
 }
 
 mod json;

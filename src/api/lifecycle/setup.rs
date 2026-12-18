@@ -1,7 +1,4 @@
-use super::config::{
-    json_file_would_change, selected_daemon_port, setup_config_payload, write_setup_config,
-};
-use super::daemon::stop_managed_daemon;
+use super::config::{json_file_would_change, setup_config_payload, write_setup_config};
 use super::files::{restore_file, snapshot_file, FileSnapshots};
 use super::hooks::{
     preserve_agent_hooks_config, reconcile_agent_hooks_for_lifecycle, snapshot_agent_hook_files,
@@ -11,14 +8,13 @@ use super::materialization::{
     dry_run_materialization_payload, existing_graph_materialization_payload,
     materialization_payload,
 };
-use super::mcp::metadata::manual_metadata_client;
 use super::repository_mcp::{setup_mcp_config, snapshot_mcp_registration_files};
 use super::state::{
     active_db_path, active_generation_id, active_manifest_path, managed_install_exists,
     reject_state_dir_root, remove_partial_state_tree, resolved_install_runtime, GraphStatePaths,
 };
 use super::LifecycleOptions;
-use crate::api::contracts::{McpTransport, RepositoryLifecycleRequest};
+use crate::api::contracts::RepositoryLifecycleRequest;
 use crate::api::materialization::{build_request, execute_materialization, MaterializeOptions};
 use serde_json::{json, Value};
 use std::fs;
@@ -49,8 +45,6 @@ struct SetupPlan<'a> {
     source_root: &'a Path,
     paths: GraphStatePaths,
     materialize_options: MaterializeOptions,
-    daemon_port: u16,
-    hooks_require_daemon: bool,
     config_payload: Value,
     instructions_path: Option<PathBuf>,
     graph_state_existed: bool,
@@ -61,7 +55,6 @@ struct SetupSnapshots {
     state_dir_existed: bool,
     config: Option<Vec<u8>>,
     instructions: Option<(PathBuf, Option<Vec<u8>>)>,
-    daemon_existed: bool,
     hooks: FileSnapshots,
     registrations: FileSnapshots,
 }
@@ -75,7 +68,6 @@ struct SetupChanges {
 }
 
 mod apply;
-mod daemon;
 mod message;
 mod paths;
 mod payload;
@@ -90,15 +82,6 @@ mod write;
 
 #[cfg(test)]
 #[test]
-fn primary_error_precedes_daemon_failure() {
-    assert_eq!(
-        rollback::describe("failed".into(), Some("busy".into())),
-        "failed; daemon rollback failed: busy"
-    );
-}
-
-#[cfg(test)]
-#[test]
 fn setup_plan_keeps_git_and_mode() {
     let options = LifecycleOptions {
         mode: "full".into(),
@@ -107,8 +90,6 @@ fn setup_plan_keeps_git_and_mode() {
         agent_hooks: "none".into(),
         mcp_config_path: None,
         skip_mcp_config: true,
-        mcp_transport: McpTransport::default(),
-        mcp_daemon_port: None,
         dry_run: true,
         instructions_target: "auto".into(),
     };

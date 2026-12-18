@@ -32,7 +32,7 @@ Adapters depend inward on the Public API Facade and Public API Contracts. The fa
 
 ```text
 CLI / embedded client -> Public API Facade -> Unified API Core
-MCP stdio or HTTP -> Public API Facade -> repository coordinator loopback route
+MCP stdio -> rmcp ServerHandler -> repository coordinator loopback route
                                       -> owner Unified API Core
         -> normalize + resolve repository runtime
         -> registered application operation
@@ -43,7 +43,7 @@ MCP stdio or HTTP -> Public API Facade -> repository coordinator loopback route
 
 ## Agent-loop hook adapter
 
-The Agent Hook Adapter is the project-local boundary for Codex, Claude Code, GitHub Copilot CLI, and VS Code lifecycle hooks. It preserves the canonical repository identity, requests health and bounded semantic search through the managed MCP daemon, and returns advisory context to the client. It does not open graph storage, rebuild generations, or own refresh; the Repository Refresh Service and watcher remain authoritative. See [Agent-Loop Hooks](./agent-loop-hooks.md).
+The Agent Hook Adapter is the project-local boundary for Codex, Claude Code, GitHub Copilot CLI, and VS Code lifecycle hooks. It preserves the canonical repository identity, requests health and bounded semantic search through the private repository coordinator, and returns advisory context to the client. It does not open graph storage, rebuild generations, or own refresh; the Repository Refresh Service and watcher remain authoritative. See [Agent-Loop Hooks](./agent-loop-hooks.md).
 
 ## Public boundary
 
@@ -59,19 +59,13 @@ The core owns three cross-cutting duties:
 
 All MCP processes for one managed storage root or Direct destination pair contend for one nonblocking `coordinator.lock`. The holder writes a mode-0600 loopback endpoint and random token to `coordinator.json`, owns the Public API Core, and is the only MCP process that opens Ladybug databases. Followers keep only bounded route state and independently attempt takeover. A failed operation is never automatically replayed after an ambiguous transport failure. Their monitor detects owner death and operating-system lock release permits takeover within five seconds.
 
-HTTP sessions are scoped to a daemon lifetime. Initialization without a session header creates an opaque ID from 32 bytes of operating-system randomness. A supplied unknown or lost session ID receives HTTP 404 with JSON-RPC error `-32002`, including initialization and notifications; a missing required header receives HTTP 400. Clients recover by initializing again without the old header, then using the returned ID. Existing-session reinitialization remains supported. Entropy failure or an ID collision rejects initialization with HTTP 500 and error `-32603` without changing session state. Session rejection precedes graph admission, so busy graph execution cannot mask a lost session. This contract does not add automatic client retries, persistent sessions, expiry, capacity limits, or DELETE support.
-
-Managed HTTP response writes are connection-local. A hook deadline, client cancellation, or disconnected socket may prevent delivery to that client, but it must not terminate the repository daemon or discard other initialized MCP sessions. Listener acceptance failures remain process-fatal, and authenticated shutdown remains intentional.
+Each client runs one stdio subprocess. The official Rust SDK owns message framing, protocol negotiation and dispatch. Blocking tool execution runs outside the async runtime workers. Cancellation stops waiting for a response. A running blocking task retains its execution permit until it finishes.
 
 Coordinator request framing keeps transport recovery separate from application semantics. Receive failures proven to occur before dispatch are explicitly retryable, within the remaining request budget or a 15-second recovery bound. Ordinary authentication failures refresh the route; deadline-bearing calls fail promptly and leave recovery to the monitor. Ambiguous operation write/read failures are non-retryable and are never replayed. Requests without an execution deadline can still wait for long-running operations; their response-frame transfer is bounded once bytes begin arriving.
 
-HTTP serving admits at most 32 connections, bounds headers to 32 KiB and bodies to 1,000,000 bytes, and enforces elapsed deadlines: two seconds for headers, five seconds for a complete request, and two seconds for response transmission. Incremental I/O never renews these deadlines. A fair nonblocking dispatcher sleeps at most 10 ms when idle; progressing transfers continue without an artificial bandwidth limit. Excess connections close promptly. Health, session negotiation, ping, and authorized shutdown do not wait for graph execution. Header/request expiry returns 408 and oversized headers return 431 when the connection can still carry a response.
-
 The coordinator independently bounds its admitted connections to 32 and frame transfer to five seconds. One graph execution permit covers the complete native operation, with no waiting graph queue. Competing graph operations receive a retryable `graph_busy` error. Response writers retain their connection permits while transmitting but release graph execution admission when native work finishes.
 
-Hook health/search calls carry a remaining timeout of at most 900 ms in `X-CodebaseGraph-Timeout-Ms`. A private execution context propagates the remaining budget through MCP and coordinator routing; the coordinator wire envelope adds optional `timeout_ms`, and owner state advertises `supports_deadlines`. Deadline-bearing calls fail against older owners without that capability. Expired undispatched reads never run; already-running native reads finish in their occupied slot, and late results are discarded. Native calls are not forcibly interrupted. Public graph tool arguments and embedded operation contracts are unchanged.
-
-Authenticated shutdown acknowledges promptly, stops admission, closes waiting sockets, and drains native execution and response writers before removing daemon state or releasing ownership. Exit can take longer than transport deadlines. Daemon health exposes `transport.admitted_connections`, `active_operation`, `queued_operations` (always zero), `overload_rejections`, and `deadline_expirations`. `active_operation` is true for a live relay or locally observed execution, false for an observed idle local owner, and null when a remote owner or unavailable route snapshot makes its state unknown. These counters contain no request bodies or prompts.
+Hook health and search requests pass the remaining deadline directly to the private coordinator. Client shutdown closes the stdio stream. Other clients can take over graph ownership after the coordinator lock is released.
 
 Refresh and coordinator-triggered explicit materialization use the same versioned Materialization Worker protocol. The owner writes request/result files under one worker workspace, holds `worker.lock`, drains bounded newline-delimited progress, and samples RSS every 25 ms. A parent-owned pipe and persisted `worker.json` identity prevent an orphan from continuing after coordinator death: the child exits when the pipe closes, and the next owner reaps the recorded PID and recovers abandoned run journals before starting another worker. Standalone CLI builds remain short-lived and execute the canonical pipeline directly.
 

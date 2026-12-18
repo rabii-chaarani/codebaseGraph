@@ -19,7 +19,9 @@ pub(in crate::adapters::cli) fn stdio_checks(
     );
     checks.insert(
         "graph_search".into(),
-        by_id.get(&4).is_some_and(|v| v.get("error").is_none()),
+        by_id
+            .get(&4)
+            .is_some_and(|v| v["result"]["isError"] == false),
     );
     checks.insert(
         "tool_error_result".into(),
@@ -43,7 +45,17 @@ fn has_tools(response: Option<&serde_json::Value>) -> bool {
         .iter()
         .filter_map(|tool| tool.get("name").and_then(serde_json::Value::as_str))
         .collect::<BTreeSet<_>>();
-    tool_names.contains("graph_health") && tool_names.contains("graph_search")
+    let expected = BTreeSet::from([
+        "graph_health",
+        "graph_search",
+        "graph_context",
+        "graph_query",
+        "graph_schema",
+        "graph_query_helpers",
+        "graph_architecture_queries",
+        "graph_syntax",
+    ]);
+    tools.len() == expected.len() && tool_names == expected
 }
 fn index(responses: &[serde_json::Value]) -> BTreeMap<u64, &serde_json::Value> {
     let mut by_id = BTreeMap::new();

@@ -46,7 +46,7 @@ The supported platform scope is the current stable macOS release on Apple
 Silicon (ARM64) and Windows x86_64. Older macOS releases are not part of the
 qualification matrix. Linux and Intel macOS are no longer supported.
 
-Install from crates.io with Cargo (Rust 1.82 or newer) from the repository you
+Install from crates.io with Cargo (Rust 1.90 or newer) from the repository you
 want to index:
 
 ```bash
@@ -127,14 +127,13 @@ Setup registers Codex by default. To add or refresh registrations explicitly:
 
 ```bash
 codebase-graph mcp install --client codex
-codebase-graph mcp install --client all --mcp-transport http-daemon
+codebase-graph mcp install --client all
 ```
 
-Supported clients include Codex, Claude Code, Claude projects, GitHub Copilot,
-LM Studio, Hermes, OpenClaw, generic local MCP hosts, Copilot Studio, and
-Microsoft Copilot. For local clients, `auto` uses one repository-scoped
-Streamable HTTP daemon and shared loopback endpoint; stdio remains available
-for compatibility. See the [MCP guide](docs/mcp.md) for details.
+Each local client starts its own stdio server. The servers share a repository
+coordinator. Version 5 removes HTTP and the MCP daemon. **Upgrading from v4?**
+Run `codebase-graph mcp migrate --dry-run` before registering clients.
+Follow the [MCP upgrade guide](docs/mcp.md#upgrade-from-v4).
 
 MCP registration and hook installation are independent. To manage hooks
 without changing the MCP registration, use:
@@ -152,7 +151,7 @@ input and emits advisory context. It is not intended for interactive use.
 ### Agent-loop hooks
 
 The local hook adapters connect Codex, Claude Code, GitHub Copilot CLI, and
-Copilot in VS Code to the same managed loopback graph daemon. They write only
+Copilot in VS Code to the repository coordinator. They write only
 project-local configuration:
 
 | Client | Hook configuration |
@@ -167,8 +166,8 @@ semantic `graph_search` and adds compact advisory context. Hook context is
 supplemental: agents should request `graph_context` explicitly when they need
 dependencies, call graphs, runtime behavior, documentation, or change impact.
 
-Hooks fail open within three seconds. A stopped or stale daemon, an endpoint
-for another repository, a malformed event, or a disabled host hook produces a
+Hooks fail open within three seconds. An unavailable graph, a repository
+mismatch, a malformed event, or a disabled host hook produces a
 warning or no-op and never blocks the agent, writes to the graph, or triggers
 a rebuild. The repository watcher remains responsible for refresh. Copilot's
 cloud agent is intentionally unsupported; its wrapper exits successfully
@@ -187,16 +186,14 @@ The graph exposes these read-oriented tools:
 | `graph_schema` | What ontology and indexes are available? |
 | `graph_query_helpers` | Which named query helpers can I use? |
 | `graph_architecture_queries` | Which architecture-oriented queries are available? |
+| `graph_syntax` | Which syntax does a language profile support? |
 | `graph_query` | What does one bounded, read-only graph statement return? |
 
 ### Local-first safety
 
-The normal MCP path is a repository-scoped service bound to loopback. Graph
-retrieval is bounded and non-mutating: raw statements are validated as one
-read-only operation, write-like statements are blocked, and results are bounded.
-Remote HTTP binding is explicit and does not add TLS, rate limiting,
-authorization scopes, or a multi-user security model. Keep it on `127.0.0.1`;
-see [SECURITY.md](SECURITY.md) for the security boundary and reporting policy.
+MCP uses local stdio. Graph queries accept one bounded read-only statement
+and reject write operations. Register only trusted executables. See
+[SECURITY.md](SECURITY.md) for the security boundary and reporting policy.
 
 ## Supported languages
 
@@ -237,12 +234,12 @@ See the [release process](docs/release.md) for packaging and CI policy. File
 
 ## Recovery and further reading
 
-If health is not ready, a daemon is unavailable, or a registration is stale,
+If health is not ready, a client cannot connect, or a registration is stale,
 start with the [troubleshooting guide](docs/troubleshooting.md) for status
 checks, recovery actions, reinstall boundaries, and stale graph diagnostics.
 
 - [MCP guide](docs/mcp.md) — client registration and transport choices
-- [Hook troubleshooting](docs/troubleshooting.md) — hook trust, daemon, and recovery checks
+- [Hook troubleshooting](docs/troubleshooting.md) — hook trust, registration, and recovery checks
 - [k-wiki guide](docs/k-wiki.md) — curated knowledge workflow
 - [Release process](docs/release.md) — CI, packaging, and publishing
 - [Security policy](SECURITY.md) — local-first boundary and disclosures

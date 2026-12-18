@@ -19,7 +19,7 @@ pub(in super::super) fn hash(mut input: impl KeyBytes) -> Result<[u8; 20], Valid
     let bits = length.checked_mul(8).ok_or(ValidationIssue::Overflow)?;
     finish(&mut state, &mut block, used, bits);
     let mut digest = [0; 20];
-    for (chunk, word) in digest.chunks_exact_mut(4).zip(state) {
+    for (chunk, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip(state) {
         chunk.copy_from_slice(&word.to_be_bytes());
     }
     Ok(digest)

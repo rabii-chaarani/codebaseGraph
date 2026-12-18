@@ -2,9 +2,8 @@
 //! This module is compiled inside the product library to use its actual admission.
 use crate::api::context::RepositoryIdentity;
 use crate::api::{
-    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, McpTransport,
-    OperationRequest, OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest,
-    SearchRequest,
+    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, OperationRequest,
+    OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
 };
 use crate::coordinator::ExecutionDispatcher;
 use crate::protocol::{MaintenanceSummary, NativeManifest, NativeSyntaxMaterializationResponse};
@@ -109,8 +108,6 @@ fn install(root: &FixtureRoot) -> Result<Value, String> {
         mcp_config_path: None,
         instructions_target: Some("skip".into()),
         skip_mcp_config: true,
-        mcp_transport: McpTransport::Stdio,
-        mcp_daemon_port: None,
         mode: "full".into(),
         include_fts: true,
     }))
@@ -479,7 +476,7 @@ fn active_origin_matches_payload(directory: &Path, key: &str) -> bool {
     let Ok(bytes) = fs::read(directory.join(".entry-origin")) else {
         return false;
     };
-    for (phase, frame) in bytes.chunks_exact(512).enumerate() {
+    for (phase, frame) in bytes.as_chunks::<512>().0.iter().enumerate() {
         if &frame[..8] != b"CGORIG01"
             || frame[24] != phase as u8
             || frame[480..] != Sha256::digest(&frame[..480])[..]
@@ -2180,7 +2177,7 @@ fn dc_s5_real_producer_prepared_temporary_is_collected_without_source_edit() {
         3 * 512,
         "prepared interruption lacks real Complete origin"
     );
-    for (phase, frame) in receipt.chunks_exact(512).enumerate() {
+    for (phase, frame) in receipt.as_chunks::<512>().0.iter().enumerate() {
         assert_eq!(&frame[..8], b"CGORIG01");
         assert_eq!(frame[24], phase as u8);
         assert_eq!(frame[480..], Sha256::digest(&frame[..480])[..]);
@@ -2475,7 +2472,7 @@ fn query_through_same_owner_mcp(root: &FixtureRoot, revision: usize) {
 }
 
 fn query_through_same_owner_mcp_path(root: &Path, revision: usize) {
-    use crate::adapters::mcp::{serve_mcp_stdio, McpServeOptions};
+    use crate::adapters::mcp::{exchange, McpServeOptions};
     let storage = root.join(".codebaseGraph/storage");
     let coordinator_before = fs::read(storage.join("coordinator.json")).unwrap();
     let options = McpServeOptions::parse(
@@ -2493,22 +2490,7 @@ fn query_through_same_owner_mcp_path(root: &Path, revision: usize) {
         json!({"jsonrpc":"2.0","method":"notifications/initialized","params":{}}),
         json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"graph_query","arguments":{"statement":"MATCH (n:Function) RETURN n.label ORDER BY n.label","limit":100,"include_structured_content":true}}}),
     ];
-    let input = messages
-        .iter()
-        .map(|message| format!("{message}\n"))
-        .collect::<String>();
-    let mut output = Vec::new();
-    serve_mcp_stdio(
-        &options,
-        std::io::Cursor::new(input.into_bytes()),
-        &mut output,
-    )
-    .unwrap();
-    let replies = std::str::from_utf8(&output)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .collect::<Vec<_>>();
+    let replies = exchange(&options, &messages, |_, _| false);
     let response = replies
         .iter()
         .find(|response| response["id"] == 2)

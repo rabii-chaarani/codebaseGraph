@@ -1,48 +1,52 @@
-use super::{
-    options::McpServeOptions,
-    protocol::{handle_mcp_message, parse_mcp_payload, rpc_error, McpSession},
-    refresh::start_configured_api,
+use super::{handler::GraphServer, refresh::start_configured_api, McpServeOptions};
+use rmcp::{service::QuitReason, ServiceExt};
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    runtime::Builder,
+    sync::Semaphore,
 };
-use serde_json::json;
-use std::io::{BufRead, Write};
-mod frame;
-mod payload;
-pub(crate) fn serve_mcp_stdio<R: BufRead, W: Write>(
-    options: &McpServeOptions,
-    mut input: R,
-    output: &mut W,
-) -> Result<(), String> {
-    let mut options = options.clone();
-    options.api = Some(start_configured_api(&options)?);
-    let mut session = McpSession::default();
-    while let Some(message) = read_mcp_message(&mut input, output)? {
-        if let Some(response) = handle_mcp_message(message, &mut session, &options) {
-            write_mcp_message(output, &response)?;
+
+pub(crate) fn serve_mcp_stdio(options: McpServeOptions) -> Result<(), String> {
+    let server = GraphServer::start(options)?;
+    let api = server.options.api.clone();
+    let runtime = Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())?;
+    let result = runtime.block_on(async { server.run(rmcp::transport::stdio_pipes()).await });
+    if let Some(api) = api {
+        api.drain_owned_operation();
+    }
+    runtime.shutdown_timeout(std::time::Duration::from_secs(2));
+    result
+}
+
+impl GraphServer {
+    fn start(mut options: McpServeOptions) -> Result<Self, String> {
+        options.api = Some(start_configured_api(&options)?);
+        Ok(Self {
+            options,
+            slots: Semaphore::new(4).into(),
+        })
+    }
+
+    async fn run<R, W>(self, transport: (R, W)) -> Result<(), String>
+    where
+        R: AsyncRead + Send + Unpin + 'static,
+        W: AsyncWrite + Send + Unpin + 'static,
+    {
+        let service = self
+            .serve(transport)
+            .await
+            .map_err(|error| error.to_string())?;
+        match service.waiting().await.map_err(|error| error.to_string())? {
+            QuitReason::JoinError(error) => Err(error.to_string()),
+            _ => Ok(()),
         }
     }
-    Ok(())
-}
-
-mod reader;
-pub(in crate::adapters) use reader::read_mcp_message;
-pub(in crate::adapters) fn log_mcp_stdio_parse_error(error: &str) {
-    eprintln!(
-        "{}",
-        json!({
-            "event": "mcp.stdio_parse_error",
-            "message": error,
-        })
-    );
-}
-
-pub(in crate::adapters) fn write_mcp_message<W: Write>(
-    output: &mut W,
-    message: &serde_json::Value,
-) -> Result<(), String> {
-    let body = serde_json::to_string(message).map_err(|error| error.to_string())?;
-    writeln!(output, "{body}").map_err(|error| error.to_string())?;
-    output.flush().map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::exchange;

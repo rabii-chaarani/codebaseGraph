@@ -307,39 +307,27 @@ fn twenty_mcp_clients_share_one_coordinator_worker_and_take_over() {
 }
 
 #[test]
-fn http_server_plus_coordinator_stays_below_idle_rss_gate() {
+fn stdio_server_plus_coordinator_stays_below_idle_rss_gate() {
     let repo = temp_repo();
     let state = repo.join(".codebaseGraph");
     let storage = state.join("storage");
     fs::create_dir_all(&state).unwrap();
     write_config_with_policy(&repo, &storage, "off", 32);
-    let mut child = Command::new(binary())
-        .arg("mcp")
-        .arg("http")
-        .arg("--repo-root")
-        .arg(&repo)
-        .arg("--port")
-        .arg("0")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut client = McpClient::start(&repo, 0);
     let coordinator_path = storage.join("coordinator.json");
     let coordinator = wait_for_coordinator(&coordinator_path, None, Duration::from_secs(10));
-    assert_eq!(coordinator["pid"], json!(child.id()));
+    assert_eq!(coordinator["pid"], json!(client.pid()));
     let mut samples = Vec::new();
     for _ in 0..20 {
-        samples.push(sample_process_rss(child.id()).unwrap());
+        samples.push(sample_process_rss(client.pid()).unwrap());
         std::thread::sleep(Duration::from_millis(25));
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    client.kill();
     let rss_p95 = percentile_95(samples);
-    eprintln!("resource_gate http_coordinator_p95={rss_p95}");
+    eprintln!("resource_gate stdio_coordinator_p95={rss_p95}");
     assert!(
         rss_p95 <= 64 * 1024 * 1024,
-        "HTTP server plus coordinator RSS p95 exceeded 64 MiB"
+        "Stdio server plus coordinator RSS p95 exceeded 64 MiB"
     );
 }
 
@@ -419,6 +407,12 @@ impl McpClient {
             .unwrap_or_else(|error| panic!("invalid MCP response for client {index}: {error}"));
         assert_eq!(response["id"], json!(index + 1));
         assert!(response.get("result").is_some());
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+        )
+        .unwrap();
         Self {
             child,
             stdin,

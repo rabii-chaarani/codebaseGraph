@@ -1,4 +1,10 @@
+mod flags;
+mod registration;
+mod selection;
+mod setup_mcp;
+mod targets;
 use super::*;
+use crate::adapters::cli::format::setup_help;
 impl SetupOptions {
     pub(in crate::adapters::cli) fn parse(args: &[String]) -> Result<Self, String> {
         Self::parse_with_help(args, "install", setup_help())
@@ -33,8 +39,6 @@ impl SetupOptions {
             agent_hooks: "auto".to_string(),
             mcp_config_path: None,
             skip_mcp_config: false,
-            mcp_transport: McpTransport::Auto,
-            mcp_daemon_port: None,
             dry_run: false,
             instructions_target: "auto".to_string(),
             help: false,

@@ -19,5 +19,5 @@ pub(super) fn validate_mcp_install(request: &McpInstallRequest) -> Result<(), Ap
             "client_config_path requires one selected MCP client",
         ));
     }
-    clients::daemon_port(request.daemon_port)
+    Ok(())
 }

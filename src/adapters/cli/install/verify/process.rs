@@ -1,24 +1,46 @@
+mod protocol;
 use super::*;
-pub(super) fn run(command: &[String], payload: &str) -> std::io::Result<std::process::Output> {
-    let mut process = Command::new(&command[0])
-        .args(&command[1..])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()?;
-    if let Some(mut stdin) = process.stdin.take() {
-        stdin.write_all(payload.as_bytes())?;
-    }
-    process.wait_with_output()
+use std::io::{Error, Result};
+use std::process::{Output, Stdio};
+use tokio::io::BufReader;
+
+pub(super) fn run(command: &[String], payload: &str) -> Result<Output> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(60),
+                exchange(command, payload),
+            )
+            .await
+            .map_err(|_| Error::new(std::io::ErrorKind::TimedOut, "MCP verification timed out"))?
+        })
 }
 
-pub(super) fn set_directory(process: &mut Command, repo_root: Option<&Path>) {
-    #[cfg(windows)]
-    if let Some(root) = repo_root {
-        if process.get_current_dir().is_none() {
-            process.current_dir(root);
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = (process, repo_root);
+async fn exchange(command: &[String], payload: &str) -> Result<Output> {
+    let mut child = tokio::process::Command::new(&command[0])
+        .args(&command[1..])
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let input = child
+        .stdin
+        .take()
+        .ok_or_else(|| Error::other("missing MCP stdin"))?;
+    let output = BufReader::new(
+        child
+            .stdout
+            .take()
+            .ok_or_else(|| Error::other("missing MCP stdout"))?,
+    );
+    let probe = protocol::exchange(input, output, payload);
+    let (stdout, mut result) = tokio::try_join!(probe, child.wait_with_output())?;
+    result.stdout = stdout;
+    Ok(result)
 }
+
+mod directory;
+pub(super) use directory::set_directory;

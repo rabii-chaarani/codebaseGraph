@@ -4,7 +4,7 @@ use std::io;
 
 pub(super) fn filename(bytes: &mut [u8]) -> io::Result<&[u8]> {
     let length = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-    if length > bytes.len() - 12 || length % 2 != 0 || length > 2036 {
+    if length > bytes.len() - 12 || !length.is_multiple_of(2) || length > 2036 {
         return Err(io::ErrorKind::InvalidData.into());
     }
     // The decoded name uses the disjoint second half of the same scratch.

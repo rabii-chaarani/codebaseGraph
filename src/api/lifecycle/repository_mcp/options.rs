@@ -6,7 +6,7 @@ pub(super) fn install(options: &LifecycleOptions, dry_run: bool) -> McpClientIns
         client_config_path: options.mcp_config_path.clone(),
         dry_run,
         install_method: McpInstallMode::Auto,
-        existing_entry_policy: McpExistingEntryPolicy::Replace,
+        existing_entry_policy: McpExistingEntryPolicy::RejectDifferent,
         legacy_server_names: Vec::new(),
     }
 }

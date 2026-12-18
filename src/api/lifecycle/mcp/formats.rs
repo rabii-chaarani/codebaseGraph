@@ -1,11 +1,10 @@
 use crate::api::lifecycle::mcp::formats::codex::{
     find_toml_block, parse_toml_http_url, parse_toml_stdio_entry, remove_codex_config,
-    remove_toml_block, rename_codex_registration, render_codex_config, render_codex_http_config,
-    upsert_toml_block,
+    remove_toml_block, rename_codex_registration, render_codex_config, upsert_toml_block,
 };
 use crate::api::lifecycle::mcp::formats::hermes::{
     hermes_yaml_block_from_endpoint_entries, remove_hermes_config, rename_hermes_registration,
-    render_hermes_config, render_hermes_http_config, ManagedHermesEndpoint,
+    render_hermes_config, ManagedHermesEndpoint,
 };
 use crate::api::lifecycle::mcp::formats::hermes_syntax::{
     parse_hermes_endpoint_entries, parse_hermes_managed_entries, remove_marked_block,
@@ -13,13 +12,13 @@ use crate::api::lifecycle::mcp::formats::hermes_syntax::{
 };
 use crate::api::lifecycle::mcp::formats::json_config::{
     json_adapter_root_path, json_container, json_container_mut, parse_json_stdio_entry,
-    remove_json_config, rename_json_registration, render_json_config, render_json_http_config,
+    remove_json_config, rename_json_registration, render_json_config,
 };
 use crate::api::lifecycle::mcp::formats::model::{
     ManagedStdioEntry, RemovedNativeConfig, RenamedNativeConfig, RenderedNativeConfig,
 };
 use crate::api::lifecycle::mcp::types::{
-    McpEndpointDescriptor, McpExistingEntryPolicy, McpServerDescriptor, McpServerRegistration,
+    McpExistingEntryPolicy, McpServerDescriptor, McpServerRegistration,
 };
 use serde_json::json;
 
@@ -43,11 +42,9 @@ mod yaml_move;
 use move_http::rename_http_client_registration;
 pub(super) use rename::rename_client_registration;
 mod cleanup;
-mod http;
 mod legacy;
 mod remove;
 mod stdio;
-pub(in crate::api::lifecycle) use http::render_client_http_config;
 use legacy::apply_legacy_cleanup;
 pub(super) use remove::remove_client_config;
 pub(super) use stdio::render_client_config;
@@ -78,3 +75,6 @@ fn legacy_cleanup_skips_active_name() {
         legacy::apply_legacy_cleanup("github-copilot", data, "a", &["a".to_string()]).unwrap();
     assert_eq!(report["text"], data);
 }
+
+mod migrate;
+pub(super) use migrate::migrate;

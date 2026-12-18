@@ -26,7 +26,12 @@ fn fixed_fields(bytes: &mut [u8; 512], binding: &WorkspaceBinding) {
         binding.parent_cohort,
         binding.publication_binding,
     ];
-    for (field, identity) in bytes[16..128].chunks_exact_mut(16).zip(identities) {
+    for (field, identity) in bytes[16..128]
+        .as_chunks_mut::<16>()
+        .0
+        .iter_mut()
+        .zip(identities)
+    {
         identity_into(field, identity);
     }
     bytes[128..160].copy_from_slice(&binding.nonce);

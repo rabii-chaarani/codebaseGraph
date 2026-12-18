@@ -1,6 +1,6 @@
 use std::{
     env, fs,
-    io::{Read, Write},
+    io::{BufRead, Write},
     path::PathBuf,
 };
 fn hex(s: &str) -> String {
@@ -9,17 +9,21 @@ fn hex(s: &str) -> String {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.get(1).map(String::as_str) == Some("start") {
-        let mut input = String::new();
-        std::io::stdin().read_to_string(&mut input).unwrap();
         let responses = [
             r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25"}}"#,
-            r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_health"},{"name":"graph_search"}]}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_health"},{"name":"graph_search"},{"name":"graph_context"},{"name":"graph_query"},{"name":"graph_schema"},{"name":"graph_query_helpers"},{"name":"graph_architecture_queries"},{"name":"graph_syntax"}]}}"#,
             r#"{"jsonrpc":"2.0","id":3,"result":{"structuredContent":{"ok":true}}}"#,
-            r#"{"jsonrpc":"2.0","id":4,"result":{}}"#,
+            r#"{"jsonrpc":"2.0","id":4,"result":{"isError":false}}"#,
             r#"{"jsonrpc":"2.0","id":5,"result":{"isError":true}}"#,
         ];
-        for response in responses {
+        let mut replies = responses.iter();
+        for request in std::io::stdin().lock().lines() {
+            if request.unwrap().contains("notifications/initialized") {
+                continue;
+            }
+            let response = replies.next().unwrap();
             println!("{response}");
+            std::io::stdout().flush().unwrap();
         }
         return;
     }

@@ -228,8 +228,6 @@ fn validate_request_rejects_unsupported_mcp_clients_and_scopes() {
             client_config_path: None,
             agent_hooks: "auto".to_string(),
             dry_run: true,
-            transport: crate::api::McpTransport::Auto,
-            daemon_port: None,
             output_format: OutputFormat::Typed,
         })
     };
@@ -253,8 +251,6 @@ fn agent_hook_selection_is_normalized_and_validated() {
         client_config_path: None,
         agent_hooks: "  CLAUDE  ".to_string(),
         dry_run: true,
-        transport: crate::api::McpTransport::Auto,
-        daemon_port: None,
         output_format: OutputFormat::Typed,
     });
     let normalized = normalize_request(&request);
@@ -272,8 +268,6 @@ fn agent_hook_selection_is_normalized_and_validated() {
         client_config_path: None,
         agent_hooks: "unsupported".to_string(),
         dry_run: true,
-        transport: crate::api::McpTransport::Auto,
-        daemon_port: None,
         output_format: OutputFormat::Typed,
     });
     let error = validate_request(&invalid).expect_err("invalid hook policy should fail");

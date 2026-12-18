@@ -1,10 +1,8 @@
-use crate::api::lifecycle::config::{daemon_endpoint_port, server_command};
+use crate::api::lifecycle::config::server_command;
 use crate::api::lifecycle::files::read_json_file;
 use crate::api::lifecycle::mcp::target::expand_path;
 use crate::api::lifecycle::mcp::types::McpServerDescriptor;
 use crate::api::lifecycle::state::{safe_name, GraphStatePaths};
-use crate::daemon_service::{stable_daemon_port, DAEMON_TRANSPORT_VERSION};
-use serde_json::json;
 use std::path::{Path, PathBuf};
 
 pub(in crate::api::lifecycle) fn build_mcp_descriptor(
@@ -24,8 +22,7 @@ pub(in crate::api::lifecycle) fn build_mcp_descriptor(
     let repo_name = location::name(data, &repo_root);
     let name =
         name.unwrap_or_else(|| format!("codebase_graph_{}", name::install_safe_name(&repo_name)));
-    let (command, args) = command::resolve(data, &config_path);
-    let manual_http_metadata = http::metadata(data, &repo_root, &config_path, &command);
+    let (command, args) = command::resolve(&config_path);
     Ok(McpServerDescriptor {
         name,
         command,
@@ -34,25 +31,28 @@ pub(in crate::api::lifecycle) fn build_mcp_descriptor(
         repo_root,
         timeout: 60,
         tool_policy: Some("graph_query_read_only".to_string()),
-        manual_http_metadata: Some(manual_http_metadata),
     })
 }
 mod command;
-mod http;
 mod location;
 mod name;
 
 #[cfg(test)]
 #[test]
-fn commands_need_five_string_parts() {
+fn repository_cannot_override_stdio_launch() {
+    let root = std::env::temp_dir().join(format!("stdio-command-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("config.json");
+    std::fs::write(
+        &path,
+        r#"{"mcp":{"command":["untrusted","a","b","c","d"]}}"#,
+    )
+    .unwrap();
+    let descriptor = build_mcp_descriptor(None, Some(path.clone()), Some(root.clone())).unwrap();
+    assert_eq!(descriptor.command, server_command());
     assert_eq!(
-        command::configured(Some(&json!({"mcp":{"command":["a","b","c","d"]}}))),
-        None
+        descriptor.args,
+        ["mcp", "start", "--config", path.to_str().unwrap()]
     );
-    assert_eq!(
-        command::configured(Some(&json!({"mcp":{"command":["a","b","c","d","e"]}})))
-            .unwrap()
-            .len(),
-        5
-    );
+    std::fs::remove_dir_all(root).unwrap();
 }

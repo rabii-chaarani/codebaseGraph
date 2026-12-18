@@ -1,7 +1,6 @@
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -127,137 +126,65 @@ impl ManualBuild {
     }
 }
 
-#[derive(Debug)]
-struct HttpResponse {
-    status: u16,
-    headers: std::collections::BTreeMap<String, String>,
-    body: Value,
-}
-
-fn try_request(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: Option<&Value>,
-) -> Option<HttpResponse> {
-    let body = body
-        .map(serde_json::to_vec)
-        .transpose()
-        .ok()?
-        .unwrap_or_default();
-    let address = ("127.0.0.1", port).to_socket_addrs().ok()?.next()?;
-    let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    stream
-        .set_write_timeout(Some(Duration::from_secs(5)))
-        .ok()?;
-    write!(
-        stream,
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
-        body.len()
-    )
-    .ok()?;
-    for (name, value) in headers {
-        write!(stream, "{name}: {value}\r\n").ok()?;
-    }
-    write!(stream, "\r\n").ok()?;
-    stream.write_all(&body).ok()?;
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes).ok()?;
-    let split = bytes.windows(4).position(|window| window == b"\r\n\r\n")?;
-    let head = String::from_utf8_lossy(&bytes[..split]);
-    let status = head
-        .lines()
-        .next()?
-        .split_whitespace()
-        .nth(1)?
-        .parse()
-        .ok()?;
-    let headers = head
-        .lines()
-        .skip(1)
-        .filter_map(|line| line.split_once(':'))
-        .map(|(name, value)| (name.to_ascii_lowercase(), value.trim().to_string()))
-        .collect();
-    let body = serde_json::from_slice(&bytes[split + 4..]).unwrap_or_else(|_| json!({}));
-    Some(HttpResponse {
-        status,
-        headers,
-        body,
-    })
-}
-
-fn request(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: Option<&Value>,
-) -> HttpResponse {
-    try_request(port, method, path, headers, body)
-        .unwrap_or_else(|| panic!("HTTP request failed: {method} {path} on port {port}"))
-}
-
 struct McpSession {
-    port: u16,
-    session_id: String,
+    input: std::process::ChildStdin,
+    output: BufReader<std::process::ChildStdout>,
     next_id: u64,
 }
-
-impl McpSession {
-    fn start(port: u16) -> Self {
-        let response = request(
-            port,
-            "POST",
-            "/mcp",
-            &[],
-            Some(&json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {"protocolVersion": MCP_PROTOCOL_VERSION}
-            })),
-        );
-        assert_eq!(
-            response.status, 200,
-            "MCP initialize response: {response:?}"
-        );
-        Self {
-            port,
-            session_id: response
-                .headers
-                .get("mcp-session-id")
-                .cloned()
-                .expect("MCP initialize should return a session id"),
-            next_id: 2,
-        }
+fn start_stdio(config: &Path, cwd: &Path, overrides: &[&str]) -> (ChildGuard, McpSession) {
+    start_stdio_with_env(config, cwd, overrides, &[])
+}
+fn start_stdio_with_env(
+    config: &Path,
+    cwd: &Path,
+    overrides: &[&str],
+    environment: &[(&str, &Path)],
+) -> (ChildGuard, McpSession) {
+    let mut command = Command::new(binary());
+    for (key, value) in environment {
+        command.env(key, value);
     }
-
-    fn call(&mut self, name: &str, arguments: Value) -> Value {
+    let mut child = ChildGuard(
+        command
+            .current_dir(cwd)
+            .args(["mcp", "start", "--config"])
+            .arg(config)
+            .args(overrides)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut session = McpSession {
+        input: child.0.stdin.take().unwrap(),
+        output: BufReader::new(child.0.stdout.take().unwrap()),
+        next_id: 1,
+    };
+    let init=session.request("initialize",json!({"protocolVersion":MCP_PROTOCOL_VERSION,"capabilities":{},"clientInfo":{"name":"recovery","version":"1"}}));
+    assert_eq!(init["protocolVersion"], MCP_PROTOCOL_VERSION);
+    session.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+    (child, session)
+}
+impl McpSession {
+    fn send(&mut self, message: Value) {
+        writeln!(self.input, "{message}").unwrap();
+    }
+    fn request(&mut self, method: &str, params: Value) -> Value {
         let id = self.next_id;
         self.next_id += 1;
-        let response = request(
-            self.port,
-            "POST",
-            "/mcp",
-            &[
-                ("mcp-session-id", self.session_id.as_str()),
-                ("mcp-protocol-version", MCP_PROTOCOL_VERSION),
-            ],
-            Some(&json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "method": "tools/call",
-                "params": {"name": name, "arguments": arguments}
-            })),
-        );
-        assert_eq!(response.status, 200, "{name} HTTP response: {response:?}");
-        assert_eq!(
-            response.body["result"]["isError"], false,
-            "{name} MCP response: {response:?}"
-        );
-        response.body["result"]["structuredContent"].clone()
+        self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}));
+        let mut line = String::new();
+        self.output.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["id"], id, "{reply}");
+        assert!(reply["result"].is_object(), "{reply}");
+        reply["result"].clone()
+    }
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        let result = self.request("tools/call", json!({"name":name,"arguments":arguments}));
+        assert_eq!(result["isError"], false, "{result}");
+        result["structuredContent"].clone()
     }
 
     fn health(&mut self) -> Value {
@@ -293,32 +220,6 @@ fn wait_for_file(path: &Path) {
         thread::sleep(Duration::from_millis(50));
     }
     panic!("timed out waiting for {}", path.display());
-}
-
-fn wait_for_http(port: u16) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < deadline {
-        if try_request(port, "GET", "/_codebasegraph/health", &[], None)
-            .is_some_and(|response| response.status == 200)
-        {
-            return;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    panic!("timed out waiting for HTTP daemon on port {port}");
-}
-
-fn daemon_port(state: &Value) -> u16 {
-    state["endpoint"]
-        .as_str()
-        .expect("daemon state should contain endpoint")
-        .strip_prefix("http://127.0.0.1:")
-        .expect("daemon endpoint should be loopback HTTP")
-        .split('/')
-        .next()
-        .expect("daemon endpoint should contain a port")
-        .parse()
-        .expect("daemon endpoint port should be numeric")
 }
 
 fn install(root: &Path) -> PathBuf {
@@ -420,109 +321,6 @@ fn set_config(path: &Path, settings: ConfigSettings<'_>) {
     config["materialization"]["max_parallelism"] = json!(settings.max_parallelism);
     config["materialization"]["exclude"] = json!(settings.exclude);
     fs::write(path, serde_json::to_vec_pretty(&config).unwrap()).unwrap();
-}
-
-fn start_daemon(
-    root: &Path,
-    config: &Path,
-    current_dir: &Path,
-    overrides: &[&str],
-) -> (ChildGuard, u16, Value) {
-    let mut args = vec![
-        "mcp".to_string(),
-        "daemon".to_string(),
-        "serve".to_string(),
-        "--config".to_string(),
-        config.to_str().unwrap().to_string(),
-    ];
-    args.extend(overrides.iter().map(|value| (*value).to_string()));
-    let daemon = ChildGuard(
-        Command::new(binary())
-            .current_dir(current_dir)
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    let state_path = root.join(".codebaseGraph/mcp-daemon.json");
-    wait_for_file(&state_path);
-    let state: Value = serde_json::from_str(&fs::read_to_string(&state_path).unwrap()).unwrap();
-    let port = daemon_port(&state);
-    wait_for_http(port);
-    (daemon, port, state)
-}
-
-fn free_port() -> u16 {
-    TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
-fn start_http_server(config: &Path, current_dir: &Path, overrides: &[&str]) -> (ChildGuard, u16) {
-    start_http_server_with_env(config, current_dir, overrides, &[])
-}
-
-fn start_http_server_with_env(
-    config: &Path,
-    current_dir: &Path,
-    overrides: &[&str],
-    environment: &[(&str, &Path)],
-) -> (ChildGuard, u16) {
-    let port = free_port();
-    let mut args = vec![
-        "mcp".to_string(),
-        "http".to_string(),
-        "--config".to_string(),
-        config.to_str().unwrap().to_string(),
-        "--host".to_string(),
-        "127.0.0.1".to_string(),
-        "--port".to_string(),
-        port.to_string(),
-    ];
-    args.extend(overrides.iter().map(|value| (*value).to_string()));
-    let mut command = Command::new(binary());
-    command
-        .current_dir(current_dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    for (key, value) in environment {
-        command.env(key, value);
-    }
-    let mut daemon = ChildGuard(command.spawn().unwrap());
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < deadline {
-        if try_request(
-            port,
-            "POST",
-            "/mcp",
-            &[],
-            Some(&json!({
-                "jsonrpc": "2.0",
-                "id": 0,
-                "method": "initialize",
-                "params": {"protocolVersion": MCP_PROTOCOL_VERSION}
-            })),
-        )
-        .is_some_and(|response| response.status == 200)
-        {
-            return (daemon, port);
-        }
-        if let Some(status) = daemon.0.try_wait().unwrap() {
-            let mut stderr = String::new();
-            if let Some(mut pipe) = daemon.0.stderr.take() {
-                let _ = pipe.read_to_string(&mut stderr);
-            }
-            panic!("mcp http exited before binding ({status}): {stderr}");
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    panic!("timed out waiting for HTTP daemon on port {port}");
 }
 
 fn execution_settings(health: &Value) -> &Value {
@@ -677,7 +475,7 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
             serde_json::from_slice(&fs::read(storage.join("active.json")).unwrap()).unwrap();
         assert_ne!(published["generation_id"], before["generation_id"]);
         assert!(unrelated.0.try_wait().unwrap().is_none());
-        // Reinstate the fault after publication so daemon recovery starts with
+        // Reinstate the fault after publication so session recovery starts with
         // legacy state even if a manual build has already retired the record.
         fs::write(&state_path, &legacy_state).unwrap();
         // This edit precedes monitoring. Recovery must publish it without a
@@ -701,10 +499,9 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
     writer.lock_exclusive().unwrap();
     assert!(
         fs::read(&state_path).unwrap() == legacy_state,
-        "legacy PID-only state must remain present before daemon startup"
+        "legacy PID-only state must remain present before session startup"
     );
-    let (daemon, port, _) = start_daemon(&root, &config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
 
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut passed_legacy_recovery = false;
@@ -779,7 +576,7 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
     );
 
     drop(session);
-    drop(daemon);
+    drop(server);
     drop(unrelated);
     let _ = fs::remove_dir_all(root);
 }
@@ -848,8 +645,7 @@ fn legacy_memory_fields_do_not_block_refresh_of_larger_source() {
     legacy["materialization"]["worker_memory_mib"] = json!(2);
     legacy["materialization"]["rust_memory_mib"] = json!(1);
     fs::write(&config, serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
-    let (daemon, port, _state) = start_daemon(&root, &config, &unrelated, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &unrelated, &[]);
     let deadline = Instant::now() + publication_wait_timeout();
     loop {
         let health = session.health();
@@ -873,7 +669,7 @@ fn legacy_memory_fields_do_not_block_refresh_of_larger_source() {
         thread::sleep(Duration::from_millis(100));
     }
     drop(session);
-    drop(daemon);
+    drop(server);
     let _ = fs::remove_dir_all(root);
     let _ = fs::remove_dir_all(unrelated);
 }
@@ -915,8 +711,7 @@ fn config_hot_reload_applies_excludes_while_cli_policy_and_backend_overrides_per
         "--max-parallelism",
         "1",
     ];
-    let (daemon, port) = start_http_server(&config, &unrelated, &overrides);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &unrelated, &overrides);
     let initial_deadline = Instant::now() + Duration::from_secs(40);
     let mut initial = None;
     while Instant::now() < initial_deadline {
@@ -976,7 +771,7 @@ fn config_hot_reload_applies_excludes_while_cli_policy_and_backend_overrides_per
     assert_eq!(reloaded["refresh"]["enabled"], true);
 
     drop(session);
-    drop(daemon);
+    drop(server);
     let _ = fs::remove_dir_all(root);
     let _ = fs::remove_dir_all(unrelated);
 }

@@ -28,7 +28,7 @@ fn page_count(length: u64) -> Result<u64, NativeUnknown> {
     if length < HEADER_BYTES as u64 {
         return Err(NativeUnknown::Truncated);
     }
-    if length % PAGE_BYTES != 0 {
+    if !length.is_multiple_of(PAGE_BYTES) {
         return Err(NativeUnknown::UnsupportedLayout);
     }
     Ok(length / PAGE_BYTES)

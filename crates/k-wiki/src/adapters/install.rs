@@ -103,7 +103,6 @@ fn build_descriptor(
         timeout: 60,
         setup_config_path: None,
         tool_policy: Some("knowledge_wiki".to_string()),
-        manual_http_metadata: None,
     }
 }
 

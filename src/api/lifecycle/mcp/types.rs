@@ -1,15 +1,11 @@
-use crate::api::contracts::McpTransport;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 mod descriptor;
-mod endpoint;
 mod options;
 mod target;
 pub use descriptor::*;
-pub use endpoint::*;
 pub use options::*;
 pub use target::*;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

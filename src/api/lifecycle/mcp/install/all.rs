@@ -8,6 +8,9 @@ pub(super) fn install(
         .iter()
         .copied()
         .map(|client| {
+            if super::super::metadata::manual_metadata_client(client) {
+                return json!({"client":client,"action":"skipped","reason":"Remote-only client does not support stdio"});
+            }
             install_mcp_client_configuration(client, scope, descriptor, options)
                 .unwrap_or_else(|error| failure(client, scope, descriptor, error))
         })

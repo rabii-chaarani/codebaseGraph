@@ -92,18 +92,7 @@ fn install_writes_schema_v3_managed_config_without_static_database_or_manifest_p
     assert!(config["mcp"]["command"]
         .as_array()
         .is_some_and(|command| command.iter().any(|part| part == "start")));
-    assert!(config["mcp"]["http"]["url"]
-        .as_str()
-        .unwrap()
-        .starts_with("http://127.0.0.1:"));
-    assert_eq!(
-        config["mcp"]["http"]["transport_version"],
-        "streamable-http-v1"
-    );
-    assert!(config["mcp"]["http"]["service_id"]
-        .as_str()
-        .unwrap()
-        .starts_with("io.codebasegraph.mcp."));
+    assert!(config["mcp"].get("http").is_none());
     assert!(config.get("database_path").is_none());
     assert!(config.get("manifest_path").is_none());
     let expected_storage_root =
@@ -172,16 +161,13 @@ fn install_configures_selected_agent_hook_and_persists_advisory_ownership() {
     assert_eq!(config["agent_hooks"]["policy"], "advisory");
     assert_eq!(config["agent_hooks"]["installed_clients"], json!(["codex"]));
     let output: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert_eq!(output["mcp_config"]["daemon"]["action"], "test_managed");
+    assert!(output["mcp_config"].get("daemon").is_none());
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn install_agent_hooks_provisions_daemon_when_mcp_registration_is_skipped_or_stdio() {
-    for (label, extra) in [
-        ("skip", vec!["--skip-mcp-config"]),
-        ("stdio", vec!["--mcp-transport", "stdio"]),
-    ] {
+fn install_agent_hooks_needs_no_daemon_when_mcp_registration_is_skipped_or_stdio() {
+    for (label, extra) in [("skip", vec!["--skip-mcp-config"]), ("stdio", vec![])] {
         let root = unique_temp_dir(&format!("codebase-graph-rust-agent-hook-daemon-{label}"));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
@@ -202,7 +188,7 @@ fn install_agent_hooks_provisions_daemon_when_mcp_registration_is_skipped_or_std
         let mut output = Vec::new();
         run(args, &mut output).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-        assert_eq!(value["mcp_config"]["daemon"]["action"], "test_managed");
+        assert!(value["mcp_config"].get("daemon").is_none());
         assert!(root.join(".codex/hooks.json").exists());
         let _ = fs::remove_dir_all(root);
     }
@@ -556,7 +542,7 @@ fn reinstall_rejects_custom_mcp_entry_without_changing_it() {
         &mut output,
     )
     .unwrap_err();
-    assert!(error.contains("not the recognized managed stdio entry"));
+    assert!(error.contains("different command or args"));
     let client_payload: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
     assert_eq!(
@@ -616,19 +602,15 @@ fn mcp_install_writes_generic_client_config() {
     assert!(client_config.exists());
     let client_payload: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
-    assert_eq!(client_payload["mcpServers"][server_name]["type"], "http");
-    assert!(client_payload["mcpServers"][server_name]["url"]
-        .as_str()
-        .unwrap()
-        .starts_with("http://127.0.0.1:"));
-    assert!(client_payload["mcpServers"][server_name]
-        .get("command")
-        .is_none());
+    let entry = &client_payload["mcpServers"][server_name];
+    assert!(entry.get("url").is_none());
+    assert!(entry["command"].is_string());
+    assert_eq!(entry["args"][1], "start");
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn mcp_install_preserves_explicit_stdio_compatibility() {
+fn mcp_install_writes_stdio_by_default() {
     let root = unique_temp_dir("codebase-graph-rust-mcp-stdio");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
@@ -658,8 +640,6 @@ fn mcp_install_preserves_explicit_stdio_compatibility() {
             "install",
             "--client",
             "generic",
-            "--mcp-transport",
-            "stdio",
             "--config-path",
             setup_config.to_str().unwrap(),
             "--client-config-path",
@@ -675,7 +655,7 @@ fn mcp_install_preserves_explicit_stdio_compatibility() {
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
     assert_eq!(
         config["mcpServers"][server_name]["command"],
-        "codebase-graph"
+        std::env::current_exe().unwrap().to_str().unwrap()
     );
     assert_eq!(config["mcpServers"][server_name]["args"][0], "mcp");
     assert!(config["mcpServers"][server_name].get("url").is_none());
@@ -683,7 +663,7 @@ fn mcp_install_preserves_explicit_stdio_compatibility() {
 }
 
 #[test]
-fn mcp_install_agent_hooks_provisions_http_daemon_for_stdio_registration() {
+fn mcp_install_agent_hooks_requires_no_daemon_for_stdio_registration() {
     let root = unique_temp_dir("codebase-graph-rust-mcp-agent-hook-stdio");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
@@ -713,8 +693,6 @@ fn mcp_install_agent_hooks_provisions_http_daemon_for_stdio_registration() {
             "install",
             "--client",
             "generic",
-            "--mcp-transport",
-            "stdio",
             "--agent-hooks",
             "codex",
             "--config-path",
@@ -727,7 +705,7 @@ fn mcp_install_agent_hooks_provisions_http_daemon_for_stdio_registration() {
     )
     .unwrap();
     let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert_eq!(value["daemon"]["action"], "test_managed");
+    assert!(value.get("daemon").is_none());
     assert!(value["agent_hooks"]["clients"]
         .as_array()
         .unwrap()
@@ -738,46 +716,25 @@ fn mcp_install_agent_hooks_provisions_http_daemon_for_stdio_registration() {
 }
 
 #[test]
-fn mcp_install_reports_copilot_studio_metadata() {
+fn mcp_install_rejects_http_only_clients() {
     let root = unique_temp_dir("codebase-graph-rust-copilot-install");
     fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
-    let config_path = root.join(".codebaseGraph").join("config.json");
-    let mut output = Vec::new();
-    run(
-        [
-            "mcp",
-            "install",
-            "--client",
-            "copilot-studio",
-            "--config-path",
-            config_path.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert_eq!(value["action"], "manual_remote_required");
-    assert_eq!(value["method"], "manual_metadata");
-    assert_eq!(value["payload"]["public_https_required"], true);
-    assert_eq!(value["payload"]["loopback_registered"], false);
-    assert!(!value.to_string().contains("127.0.0.1"));
+    for client in ["copilot-studio", "microsoft-copilot"] {
+        let error = run(
+            [
+                "mcp",
+                "install",
+                "--repo-root",
+                root.to_str().unwrap(),
+                "--client",
+                client,
+                "--dry-run",
+            ],
+            &mut Vec::new(),
+        )
+        .unwrap_err();
+        assert!(error.contains("stdio"), "{error}");
+    }
     let _ = fs::remove_dir_all(root);
 }
 
@@ -1021,8 +978,6 @@ fn install_restores_existing_files_when_mcp_registration_cannot_write() {
             "generic",
             "--mcp-config-path",
             client_config.to_str().unwrap(),
-            "--mcp-transport",
-            "stdio",
             "--agent-hooks",
             "none",
             "--instructions-target",

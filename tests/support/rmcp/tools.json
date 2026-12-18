@@ -1,0 +1,333 @@
+[
+  {
+    "description": "Return architecture query catalog",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_architecture_queries"
+  },
+  {
+    "description": "Return graph context for matches or explicit nodes",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "default": 600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "context_limit": {
+          "default": 3,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "detail": {
+          "default": "standard",
+          "enum": [
+            "standard",
+            "slim"
+          ],
+          "type": "string"
+        },
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "layer": {
+          "default": "semantic",
+          "enum": [
+            "semantic",
+            "syntax",
+            "hybrid"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "default": 3,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_depth": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "node_id": {
+          "type": "string"
+        },
+        "node_type": {
+          "type": "string"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        },
+        "profile": {
+          "default": "brief",
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_context"
+  },
+  {
+    "description": "Check codebase graph and manifest availability",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm_legacy_quiescence": {
+          "default": false,
+          "description": "Confirm all old daemons/helpers have been stopped and upgraded before this maintenance request. This operator precondition does not replace destination ownership checks.",
+          "type": "boolean"
+        },
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_health"
+  },
+  {
+    "description": "Execute read-only graph query",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "query": {
+          "type": "string"
+        },
+        "statement": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement"
+      ],
+      "type": "object"
+    },
+    "name": "graph_query"
+  },
+  {
+    "description": "Return query helper catalog",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_query_helpers"
+  },
+  {
+    "description": "Return graph schema catalog",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_schema"
+  },
+  {
+    "description": "Search for code graph entities",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "default": 600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "context_limit": {
+          "default": 3,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "detail": {
+          "default": "standard",
+          "enum": [
+            "standard",
+            "slim"
+          ],
+          "type": "string"
+        },
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "layer": {
+          "default": "semantic",
+          "enum": [
+            "semantic",
+            "syntax",
+            "hybrid"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "default": 3,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_depth": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        },
+        "profile": {
+          "default": "brief",
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "graph_search"
+  },
+  {
+    "description": "Return a language syntax catalog",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "language": {
+          "enum": [
+            "c",
+            "cpp",
+            "css",
+            "fortran",
+            "go",
+            "html",
+            "javascript",
+            "markdown",
+            "python",
+            "rust",
+            "tsx",
+            "typescript",
+            "webassembly"
+          ],
+          "type": "string"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "language"
+      ],
+      "type": "object"
+    },
+    "name": "graph_syntax"
+  }
+]

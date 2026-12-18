@@ -36,17 +36,3 @@ pub(super) fn hook_fallback(
     );
     hook_output(client, event, context)
 }
-
-pub(super) fn value_text(value: &Value) -> String {
-    value
-        .pointer("/content/0/text")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .or_else(|| {
-            value
-                .pointer("/structuredContent")
-                .filter(|value| !value.is_null())
-                .and_then(|value| serde_json::to_string(value).ok())
-        })
-        .unwrap_or_else(|| serde_json::to_string(value).unwrap_or_default())
-}

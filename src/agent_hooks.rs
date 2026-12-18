@@ -1,12 +1,12 @@
 //! Repository-local agent loop hooks.
 //!
-//! Hooks are deliberately advisory. They query the already managed loopback
-//! MCP daemon, never open graph storage, and always return a successful hook
-//! response when the daemon is unavailable.
+//! Hooks are advisory and query the private repository coordinator.
 
 use crate::api::context::{read_install_config, GraphInstallConfig};
 use crate::api::MAX_HOOK_TIMEOUT;
-use crate::mcp_client::McpLoopbackSession;
+use crate::api::{
+    CoordinatorCodebaseGraphApi, ExecutionContext, OperationInvocation, OutputFormat, RepoSelector,
+};
 use crate::storage::atomic::{write_bytes_atomically, write_json_atomically};
 use fs2::FileExt;
 use serde_json::{json, Map, Value};
@@ -39,14 +39,6 @@ pub use selection::resolve_agent_hook_clients;
 #[allow(dead_code)]
 pub(crate) fn setup_config_path(repo_root: &Path) -> PathBuf {
     repo_root.join(".codebaseGraph/config.json")
-}
-
-pub(crate) fn repository_fingerprint(repo_root: &Path) -> String {
-    let path = repo_root
-        .canonicalize()
-        .unwrap_or_else(|_| repo_root.to_path_buf());
-    let digest = Sha256::digest(path.to_string_lossy().as_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 mod cleanup;

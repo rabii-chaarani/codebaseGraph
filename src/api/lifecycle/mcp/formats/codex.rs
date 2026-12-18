@@ -4,7 +4,6 @@ use crate::api::lifecycle::mcp::formats::model::{
 };
 use crate::api::lifecycle::mcp::types::{McpExistingEntryPolicy, McpServerDescriptor};
 use serde_json::json;
-use std::collections::BTreeMap;
 
 pub(super) fn parse_toml_http_url(block: &str) -> Option<String> {
     block.lines().find_map(|line| {
@@ -14,13 +13,9 @@ pub(super) fn parse_toml_http_url(block: &str) -> Option<String> {
     })
 }
 
-mod http;
-mod patch;
 mod policy;
 mod result;
 mod stdio;
-pub(super) use http::*;
-use patch::patch;
 pub(super) use stdio::*;
 mod remove;
 mod rename;
@@ -58,4 +53,21 @@ fn matching_previous_patch_stays_unchanged() {
         policy::action(None, "new", Some("block"), "block\n"),
         "unchanged"
     );
+}
+
+#[cfg(test)]
+#[test]
+fn codex_multiline_args_ignore_environment_fields() {
+    let block = r#"[mcp_servers.graph]
+command = "trusted"
+args = [
+  "mcp",
+  "start", # preserve comment
+]
+[mcp_servers.graph.env]
+command = "unrelated"
+"#;
+    let parsed = parse_toml_stdio_entry(block).unwrap();
+    assert_eq!(parsed.command, "trusted");
+    assert_eq!(parsed.args, ["mcp", "start"]);
 }

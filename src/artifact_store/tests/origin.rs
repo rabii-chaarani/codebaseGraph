@@ -255,7 +255,7 @@ fn dc_origin_missing_payload_refuses_unstamped_or_spoofed_receipt_birth() {
             out[..8].copy_from_slice(&volume.to_le_bytes());
             out[8..16].copy_from_slice(&index.to_le_bytes());
         };
-        for image in spoofed.chunks_exact_mut(512) {
+        for image in spoofed.as_chunks_mut::<512>().0.iter_mut() {
             image[64..96].copy_from_slice(&decode_key(&key));
             put_identity(&mut image[208..224], directory_id);
             put_identity(&mut image[240..256], receipt_id);
@@ -266,7 +266,9 @@ fn dc_origin_missing_payload_refuses_unstamped_or_spoofed_receipt_birth() {
         if forged_marker {
             // A marker exists, but the actual creator nonce does not match
             // the operation copied into this otherwise rebound chain.
-            crate::storage::locks::set_created_file_nonce(&receipt, &[91; 32]).unwrap();
+            let mut forged = [0u8; 32];
+            getrandom::fill(&mut forged).unwrap();
+            crate::storage::locks::set_created_file_nonce(&receipt, &forged).unwrap();
         }
         let neighbor = dir.join("foreign-neighbor");
         fs::write(&neighbor, b"keep").unwrap();

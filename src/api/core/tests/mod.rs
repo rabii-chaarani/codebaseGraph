@@ -149,8 +149,6 @@ fn legacy_setup_returns_structured_reinstall_error() {
             mcp_config_path: None,
             instructions_target: Some("skip".to_string()),
             skip_mcp_config: true,
-            mcp_transport: crate::api::McpTransport::Auto,
-            mcp_daemon_port: None,
             mode: "full".to_string(),
             include_fts: false,
         }))
@@ -290,8 +288,6 @@ fn mcp_install_operation_preserves_unrelated_client_configuration() {
             client_config_path: Some(client_config.clone()),
             agent_hooks: "none".to_string(),
             dry_run: false,
-            transport: crate::api::McpTransport::Stdio,
-            daemon_port: None,
             output_format: OutputFormat::Typed,
         }))
         .expect("API MCP install should succeed");
@@ -303,7 +299,7 @@ fn mcp_install_operation_preserves_unrelated_client_configuration() {
     assert_eq!(payload["mcpServers"]["unrelated"]["command"], "keep");
     assert_eq!(
         payload["mcpServers"]["codebase_graph_test"]["command"],
-        "codebase-graph"
+        std::env::current_exe().unwrap().to_str().unwrap()
     );
     let _ = fs::remove_dir_all(root);
 }
@@ -332,7 +328,6 @@ fn generic_mcp_server_registration_preserves_configuration_with_short_arguments(
         timeout: 60,
         setup_config_path: None,
         tool_policy: Some("knowledge_wiki".to_string()),
-        manual_http_metadata: None,
     };
     let options = McpClientInstallOptions {
         client: "generic".to_string(),

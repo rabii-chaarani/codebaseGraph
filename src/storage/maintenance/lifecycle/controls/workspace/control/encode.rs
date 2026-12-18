@@ -14,7 +14,12 @@ impl WorkspaceControl {
             self.closed,
             self.sealed_source,
         ];
-        for (field, value) in bytes[16..64].chunks_exact_mut(8).zip(counters) {
+        for (field, value) in bytes[16..64]
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip(counters)
+        {
             field.copy_from_slice(&value.to_le_bytes());
         }
         bytes[64..96].copy_from_slice(&self.metadata_seal);

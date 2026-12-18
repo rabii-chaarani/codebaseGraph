@@ -40,8 +40,6 @@ impl SetupOptions {
             mcp_config_path: self.mcp_config_path.clone(),
             instructions_target: Some(self.instructions_target.clone()),
             skip_mcp_config: self.skip_mcp_config,
-            mcp_transport: self.mcp_transport,
-            mcp_daemon_port: self.mcp_daemon_port,
             mode: self.mode.clone(),
             include_fts: self.include_fts,
         }

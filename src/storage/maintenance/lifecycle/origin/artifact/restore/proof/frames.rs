@@ -10,8 +10,8 @@ pub(super) fn observe(
     receipt: &File,
 ) -> Result<Option<[u8; 32]>, NativeError> {
     let mut previous: Option<OriginFacts> = None;
-    for (index, image) in bytes.chunks_exact(FRAME).enumerate() {
-        let Some(facts) = decode(image.try_into().unwrap()) else {
+    for (index, image) in bytes.as_chunks::<FRAME>().0.iter().enumerate() {
+        let Some(facts) = decode(image) else {
             return Ok(None);
         };
         if !creation::matches(index, &facts, binding, receipt)? {
