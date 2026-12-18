@@ -42,6 +42,7 @@ pub(crate) struct ExecutionDispatcher {
     ready: Condvar,
     active_snapshot: AtomicBool,
     pub(super) limits: QueryExecution,
+    pub(super) pool: Arc<crate::api::graph_read::session::ReadPool>,
 }
 
 impl Default for ExecutionDispatcher {
@@ -61,6 +62,9 @@ impl ExecutionDispatcher {
             ready: Condvar::new(),
             active_snapshot: AtomicBool::new(false),
             limits,
+            pool: Arc::new(crate::api::graph_read::session::ReadPool::new(
+                limits.threads_per_read,
+            )),
         }
     }
     fn lock(&self) -> std::sync::MutexGuard<'_, ExecutionDispatchState> {
