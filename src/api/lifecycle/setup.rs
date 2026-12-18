@@ -14,7 +14,7 @@ use super::state::{
     reject_state_dir_root, remove_partial_state_tree, resolved_install_runtime, GraphStatePaths,
 };
 use super::LifecycleOptions;
-use crate::api::contracts::{McpTransport, RepositoryLifecycleRequest};
+use crate::api::contracts::RepositoryLifecycleRequest;
 use crate::api::materialization::{build_request, execute_materialization, MaterializeOptions};
 use serde_json::{json, Value};
 use std::fs;
@@ -90,8 +90,6 @@ fn setup_plan_keeps_git_and_mode() {
         agent_hooks: "none".into(),
         mcp_config_path: None,
         skip_mcp_config: true,
-        mcp_transport: McpTransport::default(),
-        mcp_daemon_port: None,
         dry_run: true,
         instructions_target: "auto".into(),
     };

@@ -1,5 +1,4 @@
 use crate::adapters::cli::{format::setup_help, materialization_input::MaterializeOptions};
-use crate::api::McpTransport;
 use std::path::PathBuf;
 
 #[derive(Debug)]
@@ -29,8 +28,6 @@ pub(in crate::adapters::cli) struct SetupOptions {
     pub(in crate::adapters::cli) agent_hooks: String,
     pub(in crate::adapters::cli) mcp_config_path: Option<PathBuf>,
     pub(in crate::adapters::cli) skip_mcp_config: bool,
-    pub(in crate::adapters::cli) mcp_transport: McpTransport,
-    pub(in crate::adapters::cli) mcp_daemon_port: Option<u16>,
     pub(in crate::adapters::cli) dry_run: bool,
     pub(in crate::adapters::cli) instructions_target: String,
     pub(in crate::adapters::cli) help: bool,
@@ -39,16 +36,10 @@ pub(in crate::adapters::cli) struct SetupOptions {
 mod backend;
 mod flags;
 mod parse;
+mod registration;
 mod selection;
+mod settings;
 mod setup;
 mod setup_mcp;
 mod targets;
 mod values;
-#[cfg(test)]
-#[test]
-fn daemon_port_rejects_zero() {
-    assert!(setup_mcp::port("0").is_err());
-    assert_eq!(setup_mcp::port("65535").unwrap(), 65535);
-}
-mod registration;
-mod settings;

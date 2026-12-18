@@ -3,14 +3,13 @@ use super::hooks::{
     reconcile_agent_hooks_for_mcp_install, snapshot_agent_hook_files_for_selection,
 };
 use super::mcp::descriptor::build_mcp_descriptor;
-use super::mcp::install::install_mcp_endpoint;
+use super::mcp::install::install_mcp_server;
 use super::mcp::types::{
-    McpClientInstallOptions, McpEndpointDescriptor, McpExistingEntryPolicy, McpInstallMode,
-    McpServerDescriptor,
+    McpClientInstallOptions, McpExistingEntryPolicy, McpInstallMode, McpServerDescriptor,
 };
 use super::repository_mcp::snapshot_mcp_registration_files_for_request;
 use crate::api::context::RepoRuntime;
-use crate::api::contracts::{ApiError, McpInstallRequest, McpTransport};
+use crate::api::contracts::{ApiError, McpInstallRequest};
 use serde_json::Value;
 use std::path::Path;
 
@@ -25,7 +24,6 @@ pub(crate) fn install_mcp_client(
 
 struct InstallPlan {
     descriptor: McpServerDescriptor,
-    endpoint: McpEndpointDescriptor,
     options: McpClientInstallOptions,
     preflight: Value,
 }

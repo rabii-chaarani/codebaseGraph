@@ -88,7 +88,6 @@ fn normalize_paths_trims_sorts_and_deduplicates() {
 fn client_shortcuts_are_action_specific() {
     assert!(clients::lifecycle("all", "uninstall").is_ok());
     assert!(clients::lifecycle("none", "setup").is_ok());
-    assert!(clients::daemon_port(Some(0)).is_err());
 }
 
 #[cfg(test)]

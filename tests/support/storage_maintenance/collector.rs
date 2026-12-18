@@ -2,9 +2,8 @@
 //! This module is compiled inside the product library to use its actual admission.
 use crate::api::context::RepositoryIdentity;
 use crate::api::{
-    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, McpTransport,
-    OperationRequest, OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest,
-    SearchRequest,
+    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, OperationRequest,
+    OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
 };
 use crate::coordinator::ExecutionDispatcher;
 use crate::protocol::{MaintenanceSummary, NativeManifest, NativeSyntaxMaterializationResponse};
@@ -109,8 +108,6 @@ fn install(root: &FixtureRoot) -> Result<Value, String> {
         mcp_config_path: None,
         instructions_target: Some("skip".into()),
         skip_mcp_config: true,
-        mcp_transport: McpTransport::Stdio,
-        mcp_daemon_port: None,
         mode: "full".into(),
         include_fts: true,
     }))

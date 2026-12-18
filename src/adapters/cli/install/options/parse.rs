@@ -29,8 +29,6 @@ impl McpInstallOptions {
             repo_root: None,
             dry_run: false,
             verify: false,
-            transport: McpTransport::Auto,
-            daemon_port: None,
             json: false,
             help: false,
         }

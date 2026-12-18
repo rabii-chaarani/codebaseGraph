@@ -17,5 +17,5 @@ pub(super) fn validate_lifecycle(
     if let Some(client) = request.mcp_client.as_deref() {
         clients::lifecycle(client, expected_action)?;
     }
-    clients::daemon_port(request.mcp_daemon_port)
+    Ok(())
 }

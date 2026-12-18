@@ -1,4 +1,3 @@
-use crate::api::lifecycle::mcp::types::McpServerDescriptor;
 use serde_json::json;
 
 pub(in crate::api::lifecycle) fn manual_metadata_client(client: &str) -> bool {
@@ -26,19 +25,4 @@ pub(super) fn manual_legacy_cleanup_payload(
             )]
         },
     })
-}
-
-pub(super) fn copilot_studio_metadata(descriptor: &McpServerDescriptor) -> serde_json::Value {
-    let mut metadata = json!({
-        "kind": "copilot_studio_manual_metadata",
-        "stdio": descriptor.stdio_entry(true, false),
-        "notes": [
-            "No local client configuration file is written for Copilot Studio.",
-            "Remote Copilot Studio use requires user-managed endpoint exposure, bearer-token configuration, and TLS.",
-        ],
-    });
-    if let Some(http) = &descriptor.manual_http_metadata {
-        metadata["http"] = http.clone();
-    }
-    metadata
 }

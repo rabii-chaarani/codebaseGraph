@@ -1,15 +1,11 @@
 use crate::api::lifecycle::files::{read_optional_text, write_text_atomic};
 use crate::api::lifecycle::mcp::formats::render_client_config;
-use crate::api::lifecycle::mcp::http_install::install_mcp_http_endpoint;
-use crate::api::lifecycle::mcp::metadata::{
-    copilot_studio_metadata, manual_legacy_cleanup_payload,
-};
 use crate::api::lifecycle::mcp::target::{
     adapter_id, install_scope, resolve_mcp_target, supported_mcp_clients,
 };
 use crate::api::lifecycle::mcp::types::{
-    McpClientInstallOptions, McpEndpointDescriptor, McpExistingEntryPolicy, McpInstallMode,
-    McpServerDescriptor, McpTargetLocality, ResolvedMcpTarget,
+    McpClientInstallOptions, McpExistingEntryPolicy, McpInstallMode, McpServerDescriptor,
+    McpTargetLocality, ResolvedMcpTarget,
 };
 use serde_json::json;
 
@@ -22,19 +18,6 @@ pub fn install_mcp_server(
         return Ok(all::install(&scope, descriptor, options));
     }
     install_mcp_client_configuration(&client, &scope, descriptor, options)
-}
-
-pub fn install_mcp_endpoint(
-    descriptor: &McpServerDescriptor,
-    endpoint: &McpEndpointDescriptor,
-    options: &McpClientInstallOptions,
-) -> Result<serde_json::Value, String> {
-    match endpoint {
-        McpEndpointDescriptor::Stdio { .. } => install_mcp_server(descriptor, options),
-        McpEndpointDescriptor::StreamableHttp { .. } => {
-            install_mcp_http_endpoint(descriptor, endpoint, options)
-        }
-    }
 }
 
 mod all;
@@ -63,7 +46,6 @@ fn claude_command_sets_project_scope() {
         timeout: 10,
         setup_config_path: None,
         tool_policy: None,
-        manual_http_metadata: None,
     };
     let cmd = command::claude("claude-project", "user", &descriptor);
     assert_eq!(cmd[6], "project");
@@ -98,7 +80,6 @@ fn multi_client_failure_reports_skipped_cleanup() {
         timeout: 10,
         setup_config_path: None,
         tool_policy: None,
-        manual_http_metadata: None,
     };
     let value = all::failure("codex", "local", &descriptor, "failed".into());
     assert_eq!(value["legacy_cleanup"]["action"], "not_run");

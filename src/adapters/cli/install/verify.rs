@@ -43,7 +43,7 @@ pub(in crate::adapters::cli) fn attach_install_verification(
 }
 
 fn attach_result_verification(result: &mut serde_json::Value, options: &McpInstallOptions) {
-    if result.get("error").is_some() {
+    if result["action"] == "skipped" || result.get("error").is_some() {
         return;
     }
     let client = result

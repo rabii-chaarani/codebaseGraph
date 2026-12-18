@@ -16,12 +16,10 @@ pub(super) enum ManagedHermesEndpoint {
     Http { url: String },
 }
 
-mod http;
 mod policy;
 mod result;
 mod stdio;
 mod yaml;
-pub(super) use http::*;
 pub(super) use stdio::*;
 pub(super) use yaml::hermes_yaml_block_from_endpoint_entries;
 pub(in crate::api::lifecycle) use yaml::hermes_yaml_block_from_entries;

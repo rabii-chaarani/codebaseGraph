@@ -4,7 +4,6 @@ use crate::api::lifecycle::mcp::formats::model::{
 };
 use crate::api::lifecycle::mcp::types::{McpExistingEntryPolicy, McpServerDescriptor};
 use serde_json::json;
-use std::collections::BTreeMap;
 
 pub(super) fn parse_toml_http_url(block: &str) -> Option<String> {
     block.lines().find_map(|line| {
@@ -14,13 +13,9 @@ pub(super) fn parse_toml_http_url(block: &str) -> Option<String> {
     })
 }
 
-mod http;
-mod patch;
 mod policy;
 mod result;
 mod stdio;
-pub(super) use http::*;
-use patch::patch;
 pub(super) use stdio::*;
 mod remove;
 mod rename;

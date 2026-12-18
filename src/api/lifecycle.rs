@@ -1,5 +1,5 @@
 use crate::api::context::RepoRuntime;
-use crate::api::contracts::{ApiError, McpTransport, RefreshRequest, RepositoryLifecycleRequest};
+use crate::api::contracts::{ApiError, RefreshRequest, RepositoryLifecycleRequest};
 use crate::api::lifecycle::reinstall::reinstall_payload_for_request;
 use crate::api::lifecycle::setup::setup_payload_for_request;
 use crate::api::lifecycle::uninstall::uninstall_payload_for_request;
@@ -22,14 +22,14 @@ mod uninstall;
 #[cfg(test)]
 mod tests;
 
-pub use mcp::install::{install_mcp_endpoint, install_mcp_server};
+pub use mcp::install::install_mcp_server;
 pub use mcp::registry::{inspect_mcp_server, remove_mcp_server, rename_mcp_server};
 pub(crate) use mcp::target::expand_path;
 pub use mcp::target::{mcp_harness_capabilities, resolve_mcp_target, supported_mcp_clients};
 pub use mcp::types::{
     McpClientInstallOptions, McpClientRemovalOptions, McpClientRenameOptions,
-    McpEndpointDescriptor, McpExistingEntryPolicy, McpHarnessCapabilities, McpInstallMode,
-    McpServerDescriptor, McpServerRegistration, McpTargetLocality, ResolvedMcpTarget,
+    McpExistingEntryPolicy, McpHarnessCapabilities, McpInstallMode, McpServerDescriptor,
+    McpServerRegistration, McpTargetLocality, ResolvedMcpTarget,
 };
 pub(crate) use mcp_install::install_mcp_client;
 
@@ -47,8 +47,6 @@ struct LifecycleOptions {
     agent_hooks: String,
     mcp_config_path: Option<PathBuf>,
     skip_mcp_config: bool,
-    mcp_transport: McpTransport,
-    mcp_daemon_port: Option<u16>,
     dry_run: bool,
     instructions_target: String,
 }

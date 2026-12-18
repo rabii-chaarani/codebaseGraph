@@ -6,9 +6,8 @@
 
 use super::{observe_small_tree, FixtureRoot, ObservedEntry, ObservedKind};
 use codebase_graph::api::{
-    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, McpTransport,
-    OperationRequest, OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest,
-    SearchRequest,
+    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, OperationRequest,
+    OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
 };
 use codebase_graph::protocol::{NativeManifest, NativeSyntaxMaterializationResponse};
 use serde_json::{json, Value};
@@ -157,8 +156,6 @@ pub fn install(root: &FixtureRoot) -> Result<Value, String> {
         mcp_config_path: None,
         instructions_target: Some("skip".into()),
         skip_mcp_config: true,
-        mcp_transport: McpTransport::Stdio,
-        mcp_daemon_port: None,
         mode: "full".into(),
         include_fts: true,
     }))
