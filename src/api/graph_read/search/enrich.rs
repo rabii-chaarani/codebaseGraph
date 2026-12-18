@@ -2,11 +2,11 @@ use super::*;
 impl SearchHitRow {
     pub(super) fn context_payload(
         self,
-        db_path: &Path,
+        conn: &Connection<'_>,
         options: &GraphSearchRequest,
     ) -> Result<serde_json::Value, String> {
         let context = if options.context_limit > 0 && options.budget > 0 {
-            execute_graph_context(db_path, &self.id, &self.node_type, options)?
+            context::traverse(conn, &self.id, &self.node_type, options)?
         } else {
             Vec::new()
         };

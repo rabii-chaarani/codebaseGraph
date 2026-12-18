@@ -78,3 +78,23 @@ fn owner_shares_only_live_read_handles() {
     assert_eq!(pool.live(), 0);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn parameterless_writes_rejected_before_execution() {
+    let root = std::env::temp_dir().join(format!("prepared-read-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("test.ldb");
+    drop(Database::new(&path, SystemConfig::default().max_num_threads(1)).unwrap());
+    let error = super::super::execute_read_only_query(
+        &path,
+        "CREATE NODE TABLE T(id INT64 PRIMARY KEY)",
+        &Default::default(),
+        1,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("failed to prepare graph query") && error.contains("read-only"),
+        "{error}"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
