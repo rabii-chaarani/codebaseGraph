@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.4](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.3...v4.2.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** update serde_json to 1.0.157 to resolve three RustSec advisories ([27d7535](https://github.com/rabii-chaarani/codebaseGraph/commit/27d7535e8672a00a4f6c19a9fe325a12a17d64a8))
+
 ## [4.2.3](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.2...v4.2.3) (2026-12-07)
 
 
