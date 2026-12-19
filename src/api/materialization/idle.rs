@@ -24,9 +24,10 @@ pub(crate) fn idle_refresh(options: &MaterializeOptions, cancelled: &impl Fn() -
     if let Some(identity) = identity {
         identity.validate()?;
     }
-    // Another publisher may have replaced the generation during discovery.
+    // A busy writer or a replaced pointer invalidates this observation.
+    // Retry discovery without staging a worker or a managed run.
     if !store.confirm_unchanged(&snapshot)? {
-        return Ok(None);
+        return Err("managed_refresh_snapshot_unconfirmed".into());
     }
     response.active_generation = Some(snapshot.generation_id);
     Ok(Some(response))
