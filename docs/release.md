@@ -32,9 +32,12 @@ asset and crate publication. Never copy a local CLI login token into repository 
 
 ## CI
 
-Normal pull requests target exactly `main`, `cod103-stack/cod-105`, `cod103-stack/cod-106`,
+Normal pull requests target exactly `main`, `staging/platform-abstraction`, `cod103-stack/cod-105`, `cod103-stack/cod-106`,
 `cod103-stack/cod-56`, `cod103-stack/cod-107`, or `cod103-stack/cod-108`. Activities are opened,
 synchronize, reopened, edited, labeled, and unlabeled. Pushes remain restricted to `main`.
+PAL changes merge in dependency order into `staging/platform-abstraction` after review, zero AST Metrics violations
+and full native PR checks. One integration PR carries the staged changes to `main`. Only the release-please PR
+and successful CI on its exact merge commit can authorize publication.
 Staging checks are not release qualification; a changed head/base needs fresh qualification.
 No privileged PR trigger or PR artifact promotion/publication is added.
 

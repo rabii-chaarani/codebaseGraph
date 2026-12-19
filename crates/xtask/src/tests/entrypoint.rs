@@ -3127,12 +3127,17 @@ fn workflow_policy_rejects_mutated_purpose_and_preflight_consumers() {
 fn workflow_policy_accepts_exact_pal_staging_base() {
     let mut ci = valid_ci_workflow();
     let staging = YamlValue::String("staging/platform-abstraction".into());
-    let branches = ci["on"]["pull_request"]["branches"].as_sequence_mut().unwrap();
+    let branches = ci["on"]["pull_request"]["branches"]
+        .as_sequence_mut()
+        .unwrap();
     assert!(branches.contains(&staging));
     branches.retain(|base| base != &staging);
     let issues = workflow_policy_issues_for_ci(&ci);
     for rule in ["workflow-trigger-invalid", "ci-mode-trigger-invalid"] {
-        assert!(issues.iter().any(|issue| issue.contains(rule)), "{issues:?}");
+        assert!(
+            issues.iter().any(|issue| issue.contains(rule)),
+            "{issues:?}"
+        );
     }
 }
 
