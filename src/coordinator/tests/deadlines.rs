@@ -258,3 +258,36 @@ fn deadline_calls_fail_promptly_when_owner_state_is_legacy() {
         .unwrap_err();
     assert_eq!(error.code, "coordinator_deadline_unsupported");
 }
+
+#[test]
+fn four_parallel_reads_share_one_owner_and_ping() {
+    let root = temp_dir("parallel-reads");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (_, _, gate) = execution_gate();
+    let release = ReleaseGuard(gate.clone());
+    let client = configured_client(
+        &root,
+        ExecutionDispatcher::configured(Default::default()),
+        move |id, args, _| {
+            tx.send(()).unwrap();
+            wait_for_release(&gate);
+            Ok(test_response(id, args))
+        },
+    );
+    let threads: Vec<_> = (0..4)
+        .map(|_| {
+            let c = client.clone();
+            thread::spawn(move || c.execute_invocation("query", &test_invocation()))
+        })
+        .collect();
+    for _ in 0..4 {
+        rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    }
+    client.ping().unwrap();
+    release.release();
+    for t in threads {
+        t.join().unwrap().unwrap();
+    }
+    drop(client);
+    fs::remove_dir_all(root).unwrap();
+}

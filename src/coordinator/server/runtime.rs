@@ -33,15 +33,7 @@ fn serve(
     prepare: Arc<Prepare>,
     execute: Arc<Execute>,
 ) {
-    let worker_dispatcher = Arc::clone(dispatcher);
-    let worker_state = state.clone();
-
-    let worker_execute = Arc::clone(&execute);
-    let worker = spawn_execution_worker(move || {
-        worker::run(worker_dispatcher, worker_state, worker_execute)
-    });
-    let Ok(worker) = worker else {
-        dispatcher.stop_admission();
+    let Some(workers) = start(dispatcher, state, &execute) else {
         return;
     };
     let registry = Arc::new(ConnectionRegistry::default());
@@ -51,7 +43,34 @@ fn serve(
     for handler in handlers {
         let _ = handler.join();
     }
-    let _ = worker.join();
+    join(workers);
     registry.close_all();
     registry.join_writers();
+}
+
+fn start(
+    dispatcher: &Arc<ExecutionDispatcher>,
+    state: &CoordinatorState,
+    execute: &Arc<Execute>,
+) -> Option<Vec<JoinHandle<()>>> {
+    let mut workers = Vec::new();
+    for _ in 0..dispatcher.limits.max_concurrent_reads {
+        let d = Arc::clone(dispatcher);
+        let s = state.clone();
+        let run = Arc::clone(execute);
+        match spawn_execution_worker(move || worker::run(d, s, run)) {
+            Ok(worker) => workers.push(worker),
+            Err(_) => {
+                dispatcher.stop_admission();
+                join(workers);
+                return None;
+            }
+        }
+    }
+    Some(workers)
+}
+fn join(workers: Vec<JoinHandle<()>>) {
+    for worker in workers {
+        let _ = worker.join();
+    }
 }
