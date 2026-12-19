@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.2](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.1...v5.1.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **storage:** preserve the actual Direct reader lock mode on Windows ([#692](https://github.com/rabii-chaarani/codebaseGraph/issues/692)) ([f5551b6](https://github.com/rabii-chaarani/codebaseGraph/commit/f5551b6f12e8453d304de238902c5c77c419318e))
+
 ## [5.1.1](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.0...v5.1.1) (2026-12-19)
 
 
