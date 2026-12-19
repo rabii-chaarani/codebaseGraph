@@ -14,6 +14,8 @@ use pin::absolute_path;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(windows)]
+use windows as platform;
 
 /// A client executable selected from a pinned path rather than a name that
 /// `Command` would have to search again at spawn time.
