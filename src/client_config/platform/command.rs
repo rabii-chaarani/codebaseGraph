@@ -4,7 +4,7 @@ mod target;
 use directory::{absolute_target_path, parent_directory};
 use target::{client_home_variable, ClientHomeVariable};
 
-pub(super) fn configure_windows_command<F>(
+pub(in crate::client_config) fn configure_windows_command<F>(
     command: &mut Command,
     client: &str,
     target_path: &Path,

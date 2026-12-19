@@ -33,3 +33,5 @@ fn file_information(file: &File) -> Result<BY_HANDLE_FILE_INFORMATION, NativeErr
     }
     Ok(info)
 }
+pub(super) const DIRECTORY_NOT_EMPTY: Option<i32> =
+    Some(windows_sys::Win32::Foundation::ERROR_DIR_NOT_EMPTY as i32);

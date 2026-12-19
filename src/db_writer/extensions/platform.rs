@@ -39,3 +39,17 @@ pub(super) fn bundled_extension_xz(extension: &str) -> Option<&'static [u8]> {
 pub(super) fn bundled_extension_xz(_extension: &str) -> Option<&'static [u8]> {
     None
 }
+pub(super) fn ladybug_platform() -> Option<&'static str> {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some("osx_arm64")
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some("win_amd64")
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+pub(super) const HOME_VARIABLE: &str = "USERPROFILE";
+#[cfg(not(windows))]
+pub(super) const HOME_VARIABLE: &str = "HOME";

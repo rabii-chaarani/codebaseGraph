@@ -54,3 +54,6 @@ mod ack;
 mod private_fifo;
 #[cfg(test)]
 mod tests;
+
+mod guardian;
+pub(super) use guardian::{configure_guardian, exit_signal, secure_workdir};

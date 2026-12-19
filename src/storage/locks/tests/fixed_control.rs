@@ -333,3 +333,31 @@ fn native_acquisition_preserves_non_contention_errors() {
         assert_eq!(classify(Err(kind.into())).unwrap_err().kind(), kind);
     }
 }
+
+#[test]
+fn native_creation_and_release_do_not_leave_a_lock_layer() {
+    use super::native_lock::{acquire, release, share_after_creation};
+    let fixture = Fixture::new();
+    let path = fixture.root.join("creation");
+    let file = fs::File::create_new(&path).unwrap();
+    acquire(&file, LockMode::Exclusive).unwrap();
+    assert_eq!(share_after_creation(&file).unwrap(), LockMode::Shared);
+    let available = |mode| try_open_existing_locked(&path, mode).unwrap().is_some();
+    assert!(available(LockMode::Shared));
+    assert!(!available(LockMode::Exclusive));
+    release(&file).unwrap();
+    assert!(available(LockMode::Exclusive));
+}
+
+#[test]
+fn fresh_creation_rejects_a_replaced_entry() {
+    let fixture = Fixture::new();
+    let path = fixture.root.join("creation");
+    let lock = open_locked(&path, LockMode::Exclusive).unwrap();
+    lock.initialize_creation_incarnation([5; 32]).unwrap();
+    fs::rename(&path, fixture.root.join("original")).unwrap();
+    fs::write(&path, b"replacement").unwrap();
+    let error = lock.share_after_creation().unwrap_err();
+    assert!(error.to_string().contains("coordination_creation_changed"));
+    assert_eq!(fs::read(path).unwrap(), b"replacement");
+}

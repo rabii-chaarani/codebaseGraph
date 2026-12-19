@@ -2261,6 +2261,7 @@ name = "xtask"
 version = "5.1.2"
 dependencies = [
  "flate2",
+ "proc-macro2",
  "serde",
  "serde_json",
  "sha2",

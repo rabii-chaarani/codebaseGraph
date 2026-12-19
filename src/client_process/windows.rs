@@ -5,7 +5,7 @@ use select::select;
 mod names;
 mod request;
 
-pub(super) fn discover_windows(
+pub(super) fn discover(
     program: &str,
     path_entries: &[PathBuf],
     current_dir: &Path,

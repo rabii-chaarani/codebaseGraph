@@ -1,3 +1,4 @@
+mod lock_boundary;
 use super::*;
 #[test]
 fn gate_rejects_duplicate_sha_and_missing_values() {
