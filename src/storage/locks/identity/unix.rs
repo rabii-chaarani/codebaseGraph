@@ -19,3 +19,4 @@ pub(crate) fn file_link_count(file: &File) -> Result<u64, NativeError> {
 fn metadata_identity(metadata: &Metadata) -> FileIdentity {
     FileIdentity::from_fixed_words(metadata.dev(), metadata.ino())
 }
+pub(super) const DIRECTORY_NOT_EMPTY: Option<i32> = Some(libc::ENOTEMPTY);

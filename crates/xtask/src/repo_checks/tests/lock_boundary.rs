@@ -63,3 +63,17 @@ fn permits_the_fixed_lock_wrapper_definition() {
         !violates("fn try_lock(file: File) { native_lock::try_acquire(&file, mode) }").unwrap()
     );
 }
+
+#[test]
+fn migrated_capabilities_have_portable_callers() {
+    use std::path::Path;
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src");
+    for relative in [
+        "storage/locks/identity/directory_error.rs",
+        "storage/locks/identity/path.rs",
+        "storage/locks/identity/regular.rs",
+    ] {
+        let source = std::fs::read_to_string(src.join(relative)).unwrap();
+        assert!(!violates(&source).unwrap(), "{relative}");
+    }
+}
