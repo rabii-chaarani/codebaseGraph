@@ -27,6 +27,17 @@ fn execute(
     worker_execute: &Execute,
 ) -> Option<CoordinatorReply> {
     job.context.remaining().ok()?;
+    let _budget = if crate::api::graph_read::session::coordinated() {
+        if matches!(job.stream.peek(&mut [0]), Ok(0)) {
+            return None;
+        }
+        Some(crate::api::graph_read::session::watch::install(
+            job.context.deadline,
+            job.stream.try_clone().ok()?,
+        ))
+    } else {
+        None
+    };
     let result = worker_execute(
         &job.operation_id,
         &job.invocation,

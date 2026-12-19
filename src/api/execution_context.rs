@@ -7,12 +7,14 @@ pub(crate) const MAX_HOOK_TIMEOUT: Duration = Duration::from_millis(900);
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ExecutionContext {
     pub(crate) deadline: Option<Instant>,
+    pub(crate) extended: bool,
 }
 
 impl ExecutionContext {
     pub(crate) fn with_timeout(started: Instant, timeout: Duration) -> Self {
         Self {
             deadline: Some(started.checked_add(timeout).unwrap_or(started)),
+            extended: timeout > MAX_HOOK_TIMEOUT,
         }
     }
 }

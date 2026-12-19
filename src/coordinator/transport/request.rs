@@ -8,11 +8,12 @@ pub(in crate::coordinator) fn send_to_state(
     context.remaining()?;
     let ping = matches!(command, CoordinatorCommand::Ping);
     let mut stream = connect::open(state, &context, ping)?;
-    let (timeout_ms, execution_deadline) = deadlines(context)?;
+    let (timeout_ms, execution_deadline) = budget::deadlines(context)?;
     let request = CoordinatorRequest {
         version: COORDINATOR_PROTOCOL_VERSION,
         token: state.token.clone(),
-        timeout_ms,
+        timeout_ms: timeout_ms.filter(|_| !context.extended),
+        read_budget_ms: timeout_ms.filter(|_| context.extended && state.supports_read_budget),
         command: command.clone(),
     };
     exchange(&mut stream, &request, execution_deadline, ping)
@@ -38,17 +39,4 @@ fn exchange(
         execution_deadline.or_else(|| ping.then_some(Instant::now() + STREAM_IO_TIMEOUT));
     read::read_frame_with_policy(stream, read_deadline).map_err(on_error)
 }
-fn deadlines(context: ExecutionContext) -> Result<(Option<u64>, Option<Instant>), ApiError> {
-    let timeout_ms = context
-        .remaining()?
-        .map(|remaining| remaining.as_nanos().saturating_add(999_999) / 1_000_000)
-        .map(|millis| millis.clamp(1, u128::from(MAX_DEADLINE_MILLIS)) as u64);
-    let coordinator_deadline =
-        timeout_ms.map(|timeout| Instant::now() + Duration::from_millis(timeout));
-    let execution_deadline = context
-        .deadline
-        .into_iter()
-        .chain(coordinator_deadline)
-        .min();
-    Ok((timeout_ms, execution_deadline))
-}
+mod budget;

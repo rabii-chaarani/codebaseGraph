@@ -19,6 +19,7 @@ pub(super) fn bind() -> Result<(TcpListener, CoordinatorState), String> {
         token: coordinator_token(endpoint),
         pid: std::process::id(),
         supports_deadlines: true,
+        supports_read_budget: true,
     };
     Ok((listener, state))
 }

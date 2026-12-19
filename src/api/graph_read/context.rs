@@ -11,7 +11,7 @@ pub(crate) fn execute_graph_context(
     let db = session::search_database(db_path)?;
     let conn =
         Connection::new(&db).map_err(|error| format!("failed to connect to graph: {error}"))?;
-    traverse(&conn, node_id, node_type, options)
+    session::watch::run(&conn, || traverse(&conn, node_id, node_type, options))
 }
 pub(super) fn traverse(
     conn: &Connection<'_>,

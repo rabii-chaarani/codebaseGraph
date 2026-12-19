@@ -15,6 +15,7 @@ pub(super) fn read_frame_with_policy<T: DeserializeOwned>(
     let mut buffer = [0_u8; 8192];
     let mut deadline = deadline;
     loop {
+        crate::api::cancel::check()?;
         stream::check_read_timeout(deadline)?;
         let Some(read) = chunk::receive(stream, &mut buffer, deadline, payload.is_empty())? else {
             continue;
