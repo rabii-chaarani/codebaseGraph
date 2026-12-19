@@ -1,9 +1,9 @@
+use super::super::native_lock;
 use super::{LockMode, LockedFile};
 use crate::{
     error::NativeError,
     storage::locks::{path_identity, RootedDirectory},
 };
-use fs2::FileExt;
 use std::path::Path;
 
 /// Genuine namespace creation, used by owned workspace factories. Existing
@@ -21,7 +21,7 @@ pub(crate) fn create_new_coordination_in(
         ));
     }
     let file = root.create_new(name)?;
-    FileExt::lock_exclusive(&file)?;
+    native_lock::acquire(&file, LockMode::Exclusive)?;
     let lock = LockedFile::from_locked(path, file, LockMode::Exclusive);
     if !lock.is_current()? {
         return Err(NativeError::InvalidInput(

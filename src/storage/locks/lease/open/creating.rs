@@ -1,6 +1,6 @@
 use super::{
     nonblocking::try_open_locked_inner,
-    protocol::{open_locked_inner, LockWait, OpenPolicy},
+    protocol::{open_locked_inner, OpenPolicy},
 };
 use crate::{
     error::NativeError,
@@ -12,12 +12,7 @@ pub(crate) fn open_locked(
     path: impl AsRef<Path>,
     mode: LockMode,
 ) -> Result<LockedFile, NativeError> {
-    open_locked_inner(
-        path.as_ref(),
-        mode,
-        LockWait::Blocking,
-        OpenPolicy::CreateParents,
-    )
+    open_locked_inner(path.as_ref(), mode, OpenPolicy::CreateParents)
 }
 
 pub(crate) fn try_open_locked(

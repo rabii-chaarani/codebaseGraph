@@ -1,7 +1,10 @@
-use super::protocol::{open_locked_inner, LockWait, OpenPolicy};
+use super::protocol::{prepare, OpenPolicy};
 use crate::{
     error::NativeError,
-    storage::locks::lease::{is_lock_contended, LockMode, LockedFile},
+    storage::locks::{
+        native_lock::{try_acquire, LockAttempt},
+        LockMode, LockedFile,
+    },
 };
 use std::path::Path;
 
@@ -10,9 +13,10 @@ pub(super) fn try_open_locked_inner(
     mode: LockMode,
     policy: OpenPolicy,
 ) -> Result<Option<LockedFile>, NativeError> {
-    match open_locked_inner(path, mode, LockWait::Nonblocking, policy) {
-        Ok(locked) => Ok(Some(locked)),
-        Err(NativeError::Io(error)) if is_lock_contended(&error) => Ok(None),
-        Err(other) => Err(other),
+    let (file, parent) = prepare(path, policy)?;
+    if try_acquire(&file, mode)? == LockAttempt::Contended {
+        return Ok(None);
     }
+    parent.verify_locked_entry(path, &file)?;
+    Ok(Some(LockedFile::from_locked(path, file, mode)))
 }
