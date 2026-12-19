@@ -1,6 +1,7 @@
 //! Native lock operations. fs2 supplies the platform selection for acquisition.
 mod contention;
 pub(super) use contention::classify;
+#[cfg(test)]
 pub(crate) use contention::is_lock_contended;
 
 use super::LockMode;
@@ -8,7 +9,7 @@ use fs2::FileExt;
 use std::{fs::File, io};
 
 #[derive(Debug, Eq, PartialEq)]
-pub(super) enum LockAttempt {
+pub(in crate::storage) enum LockAttempt {
     Acquired,
     Contended,
 }
@@ -20,7 +21,7 @@ pub(super) fn acquire(file: &File, mode: LockMode) -> io::Result<()> {
     }
 }
 
-pub(super) fn try_acquire(file: &File, mode: LockMode) -> io::Result<LockAttempt> {
+pub(in crate::storage) fn try_acquire(file: &File, mode: LockMode) -> io::Result<LockAttempt> {
     classify(match mode {
         LockMode::Shared => FileExt::try_lock_shared(file),
         LockMode::Exclusive => FileExt::try_lock_exclusive(file),

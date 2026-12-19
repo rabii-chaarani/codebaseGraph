@@ -1,4 +1,4 @@
-use fs2::FileExt;
+use crate::storage::locks::{try_acquire, LockAttempt, LockMode};
 use std::{
     fs::{File, OpenOptions},
     path::Path,
@@ -20,7 +20,10 @@ pub(super) fn try_existing_lease(path: &Path) -> LeaseProbe {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return LeaseProbe::Missing,
         Err(_) => return LeaseProbe::Unavailable,
     };
-    if lease.try_lock_exclusive().is_err() {
+    if !matches!(
+        try_acquire(&lease, LockMode::Exclusive),
+        Ok(LockAttempt::Acquired)
+    ) {
         return LeaseProbe::Unavailable;
     }
     LeaseProbe::Held(lease)

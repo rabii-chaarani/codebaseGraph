@@ -3,6 +3,7 @@ mod identity;
 mod lease;
 mod native_file;
 mod native_lock;
+pub(super) use native_lock::{try_acquire, LockAttempt};
 mod rooted;
 
 pub(crate) use fixed::{

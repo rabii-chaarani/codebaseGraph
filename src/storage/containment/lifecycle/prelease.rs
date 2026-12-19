@@ -2,7 +2,7 @@ mod contents;
 pub(super) use self::contents::prelease_directory_is_empty;
 
 use super::{retired::retire_lifecycle, LifecycleProbe};
-use fs2::FileExt;
+use crate::storage::locks::{try_acquire, LockAttempt, LockMode};
 use std::{fs::OpenOptions, path::Path};
 
 pub(super) fn resolve_missing_lease(path: &Path, mode: LifecycleProbe) -> Result<bool, String> {
@@ -25,7 +25,11 @@ fn retire_prelease_startup(path: &Path) -> Result<bool, String> {
         Ok(lease) => lease,
         Err(_) => return Ok(false),
     };
-    if lease.try_lock_exclusive().is_err() || !prelease_directory_is_empty(path, true) {
+    if !matches!(
+        try_acquire(&lease, LockMode::Exclusive),
+        Ok(LockAttempt::Acquired)
+    ) || !prelease_directory_is_empty(path, true)
+    {
         return Ok(false);
     }
     retire_lifecycle(path)?;
