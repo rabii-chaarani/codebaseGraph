@@ -69,6 +69,8 @@ fn migrated_capabilities_have_portable_callers() {
     use std::path::Path;
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src");
     for relative in [
+        "db_writer/access/path.rs",
+        "db_writer/access/open.rs",
         "db_writer/extensions/environment.rs",
         "db_writer/extensions.rs",
         "db_writer/extensions/seed.rs",
