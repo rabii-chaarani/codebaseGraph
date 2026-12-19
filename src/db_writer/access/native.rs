@@ -1,5 +1,5 @@
 use super::*;
-pub(super) fn normalized_windows_native_path(absolute: PathBuf) -> Result<PathBuf, NativeError> {
+pub(super) fn normalize(absolute: PathBuf) -> Result<PathBuf, NativeError> {
     use std::path::Prefix;
     let Some(Component::Prefix(prefix)) = absolute.components().next() else {
         return Err(NativeError::InvalidInput(
@@ -19,4 +19,12 @@ pub(super) fn normalized_windows_native_path(absolute: PathBuf) -> Result<PathBu
             "database_path_prefix_unsupported".into(),
         )),
     }
+}
+
+pub(super) fn check_prefix(path: &Path, spelling: &str) -> Result<(), NativeError> {
+    prefix::check(path, spelling)
+}
+
+pub(super) fn check_encoding(path: &Path) -> Result<(), NativeError> {
+    encoding::ensure_windows_native_encoding(path)
 }
