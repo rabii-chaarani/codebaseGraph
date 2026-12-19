@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 // binaries never download extensions at runtime.
 const LADYBUG_EXTENSION_CACHE_VERSIONS: [&str; 1] = ["0.19.0"];
 
-mod bundle;
 mod environment;
+mod platform;
 mod seed;
-use bundle::bundled_extension_xz;
-use environment::{ladybug_home_dir, ladybug_platform};
+use environment::ladybug_home_dir;
+use platform::{bundled_extension_xz, ladybug_platform};
 pub fn preseed_ladybug_extensions(include_fts: bool) -> Result<(), NativeError> {
     let home = ladybug_home_dir()?;
     let Some(platform) = ladybug_platform() else {
