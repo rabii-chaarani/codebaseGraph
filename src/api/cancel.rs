@@ -24,3 +24,8 @@ pub(crate) fn check() -> Result<(), String> {
     }
 }
 pub(crate) use signal::Signal;
+impl Drop for Signal {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}

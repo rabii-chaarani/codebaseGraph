@@ -308,3 +308,25 @@ fn extended_read_deadline_survives_hook_limit() {
     drop(client);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn health_reports_owner_limits_and_completed_queries() {
+    let root = temp_dir("health-execution");
+    let client = configured_client(
+        &root,
+        ExecutionDispatcher::configured(Default::default()),
+        |id, args, _| Ok(test_response(id, args)),
+    );
+    client
+        .execute_invocation("query", &test_invocation())
+        .unwrap();
+    let reply = client
+        .execute_invocation("health", &test_invocation())
+        .unwrap();
+    let report = &reply.payload["query_execution"];
+    assert_eq!(report["limits"]["max_concurrent_reads"], 4);
+    assert_eq!(report["completed"], 1);
+    assert_eq!(report["queued"], 0);
+    drop(client);
+    fs::remove_dir_all(root).unwrap();
+}

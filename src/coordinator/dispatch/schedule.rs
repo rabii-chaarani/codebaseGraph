@@ -1,33 +1,5 @@
 use super::*;
-impl Entry {
-    pub(super) fn new(job: ExecutionJob) -> Self {
-        let bytes = serde_json::to_vec(&job.invocation).map_or(usize::MAX, |v| {
-            v.len().saturating_add(job.operation_id.len())
-        });
-        Self {
-            job,
-            bytes,
-            queued: Instant::now(),
-        }
-    }
-    fn shared(&self) -> bool {
-        shared_read(&self.job.operation_id)
-    }
-    pub(super) fn expired(&self, limits: QueryExecution) -> bool {
-        self.queued.elapsed() >= Duration::from_millis(limits.queue_timeout_ms)
-            || self.job.context.remaining().is_err()
-    }
-}
 impl ExecutionDispatchState {
-    fn available(&self, entry: &Entry, limits: QueryExecution) -> bool {
-        self.active == 0
-            || (!self.exclusive && entry.shared() && self.active < limits.max_concurrent_reads)
-    }
-    fn admit(&mut self, entry: Entry) {
-        self.active += 1;
-        self.exclusive = !entry.shared();
-        self.runnable.push_back(entry);
-    }
     pub(super) fn schedule(
         &mut self,
         entry: Entry,

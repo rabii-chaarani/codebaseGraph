@@ -46,9 +46,20 @@ pub(super) fn start_owner_with_probe<P>(
 where
     P: FnMut(OwnerStartup) + Send + 'static,
 {
+    let limits = crate::api::context::read_selected_install_config(&config.selector)?
+        .and_then(|cfg| cfg.query_execution)
+        .unwrap_or_default();
     let (listener, state) = endpoint::bind()?;
     endpoint::publish(&control, &state)?;
-    let owner = spawn(listener, &state, control.state, lease, config, started)?;
+    let owner = spawn(
+        listener,
+        &state,
+        control.state,
+        lease,
+        config,
+        limits,
+        started,
+    )?;
     Ok((state, owner))
 }
 fn spawn(
@@ -57,11 +68,12 @@ fn spawn(
     state_path: std::path::PathBuf,
     lease: CoordinatorLease,
     config: CoordinatorApiConfig,
+    limits: crate::api::context::QueryExecution,
     started: impl FnMut(OwnerStartup) + Send + 'static,
 ) -> Result<CoordinatorOwner, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let refresh_cancel = RefreshCancellation::default();
-    let dispatcher = Arc::new(ExecutionDispatcher::default());
+    let dispatcher = Arc::new(ExecutionDispatcher::configured(limits));
     let worker = worker::Worker {
         listener,
         state: state.clone(),
