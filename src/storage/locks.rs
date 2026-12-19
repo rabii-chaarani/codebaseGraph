@@ -2,6 +2,7 @@ mod fixed;
 mod identity;
 mod lease;
 mod native_file;
+mod native_lock;
 mod rooted;
 
 pub(crate) use fixed::{

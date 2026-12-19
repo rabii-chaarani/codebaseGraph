@@ -1,9 +1,9 @@
 use super::{File, LockMode, LockedFile};
+use crate::storage::locks::native_lock;
 use crate::{
     error::NativeError,
     storage::locks::{file_identity, FileIdentity},
 };
-use fs2::FileExt;
 use std::path::Path;
 
 impl LockedFile {
@@ -35,15 +35,14 @@ impl LockedFile {
         )
     }
 
-    pub(crate) fn relock_shared(mut self) -> Result<Self, NativeError> {
+    pub(crate) fn finish_direct_read(mut self) -> Result<Self, NativeError> {
         let file = self.file.as_ref().ok_or_else(|| {
             NativeError::InvalidInput(format!(
                 "lock {} has already been released",
                 self.path.display()
             ))
         })?;
-        FileExt::lock_shared(file)?;
-        self.mode = LockMode::Shared;
+        self.mode = native_lock::finish_direct_read(file)?;
         Ok(self)
     }
 }
