@@ -1637,6 +1637,7 @@ fn native_retention_actual_body_is_cod107_only() {
         ));
     }
     for base in [
+        "staging/platform-abstraction",
         "cod103-stack/cod-105",
         "cod103-stack/cod-106",
         "cod103-stack/cod-107",
@@ -3123,13 +3124,28 @@ fn workflow_policy_rejects_mutated_purpose_and_preflight_consumers() {
 }
 
 #[test]
-fn workflow_policy_accepts_exact_cod103_stack_bases() {
+fn workflow_policy_accepts_exact_pal_staging_base() {
+    let mut ci = valid_ci_workflow();
+    let staging = YamlValue::String("staging/platform-abstraction".into());
+    let branches = ci["on"]["pull_request"]["branches"].as_sequence_mut().unwrap();
+    assert!(branches.contains(&staging));
+    branches.retain(|base| base != &staging);
+    let issues = workflow_policy_issues_for_ci(&ci);
+    for rule in ["workflow-trigger-invalid", "ci-mode-trigger-invalid"] {
+        assert!(issues.iter().any(|issue| issue.contains(rule)), "{issues:?}");
+    }
+}
+
+#[test]
+fn workflow_policy_accepts_exact_staging_and_cod103_stack_bases() {
     assert!(workflow_policy_issues_for_ci(&valid_ci_workflow()).is_empty());
 }
 
 #[test]
 fn workflow_policy_rejects_unknown_stack_base_and_push_namespace() {
     for (event, branch) in [
+        ("pull_request", "staging/*"),
+        ("push", "staging/platform-abstraction"),
         ("pull_request", "cod103-stack/cod-110"),
         ("pull_request", "*"),
         ("push", "cod103-stack/cod-105"),
