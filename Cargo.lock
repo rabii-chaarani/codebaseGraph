@@ -196,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "codebase-graph"
-version = "5.1.0"
+version = "5.1.1"
 dependencies = [
  "basic-toml",
  "cc",
@@ -892,7 +892,7 @@ dependencies = [
 
 [[package]]
 name = "k-wiki"
-version = "5.1.0"
+version = "5.1.1"
 dependencies = [
  "ammonia",
  "axum",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "5.1.0"
+version = "5.1.1"
 dependencies = [
  "flate2",
  "serde",
