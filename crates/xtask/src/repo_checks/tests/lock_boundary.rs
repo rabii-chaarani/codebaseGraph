@@ -69,6 +69,9 @@ fn migrated_capabilities_have_portable_callers() {
     use std::path::Path;
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src");
     for relative in [
+        "storage/atomic/directory.rs",
+        "storage/atomic/staged.rs",
+        "storage/atomic/replace.rs",
         "storage/locks/native_file/range/read.rs",
         "storage/locks/lease/coordination/read/verify.rs",
         "storage/locks/native_file/range/write.rs",
