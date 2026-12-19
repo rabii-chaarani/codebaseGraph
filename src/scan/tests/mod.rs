@@ -543,3 +543,24 @@ fn idle_probe_cancels_without_staging_source_bytes() {
     assert!(!Path::new(&input.staging_dir).exists());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn idle_probe_cancels_during_a_single_large_source() {
+    let root = unique_temp_dir("refresh-in-flight");
+    fs::create_dir_all(&root).unwrap();
+    fs::File::create(root.join("large.rs"))
+        .unwrap()
+        .set_len(5 * 1024 * 1024)
+        .unwrap();
+    let input = request(&root, None);
+    let checks = std::cell::Cell::new(0);
+    let result = refresh_diff(&input, &|| {
+        checks.set(checks.get() + 1);
+        checks.get() >= 4
+    });
+    fs::remove_dir_all(root).unwrap();
+    assert!(result
+        .unwrap_err()
+        .to_string()
+        .contains("materialization_cancelled"));
+}

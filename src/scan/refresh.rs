@@ -7,7 +7,11 @@ pub(crate) fn refresh_diff(
 ) -> Result<ManifestDiff, NativeError> {
     request.validate_execution_options()?;
     validate_profile_grammar_versions(&request.profiles)?;
-    let files = discovery::collect(request, &ProfileSet::new(&request.profiles), cancelled)?;
+    let files = discovery::collect(
+        request,
+        &ProfileSet::new(&request.profiles),
+        Some(cancelled),
+    )?;
     Ok(compute_diff(
         request,
         &files.supported,

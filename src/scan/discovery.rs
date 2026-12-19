@@ -19,7 +19,7 @@ pub(super) struct Files {
 pub(super) fn collect(
     request: &NativeSyntaxMaterializationRequest,
     profiles: &ProfileSet,
-    cancelled: &impl Fn() -> bool,
+    probe: Option<&dyn Fn() -> bool>,
 ) -> Result<Files, NativeError> {
     let root = Path::new(&request.source_root);
     let excluded = request
@@ -33,5 +33,5 @@ pub(super) fn collect(
         &request.exclude_patterns,
         &request.ignore_patterns,
     );
-    walk::collect(root, &selection, profiles, cancelled)
+    walk::collect(root, &selection, profiles, probe)
 }

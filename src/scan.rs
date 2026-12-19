@@ -37,7 +37,7 @@ pub(crate) fn scan_sources(
         mut snapshots,
         mut supported,
         diagnostics,
-    } = discovery::collect(request, &profiles, &|| false)?;
+    } = discovery::collect(request, &profiles, None)?;
     let diff = compute_diff(request, &supported, full_rebuild);
     let rebuild_paths = diff.rebuild_paths().into_iter().collect::<BTreeSet<_>>();
     spool_supported_snapshots(request, &mut snapshots, &mut supported, &rebuild_paths)?;
