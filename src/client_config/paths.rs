@@ -1,4 +1,3 @@
-use super::profile::resolve_windows_profile_directory;
 use super::{ClientConfigEnvironment, Path, PathBuf};
 mod adapter;
 
@@ -7,8 +6,7 @@ pub(super) fn resolve_client_config_path<F>(
     scope: &str,
     repo_root: &Path,
     environment: &ClientConfigEnvironment,
-    windows: bool,
-    native_profile: F,
+    resolve_home: F,
 ) -> Result<PathBuf, String>
 where
     F: FnOnce() -> Result<PathBuf, String>,
@@ -19,15 +17,7 @@ where
     if let Some(path) = client_override(adapter, scope, environment) {
         return Ok(path);
     }
-    let home = if windows {
-        resolve_windows_profile_directory(environment.user_profile.clone(), native_profile)?
-    } else {
-        environment
-            .home
-            .clone()
-            .unwrap_or_else(|| PathBuf::from("."))
-    };
-
+    let home = resolve_home()?;
     Ok(adapter::user_config_path(adapter, home))
 }
 
