@@ -84,3 +84,6 @@ pub(super) fn search_database(path: &Path) -> Result<Arc<GuardedDatabase>, Strin
         None => isolated(path),
     }
 }
+pub(crate) fn coordinated() -> bool {
+    OWNER.with_borrow(Option::is_some)
+}

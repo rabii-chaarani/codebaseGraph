@@ -16,9 +16,12 @@ pub(super) fn resolve_direct_read(
     {
         return Ok(None);
     }
-    store
-        .begin_read()
-        .map(Arc::new)
-        .map(Some)
-        .map_err(|error| format!("failed to recover direct graph publication: {error}"))
+    if crate::api::graph_read::session::coordinated() {
+        store.coordinated_read()
+    } else {
+        store.begin_read()
+    }
+    .map(Arc::new)
+    .map(Some)
+    .map_err(|error| format!("failed to recover direct graph publication: {error}"))
 }

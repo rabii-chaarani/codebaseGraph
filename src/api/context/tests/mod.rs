@@ -759,6 +759,7 @@ fn resolve_runtime_reads_managed_v2_active_generation() {
         .unwrap(),
     )
     .unwrap();
+    let _scope = crate::api::graph_read::session::enter(Default::default());
     let schema_v3_runtime = resolve_runtime(&RepoSelector {
         repo_root: Some(root.clone()),
         config_path: None,
@@ -768,6 +769,14 @@ fn resolve_runtime_reads_managed_v2_active_generation() {
     .expect("schema-v3 managed runtime should resolve");
     assert_eq!(schema_v3_runtime.storage_format(), "managed_v2");
     assert_eq!(schema_v3_runtime.active_generation.as_deref(), Some("demo"));
+    let lock = storage.join("state.lock");
+    assert!(try_open_locked(&lock, LockMode::Exclusive)
+        .unwrap()
+        .is_none());
+    drop(schema_v3_runtime);
+    assert!(try_open_locked(&lock, LockMode::Exclusive)
+        .unwrap()
+        .is_some());
     let _ = fs::remove_dir_all(root);
 }
 
@@ -818,4 +827,27 @@ fn install_config_deserializes_partial_mcp_defaults() {
         DEFAULT_MAX_PARALLELISM
     );
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn direct_coordinated_reads_exclude_publication() {
+    let root = unique_temp_dir("direct-parallel");
+    fs::create_dir_all(&root).unwrap();
+    let layout = DirectLayout::new(root.join("db.ldb"), root.join("manifest.json"));
+    let store = crate::storage::direct::DirectStore::new(layout.clone()).unwrap();
+    let first = store.coordinated_read().unwrap();
+    let second = store.coordinated_read().unwrap();
+    drop(first);
+    assert!(
+        try_open_locked(layout.writer_lock_path(), LockMode::Exclusive)
+            .unwrap()
+            .is_none()
+    );
+    drop(second);
+    assert!(
+        try_open_locked(layout.writer_lock_path(), LockMode::Exclusive)
+            .unwrap()
+            .is_some()
+    );
+    fs::remove_dir_all(root).unwrap();
 }
