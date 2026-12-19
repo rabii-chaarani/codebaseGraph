@@ -166,6 +166,7 @@ fn workspace_scope_restores_previous_root() {
     });
 }
 
+#[cfg_attr(target_os = "macos", path = "phase/mac_command.rs")]
 mod command;
 #[cfg(target_os = "macos")]
 mod label;
