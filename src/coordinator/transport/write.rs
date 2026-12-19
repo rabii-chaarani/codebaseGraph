@@ -6,6 +6,7 @@ pub(super) fn write_all(
 ) -> Result<(), String> {
     let mut offset = 0;
     while offset < payload.len() {
+        crate::api::cancel::check()?;
         if Instant::now() >= deadline {
             return Err("timed out writing repository coordinator frame".to_string());
         }

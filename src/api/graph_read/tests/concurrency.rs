@@ -98,3 +98,17 @@ fn parameterless_writes_rejected_before_execution() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn disconnected_client_skips_native_execution() {
+    use crate::api::graph_read::session::watch;
+    let db = database();
+    let conn = Connection::new(&db).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let peer = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let socket = listener.accept().unwrap().0;
+    drop(peer);
+    assert_eq!(socket.peek(&mut [0]).unwrap(), 0);
+    let _guard = watch::install(None, socket);
+    assert!(watch::run(&conn, || Ok(())).is_err());
+}

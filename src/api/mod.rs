@@ -54,3 +54,4 @@ pub(crate) use refresh::{
 #[cfg(test)]
 #[path = "tests/boundary.rs"]
 mod boundary_tests;
+pub(crate) mod cancel;

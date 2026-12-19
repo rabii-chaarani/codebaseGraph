@@ -17,6 +17,8 @@ pub(super) struct CoordinatorRequest {
     pub(super) token: String,
     #[serde(default)]
     pub(super) timeout_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) read_budget_ms: Option<u64>,
     pub(super) command: CoordinatorCommand,
 }
 

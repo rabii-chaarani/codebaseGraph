@@ -182,6 +182,7 @@ fn test_state(endpoint: SocketAddr) -> CoordinatorState {
         token: coordinator_token(endpoint),
         pid: std::process::id(),
         supports_deadlines: true,
+        supports_read_budget: true,
     }
 }
 

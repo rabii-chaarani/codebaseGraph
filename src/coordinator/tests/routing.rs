@@ -107,6 +107,7 @@ fn retryable_receive_failure_retries_the_same_owner() {
                     token,
                     pid: std::process::id(),
                     supports_deadlines: true,
+                    supports_read_budget: true,
                 }),
                 owner: None,
             }),

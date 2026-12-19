@@ -12,8 +12,7 @@ impl GraphServer {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let timeout = Duration::from_secs(120);
-        // Coordinator deadlines are reserved for hook health and search calls.
-        let execution = ExecutionContext::default();
+        let execution = ExecutionContext::with_timeout(std::time::Instant::now(), timeout);
         tokio::select! {
             _ = context.ct.cancelled() => Err(internal("Request cancelled")),
             result = tokio::time::timeout(timeout, self.execute(request, execution)) =>

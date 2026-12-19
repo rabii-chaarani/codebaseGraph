@@ -27,8 +27,13 @@ pub(super) fn prepare(
     else {
         return Err(CoordinatorReply::Pong);
     };
-    let context = admission::context(&operation_id, request.timeout_ms, accepted_at)
-        .map_err(CoordinatorReply::Failure)?;
+    let context = admission::budget(
+        &operation_id,
+        request.timeout_ms,
+        request.read_budget_ms,
+        accepted_at,
+    )
+    .map_err(CoordinatorReply::Failure)?;
     let (invocation, legacy_confirmation) =
         prepare(&operation_id, invocation).map_err(CoordinatorReply::Failure)?;
     context.remaining().map_err(CoordinatorReply::Failure)?;

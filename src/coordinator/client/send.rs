@@ -12,7 +12,7 @@ impl CoordinatorClient {
             )
             .retryable(true)
         })?;
-        if context.deadline.is_some() && !state.supports_deadlines {
+        if context.deadline.is_some() && !context.extended && !state.supports_deadlines {
             return Err(ApiError::new(
                 "coordinator_deadline_unsupported",
                 "the repository coordinator owner does not support bounded graph execution",

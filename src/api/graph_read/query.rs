@@ -7,19 +7,21 @@ pub(crate) fn execute_read_only_query(
 ) -> Result<(Vec<Vec<serde_json::Value>>, bool), String> {
     let db = session::database(db_path)?;
     let conn = connect_ladybug_database(&db).map_err(|error| error.to_string())?;
-    let named_parameters = lbug_query_parameters(parameters)?;
-    let mut prepared = conn
-        .prepare(statement)
-        .map_err(|error| format!("failed to prepare graph query: {error}"))?;
-    if !prepared.is_read_only() {
-        return Err("graph-query prepared statement is not read-only".to_string());
-    }
-    let execute_parameters = named_parameters
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.clone()))
-        .collect();
-    let mut result = conn
-        .execute(&mut prepared, execute_parameters)
-        .map_err(|error| format!("failed to execute graph query: {error}"))?;
-    Ok(results::collect(result.by_ref(), limit))
+    session::watch::run(&conn, || {
+        let named_parameters = lbug_query_parameters(parameters)?;
+        let mut prepared = conn
+            .prepare(statement)
+            .map_err(|error| format!("failed to prepare graph query: {error}"))?;
+        if !prepared.is_read_only() {
+            return Err("graph-query prepared statement is not read-only".to_string());
+        }
+        let execute_parameters = named_parameters
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.clone()))
+            .collect();
+        let mut result = conn
+            .execute(&mut prepared, execute_parameters)
+            .map_err(|error| format!("failed to execute graph query: {error}"))?;
+        Ok(results::collect(result.by_ref(), limit))
+    })
 }

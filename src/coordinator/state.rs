@@ -19,6 +19,8 @@ pub(super) struct CoordinatorState {
     pub(super) pid: u32,
     #[serde(default)]
     pub(super) supports_deadlines: bool,
+    #[serde(default)]
+    pub(super) supports_read_budget: bool,
 }
 
 pub(super) fn validate_state(state: &CoordinatorState) -> Result<(), String> {

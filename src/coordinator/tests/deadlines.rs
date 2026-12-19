@@ -75,6 +75,7 @@ fn caller_deadline_does_not_release_the_real_execution_permit() {
             &test_invocation(),
             ExecutionContext {
                 deadline: Some(deadline),
+                extended: false,
             },
         )
     });
@@ -188,6 +189,7 @@ fn expired_request_received_as_trickled_bytes_never_dispatches() {
         version: COORDINATOR_PROTOCOL_VERSION,
         token: state.token.clone(),
         timeout_ms: Some(50),
+        read_budget_ms: None,
         command: CoordinatorCommand::Execute {
             operation_id: "health".to_string(),
             invocation: test_invocation(),
@@ -288,6 +290,21 @@ fn four_parallel_reads_share_one_owner_and_ping() {
     for t in threads {
         t.join().unwrap().unwrap();
     }
+    drop(client);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn extended_read_deadline_survives_hook_limit() {
+    let root = temp_dir("extended-deadline");
+    let client = test_client(&root, move |id, args, ctx| {
+        assert!(ctx.remaining()?.unwrap() > Duration::from_secs(1));
+        Ok(test_response(id, args))
+    });
+    let context = ExecutionContext::with_timeout(Instant::now(), Duration::from_secs(10));
+    client
+        .execute_invocation_with_context("query", &test_invocation(), context)
+        .unwrap();
     drop(client);
     fs::remove_dir_all(root).unwrap();
 }
