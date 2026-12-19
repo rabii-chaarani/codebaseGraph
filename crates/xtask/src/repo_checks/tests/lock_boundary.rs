@@ -1,0 +1,65 @@
+use super::super::lock_boundary::violates;
+
+#[test]
+fn rejects_native_access_in_shared_locks() {
+    for source in [
+        "#[cfg(any(windows, feature = \"x\"))] fn platform() {}",
+        "#[cfg(target_arch = \"aarch64\")] fn only_arm() {}",
+        "use std::os as native_os;",
+        "use ::r#fs2::FileExt;",
+        "if cfg!(target_os = \"macos\") {}",
+        "#[cfg_attr(unix, inline)] fn f() {}",
+        "use std::{os::windows::fs::FileExt};",
+        "use fs2 as locks;",
+        "use windows_sys::Win32;",
+        "unsafe { libc::flock(fd, 0) };",
+        "file.try_lock_exclusive()?",
+        "FileExt::lock_shared(file)?",
+        "file.unlock()?",
+    ] {
+        assert!(violates(source).unwrap(), "{source}");
+    }
+}
+
+#[test]
+fn allows_portable_lock_calls_comments_and_literals() {
+    for source in [
+        "#[cfg(test)] mod tests;",
+        "native_lock::try_acquire(file, mode)?",
+        "// use fs2::FileExt;\nlet message = \"cfg!(windows)\";",
+        "match result { LockAttempt::Contended => None, _ => Some(file) }",
+    ] {
+        assert!(!violates(source).unwrap(), "{source}");
+    }
+    assert!(violates("fn broken(").is_err());
+}
+
+#[test]
+fn allows_ordinary_identifiers_and_rejects_standard_file_lock_calls() {
+    assert!(!violates("let windows = bytes.windows(2);").unwrap());
+    assert!(violates("file.try_lock()?").unwrap());
+    assert!(violates("use std::os::fd::AsRawFd;").unwrap());
+}
+
+#[test]
+fn checks_shared_modules_only() {
+    use super::super::lock_boundary::shared;
+    use std::path::Path;
+    assert!(shared(Path::new("src/storage/locks/lease/open/new.rs")));
+    assert!(shared(Path::new("src/storage/direct/read.rs")));
+    for path in [
+        "locks/native_lock.rs",
+        "locks/native_lock/windows.rs",
+        "locks/lease/tests/native.rs",
+        "locks/native_file/range/windows.rs",
+    ] {
+        assert!(!shared(&Path::new("src/storage").join(path)));
+    }
+}
+
+#[test]
+fn permits_the_fixed_lock_wrapper_definition() {
+    assert!(
+        !violates("fn try_lock(file: File) { native_lock::try_acquire(&file, mode) }").unwrap()
+    );
+}
