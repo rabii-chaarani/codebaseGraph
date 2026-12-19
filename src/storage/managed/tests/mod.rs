@@ -636,3 +636,22 @@ fn managed_refresh_admission_replays_before_selecting_the_base() {
     drop(admitted);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn managed_snapshot_confirmation_preserves_unscoped_legacy_runs() {
+    let (root, store) = store("legacy-unscoped-confirmation");
+    let mut first = prepared(&store);
+    first
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    first.finish_without_cleanup();
+    let legacy = store.layout.runs_root().join("run-old");
+    fs::create_dir(&legacy).unwrap();
+    fs::write(legacy.join("lease.lock"), b"").unwrap();
+    let snapshot = store.open_read().unwrap();
+    assert!(store.confirm_unchanged(&snapshot).unwrap());
+    drop(store.begin_refresh().unwrap());
+    assert!(legacy.join("lease.lock").exists());
+    drop(snapshot);
+    fs::remove_dir_all(root).unwrap();
+}

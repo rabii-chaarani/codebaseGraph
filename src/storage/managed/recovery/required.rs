@@ -30,7 +30,7 @@ impl ManagedStore {
         defer_if_state_busy: bool,
     ) -> Result<(), NativeError> {
         let result = self.recover_required_with_owned_writer_policy(writer, defer_if_state_busy)?;
-        if result.recovery.observation_complete {
+        if result.required_replay_complete {
             return Ok(());
         }
         let reason = result

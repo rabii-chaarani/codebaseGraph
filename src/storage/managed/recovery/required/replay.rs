@@ -23,13 +23,15 @@ impl ManagedStore {
             self.open_state_lock(LockMode::Exclusive)?
         };
         let mut active = self.read_active_generation()?;
-        self.recover_runs_locked_typed(
+        let complete = self.recover_runs_locked_typed(
             &mut active,
             &mut result.janitor,
             &mut result.recovery,
             RecoveryMode::Required,
             mutation,
         )?;
-        Ok(ManagedReconciliation::new(result.recovery, result.janitor))
+        let mut report = ManagedReconciliation::new(result.recovery, result.janitor);
+        report.required_replay_complete = complete;
+        Ok(report)
     }
 }

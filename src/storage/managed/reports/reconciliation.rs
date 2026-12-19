@@ -2,6 +2,9 @@ use super::ManagedJanitorReport;
 
 #[derive(Debug)]
 pub(crate) struct ManagedReconciliation {
+    // An unscoped legacy directory makes the health observation partial but
+    // cannot publish into this domain. It must not block a refresh.
+    pub(in crate::storage::managed) required_replay_complete: bool,
     pub recovery: ManagedRecoveryReport,
     pub janitor: ManagedJanitorReport,
 }
@@ -23,6 +26,10 @@ impl ManagedReconciliation {
             .run_recovery
             .skipped_locked
             .max(recovery.skipped_locked);
-        Self { recovery, janitor }
+        Self {
+            required_replay_complete: recovery.observation_complete,
+            recovery,
+            janitor,
+        }
     }
 }
