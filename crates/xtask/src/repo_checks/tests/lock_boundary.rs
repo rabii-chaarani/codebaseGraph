@@ -71,6 +71,7 @@ fn migrated_capabilities_have_portable_callers() {
     for relative in [
         "db_writer/phase/command.rs",
         "db_writer/phase/launch.rs",
+        "client_process/launch.rs",
         "client_config.rs",
         "client_config/paths.rs",
         "client_process/discovery.rs",
