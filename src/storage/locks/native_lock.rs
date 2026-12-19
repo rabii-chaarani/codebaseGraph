@@ -27,7 +27,11 @@ pub(super) fn try_acquire(file: &File, mode: LockMode) -> io::Result<LockAttempt
     })
 }
 
+pub(super) fn release(file: &File) -> io::Result<()> {
+    FileExt::unlock(file)
+}
+
 #[cfg_attr(windows, path = "native_lock/windows.rs")]
 #[cfg_attr(unix, path = "native_lock/unix.rs")]
 mod platform;
-pub(super) use platform::finish_direct_read;
+pub(super) use platform::{finish_direct_read, share_after_creation};
