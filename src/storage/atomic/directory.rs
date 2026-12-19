@@ -10,10 +10,6 @@ pub(crate) fn sync_dir(path: &Path) -> Result<(), NativeError> {
         )));
     }
 
-    // Rust's portable file API cannot flush a directory handle on Windows.
-    // The file itself is synced before rename.
-    #[cfg(not(windows))]
-    fs::File::open(path)?.sync_all()?;
-
+    super::native::sync_directory(path)?;
     Ok(())
 }

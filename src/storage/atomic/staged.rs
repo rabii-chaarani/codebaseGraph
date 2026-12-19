@@ -34,7 +34,7 @@ fn write_and_rename(
     // Close the handle before rename or cleanup, including on Windows.
     drop(file);
     before_rename()?;
-    fs::rename(temporary, destination)?;
+    super::native::replace(temporary, destination)?;
     Ok(())
 }
 

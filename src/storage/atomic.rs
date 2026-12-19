@@ -1,4 +1,5 @@
 mod directory;
+mod native;
 mod replace;
 mod staged;
 
