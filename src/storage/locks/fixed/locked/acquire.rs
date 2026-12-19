@@ -1,5 +1,5 @@
 use super::{File, FixedControlError, FixedLockedFile, LockMode};
-use crate::storage::locks::lease::is_lock_contended;
+use crate::storage::locks::native_lock::is_lock_contended;
 use fs2::FileExt;
 
 impl FixedLockedFile {

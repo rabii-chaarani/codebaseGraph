@@ -1,6 +1,6 @@
 use super::{
     nonblocking::try_open_locked_inner,
-    protocol::{open_locked_inner, LockWait, OpenPolicy},
+    protocol::{open_locked_inner, OpenPolicy},
 };
 use crate::{
     error::NativeError,
@@ -23,19 +23,9 @@ pub(crate) fn try_open_existing_shared_coordination(
 }
 
 pub(crate) fn open_existing_shared_coordination(path: &Path) -> Result<LockedFile, NativeError> {
-    open_locked_inner(
-        path,
-        LockMode::Shared,
-        LockWait::Blocking,
-        OpenPolicy::ExistingReadOnly,
-    )
+    open_locked_inner(path, LockMode::Shared, OpenPolicy::ExistingReadOnly)
 }
 
 pub(crate) fn open_existing_exclusive(path: &Path) -> Result<LockedFile, NativeError> {
-    open_locked_inner(
-        path,
-        LockMode::Exclusive,
-        LockWait::Blocking,
-        OpenPolicy::ExistingReadWrite,
-    )
+    open_locked_inner(path, LockMode::Exclusive, OpenPolicy::ExistingReadWrite)
 }
