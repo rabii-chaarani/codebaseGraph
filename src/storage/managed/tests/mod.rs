@@ -13,6 +13,9 @@ use crate::storage::run_workspace::{RunJournal, RunPhase, RunWorkspace};
 use std::fs;
 use std::path::PathBuf;
 
+mod candidate_durability;
+mod read_recovery;
+
 fn store(label: &str) -> (PathBuf, ManagedStore) {
     let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
         "managed-role-{label}-{}-{}",
@@ -61,6 +64,31 @@ fn prepared(store: &ManagedStore) -> ManagedWriteSession {
         .unwrap();
     session
 }
+
+#[test]
+fn managed_snapshot_confirmation_requires_idle_unchanged_generation() {
+    let (root, store) = store("snapshot-confirmation-idle-race");
+    let mut first = prepared(&store);
+    first
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    first.finish_without_cleanup();
+
+    let snapshot = store.open_read().unwrap();
+    assert!(store.confirm_unchanged(&snapshot).unwrap());
+
+    let mut second = prepared(&store);
+    assert!(!store.confirm_unchanged(&snapshot).unwrap());
+    second
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    second.finish_without_cleanup();
+    assert!(!store.confirm_unchanged(&snapshot).unwrap());
+
+    drop(snapshot);
+    fs::remove_dir_all(root).unwrap();
+}
+
 fn leave_publishing(
     store: &ManagedStore,
     mut session: ManagedWriteSession,

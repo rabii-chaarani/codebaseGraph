@@ -3,21 +3,22 @@ mod coalescing;
 mod discovery;
 
 #[cfg(test)]
+#[path = "tests/poll_startup.rs"]
+mod startup_tests;
+#[cfg(test)]
 #[path = "tests/poll_batch.rs"]
 mod test_support;
 #[cfg(test)]
 pub(crate) use test_support::collect_poll_batch;
 
-use coalescing::collect_poll_batch_until;
-use discovery::wait_for_changes;
-
 use super::batch::pending::reconciliation_batch;
 use super::config::default_reconcile_interval;
 use super::filter::WatchEventFilter;
-use super::schedule::WatchLoopHooks;
-use super::schedule::WatchSchedule;
-use super::snapshot::{poll_changes, watch_file_snapshot};
+use super::schedule::{WatchLoopHooks, WatchSchedule};
+use super::snapshot::{poll_changes, watch_file_snapshot, WatchFileSnapshot};
 use crate::api::contracts::RefreshLoopConfig;
+use coalescing::collect_poll_batch_until;
+use discovery::wait_for_changes;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -44,7 +45,24 @@ pub(super) fn run_poll_watch_until(
     hooks: WatchLoopHooks<'_>,
     refresh: &mut BatchRefresh<'_>,
 ) -> Result<(), String> {
-    let mut previous_snapshot = watch_file_snapshot(filter)?;
+    run_poll_watch_until_with_snapshot(
+        config,
+        filter,
+        reconcile_interval,
+        hooks,
+        refresh,
+        watch_file_snapshot(filter)?,
+    )
+}
+
+pub(super) fn run_poll_watch_until_with_snapshot(
+    config: RefreshLoopConfig,
+    filter: &WatchEventFilter,
+    reconcile_interval: Option<Duration>,
+    hooks: WatchLoopHooks<'_>,
+    refresh: &mut BatchRefresh<'_>,
+    mut previous_snapshot: WatchFileSnapshot,
+) -> Result<(), String> {
     let mut poll = || poll_changes(filter, &mut previous_snapshot);
     let mut schedule = WatchSchedule::new(reconcile_interval, config.max_iterations);
     while !(hooks.should_stop)() {
