@@ -1,5 +1,3 @@
-mod position;
-
 use std::fs::File;
 use {
     crate::storage::locks::FixedControlError,
@@ -18,7 +16,7 @@ pub(crate) fn write_fixed_range(
         let at = offset
             .checked_add(done as u64)
             .ok_or(std::io::ErrorKind::InvalidInput)?;
-        let n = position::write_at(file, &bytes[done..], at)?;
+        let n = super::platform::write_at(file, &bytes[done..], at)?;
         if n == 0 {
             return Err(std::io::ErrorKind::WriteZero.into());
         }
