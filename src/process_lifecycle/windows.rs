@@ -88,3 +88,6 @@ pub(super) fn run_exec(_path: &Path) -> Result<(), String> {
 mod command;
 #[cfg(test)]
 mod tests;
+
+mod guardian;
+pub(super) use guardian::{configure_guardian, exit_signal, secure_workdir};

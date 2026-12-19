@@ -27,11 +27,7 @@ fn apply(outcome: &mut ExitOutcome, result: Result<std::process::ExitStatus, Str
     match result {
         Ok(status) => {
             outcome.code = status.code();
-            #[cfg(unix)]
-            {
-                use std::os::unix::process::ExitStatusExt;
-                outcome.signal = status.signal();
-            }
+            outcome.signal = platform::exit_signal(&status);
             outcome.success =
                 status.success() && !outcome.cancelled && outcome.supervision_error.is_none();
         }
