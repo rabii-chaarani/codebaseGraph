@@ -1,4 +1,4 @@
-mod platform;
+use crate::storage::locks::native_file;
 mod verify;
 
 pub(crate) use self::verify::read_coordination_incarnation;
@@ -13,7 +13,7 @@ pub(in crate::storage::locks) fn read_coordination_header(
     if file.metadata()?.len() != COORDINATION_HEADER_BYTES as u64 {
         return Ok(false);
     }
-    if !platform::read_header(file, bytes)? {
+    if !native_file::read_header(file, bytes)? {
         return Ok(false);
     }
     Ok(file.metadata()?.len() == COORDINATION_HEADER_BYTES as u64)

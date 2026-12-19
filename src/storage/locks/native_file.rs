@@ -1,3 +1,4 @@
+pub(super) use range::{is_locked_read, read_header};
 mod nonce;
 mod range;
 
