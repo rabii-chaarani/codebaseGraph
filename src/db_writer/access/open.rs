@@ -33,8 +33,7 @@ pub(crate) fn open_ladybug_database_with_config(
     // open error drops the lease; successful construction moves it with the DB.
     let native_path = guarded_native_path(db_path)?;
     let lease = DatabaseUseLease::acquire_shared(&native_path)?;
-    #[cfg(windows)]
-    ensure_windows_native_encoding(&native_path)?;
+    native::check_encoding(&native_path)?;
     let database = Database::new(&native_path, config).map_err(|error| {
         NativeError::Database(format!(
             "failed to open graph database {}: {error}",

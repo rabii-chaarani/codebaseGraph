@@ -69,6 +69,9 @@ mod encoding;
 mod literal;
 #[cfg(windows)]
 mod native;
+#[cfg(not(windows))]
+#[path = "access/portable.rs"]
+mod native;
 #[cfg(windows)]
 mod ordinary;
 mod path;
@@ -76,8 +79,6 @@ mod path;
 mod prefix;
 #[cfg(windows)]
 mod verbatim;
-#[cfg(windows)]
-use encoding::ensure_windows_native_encoding;
 #[cfg(all(test, windows))]
 pub(super) use encoding::windows_effective_file_api_code_page;
 #[cfg(test)]
