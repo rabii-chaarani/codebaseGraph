@@ -289,3 +289,47 @@ fn dc_fixed_stamp_path_free_lock_release_and_identity_composition() {
         .matches_fixed_current(&stamp, LockMode::Shared)
         .unwrap());
 }
+
+#[test]
+fn native_acquisition_distinguishes_contention_from_io_failure() {
+    use super::native_lock::{acquire, try_acquire, LockAttempt};
+    let fixture = Fixture::new();
+    let path = fixture.root.join("attempt");
+    let owner = fs::File::create_new(&path).unwrap();
+    let other = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    acquire(&owner, LockMode::Shared).unwrap();
+    assert_eq!(
+        try_acquire(&other, LockMode::Exclusive).unwrap(),
+        LockAttempt::Contended
+    );
+    assert_eq!(
+        try_acquire(&other, LockMode::Shared).unwrap(),
+        LockAttempt::Acquired
+    );
+    drop(other);
+    drop(owner);
+    assert!(try_open_existing_locked(&path, LockMode::Exclusive)
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn native_acquisition_preserves_non_contention_errors() {
+    use super::native_lock::{classify, LockAttempt};
+    use std::io::ErrorKind;
+    assert_eq!(
+        classify(Err(ErrorKind::WouldBlock.into())).unwrap(),
+        LockAttempt::Contended
+    );
+    for kind in [
+        ErrorKind::PermissionDenied,
+        ErrorKind::InvalidInput,
+        ErrorKind::NotFound,
+    ] {
+        assert_eq!(classify(Err(kind.into())).unwrap_err().kind(), kind);
+    }
+}
