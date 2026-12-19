@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.0.0...v5.1.0) (2026-12-19)
+
+
+### Features
+
+* **mcp:** serve parallel graph reads with bounded repository admission ([f67a4df](https://github.com/rabii-chaarani/codebaseGraph/commit/f67a4dfef56a14a860be7abf3a16ab8ea168a657))
+
 ## [5.0.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.4...v5.0.0) (2026-12-18)
 
 
