@@ -36,13 +36,13 @@ impl DirectStore {
         // not this ordinary-read path. An uncertain journal remains required.
         match fs::symlink_metadata(self.layout.journal_path()) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return writer_lease.relock_shared();
+                return writer_lease.finish_direct_read();
             }
             Err(error) => return Err(error.into()),
             Ok(_) => {}
         }
         self.recover_with_lock()?;
-        writer_lease.relock_shared()
+        writer_lease.finish_direct_read()
     }
 }
 
