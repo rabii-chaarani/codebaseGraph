@@ -69,6 +69,7 @@ fn migrated_capabilities_have_portable_callers() {
     use std::path::Path;
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src");
     for relative in [
+        "db_writer/rss.rs",
         "process_lifecycle/launch.rs",
         "process_lifecycle/report.rs",
         "process_lifecycle/workdir.rs",
