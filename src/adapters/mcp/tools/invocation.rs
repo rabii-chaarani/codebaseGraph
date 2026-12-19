@@ -23,7 +23,10 @@ pub(in crate::adapters) fn mcp_tool_payload_with_context(
         output_format,
     };
     match options.api.as_ref() {
-        Some(api) if execution_context.deadline.is_none() => {
+        Some(api)
+            if execution_context.deadline.is_none()
+                || !matches!(operation.id, "health" | "search" | "query" | "context") =>
+        {
             api.execute_invocation(operation.id, &invocation)
         }
         Some(api) => {

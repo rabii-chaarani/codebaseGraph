@@ -1,8 +1,13 @@
 use super::connections::ConnectionPermit;
+use crate::api::context::QueryExecution;
 use crate::api::{ExecutionContext, OperationInvocation};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 #[derive(Debug)]
 pub(super) struct ExecutionJob {
@@ -16,34 +21,51 @@ pub(super) struct ExecutionJob {
 
 #[derive(Debug, Default)]
 pub(super) struct ExecutionDispatchState {
-    pub(super) job: Option<ExecutionJob>,
-    pub(super) active: bool,
+    stats: statistics::Statistics,
+    waiting: VecDeque<Entry>,
+    runnable: VecDeque<Entry>,
+    bytes: usize,
+    active: usize,
+    exclusive: bool,
     stopping: bool,
 }
 
-#[derive(Debug, Default)]
-pub(crate) struct ExecutionDispatcher {
-    pub(super) state: Mutex<ExecutionDispatchState>,
-    ready: Condvar,
-    active_snapshot: AtomicBool,
+#[derive(Debug)]
+struct Entry {
+    job: ExecutionJob,
+    bytes: usize,
+    queued: Instant,
 }
 
+#[derive(Debug)]
+pub(crate) struct ExecutionDispatcher {
+    state: Mutex<ExecutionDispatchState>,
+    ready: Condvar,
+    active_snapshot: AtomicBool,
+    pub(super) limits: QueryExecution,
+    pub(super) pool: Arc<crate::api::graph_read::session::ReadPool>,
+}
+
+mod schedule;
+mod settings;
+mod statistics;
 /// Noncloneable ownership of the dispatcher's real execution slot. It has no
 /// caller deadline: only completion/drop of the actual maintenance work releases
 /// admission, including when its initiating caller has gone away.
 #[derive(Debug)]
 pub(crate) struct MaintenanceExecutionPermit {
     dispatcher: Arc<ExecutionDispatcher>,
+    started: Option<Instant>,
 }
 
 mod admission;
 mod maintenance;
 mod queue;
 #[cfg(test)]
-#[test]
-fn stopped_dispatcher_refuses_reservations() {
-    let dispatcher = ExecutionDispatcher::default();
-    dispatcher.stop_admission();
-    assert!(dispatcher.try_reserve().is_none());
-    assert!(!dispatcher.active());
+mod tests;
+pub(super) fn shared_read(id: &str) -> bool {
+    matches!(id, "query" | "search" | "context" | "health")
 }
+mod entry;
+mod expiry;
+mod take;

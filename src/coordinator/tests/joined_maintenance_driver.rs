@@ -82,7 +82,6 @@ fn real_request_progresses(dispatcher: &Arc<ExecutionDispatcher>) {
     let job = dispatcher.take().unwrap();
     assert!(dispatcher.active());
     drop(job);
-    dispatcher.finish_one();
 }
 
 #[test]

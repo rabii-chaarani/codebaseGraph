@@ -1,5 +1,7 @@
+mod execution;
 use super::selector::{bind_repo_selector, RepoPaths};
 use crate::api::contracts::RepoSelector;
+pub(crate) use execution::QueryExecution;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -98,6 +100,12 @@ pub(crate) struct GraphInstallMcpConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub(crate) struct GraphInstallConfig {
+    #[serde(
+        default,
+        deserialize_with = "execution::decode",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub query_execution: Option<QueryExecution>,
     #[serde(default)]
     pub schema_version: Option<u64>,
     #[serde(default)]

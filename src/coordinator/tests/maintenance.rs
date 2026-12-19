@@ -64,7 +64,6 @@ fn maintenance_permit_blocks_real_execution_until_actual_drop() {
     let job = dispatcher.take().unwrap();
     assert!(dispatcher.try_acquire_maintenance().is_none());
     drop(job);
-    dispatcher.finish_one();
     assert!(dispatcher.try_acquire_maintenance().is_some());
 }
 
@@ -76,7 +75,6 @@ fn maintenance_cannot_bypass_queued_or_active_real_execution() {
     let job = dispatcher.take().unwrap();
     assert!(dispatcher.try_acquire_maintenance().is_none());
     drop(job);
-    dispatcher.finish_one();
     let permit = dispatcher.try_acquire_maintenance().unwrap();
     dispatcher.stop_admission();
     assert!(dispatcher.active());
@@ -137,4 +135,64 @@ fn maintenance_panic_releases_slot_without_resurrecting_stopped_admission() {
     assert!(result.is_err());
     assert!(!dispatcher.active());
     assert!(dispatcher.try_acquire_maintenance().is_none());
+}
+
+#[test]
+fn four_reads_then_exclusive_and_bounded_waiters() {
+    let dispatcher = Arc::new(ExecutionDispatcher::configured(Default::default()));
+    for _ in 0..4 {
+        dispatcher.try_submit(maintenance_test_job()).unwrap();
+    }
+    let mut writer = maintenance_test_job();
+    writer.operation_id = "refresh".into();
+    dispatcher.try_submit(writer).unwrap();
+    for _ in 0..15 {
+        dispatcher.try_submit(maintenance_test_job()).unwrap();
+    }
+    assert!(dispatcher.try_submit(maintenance_test_job()).is_err());
+    for _ in 0..4 {
+        let (job, permit) = dispatcher.take().unwrap();
+        assert_eq!(job.operation_id, "health");
+        drop(permit);
+    }
+    let (job, permit) = dispatcher.take().unwrap();
+    assert_eq!(job.operation_id, "refresh");
+    assert!(dispatcher.try_acquire_maintenance().is_none());
+    drop(permit);
+    assert_eq!(dispatcher.take().unwrap().0.operation_id, "health");
+}
+
+#[test]
+fn queue_byte_limit_rejects_before_waiting() {
+    let dispatcher = Arc::new(ExecutionDispatcher::configured(
+        crate::api::context::QueryExecution {
+            max_queued_bytes: 1,
+            ..Default::default()
+        },
+    ));
+    let permit = dispatcher.try_acquire_maintenance().unwrap();
+    assert!(dispatcher.try_submit(maintenance_test_job()).is_err());
+    assert_eq!(dispatcher.report()["rejected"], 1);
+    assert_eq!(dispatcher.report()["queued_bytes"], 0);
+    drop(permit);
+    assert!(dispatcher.idle());
+}
+#[test]
+fn expiring_and_disconnected_waiters_return_byte_capacity() {
+    let dispatcher = Arc::new(ExecutionDispatcher::configured(Default::default()));
+    let permit = dispatcher.try_acquire_maintenance().unwrap();
+    let mut expired = maintenance_test_job();
+    expired.context = ExecutionContext::with_timeout(Instant::now(), Duration::ZERO);
+    dispatcher.try_submit(expired).unwrap();
+    let disconnected = maintenance_test_job();
+    assert_eq!(disconnected.stream.peek(&mut [0]).unwrap(), 0);
+    dispatcher.try_submit(disconnected).unwrap();
+    assert!(dispatcher.report()["queued_bytes"].as_u64().unwrap() > 0);
+    dispatcher.expire();
+    let report = dispatcher.report();
+    assert_eq!(report["queued_bytes"], 0);
+    assert_eq!(report["expired"], 1);
+    assert_eq!(report["cancelled"], 1);
+    drop(permit);
+    assert!(dispatcher.idle());
 }

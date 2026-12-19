@@ -24,6 +24,7 @@ impl ManagedStore {
             manifest_path: generation.manifest_path(),
             published_at_ms: metadata.published_at_ms,
             _lease: Arc::new(GenerationLease::new(lock, database_use)),
+            _publication: None,
             logical_size_bytes: metadata.logical_size_bytes,
             physical_size_bytes: metadata.physical_size_bytes,
         })

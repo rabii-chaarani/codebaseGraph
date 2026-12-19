@@ -27,7 +27,7 @@ mod request;
 mod runtime;
 mod status;
 mod worker;
-pub(super) use handler::handle_connection_dispatch;
+pub(super) use handler::{busy, handle_connection_dispatch};
 pub(super) use runtime::serve_owner_with_executor;
 type Prepare = dyn Fn(&str, OperationInvocation) -> Result<(OperationInvocation, Option<bool>), ApiError>
     + Send

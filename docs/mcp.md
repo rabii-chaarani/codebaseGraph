@@ -21,6 +21,48 @@ Each client owns its subprocess and closes stdin to disconnect. Multiple local
 processes share a private repository coordinator. It owns graph access and
 refresh. Keep diagnostics on stderr and reserve stdout for protocol messages.
 
+## Parallel repository reads
+
+MCP and hooks share the repository owner's queue. Health, search, context
+and read-only query requests can overlap. A waiting mutation blocks later
+reads until earlier work drains and the mutation finishes. Background
+refresh can build a replacement while readers use the active generation.
+Publication waits for coordinated reads to release their storage leases.
+Standalone commands and embedded API calls bypass this scheduler.
+
+The optional top-level `query_execution` object in the repository config
+accepts these defaults. Restart all clients for the repository to replace the
+owner after editing the settings.
+
+```json
+{
+  "query_execution": {
+    "max_concurrent_reads": 4,
+    "max_queued_requests": 16,
+    "max_queued_bytes": 33554432,
+    "queue_timeout_ms": 5000,
+    "threads_per_read": 1
+  }
+}
+```
+
+Choose 1–8 active reads, 0–20 waiting requests, 1–67108864 queued bytes,
+1–30000 ms of queue time and 1–4 native threads per read. Queue bytes cover
+serialized invocations and operation names. To restore immediate rejection
+during any active operation, set the read limit to 1 and queue count to 0.
+A full or expired queue returns retryable `graph_busy` while the caller's
+deadline still permits a reply. The MCP budget is 120 seconds including
+local waits. Hook calls retain their shorter deadline of at most 900 ms.
+Cancellation interrupts the affected native connection on a best-effort
+basis. Running work retains its slot until it exits.
+
+Inspect structured health output under `query_execution` for limits, active
+and queued work, queued bytes, live shared handles and owner-lifetime counts.
+Completed work includes operations that finished after cancellation. Queue
+wait and execution p50 and p95 use the latest 256 samples in milliseconds.
+The health call itself occupies one slot. Fewer active reads can reduce
+resident memory on constrained hosts.
+
 ## Upgrade from v4
 
 Version 5 removes `mcp daemon`, `mcp http`, `--mcp-transport`, daemon port

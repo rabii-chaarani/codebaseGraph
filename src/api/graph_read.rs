@@ -1,3 +1,4 @@
+pub(crate) mod session;
 use crate::api::catalog::support::{metadata_payload, value_array, value_str, GRAPH_SCHEMA_JSON};
 use crate::db_writer::{
     connect_ladybug_database, open_ladybug_database, open_ladybug_database_with_config,

@@ -81,7 +81,7 @@ Existing JSON requests and configuration files remain readable: their retired ke
 
 ## Graph read path
 
-Health, schema, helper catalogs, architecture catalogs, search, context, and raw query operations dispatch from the owner core to the Graph Read Service. For MCP, this makes Ladybug memory repository-central rather than client-local. Search uses a generation-owned disk BM25 sidecar when backend metadata is present; older generations fall back to native Ladybug FTS. Both paths apply deterministic lexical/entity ranking. Context expands selected relationship profiles. Raw statements are parameterized, single-statement, read-only, and result-bounded.
+Health, schema, helper catalogs, architecture catalogs, search, context, and raw query operations dispatch from the owner core to the Graph Read Service. The repository coordinator allows overlapping health, search, context and query calls from MCP and hooks. Each native reader gets its own connection to the current database. The owner keeps only a weak reference between calls. Legacy FTS extension loading uses separate serialized handles. Other operations enter exclusively. Search uses a generation-owned disk BM25 sidecar when backend metadata is present; older generations fall back to native Ladybug FTS. Both paths apply deterministic lexical/entity ranking. Context expands selected relationship profiles. Raw statements are parameterized, single-statement, read-only, and result-bounded.
 
 Health reports storage format, writability, active generation, reused and rebuilt artifacts, pending runs, cleanup status, physical/logical database sizes, and refresh ownership/coalescing/no-op state.
 

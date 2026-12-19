@@ -9,6 +9,7 @@ pub(super) fn accept(
 ) -> Vec<JoinHandle<()>> {
     let mut handlers = Vec::new();
     while !stop.load(Ordering::Acquire) {
+        dispatcher.expire();
         let Ok((stream, _)) = listener.accept() else {
             thread::sleep(COORDINATOR_POLL_INTERVAL);
             continue;

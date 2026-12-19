@@ -75,6 +75,7 @@ fn caller_deadline_does_not_release_the_real_execution_permit() {
             &test_invocation(),
             ExecutionContext {
                 deadline: Some(deadline),
+                extended: false,
             },
         )
     });
@@ -188,6 +189,7 @@ fn expired_request_received_as_trickled_bytes_never_dispatches() {
         version: COORDINATOR_PROTOCOL_VERSION,
         token: state.token.clone(),
         timeout_ms: Some(50),
+        read_budget_ms: None,
         command: CoordinatorCommand::Execute {
             operation_id: "health".to_string(),
             invocation: test_invocation(),
@@ -222,13 +224,10 @@ fn expired_request_received_as_trickled_bytes_never_dispatches() {
     server.join().unwrap();
     // Inspect the actual dispatcher before an executor could consume a job.
     // An expired request must leave both its slot and queue untouched.
-    let dispatch = dispatcher.state.lock().unwrap();
-    assert!(!dispatch.active);
     assert!(
-        dispatch.job.is_none(),
+        dispatcher.idle(),
         "expired request entered the execution queue"
     );
-    drop(dispatch);
     let reply: CoordinatorReply = read_frame(&mut stream).unwrap();
     let CoordinatorReply::Failure(error) = reply else {
         panic!("expired request unexpectedly returned a graph result");
@@ -260,4 +259,74 @@ fn deadline_calls_fail_promptly_when_owner_state_is_legacy() {
         )
         .unwrap_err();
     assert_eq!(error.code, "coordinator_deadline_unsupported");
+}
+
+#[test]
+fn four_parallel_reads_share_one_owner_and_ping() {
+    let root = temp_dir("parallel-reads");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (_, _, gate) = execution_gate();
+    let release = ReleaseGuard(gate.clone());
+    let client = configured_client(
+        &root,
+        ExecutionDispatcher::configured(Default::default()),
+        move |id, args, _| {
+            tx.send(()).unwrap();
+            wait_for_release(&gate);
+            Ok(test_response(id, args))
+        },
+    );
+    let threads: Vec<_> = (0..4)
+        .map(|_| {
+            let c = client.clone();
+            thread::spawn(move || c.execute_invocation("query", &test_invocation()))
+        })
+        .collect();
+    for _ in 0..4 {
+        rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    }
+    client.ping().unwrap();
+    release.release();
+    for t in threads {
+        t.join().unwrap().unwrap();
+    }
+    drop(client);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn extended_read_deadline_survives_hook_limit() {
+    let root = temp_dir("extended-deadline");
+    let client = test_client(&root, move |id, args, ctx| {
+        assert!(ctx.remaining()?.unwrap() > Duration::from_secs(1));
+        Ok(test_response(id, args))
+    });
+    let context = ExecutionContext::with_timeout(Instant::now(), Duration::from_secs(10));
+    client
+        .execute_invocation_with_context("query", &test_invocation(), context)
+        .unwrap();
+    drop(client);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn health_reports_owner_limits_and_completed_queries() {
+    let root = temp_dir("health-execution");
+    let client = configured_client(
+        &root,
+        ExecutionDispatcher::configured(Default::default()),
+        |id, args, _| Ok(test_response(id, args)),
+    );
+    client
+        .execute_invocation("query", &test_invocation())
+        .unwrap();
+    let reply = client
+        .execute_invocation("health", &test_invocation())
+        .unwrap();
+    let report = &reply.payload["query_execution"];
+    assert_eq!(report["limits"]["max_concurrent_reads"], 4);
+    assert_eq!(report["completed"], 1);
+    assert_eq!(report["queued"], 0);
+    drop(client);
+    fs::remove_dir_all(root).unwrap();
 }

@@ -4,30 +4,24 @@ impl ExecutionDispatcher {
         &self,
         job: ExecutionJob,
     ) -> Result<(), Box<ExecutionJob>> {
-        let Some(mut state) = self.try_reserve() else {
-            return Err(Box::new(job));
-        };
-        state.job = Some(job);
-        self.ready.notify_one();
+        let entry = Entry::new(job);
+        let mut state = self.lock();
+        state
+            .schedule(entry, self.limits)
+            .inspect_err(|_| state.stats.rejected += 1)?;
+        self.active_snapshot.store(true, Ordering::Release);
+        self.ready.notify_all();
         Ok(())
     }
-
-    pub(in crate::coordinator) fn take(&self) -> Option<ExecutionJob> {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        loop {
-            if let Some(job) = state.job.take() {
-                return Some(job);
-            }
-            if state.stopping {
-                return None;
-            }
-            state = self
-                .ready
-                .wait(state)
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-        }
+}
+impl ExecutionDispatchState {
+    pub(super) fn available(&self, entry: &Entry, limits: QueryExecution) -> bool {
+        self.active == 0
+            || (!self.exclusive && entry.shared() && self.active < limits.max_concurrent_reads)
+    }
+    pub(super) fn admit(&mut self, entry: Entry) {
+        self.active += 1;
+        self.exclusive = !entry.shared();
+        self.runnable.push_back(entry);
     }
 }

@@ -48,11 +48,25 @@ where
         + Sync
         + 'static,
 {
+    configured_client(root, ExecutionDispatcher::default(), execute)
+}
+
+fn configured_client<F>(
+    root: &Path,
+    dispatcher: ExecutionDispatcher,
+    execute: F,
+) -> CoordinatorClient
+where
+    F: Fn(&str, &OperationInvocation, ExecutionContext) -> Result<OperationResponse, ApiError>
+        + Send
+        + Sync
+        + 'static,
+{
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
     let state = test_state(listener.local_addr().unwrap());
     let stop = Arc::new(AtomicBool::new(false));
-    let dispatcher = Arc::new(ExecutionDispatcher::default());
+    let dispatcher = Arc::new(dispatcher);
     let server_state = state.clone();
     let server_stop = Arc::clone(&stop);
     let server_dispatcher = Arc::clone(&dispatcher);
@@ -168,6 +182,7 @@ fn test_state(endpoint: SocketAddr) -> CoordinatorState {
         token: coordinator_token(endpoint),
         pid: std::process::id(),
         supports_deadlines: true,
+        supports_read_budget: true,
     }
 }
 

@@ -9,7 +9,7 @@ pub(super) fn resolve_managed_runtime(
     let store = GraphStorage::managed(storage_root.clone());
     let (pending, pending_runs) = recovery::status(&store)?;
     let snapshot = store
-        .resolve_active_read()
+        .read_snapshot(crate::api::graph_read::session::coordinated())
         .map_err(|error| error.to_string())?
         .map(Arc::new);
     let cleanup_pending = pending

@@ -28,7 +28,7 @@ pub(in crate::coordinator) fn handle_connection_dispatch(
 fn respond(stream: &mut TcpStream, reply: CoordinatorReply) {
     let _ = write_frame_until(stream, &reply, Instant::now() + COORDINATOR_FRAME_TIMEOUT);
 }
-fn busy() -> CoordinatorReply {
+pub(in crate::coordinator) fn busy() -> CoordinatorReply {
     CoordinatorReply::Failure(
         ApiError::new(
             "graph_busy",

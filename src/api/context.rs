@@ -1,3 +1,4 @@
+pub(crate) use config::QueryExecution;
 mod config;
 mod identity;
 mod runtime;
