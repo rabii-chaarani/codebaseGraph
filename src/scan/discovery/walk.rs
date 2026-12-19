@@ -1,22 +1,20 @@
 use super::{Files, NativeError, Path, ProfileSet, SourceSelection};
-use walkdir::WalkDir;
+mod entries;
+use entries::entries;
 
 pub(super) fn collect(
     root: &Path,
     selection: &SourceSelection<'_>,
     profiles: &ProfileSet,
+    cancelled: &impl Fn() -> bool,
 ) -> Result<Files, NativeError> {
-    let walker = WalkDir::new(root)
-        .min_depth(1)
-        .sort_by_file_name()
-        .into_iter()
-        .filter_entry(|entry| {
-            !entry.file_type().is_dir()
-                || relative_path(entry.path(), root)
-                    .is_ok_and(|path| selection.should_descend(&path))
-        });
     let mut files = Files::default();
-    for entry in walker {
+    for entry in entries(root, selection) {
+        if cancelled() {
+            return Err(NativeError::InvalidInput(
+                "materialization_cancelled".into(),
+            ));
+        }
         let entry = entry.map_err(|error| NativeError::InvalidInput(error.to_string()))?;
         if entry.file_type().is_file() {
             files.record(

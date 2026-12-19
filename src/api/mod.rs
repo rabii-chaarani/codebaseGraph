@@ -38,8 +38,8 @@ pub use lifecycle::{
     McpTargetLocality, ResolvedMcpTarget,
 };
 pub(crate) use materialization::{
-    execute_candidate_materialization, execute_materialization, read_manifest, MaterializeOptions,
-    NativeVerifiedGeneration,
+    execute_candidate_materialization, execute_materialization, idle_refresh, read_manifest,
+    MaterializeOptions, NativeVerifiedGeneration,
 };
 pub(crate) use refresh::{
     RefreshCancellation, RefreshConfigOverrides, RefreshRuntime, RefreshServiceConfig, RefreshState,

@@ -11,6 +11,9 @@ pub(crate) fn execute_refresh_operation(
     options: &MaterializeOptions,
     paths: Vec<String>,
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
+    if let Some(response) = crate::api::idle_refresh(options, &|| false)? {
+        return Ok(response);
+    }
     let (_request, response) = execute_candidate_materialization(options, paths)?;
     Ok(response)
 }

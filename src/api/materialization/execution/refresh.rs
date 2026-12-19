@@ -16,7 +16,9 @@ pub(in crate::api::materialization) fn acknowledge_refresh_noop(
     execution.finish_without_publish()
 }
 
-pub(super) fn refresh_plan_is_current(response: &NativeSyntaxMaterializationResponse) -> bool {
+pub(in crate::api::materialization) fn refresh_plan_is_current(
+    response: &NativeSyntaxMaterializationResponse,
+) -> bool {
     !response.diff.force_rebuild
         && response.diff.added.is_empty()
         && response.diff.modified.is_empty()

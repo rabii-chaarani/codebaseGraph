@@ -112,11 +112,7 @@ fn execute_worker(
         // interrupt synchronous materialization after dispatch. The pre-dispatch
         // cancellation check above is the strongest guarantee available here;
         // production MCP refreshes register an isolated worker executable.
-        return match candidate_paths {
-            Some(candidate_paths) => execute_candidate_materialization(options, candidate_paths),
-            None => execute_materialization(options),
-        }
-        .map(|(_, response)| response);
+        return probe::embedded(options, candidate_paths, &should_cancel);
     };
     execute_isolated_worker(
         options,
@@ -139,6 +135,7 @@ mod barrier;
 mod isolated;
 mod outcome;
 mod persist;
+mod probe;
 mod supervisor;
 mod teardown;
 use active::Active;

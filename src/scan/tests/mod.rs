@@ -529,3 +529,17 @@ fn stable_source_reuses_identical_snapshot_and_rejects_collision() {
     assert_eq!(fs::read(&published.0).unwrap(), b"collision");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn idle_probe_cancels_without_staging_source_bytes() {
+    let root = unique_temp_dir("refresh-diff");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("changed.rs"), "fn changed() {}").unwrap();
+    let input = request(&root, None);
+    let error = refresh_diff(&input, &|| true).unwrap_err();
+    assert!(error.to_string().contains("materialization_cancelled"));
+    let diff = refresh_diff(&input, &|| false).unwrap();
+    assert_eq!(diff.added, ["changed.rs"]);
+    assert!(!Path::new(&input.staging_dir).exists());
+    fs::remove_dir_all(root).unwrap();
+}

@@ -1,3 +1,4 @@
+mod confirm;
 mod lease;
 mod pointer;
 mod snapshot;
