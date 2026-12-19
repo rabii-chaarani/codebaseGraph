@@ -55,7 +55,7 @@ mod dispatch;
 mod pipeline;
 mod refresh;
 pub(crate) use dispatch::execute_materialization_request;
-pub(super) use refresh::acknowledge_refresh_noop;
+pub(super) use refresh::{acknowledge_refresh_noop, refresh_plan_is_current};
 
 #[cfg(test)]
 mod tests;

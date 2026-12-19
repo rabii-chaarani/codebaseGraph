@@ -8,6 +8,9 @@ pub(super) fn execute_isolated_worker(
     executable: &Path,
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
     let _lease = reservation::reserve(options, wait_for_lock, &should_cancel)?;
+    if let Some(response) = probe::current(options, &candidate_paths, &should_cancel)? {
+        return Ok(response);
+    }
     let mut job = setup::setup(options, candidate_paths, &should_cancel)?;
 
     let child = spawn::prepare(&mut job, executable)?;

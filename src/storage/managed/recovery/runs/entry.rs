@@ -19,8 +19,9 @@ impl ManagedStore {
         recovery: &mut ManagedRecoveryReport,
         mode: RecoveryMode,
         mutation: &ReferenceMutation<'_>,
-    ) -> Result<(), NativeError> {
+    ) -> Result<bool, NativeError> {
         let mut progress = RecoveryProgress {
+            required_replay_complete: true,
             active,
             report,
             recovery,
@@ -38,6 +39,6 @@ impl ManagedStore {
             };
             self.recover_run(&path, name, &mut progress, mode, mutation)?;
         }
-        Ok(())
+        Ok(progress.required_replay_complete)
     }
 }

@@ -50,6 +50,6 @@ impl ManagedStore {
         else {
             return Ok(Self::blocked_recovery("managed_writer_busy"));
         };
-        self.recover_required_with_owned_writer(&writer)
+        self.recover_required_for_read_with_owned_writer(&writer)
     }
 }

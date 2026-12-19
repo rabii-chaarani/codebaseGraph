@@ -16,6 +16,7 @@ pub(super) fn refresh_watch_batch(
     backend: &str,
     execution: &RefreshExecutionPlan,
     batch: &WatchChangeBatch,
+    after_attempt: &mut impl FnMut(),
 ) -> Result<bool, String> {
     let mut bound_observer = BoundRefreshWatchObserver { observer, backend };
     execute_refresh_with_policy(
@@ -24,7 +25,11 @@ pub(super) fn refresh_watch_batch(
         &batch.paths,
         batch.full_rescan,
         RefreshRetryPolicy::default(),
-        |candidate_paths| execution.execute(candidate_paths),
+        |candidate_paths| {
+            let result = execution.execute(candidate_paths);
+            after_attempt();
+            result
+        },
     )
 }
 

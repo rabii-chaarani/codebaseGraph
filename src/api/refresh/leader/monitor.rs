@@ -1,8 +1,9 @@
 use super::model::LeaderWatch;
 use crate::api::refresh::native::monitor::run_native_watch_until;
 use crate::api::refresh::native::resources::NativeWatchResources;
-use crate::api::refresh::poll::run_poll_watch_until;
+use crate::api::refresh::poll::run_poll_watch_until_with_snapshot;
 use crate::api::refresh::schedule::WatchLoopHooks;
+use crate::api::refresh::snapshot::WatchFileSnapshot;
 use crate::api::{context::GraphRefreshBackend, contracts::RefreshLoopConfig};
 use std::time::Duration;
 
@@ -43,10 +44,12 @@ impl LeaderWatch<'_> {
         )
     }
 
-    pub(super) fn watch_poll(&self) -> Result<(), String> {
+    pub(super) fn watch_poll_with_snapshot(
+        &self,
+        previous_snapshot: WatchFileSnapshot,
+    ) -> Result<(), String> {
         let state = self.service.state;
-        state.set_backend("poll");
-        run_poll_watch_until(
+        run_poll_watch_until_with_snapshot(
             LEADER_WATCH_CONFIG,
             self.filter,
             Some(self.reconcile_interval),
@@ -61,6 +64,7 @@ impl LeaderWatch<'_> {
                 retry_delay: &|| self.service.retry_delay(),
             },
             &mut |batch| self.service.refresh_batch("poll", batch),
+            previous_snapshot,
         )
     }
 }

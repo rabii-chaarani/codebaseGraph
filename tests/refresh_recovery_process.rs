@@ -775,3 +775,6 @@ fn config_hot_reload_applies_excludes_while_cli_policy_and_backend_overrides_per
     let _ = fs::remove_dir_all(root);
     let _ = fs::remove_dir_all(unrelated);
 }
+
+#[path = "support/managed_refresh.rs"]
+mod managed_refresh;

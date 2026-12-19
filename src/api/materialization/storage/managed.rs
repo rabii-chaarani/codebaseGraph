@@ -1,9 +1,14 @@
 use super::*;
-pub(super) fn begin(storage_root: PathBuf) -> Result<StorageExecution, String> {
+pub(super) fn begin(
+    storage_root: PathBuf,
+    intent: MaterializationIntent,
+) -> Result<StorageExecution, String> {
     let store = GraphStorage::managed(storage_root);
-    let session = store
-        .begin_write()
-        .map_err(|error| format!("failed to create managed write session: {error}"))?;
+    let session = match intent {
+        MaterializationIntent::Refresh => store.begin_refresh(),
+        MaterializationIntent::ExplicitBuild => store.begin_write(),
+    }
+    .map_err(|error| format!("failed to create managed write session: {error}"))?;
     let previous_manifest = match session
         .base_manifest_path()
         .map_err(|error| error.to_string())?

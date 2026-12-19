@@ -46,6 +46,7 @@ mod execute;
 mod invocation;
 mod policy;
 mod runtime;
+mod watch;
 use policy::*;
 #[cfg(test)]
 mod tests;

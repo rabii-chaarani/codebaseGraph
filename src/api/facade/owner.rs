@@ -48,7 +48,15 @@ impl CodebaseGraphApi<ApiCore> {
         runtime
             .require_graph_write()
             .map_err(|message| ApiError::new("legacy_storage_requires_reinstall", message))?;
-        run_refresh_watch(request, config, observer)
+        // The runtime above is only used for the write-safety check. It may
+        // hold a read lease for the current generation or Direct destination;
+        // the watch path resolves its own runtime and must not wait on this
+        // outer lease while refreshing or publishing.
+        drop(runtime);
+        let mut after_attempt = |identity: &crate::api::context::RepositoryIdentity| {
+            self.core.after_manual_watch_attempt(identity)
+        };
+        run_refresh_watch(request, config, observer, &mut after_attempt)
             .map_err(|error| ApiError::new("refresh_watch_failed", error))
     }
 }

@@ -13,6 +13,9 @@ use crate::storage::run_workspace::{RunJournal, RunPhase, RunWorkspace};
 use std::fs;
 use std::path::PathBuf;
 
+mod candidate_durability;
+mod read_recovery;
+
 fn store(label: &str) -> (PathBuf, ManagedStore) {
     let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
         "managed-role-{label}-{}-{}",
@@ -61,6 +64,31 @@ fn prepared(store: &ManagedStore) -> ManagedWriteSession {
         .unwrap();
     session
 }
+
+#[test]
+fn managed_snapshot_confirmation_requires_idle_unchanged_generation() {
+    let (root, store) = store("snapshot-confirmation-idle-race");
+    let mut first = prepared(&store);
+    first
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    first.finish_without_cleanup();
+
+    let snapshot = store.open_read().unwrap();
+    assert!(store.confirm_unchanged(&snapshot).unwrap());
+
+    let mut second = prepared(&store);
+    assert!(!store.confirm_unchanged(&snapshot).unwrap());
+    second
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    second.finish_without_cleanup();
+    assert!(!store.confirm_unchanged(&snapshot).unwrap());
+
+    drop(snapshot);
+    fs::remove_dir_all(root).unwrap();
+}
+
 fn leave_publishing(
     store: &ManagedStore,
     mut session: ManagedWriteSession,
@@ -565,5 +593,65 @@ fn managed_registered_owner_finish_retains_terminal_work_for_bounded_collection(
     assert!(latest.janitor.first_issue.is_none());
     assert!(run.exists());
     assert_eq!(fs::read(candidate).unwrap(), bytes);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn managed_snapshot_confirmation_defers_until_interrupted_publication_replays() {
+    let (root, store) = store("snapshot-pending-publisher");
+    let mut first = prepared(&store);
+    first
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    first.finish_without_cleanup();
+    let snapshot = store.open_read().unwrap();
+    let second = prepared(&store);
+    let next = second.candidate.generation_id.clone();
+    leave_publishing(&store, second, false);
+    let reader = store.open_state_lock(LockMode::Shared).unwrap();
+    assert_eq!(
+        store.recover_for_read().unwrap().janitor.deferred_reason,
+        Some("managed_state_busy")
+    );
+    let confirmation = store.confirm_unchanged(&snapshot);
+    drop(reader);
+    assert!(confirmation.unwrap_err().contains("managed_state_busy"));
+    assert!(!store.confirm_unchanged(&snapshot).unwrap());
+    assert_eq!(store.open_read().unwrap().generation_id, next);
+    drop(snapshot);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn managed_refresh_admission_replays_before_selecting_the_base() {
+    let (root, store) = store("refresh-replay-admission");
+    let interrupted = prepared(&store);
+    let next = interrupted.candidate.generation_id.clone();
+    leave_publishing(&store, interrupted, false);
+    let admitted = store.begin_refresh().unwrap();
+    assert_eq!(
+        admitted.base_generation.as_ref().unwrap().generation_id,
+        next
+    );
+    drop(admitted);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn managed_snapshot_confirmation_preserves_unscoped_legacy_runs() {
+    let (root, store) = store("legacy-unscoped-confirmation");
+    let mut first = prepared(&store);
+    first
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    first.finish_without_cleanup();
+    let legacy = store.layout.runs_root().join("run-old");
+    fs::create_dir(&legacy).unwrap();
+    fs::write(legacy.join("lease.lock"), b"").unwrap();
+    let snapshot = store.open_read().unwrap();
+    assert!(store.confirm_unchanged(&snapshot).unwrap());
+    drop(store.begin_refresh().unwrap());
+    assert!(legacy.join("lease.lock").exists());
+    drop(snapshot);
     fs::remove_dir_all(root).unwrap();
 }

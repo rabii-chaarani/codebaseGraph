@@ -529,3 +529,38 @@ fn stable_source_reuses_identical_snapshot_and_rejects_collision() {
     assert_eq!(fs::read(&published.0).unwrap(), b"collision");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn idle_probe_cancels_without_staging_source_bytes() {
+    let root = unique_temp_dir("refresh-diff");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("changed.rs"), "fn changed() {}").unwrap();
+    let input = request(&root, None);
+    let error = refresh_diff(&input, &|| true).unwrap_err();
+    assert!(error.to_string().contains("materialization_cancelled"));
+    let diff = refresh_diff(&input, &|| false).unwrap();
+    assert_eq!(diff.added, ["changed.rs"]);
+    assert!(!Path::new(&input.staging_dir).exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn idle_probe_cancels_during_a_single_large_source() {
+    let root = unique_temp_dir("refresh-in-flight");
+    fs::create_dir_all(&root).unwrap();
+    fs::File::create(root.join("large.rs"))
+        .unwrap()
+        .set_len(5 * 1024 * 1024)
+        .unwrap();
+    let input = request(&root, None);
+    let checks = std::cell::Cell::new(0);
+    let result = refresh_diff(&input, &|| {
+        checks.set(checks.get() + 1);
+        checks.get() >= 4
+    });
+    fs::remove_dir_all(root).unwrap();
+    assert!(result
+        .unwrap_err()
+        .to_string()
+        .contains("materialization_cancelled"));
+}

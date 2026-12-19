@@ -23,7 +23,7 @@ pub(in crate::api::materialization) fn prepare_storage_execution(
             .flatten()
     });
     match managed_storage_root {
-        Some(root) => managed::begin(root),
+        Some(root) => managed::begin(root, options.intent),
         None => direct::begin(runtime, explicit_rebuild),
     }
 }

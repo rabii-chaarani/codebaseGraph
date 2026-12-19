@@ -1,26 +1,14 @@
 mod sha1;
 
+#[cfg(test)]
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::fs::File;
-use std::io::{BufReader, Read};
-
-const HASH_BUFFER_SIZE: usize = 1024 * 1024;
+mod file;
+pub(crate) use file::digest_file;
 
 pub fn sha256_file(path: &std::path::Path) -> Result<String, std::io::Error> {
-    let file = File::open(path)?;
-    let mut reader = BufReader::new(file);
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; HASH_BUFFER_SIZE];
-    loop {
-        let bytes_read = reader.read(&mut buffer)?;
-        if bytes_read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..bytes_read]);
-    }
-    let digest = hasher.finalize();
-    Ok(hex_lower(digest.as_ref()))
+    digest_file(File::open(path)?, &|| false)
 }
 
 pub fn partition_id(path: &str) -> String {
