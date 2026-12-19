@@ -8,9 +8,15 @@ pub(super) fn run(
         let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _scope = super::super::dispatch::shared_read(&job.operation_id)
                 .then(|| crate::api::graph_read::session::enter(worker_dispatcher.pool.clone()));
-            execute(&job, &worker_state, worker_execute.as_ref())
+            execution::execute(
+                &job,
+                &worker_dispatcher,
+                &worker_state,
+                worker_execute.as_ref(),
+            )
         }))
         .unwrap_or(None);
+        execution::record(&job, &worker_dispatcher);
         drop(permit);
         if let Some(reply) = reply {
             let registry = Arc::clone(&job._connection.registry);
@@ -21,35 +27,5 @@ pub(super) fn run(
         }
     }
 }
-fn execute(
-    job: &ExecutionJob,
-    state: &CoordinatorState,
-    worker_execute: &Execute,
-) -> Option<CoordinatorReply> {
-    job.context.remaining().ok()?;
-    let _budget = if crate::api::graph_read::session::coordinated() {
-        if matches!(job.stream.peek(&mut [0]), Ok(0)) {
-            return None;
-        }
-        Some(crate::api::graph_read::session::watch::install(
-            job.context.deadline,
-            job.stream.try_clone().ok()?,
-        ))
-    } else {
-        None
-    };
-    let result = worker_execute(
-        &job.operation_id,
-        &job.invocation,
-        job.context,
-        job.legacy_confirmation,
-    );
-    job.context.remaining().ok()?;
-    match result {
-        Ok(mut response) => {
-            status::attach_coordinator_status(&mut response, state);
-            Some(CoordinatorReply::Success(response))
-        }
-        Err(error) => Some(CoordinatorReply::Failure(error)),
-    }
-}
+mod execution;
+mod execution_scope;

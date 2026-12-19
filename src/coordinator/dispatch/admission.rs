@@ -10,8 +10,11 @@ impl ExecutionDispatcher {
         self.active_snapshot.store(true, Ordering::Release);
         Some(state)
     }
-    pub(super) fn finish_one(&self) {
+    pub(super) fn finish_one(&self, started: Option<Instant>) {
         let mut state = self.lock();
+        if let Some(start) = started {
+            state.stats.finish(start.elapsed());
+        }
         state.active -= 1;
         if state.active == 0 {
             state.exclusive = false;
@@ -31,6 +34,7 @@ impl ExecutionDispatcher {
         self.active_snapshot.store(s.active != 0, Ordering::Release);
         self.ready.notify_all();
     }
+    #[cfg(test)]
     pub(in crate::coordinator) fn active(&self) -> bool {
         self.active_snapshot.load(Ordering::Acquire)
     }

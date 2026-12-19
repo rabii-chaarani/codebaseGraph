@@ -1,7 +1,7 @@
 use super::*;
 impl Drop for MaintenanceExecutionPermit {
     fn drop(&mut self) {
-        self.dispatcher.finish_one();
+        self.dispatcher.finish_one(self.started);
     }
 }
 
@@ -43,6 +43,7 @@ impl ExecutionDispatcher {
         let _reservation = self.try_reserve()?;
         Some(MaintenanceExecutionPermit {
             dispatcher: Arc::clone(self),
+            started: None,
         })
     }
 }
