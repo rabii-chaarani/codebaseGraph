@@ -4,7 +4,7 @@ use crate::storage::locks::{try_open_existing_locked, LockMode};
 
 impl ManagedStore {
     /// Keep the snapshot lease through this check. A busy publisher requires
-    /// ordinary admission, never an acknowledgement against the old pointer.
+    /// a fresh comparison, never an acknowledgement against the old pointer.
     pub(crate) fn confirm_unchanged(&self, snapshot: &ManagedReadSnapshot) -> Result<bool, String> {
         let Some(writer) =
             try_open_existing_locked(&self.layout.writer_lock_path(), LockMode::Exclusive)

@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.1.2](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.1...v5.1.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **storage:** preserve the actual Direct reader lock mode on Windows ([#692](https://github.com/rabii-chaarani/codebaseGraph/issues/692)) ([f5551b6](https://github.com/rabii-chaarani/codebaseGraph/commit/f5551b6f12e8453d304de238902c5c77c419318e))
+
+## [5.1.1](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.0...v5.1.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **refresh:** retry idle scans when the writer lock is busy ([#691](https://github.com/rabii-chaarani/codebaseGraph/issues/691)) ([d2e9992](https://github.com/rabii-chaarani/codebaseGraph/commit/d2e999226261c9be6023887d4e1ee18942ccc498))
+* resolve eight live refresh and storage regressions on v5.1.0 ([#690](https://github.com/rabii-chaarani/codebaseGraph/issues/690)) ([b6436ed](https://github.com/rabii-chaarani/codebaseGraph/commit/b6436ed3811bf70d31b84cbc869941638affa987))
+
 ## [5.1.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.0.0...v5.1.0) (2026-12-19)
 
 
