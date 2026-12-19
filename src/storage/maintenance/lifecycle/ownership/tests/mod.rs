@@ -10,6 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod canonical_epoch;
+mod direct_lock;
 
 use crate::storage::containment::BuildDescriptorV2;
 use crate::storage::direct::DirectStore;
@@ -835,13 +836,13 @@ fn dc_epoch_direct_recovery_invalidates_and_idle_read_does_not() {
     write_json_atomically(&layout.journal_path(), &journal).unwrap();
     drop(mutation);
     let before_recovery = observed(&domain);
-    drop(store.begin_read().unwrap());
+    direct_lock::assert_admission(&store, &layout);
     assert_eq!(fs::read(layout.db_path()).unwrap(), b"recovered database");
     assert!(!layout.journal_path().exists());
     let after = observed(&domain);
     assert!(after.counter() > before_recovery.counter());
     assert_ne!(old, after);
-    drop(store.begin_read().unwrap());
+    direct_lock::assert_admission(&store, &layout);
     assert_eq!(after, observed(&domain));
 }
 
