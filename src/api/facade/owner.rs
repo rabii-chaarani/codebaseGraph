@@ -53,7 +53,9 @@ impl CodebaseGraphApi<ApiCore> {
         // the watch path resolves its own runtime and must not wait on this
         // outer lease while refreshing or publishing.
         drop(runtime);
-        let mut after_attempt = || self.core.after_manual_watch_attempt(request);
+        let mut after_attempt = |identity: &crate::api::context::RepositoryIdentity| {
+            self.core.after_manual_watch_attempt(identity)
+        };
         run_refresh_watch(request, config, observer, &mut after_attempt)
             .map_err(|error| ApiError::new("refresh_watch_failed", error))
     }

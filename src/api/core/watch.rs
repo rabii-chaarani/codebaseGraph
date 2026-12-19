@@ -1,17 +1,20 @@
-use super::{maintenance::MaintenanceCompletion, ApiCore};
-use crate::api::contracts::{MaterializationRequest, OperationRequest};
+use super::{maintenance::transient_maintenance_for_identity, ApiCore};
+use crate::{
+    api::context::RepositoryIdentity, storage::maintenance::collection::scheduler::Trigger,
+};
 
 impl ApiCore {
-    pub(crate) fn after_manual_watch_attempt(&self, request: &MaterializationRequest) {
-        {
-            let mut completion = MaintenanceCompletion {
-                client: self.maintenance.as_ref(),
-            };
-            completion.request();
+    pub(crate) fn after_manual_watch_attempt(&self, identity: &RepositoryIdentity) {
+        if identity.validate().is_err() {
+            return;
         }
-        // Standalone API and CLI calls have no resident client. Use the same
-        // bounded transient maintenance opportunity as ordinary operations.
-        let request = OperationRequest::Materialize(request.clone());
-        let _ = self.summary(&request, false);
+        if let Some(maintenance) = &self.maintenance {
+            maintenance.request(Trigger::Completion, false);
+        } else if !self.isolate_materialization {
+            // Standalone API and CLI calls have no resident client. Use the
+            // original bound identity rather than recapturing a retargeted
+            // configuration from the selector.
+            let _ = transient_maintenance_for_identity(identity, Trigger::Completion, false);
+        }
     }
 }

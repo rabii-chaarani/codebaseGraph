@@ -19,5 +19,16 @@ mod projection;
 pub(super) use projection::*;
 mod transient;
 pub(super) use transient::*;
+
+pub(in crate::api::core) fn transient_maintenance(
+    request: &OperationRequest,
+    trigger: crate::storage::maintenance::collection::scheduler::Trigger,
+    confirmation: bool,
+) -> Option<crate::storage::maintenance::MaintenanceProjection> {
+    let identity =
+        crate::api::context::RepositoryIdentity::capture(request.repo_selector()?).ok()?;
+    transient_maintenance_for_identity(&identity, trigger, confirmation)
+}
+
 #[cfg(test)]
 mod tests;

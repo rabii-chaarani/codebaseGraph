@@ -1,13 +1,12 @@
 use super::attempt::*;
 use super::*;
-pub(in crate::api::core) fn transient_maintenance(
-    request: &OperationRequest,
+use crate::api::context::RepositoryIdentity;
+
+pub(in crate::api::core) fn transient_maintenance_for_identity(
+    identity: &RepositoryIdentity,
     trigger: crate::storage::maintenance::collection::scheduler::Trigger,
     confirmation: bool,
 ) -> Option<crate::storage::maintenance::MaintenanceProjection> {
-    let selector = request.repo_selector()?;
-    let identity = crate::api::context::RepositoryIdentity::capture(selector).ok()?;
-
     let memory = match crate::storage::maintenance::collection::budget::CleanupMemory::new(
         crate::storage::maintenance::MAINTENANCE_MEMORY_BYTES,
     ) {

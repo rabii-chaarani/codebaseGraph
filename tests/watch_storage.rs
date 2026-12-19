@@ -1,10 +1,13 @@
+use serde_json::Value;
 use std::{
     fs,
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::atomic::{AtomicU64, Ordering},
+    sync::mpsc,
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
@@ -74,6 +77,17 @@ fn wait_for_exit(mut child: Child, timeout: Duration) -> Output {
             );
         }
         thread::sleep(Duration::from_millis(20));
+    }
+}
+
+struct ChildGuard(Child);
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if self.0.try_wait().ok().flatten().is_none() {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
     }
 }
 
@@ -199,4 +213,114 @@ fn manual_watch_runs_maintenance_after_noop_and_failed_observer_attempts() {
         fs::read(&publication_selector).ok() != before_failed_observer,
         "failed observer attempt did not schedule completion maintenance"
     );
+}
+
+#[test]
+fn continuous_watch_does_not_retarget_maintenance_after_config_change() {
+    let fixture = Fixture::new();
+    let repo = fixture.repo();
+    let other_repo = fixture.0.join("other-repo");
+    install_managed_repo(&repo);
+    install_managed_repo(&other_repo);
+
+    let config_path = repo.join(".codebaseGraph/config.json");
+    let original_config = fs::read(&config_path).unwrap();
+    let mut retargeted_config: Value = serde_json::from_slice(&original_config).unwrap();
+    let other_storage = other_repo.join(".codebaseGraph/storage");
+    retargeted_config["storage_root"] = other_storage.to_string_lossy().into_owned().into();
+    let other_selector = other_storage.join("artifacts/.publication.selector");
+    let selector_before = fs::read(&other_selector).ok();
+
+    let mut child = ChildGuard(
+        Command::new(env!("CARGO_BIN_EXE_codebase-graph"))
+            .args([
+                "watch",
+                "--repo-root",
+                repo.to_str().unwrap(),
+                "--watch-backend",
+                "poll",
+                "--poll-ms",
+                "100",
+                "--debounce-ms",
+                "75",
+                "--no-git",
+                "--no-fts",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start continuous watch"),
+    );
+    let stdout = child.0.stdout.take().unwrap();
+    let (sender, receiver) = mpsc::channel();
+    let output_reader = thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+
+    let source = repo.join("service.py");
+    let first_deadline = Instant::now() + Duration::from_secs(90);
+    let first_event = loop {
+        fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(SystemTime::now() + Duration::from_secs(3))
+            .unwrap();
+        match receiver.recv_timeout(Duration::from_millis(250)) {
+            Ok(line) => break line,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                panic!("watch exited before its initial refresh")
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < first_deadline => continue,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                panic!("watch did not report the initial refresh")
+            }
+        }
+    };
+    assert!(first_event.contains("event=refreshed"), "{first_event}");
+
+    fs::write(
+        &config_path,
+        serde_json::to_vec(&retargeted_config).unwrap(),
+    )
+    .unwrap();
+    let error_deadline = Instant::now() + Duration::from_secs(90);
+    let retarget_error = loop {
+        fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(SystemTime::now() + Duration::from_secs(3))
+            .unwrap();
+        match receiver.recv_timeout(Duration::from_millis(250)) {
+            Ok(line) if line.contains("event=error") => break line,
+            Ok(_) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                panic!("watch exited before reporting the retargeted refresh error")
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < error_deadline => continue,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                panic!("watch did not report the retargeted refresh error")
+            }
+        }
+    };
+    assert!(
+        retarget_error.contains("storage_root_changed"),
+        "{retarget_error}"
+    );
+    assert_eq!(
+        fs::read(&other_selector).ok(),
+        selector_before,
+        "manual watch maintenance touched the new storage root"
+    );
+
+    let _ = child.0.kill();
+    let _ = child.0.wait();
+    output_reader.join().unwrap();
 }
