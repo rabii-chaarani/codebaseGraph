@@ -161,3 +161,38 @@ fn four_reads_then_exclusive_and_bounded_waiters() {
     drop(permit);
     assert_eq!(dispatcher.take().unwrap().0.operation_id, "health");
 }
+
+#[test]
+fn queue_byte_limit_rejects_before_waiting() {
+    let dispatcher = Arc::new(ExecutionDispatcher::configured(
+        crate::api::context::QueryExecution {
+            max_queued_bytes: 1,
+            ..Default::default()
+        },
+    ));
+    let permit = dispatcher.try_acquire_maintenance().unwrap();
+    assert!(dispatcher.try_submit(maintenance_test_job()).is_err());
+    assert_eq!(dispatcher.report()["rejected"], 1);
+    assert_eq!(dispatcher.report()["queued_bytes"], 0);
+    drop(permit);
+    assert!(dispatcher.idle());
+}
+#[test]
+fn expiring_and_disconnected_waiters_return_byte_capacity() {
+    let dispatcher = Arc::new(ExecutionDispatcher::configured(Default::default()));
+    let permit = dispatcher.try_acquire_maintenance().unwrap();
+    let mut expired = maintenance_test_job();
+    expired.context = ExecutionContext::with_timeout(Instant::now(), Duration::ZERO);
+    dispatcher.try_submit(expired).unwrap();
+    let disconnected = maintenance_test_job();
+    assert_eq!(disconnected.stream.peek(&mut [0]).unwrap(), 0);
+    dispatcher.try_submit(disconnected).unwrap();
+    assert!(dispatcher.report()["queued_bytes"].as_u64().unwrap() > 0);
+    dispatcher.expire();
+    let report = dispatcher.report();
+    assert_eq!(report["queued_bytes"], 0);
+    assert_eq!(report["expired"], 1);
+    assert_eq!(report["cancelled"], 1);
+    drop(permit);
+    assert!(dispatcher.idle());
+}

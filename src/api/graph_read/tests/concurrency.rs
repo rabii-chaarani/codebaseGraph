@@ -112,3 +112,29 @@ fn disconnected_client_skips_native_execution() {
     let _guard = watch::install(None, socket);
     assert!(watch::run(&conn, || Ok(())).is_err());
 }
+
+#[test]
+fn worker_interrupt_is_scoped_to_the_disconnected_read() {
+    use crate::api::graph_read::session::watch;
+    let db = database();
+    let first = Connection::new(&db).unwrap();
+    let second = Connection::new(&db).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let peer = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let socket = listener.accept().unwrap().0;
+    socket.set_nonblocking(true).unwrap();
+    let _guard = watch::install(
+        Some(std::time::Instant::now() + Duration::from_secs(10)),
+        socket,
+    );
+    let result = watch::run(&first, || {
+        drop(peer);
+        first
+            .query("UNWIND range(1, 100000) AS i UNWIND range(1, 100000) AS j RETURN sum(i+j)")
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    });
+    let message = result.unwrap_err();
+    assert!(message.to_lowercase().contains("interrupt"), "{message}");
+    assert!(second.query("RETURN 42").is_ok());
+}
