@@ -26,12 +26,5 @@ pub(super) fn discover_in_path(
         return Err("client executable name cannot be empty".to_string());
     }
 
-    #[cfg(windows)]
-    {
-        super::windows::discover_windows(program, path_entries, current_dir)
-    }
-    #[cfg(not(windows))]
-    {
-        super::platform::discover_non_windows(program, path_entries, current_dir)
-    }
+    super::platform::discover(program, path_entries, current_dir)
 }
