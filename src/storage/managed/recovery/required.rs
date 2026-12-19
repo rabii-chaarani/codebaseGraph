@@ -24,6 +24,24 @@ impl ManagedStore {
         self.recover_required_with_owned_writer_policy(writer, true)
     }
 
+    pub(in crate::storage::managed) fn recover_refresh_base(
+        &self,
+        writer: &WriterLease,
+        defer_if_state_busy: bool,
+    ) -> Result<(), NativeError> {
+        let result = self.recover_required_with_owned_writer_policy(writer, defer_if_state_busy)?;
+        if result.recovery.observation_complete {
+            return Ok(());
+        }
+        let reason = result
+            .janitor
+            .deferred_reason
+            .unwrap_or("managed_recovery_incomplete");
+        Err(NativeError::InvalidInput(format!(
+            "managed refresh base unavailable: {reason}"
+        )))
+    }
+
     fn recover_required_with_owned_writer_policy(
         &self,
         _writer: &WriterLease,
