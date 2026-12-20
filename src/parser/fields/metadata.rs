@@ -29,6 +29,6 @@ fn record_type(node: Node<'_>, types: &mut FieldTypes) {
     let type_child = first_descendant(node, &["type_spec"])
         .and_then(|type_spec| type_spec.child_by_field_name("type"));
     if let Some(type_child) = type_child {
-        types.record("type", type_child);
+        types::record(types, "type", type_child);
     }
 }

@@ -23,7 +23,7 @@ pub(super) fn collect(
         let Some(child) = node.child_by_field_name(field_name) else {
             continue;
         };
-        types.record(field_name, child);
+        types::record(types, field_name, child);
         if field_name != "declarator" {
             if let Some(label) = node_text(child, source_bytes).map(|value| clean_label(&value)) {
                 if !label.is_empty() {

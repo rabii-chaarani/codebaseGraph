@@ -4,7 +4,7 @@ mod types;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
-use types::node_types;
+use types::FieldTypes;
 
 mod collect;
 pub(super) fn tree_sitter_fields(node: Node<'_>, source_bytes: &[u8]) -> BTreeMap<String, Value> {
@@ -12,19 +12,7 @@ pub(super) fn tree_sitter_fields(node: Node<'_>, source_bytes: &[u8]) -> BTreeMa
     let mut types = FieldTypes::default();
     collect::collect(node, source_bytes, &mut fields, &mut types);
     augment_field_metadata(node, source_bytes, &mut fields, &mut types);
-    let FieldTypes {
-        field_types,
-        field_descendant_types,
-    } = types;
-    if !field_types.is_empty() {
-        fields.insert("_field_types".to_string(), Value::Object(field_types));
-    }
-    if !field_descendant_types.is_empty() {
-        fields.insert(
-            "_field_descendant_types".to_string(),
-            Value::Object(field_descendant_types),
-        );
-    }
+    types::publish(types, &mut fields);
     fields
 }
 
@@ -98,5 +86,3 @@ fn fallback_labels_skip_empty_and_non_string_fields() {
     ]);
     assert_eq!(text::first_field_label(&fields), "example");
 }
-mod field_types;
-use field_types::FieldTypes;
