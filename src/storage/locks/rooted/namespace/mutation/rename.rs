@@ -5,39 +5,22 @@ mod windows;
 
 use crate::storage::locks::{
     rooted::{name::checked_relative_name, RootedDirectory},
-    FileIdentity,
+    FileIdentity, FixedControlKind,
 };
 use std::io;
 
 impl RootedDirectory {
     /// Low-level entry operation only. Caller retains actual namespace ownership
     /// and the exact source's creation/origin proof; this helper grants neither.
-    pub(crate) fn rename_file_no_replace(
+    pub(crate) fn rename_no_replace(
         &self,
         name: &[u8],
         destination: &Self,
         target: &[u8],
         expected: FileIdentity,
-    ) -> std::io::Result<()> {
-        self.rename_no_replace(name, destination, target, expected, false)
-    }
-    pub(crate) fn rename_directory_no_replace(
-        &self,
-        name: &[u8],
-        destination: &Self,
-        target: &[u8],
-        expected: FileIdentity,
-    ) -> std::io::Result<()> {
-        self.rename_no_replace(name, destination, target, expected, true)
-    }
-    fn rename_no_replace(
-        &self,
-        name: &[u8],
-        destination: &Self,
-        target: &[u8],
-        expected: FileIdentity,
-        directory: bool,
-    ) -> std::io::Result<()> {
+        kind: FixedControlKind,
+    ) -> io::Result<()> {
+        let directory = kind == FixedControlKind::Directory;
         let source_name = checked_relative_name(name)?;
         let target_name = checked_relative_name(target)?;
         let source = self.relative_handle(name, false, directory, true, false)?;

@@ -2,7 +2,7 @@ use crate::storage::maintenance::collection::backup::{
     changed, BackupRestoreRecord, FixedControlError, MutationGrant, RootedDirectory,
 };
 
-use crate::storage::locks::file_identity;
+use crate::storage::locks::{file_identity, FixedControlKind};
 
 pub(super) fn rename(
     source: &RootedDirectory,
@@ -14,7 +14,7 @@ pub(super) fn rename(
     grant.check_time()?;
     let name = b"partition.json";
     let identity = record.payload.identity();
-    source.rename_file_no_replace(name, destination, name, identity)?;
+    source.rename_no_replace(name, destination, name, identity, FixedControlKind::File)?;
     let restored = destination.open_readonly_file(name)?;
     if file_identity(&restored).map_err(|_| changed())? != identity {
         return Err(changed());

@@ -1,12 +1,4 @@
-use super::{
-    nonblocking::try_open_locked_inner,
-    protocol::{open_locked_inner, OpenPolicy},
-};
-use crate::{
-    error::NativeError,
-    storage::locks::{LockMode, LockedFile},
-};
-use std::path::Path;
+use super::common::*;
 
 pub(crate) fn open_locked(
     path: impl AsRef<Path>,

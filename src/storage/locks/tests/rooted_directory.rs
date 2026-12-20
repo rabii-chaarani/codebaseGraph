@@ -367,7 +367,13 @@ fn dc_rooted_namespace_no_replace_and_exact_empty_removal_preserve_foreign_entri
     foreign.write_all(b"foreign canonical").unwrap();
     drop(foreign);
     assert!(root
-        .rename_directory_no_replace(b"temp-owned", &root, b"canonical", temp.identity())
+        .rename_no_replace(
+            b"temp-owned",
+            &root,
+            b"canonical",
+            temp.identity(),
+            crate::storage::locks::FixedControlKind::Directory
+        )
         .is_err());
     assert_eq!(
         fs::read(f.root.join("canonical")).unwrap(),
@@ -404,8 +410,14 @@ fn dc_rooted_namespace_no_replace_and_exact_empty_removal_preserve_foreign_entri
     drop(file);
     let ready_id = ready.identity();
     drop(ready);
-    root.rename_directory_no_replace(b"owned-ready", &root, b"published-owned", ready_id)
-        .unwrap();
+    root.rename_no_replace(
+        b"owned-ready",
+        &root,
+        b"published-owned",
+        ready_id,
+        crate::storage::locks::FixedControlKind::Directory,
+    )
+    .unwrap();
     assert_eq!(
         path_identity(&f.root.join("published-owned")).unwrap(),
         ready_id
@@ -434,15 +446,33 @@ fn dc_rooted_file_rename_is_no_replace_and_checks_exact_source_identity() {
     let other_id = file_identity(&target).unwrap();
     drop(target);
     assert!(root
-        .rename_file_no_replace(b"new", &root, b"old", id)
+        .rename_no_replace(
+            b"new",
+            &root,
+            b"old",
+            id,
+            crate::storage::locks::FixedControlKind::File
+        )
         .is_err());
     assert_eq!(fs::read(f.root.join("old")).unwrap(), b"old bytes");
     assert!(root
-        .rename_file_no_replace(b"new", &root, b"renamed", other_id)
+        .rename_no_replace(
+            b"new",
+            &root,
+            b"renamed",
+            other_id,
+            crate::storage::locks::FixedControlKind::File
+        )
         .is_err());
     assert!(!f.root.join("renamed").exists());
-    root.rename_file_no_replace(b"new", &root, b"renamed", id)
-        .unwrap();
+    root.rename_no_replace(
+        b"new",
+        &root,
+        b"renamed",
+        id,
+        crate::storage::locks::FixedControlKind::File,
+    )
+    .unwrap();
     assert_eq!(path_identity(&f.root.join("renamed")).unwrap(), id);
     assert!(root.unlink_file(b"renamed", other_id).is_err());
     assert_eq!(fs::read(f.root.join("renamed")).unwrap(), b"new bytes");
