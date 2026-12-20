@@ -144,7 +144,7 @@ fn raw_diff_parser_accepts_newline_names_and_rejects_unknown_or_truncated_record
 fn immutable_git_diff_rejects_executable_metadata_modes() {
     use std::os::unix::fs::PermissionsExt;
 
-    let (fixture, base_sha, _) = release_checkout();
+    let (fixture, base_sha, head_sha) = release_checkout();
     let changelog = fixture.root.join("CHANGELOG.md");
     let mut permissions = fs::metadata(&changelog).unwrap().permissions();
     permissions.set_mode(0o755);
@@ -177,7 +177,7 @@ fn immutable_git_diff_rejects_executable_metadata_modes() {
             reason_code: "unsafe-file-mode"
         }
     );
-    assert_ne!(base_sha, _head_sha);
+    assert_ne!(base_sha, head_sha);
 }
 
 #[test]
