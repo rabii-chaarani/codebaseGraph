@@ -381,38 +381,7 @@ fn release_gate_source_sha_fixture() -> (PathBuf, String) {
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
         fs::copy(source, destination).unwrap();
     }
-    for args in [
-        vec!["init", "--quiet", "-b", "main"],
-        vec!["add", "--all"],
-        vec![
-            "-c",
-            "user.name=COD-110 tests",
-            "-c",
-            "user.email=cod110@example.invalid",
-            "commit",
-            "--quiet",
-            "-m",
-            "release gate source fixture",
-        ],
-    ] {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "git command failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    let head = Command::new("git")
-        .args(["-C", root.to_str().unwrap(), "rev-parse", "HEAD"])
-        .output()
-        .unwrap();
-    assert!(head.status.success());
-    let sha = String::from_utf8(head.stdout).unwrap().trim().to_string();
+    let sha = commit_fixture(&root, "release gate source fixture");
     (root, sha)
 }
 
@@ -622,14 +591,15 @@ fn write_test_artifact(root: &Path, target: NativeTarget, version: &str, commit_
         format!("{archive_sha256}  {archive_name}\n"),
     )
     .unwrap();
-    let provenance = NativeProvenance {
-        schema_version: 1,
-        commit_sha: commit_sha.to_string(),
-        version: version.to_string(),
-        target: target.as_str().to_string(),
-        archive: archive_name,
-        archive_sha256,
-    };
+    // Specify the expected wire keys independently of the production serializer.
+    let provenance = json!({
+        "schema_version": 1,
+        "commit_sha": commit_sha,
+        "version": version,
+        "target": target.as_str(),
+        "archive": archive_name,
+        "archive_sha256": archive_sha256,
+    });
     fs::write(
         artifact_dir.join("provenance.json"),
         serde_json::to_vec_pretty(&provenance).unwrap(),
@@ -3577,4 +3547,41 @@ fn reject_docs_link(test_name: &str, root: &Path) {
             &[],
         );
     }
+}
+
+pub(crate) fn commit_fixture(root: &std::path::Path, message: &str) -> String {
+    for args in [
+        vec!["init", "--quiet", "-b", "main"],
+        vec!["add", "--all"],
+        vec![
+            "-c",
+            "user.name=COD-110 tests",
+            "-c",
+            "user.email=cod110@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            message,
+        ],
+    ] {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git command failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let head = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(head.status.success());
+    String::from_utf8(head.stdout).unwrap().trim().to_string()
 }

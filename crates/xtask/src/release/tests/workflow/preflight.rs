@@ -6,11 +6,7 @@ fn crate_preflight_executes_the_selected_source_helper_and_names_the_current_att
     let output = f.execute(&crate_preflight(), &[]);
     assert_success(&output);
 
-    let calls = f.process_calls();
-    assert_eq!(calls.len(), 3, "{calls:?}");
-    assert_eq!(calls[0].program, "git");
-    assert_eq!(calls[1].program, "git");
-    assert_eq!(calls[2].program, "cargo");
+    let calls = assert_cargo_sequence(&f, "git");
     assert_eq!(calls[2].cwd, f.root.display().to_string());
     assert_eq!(
         calls[2].args,

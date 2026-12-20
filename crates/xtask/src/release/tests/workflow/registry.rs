@@ -44,11 +44,7 @@ fn crate_publish_uses_only_normal_locked_publish_when_the_version_is_absent() {
         &[("MOCK_CURL_MODE", "absent")],
     );
     assert_success(&output);
-    let calls = f.process_calls();
-    assert_eq!(calls.len(), 3, "{calls:?}");
-    assert_eq!(calls[0].program, "git");
-    assert_eq!(calls[1].program, "curl");
-    assert_eq!(calls[2].program, "cargo");
+    let calls = assert_cargo_sequence(&f, "curl");
     assert_eq!(calls[2].args, ["publish", "--locked"]);
     assert!(calls.iter().all(|call| !call
         .args

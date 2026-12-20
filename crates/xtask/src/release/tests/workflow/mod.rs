@@ -783,3 +783,12 @@ mod legacy;
 mod preflight;
 mod publication;
 mod registry;
+
+fn assert_cargo_sequence(f: &Fixture, second: &str) -> Vec<ProcessCall> {
+    let calls = f.process_calls();
+    assert_eq!(calls.len(), 3, "{calls:?}");
+    assert_eq!(calls[0].program, "git");
+    assert_eq!(calls[1].program, second);
+    assert_eq!(calls[2].program, "cargo");
+    calls
+}
