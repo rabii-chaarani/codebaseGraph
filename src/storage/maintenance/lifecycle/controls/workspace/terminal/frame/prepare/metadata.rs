@@ -1,13 +1,11 @@
 use super::{FixedControlError, Path};
-use crate::storage::locks::FileIdentity;
-use {
-    crate::storage::maintenance::lifecycle::controls::validate_metadata_creators,
-    crate::storage::maintenance::lifecycle::controls::workspace_metadata_seal,
-    crate::storage::maintenance::lifecycle::controls::WorkspaceControl,
-};
-use {
-    crate::storage::maintenance::lifecycle::controls::workspace::terminal::invalid,
-    crate::storage::maintenance::lifecycle::controls::workspace::terminal::terminal_io,
+use crate::storage::{
+    locks::FileIdentity,
+    maintenance::lifecycle::controls::{
+        validate_metadata_creators,
+        workspace::terminal::{invalid, terminal_io},
+        workspace_metadata_seal, WorkspaceControl,
+    },
 };
 
 pub(super) fn verify(
