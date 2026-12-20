@@ -38,15 +38,7 @@ use diagnostics::subprocess_error;
 #[cfg(test)]
 #[test]
 fn claude_command_sets_project_scope() {
-    let descriptor = McpServerDescriptor {
-        name: "example".into(),
-        command: "tool".into(),
-        args: vec![],
-        repo_root: "repo".into(),
-        timeout: 10,
-        setup_config_path: None,
-        tool_policy: None,
-    };
+    let descriptor = example_descriptor();
     let cmd = command::claude("claude-project", "user", &descriptor);
     assert_eq!(cmd[6], "project");
     assert_eq!(cmd.last().unwrap(), "tool");
@@ -72,7 +64,14 @@ fn legacy_cleanup_disables_native() {
 #[cfg(test)]
 #[test]
 fn multi_client_failure_reports_skipped_cleanup() {
-    let descriptor = McpServerDescriptor {
+    let descriptor = example_descriptor();
+    let value = all::failure("codex", "local", &descriptor, "failed".into());
+    assert_eq!(value["legacy_cleanup"]["action"], "not_run");
+}
+
+#[cfg(test)]
+fn example_descriptor() -> McpServerDescriptor {
+    McpServerDescriptor {
         name: "example".into(),
         command: "tool".into(),
         args: vec![],
@@ -80,7 +79,5 @@ fn multi_client_failure_reports_skipped_cleanup() {
         timeout: 10,
         setup_config_path: None,
         tool_policy: None,
-    };
-    let value = all::failure("codex", "local", &descriptor, "failed".into());
-    assert_eq!(value["legacy_cleanup"]["action"], "not_run");
+    }
 }
