@@ -1,20 +1,19 @@
-use super::frame::{entry, SetFrame};
-use super::{ByteSource, CatalogCursor, CleanupMemory, NativeCatalogEvent, NativeUnknown, Tables};
+use super::super::tables::Tables;
+use super::frame::entry;
+use super::{ByteSource, CatalogCursor, CleanupMemory, NativeCatalogEvent, NativeUnknown};
 
 mod admit;
 pub(in crate::storage::maintenance::inspection::native_projection::catalog) mod definition;
 
 pub(super) fn trace<S: ByteSource + ?Sized>(
     reader: &mut CatalogCursor<'_, S>,
-    set: SetFrame,
+    entry: entry::Entry,
+    ordinal: usize,
     tables: &mut Tables,
     memory: &CleanupMemory,
-    emit: &mut impl FnMut(NativeCatalogEvent) -> Result<(), NativeUnknown>,
+    emit: &mut impl super::CatalogSink,
 ) -> Result<(), NativeUnknown> {
-    for ordinal in 0..set.count as usize {
-        let entry = entry::read(reader, set.next_id, memory)?;
-        let table = admit::register(reader, tables, ordinal, entry)?;
-        definition::trace(reader, table, memory, emit)?;
-    }
+    let table = admit::register(reader, tables, ordinal, entry)?;
+    definition::trace(reader, table, memory, emit)?;
     Ok(())
 }

@@ -9,13 +9,11 @@ pub(super) fn trace<S: ByteSource + ?Sized>(
     reader: &mut CatalogCursor<'_, S>,
     selected: Option<SelectedMap>,
     context: &RowContext<'_, S>,
-    check: &mut impl FnMut() -> Result<(), NativeUnknown>,
-    emit: &mut impl FnMut(NativeSelectedRow) -> Result<(), NativeUnknown>,
-    emitted: &mut u64,
+    output: &mut super::output::Output<'_>,
 ) -> Result<(), NativeUnknown> {
     let frame = input::read(reader, selected, context.header)?;
     if let (Some(frame), Some(map)) = (frame, selected) {
-        rows::trace(reader, frame, map.kind, context, check, emit, emitted)?;
+        rows::trace(reader, frame, map.kind, context, output)?;
     }
     Ok(())
 }

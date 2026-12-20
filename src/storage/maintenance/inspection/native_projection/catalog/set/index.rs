@@ -1,19 +1,17 @@
-use super::frame::{entry, SetFrame};
-use super::{ByteSource, CatalogCursor, CleanupMemory, NativeCatalogEvent, NativeUnknown, Tables};
+use super::super::tables::Tables;
+use super::frame::entry;
+use super::{ByteSource, CatalogCursor, CleanupMemory, NativeCatalogEvent, NativeUnknown};
 
 mod record;
 
 pub(super) fn trace<S: ByteSource + ?Sized>(
     reader: &mut CatalogCursor<'_, S>,
-    set: SetFrame,
+    entry: entry::Entry,
     tables: &mut Tables,
     memory: &CleanupMemory,
-    emit: &mut impl FnMut(NativeCatalogEvent) -> Result<(), NativeUnknown>,
+    emit: &mut impl super::CatalogSink,
 ) -> Result<(), NativeUnknown> {
-    for _ in 0..set.count {
-        let entry = entry::read(reader, set.next_id, memory)?;
-        emit(record::read(reader, entry, &mut tables.cells, memory)?)?;
-        tables.indexes += 1;
-    }
+    emit(record::read(reader, entry, &mut tables.cells, memory)?)?;
+    tables.indexes += 1;
     Ok(())
 }
