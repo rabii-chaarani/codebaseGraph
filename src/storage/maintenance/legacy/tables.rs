@@ -1,5 +1,8 @@
+pub(super) const COLUMN_TABLES: usize = 37;
+pub(super) const NODE_TABLES: usize = 62;
+
 // Exact producer schema from assets/graph_schema.json and catalog_support.rs.
-pub(in crate::storage::maintenance::legacy::association) const TABLE_NAMES: [&str; 112] = [
+pub(super) const TABLE_NAMES: [&str; 112] = [
     "APIEndpoint",
     "Assignment",
     "CallExpression",
