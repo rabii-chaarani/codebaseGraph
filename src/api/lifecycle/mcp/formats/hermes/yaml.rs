@@ -12,14 +12,7 @@ pub(in crate::api::lifecycle::mcp::formats) fn hermes_yaml_block_from_endpoint_e
             ManagedHermesEndpoint::Http { url } => {
                 lines.push(format!("    url: {}", yaml_scalar(url)));
             }
-            ManagedHermesEndpoint::Stdio(entry) => {
-                lines.push("    type: stdio".to_string());
-                lines.push(format!("    command: {}", yaml_scalar(&entry.command)));
-                lines.push("    args:".to_string());
-                for arg in &entry.args {
-                    lines.push(format!("      - {}", yaml_scalar(arg)));
-                }
-            }
+            ManagedHermesEndpoint::Stdio(entry) => append_stdio(&mut lines, entry),
         }
     }
     lines.push("# codebaseGraph MCP servers end".to_string());
@@ -35,12 +28,7 @@ pub(in crate::api::lifecycle) fn hermes_yaml_block_from_entries(
     ];
     for (name, entry) in entries {
         lines.push(format!("  {name}:"));
-        lines.push("    type: stdio".to_string());
-        lines.push(format!("    command: {}", yaml_scalar(&entry.command)));
-        lines.push("    args:".to_string());
-        for arg in &entry.args {
-            lines.push(format!("      - {}", yaml_scalar(arg)));
-        }
+        append_stdio(&mut lines, entry);
     }
     lines.push("# codebaseGraph MCP servers end".to_string());
     lines.join("\n") + "\n"
@@ -48,4 +36,13 @@ pub(in crate::api::lifecycle) fn hermes_yaml_block_from_entries(
 
 pub(in crate::api::lifecycle) fn yaml_scalar(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn append_stdio(lines: &mut Vec<String>, entry: &ManagedStdioEntry) {
+    lines.push("    type: stdio".to_string());
+    lines.push(format!("    command: {}", yaml_scalar(&entry.command)));
+    lines.push("    args:".to_string());
+    for arg in &entry.args {
+        lines.push(format!("      - {}", yaml_scalar(arg)));
+    }
 }

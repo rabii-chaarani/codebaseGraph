@@ -18,11 +18,7 @@ pub(in crate::api::lifecycle::mcp::formats) fn upsert_toml_block(
         let separator = if prefix.is_empty() { "" } else { "\n\n" };
         return (format!("{prefix}{separator}{block}"), None);
     };
-    let previous = lines[start..end].join("\n").trim_end().to_string();
-    let mut next_lines = Vec::new();
-    next_lines.extend(lines[..start].iter().map(|value| (*value).to_string()));
-    next_lines.extend(block.trim_end().lines().map(str::to_string));
-    next_lines.extend(lines[end..].iter().map(|value| (*value).to_string()));
+    let (next_lines, previous) = replace_section(lines, start, end, block.trim_end());
     (
         next_lines.join("\n").trim_end().to_string() + "\n",
         Some(previous),
@@ -37,10 +33,7 @@ pub(in crate::api::lifecycle::mcp::formats) fn remove_toml_block(
     let Some((start, end)) = bounds(&lines, server_name) else {
         return (existing.to_string(), None);
     };
-    let previous = lines[start..end].join("\n").trim_end().to_string();
-    let mut next_lines = Vec::new();
-    next_lines.extend(lines[..start].iter().map(|value| (*value).to_string()));
-    next_lines.extend(lines[end..].iter().map(|value| (*value).to_string()));
+    let (next_lines, previous) = replace_section(lines, start, end, "");
     let text = next_lines.join("\n").trim().to_string();
     let text = if text.is_empty() {
         String::new()
@@ -48,4 +41,15 @@ pub(in crate::api::lifecycle::mcp::formats) fn remove_toml_block(
         text + "\n"
     };
     (text, Some(previous))
+}
+
+fn replace_section<'a>(
+    mut lines: Vec<&'a str>,
+    start: usize,
+    end: usize,
+    block: &'a str,
+) -> (Vec<&'a str>, String) {
+    let previous = lines[start..end].join("\n").trim_end().to_string();
+    lines.splice(start..end, block.lines());
+    (lines, previous)
 }

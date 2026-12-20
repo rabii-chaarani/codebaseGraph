@@ -1,8 +1,8 @@
-use crate::api::lifecycle::mcp::formats::model::{
+use super::super::types::{McpExistingEntryPolicy, McpServerDescriptor};
+use super::model::{
     descriptor_signature, ManagedStdioEntry, RemovedNativeConfig, RenamedNativeConfig,
     RenderedNativeConfig,
 };
-use crate::api::lifecycle::mcp::types::{McpExistingEntryPolicy, McpServerDescriptor};
 use serde_json::json;
 
 pub(super) fn parse_toml_http_url(block: &str) -> Option<String> {
