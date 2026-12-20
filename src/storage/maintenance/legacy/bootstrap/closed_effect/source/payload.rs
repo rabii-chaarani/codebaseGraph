@@ -1,5 +1,5 @@
 use super::super::super::{checked_entry, LegacySourceOwner, PreparedLegacyScope};
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
+use crate::storage::locks;
 use crate::storage::maintenance::{
     collection::budget::MutationGrant,
     legacy::guard::{invalid, LegacyPhase},
@@ -9,7 +9,7 @@ pub(super) fn require_current(
     prepared: &mut PreparedLegacyScope,
     owner: &LegacySourceOwner,
     grant: &mut MutationGrant,
-) -> Result<(), FixedControlError> {
+) -> Result<(), locks::FixedControlError> {
     if owner.record.phase != LegacyPhase::Preparing {
         return Ok(());
     }
@@ -20,14 +20,14 @@ pub(super) fn require_current(
     owner
         .record
         .database
-        .ok_or_else(|| invalid(Problem::Changed))?
+        .ok_or_else(|| invalid(locks::FixedControlProblem::Changed))?
         .recheck(&db)?;
     drop(db);
     let manifest = checked_entry(&location.manifest, entries[5], scratch, grant)?;
     owner
         .record
         .manifest
-        .ok_or_else(|| invalid(Problem::Changed))?
+        .ok_or_else(|| invalid(locks::FixedControlProblem::Changed))?
         .recheck(&manifest)?;
     Ok(())
 }

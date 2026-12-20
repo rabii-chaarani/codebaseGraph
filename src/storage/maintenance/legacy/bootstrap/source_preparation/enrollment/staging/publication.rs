@@ -5,10 +5,7 @@ use crate::storage::{
     locks::FixedControlError,
     maintenance::{
         collection::budget::CleanupMemory,
-        legacy::{
-            bootstrap::PreparedLegacyStagingScope,
-            guard::{LegacyPhase, PreparedSourcePublication},
-        },
+        legacy::{bootstrap::PreparedLegacyStagingScope, guard::PreparedSourcePublication},
     },
 };
 
@@ -17,13 +14,10 @@ pub(super) fn prepare(
     request: Option<Request>,
     memory: &CleanupMemory,
 ) -> Result<(), FixedControlError> {
-    let observed = &prepared.observation.as_ref().unwrap().observed;
-    if !matches!(
-        observed.record.phase,
-        LegacyPhase::Active | LegacyPhase::Removed
-    ) {
+    let Some(observed) = super::super::phase::publishable(prepared.observation.as_ref().unwrap())
+    else {
         return Ok(());
-    }
+    };
     let after = record::prepare(prepared, observed.record, request)?;
     prepared.publication = Some(PreparedSourcePublication::prepare(
         observed.binding,
