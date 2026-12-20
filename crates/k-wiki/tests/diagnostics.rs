@@ -204,15 +204,7 @@ fn unterminated_frontmatter_is_reported_by_validation_and_builds() {
         (ValidationProfile::Conformant, false),
         (ValidationProfile::Recommended, false),
     ] {
-        let Response::Validation(result) = api
-            .execute_operation(&Request::ValidateBundle(ValidateBundleRequest {
-                bundle_root: fixture.bundle.clone(),
-                profile,
-            }))
-            .unwrap()
-        else {
-            panic!("expected validation")
-        };
+        let result = validate_profile(&api, &fixture, profile);
         assert_eq!(result.accepted, accepted);
         assert!(result.diagnostics.iter().any(|diagnostic| diagnostic.code
             == "invalid_frontmatter"
@@ -234,15 +226,7 @@ fn validation_profiles_apply_to_merged_link_warnings() {
         (ValidationProfile::Conformant, true),
         (ValidationProfile::Recommended, false),
     ] {
-        let Response::Validation(result) = api
-            .execute_operation(&Request::ValidateBundle(ValidateBundleRequest {
-                bundle_root: fixture.bundle.clone(),
-                profile,
-            }))
-            .unwrap()
-        else {
-            panic!("expected validation")
-        };
+        let result = validate_profile(&api, &fixture, profile);
         assert!(result.diagnostics.iter().any(|d| d.code == "broken_link"));
         assert_eq!(result.accepted, accepted);
     }
@@ -310,14 +294,7 @@ fn failed_acquisition_cannot_replace_cache_even_via_permissive_build() {
         .diagnostics
         .iter()
         .any(|d| d.code == "invalid_utf8"));
-    let Response::Health(health) = api
-        .execute_operation(&Request::Health(HealthRequest {}))
-        .unwrap()
-    else {
-        panic!("expected health")
-    };
-    assert!(!health.ok);
-    assert!(health.projection_available);
+    assert_degraded(&api);
     fixture.write("page.md", original);
     assert!(
         build(&api, vec![], "runtime").cache_hit,
@@ -335,24 +312,14 @@ fn failed_acquisition_cannot_replace_cache_even_via_permissive_build() {
 
 #[test]
 fn configured_root_failure_preserves_cache_and_recovers() {
-    let fixture = Fixture::new();
-    fixture.write("page.md", document("# Original\n"));
-    let api = fixture.api();
-    let before = api.execute_operation(&concept_request()).unwrap();
+    let (fixture, api, before) = original_projection();
     let parked = fixture.root.join("temporarily-unmounted");
     fs::rename(&fixture.bundle, &parked).unwrap();
 
     let error = api.execute_operation(&concept_request()).unwrap_err();
     assert_eq!(error.code, "source_unavailable");
     assert!(!error.message.contains(fixture.root.to_str().unwrap()));
-    let Response::Health(health) = api
-        .execute_operation(&Request::Health(HealthRequest {}))
-        .unwrap()
-    else {
-        panic!("expected health")
-    };
-    assert!(!health.ok);
-    assert!(health.projection_available);
+    assert_degraded(&api);
 
     fs::rename(&parked, &fixture.bundle).unwrap();
     assert!(build(&api, vec![], "runtime").cache_hit);
@@ -361,10 +328,7 @@ fn configured_root_failure_preserves_cache_and_recovers() {
 
 #[test]
 fn external_edits_and_deletions_are_visible_on_the_next_read() {
-    let fixture = Fixture::new();
-    fixture.write("page.md", document("# Original\n"));
-    let api = fixture.api();
-    let before = api.execute_operation(&concept_request()).unwrap();
+    let (fixture, api, before) = original_projection();
     fixture.write("page.md", document("# Modified\n"));
     let after = api.execute_operation(&concept_request()).unwrap();
     assert_ne!(before, after);
@@ -389,10 +353,7 @@ fn unchanged_reads_reuse_the_explicit_projection_generation() {
 
 #[test]
 fn explicit_builds_for_other_roots_do_not_change_configured_reads() {
-    let fixture = Fixture::new();
-    fixture.write("page.md", document("# Original\n"));
-    let api = fixture.api();
-    let before = api.execute_operation(&concept_request()).unwrap();
+    let (fixture, api, before) = original_projection();
     let other = fixture.root.join("other");
     fs::create_dir_all(&other).unwrap();
     fs::write(other.join("index.md"), "# Other\n").unwrap();
@@ -590,4 +551,40 @@ async fn incomplete_scan_messages_are_safe_through_api_mcp_and_http() {
     let (status, response) = server.request(None).await;
     assert_eq!(status, 503);
     assert_eq!(response["result"]["ok"], false);
+}
+
+fn validate_profile(
+    api: &OkfWikiApi<LocalWikiService>,
+    fixture: &Fixture,
+    profile: ValidationProfile,
+) -> k_wiki::api::ValidationResponse {
+    let Response::Validation(result) = api
+        .execute_operation(&Request::ValidateBundle(ValidateBundleRequest {
+            bundle_root: fixture.bundle.clone(),
+            profile,
+        }))
+        .unwrap()
+    else {
+        panic!("expected validation")
+    };
+    result
+}
+
+fn assert_degraded(api: &OkfWikiApi<LocalWikiService>) {
+    let Response::Health(health) = api
+        .execute_operation(&Request::Health(HealthRequest {}))
+        .unwrap()
+    else {
+        panic!("expected health")
+    };
+    assert!(!health.ok);
+    assert!(health.projection_available);
+}
+
+fn original_projection() -> (Fixture, OkfWikiApi<LocalWikiService>, Response) {
+    let fixture = Fixture::new();
+    fixture.write("page.md", document("# Original\n"));
+    let api = fixture.api();
+    let before = api.execute_operation(&concept_request()).unwrap();
+    (fixture, api, before)
 }
