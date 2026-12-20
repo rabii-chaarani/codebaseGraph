@@ -1,4 +1,4 @@
-use super::super::super::leaf::{self, Plan};
+use super::super::leaf::{self, Plan};
 use super::Work;
 use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance::collection::budget::MutationGrant;

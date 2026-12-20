@@ -1,5 +1,4 @@
 mod pins;
-mod reserve;
 mod rooted;
 
 use crate::storage::locks::{FixedControlError, RootedDirectory};
@@ -22,7 +21,8 @@ pub(super) fn open(
     grant: &mut MutationGrant,
     memory: &CleanupMemory,
 ) -> Result<(Directories, MemoryReservation), FixedControlError> {
-    let floor = reserve::owner(&prepared.location.root, memory)?;
+    let floor =
+        crate::storage::maintenance::legacy::budget::owner(&prepared.location.root, memory)?;
     let pins = pins::open(prepared, grant)?;
     let [root, artifact, member] = rooted::open(prepared, &pins)?;
     let directories = Directories {

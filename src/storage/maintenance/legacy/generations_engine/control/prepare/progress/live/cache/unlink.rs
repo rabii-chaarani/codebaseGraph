@@ -1,8 +1,6 @@
 use super::{directory, BoundJob, WorkResult};
-use crate::storage::maintenance::legacy::generations_engine::control::update::{
-    after_unlink, Unlinked,
-};
 use crate::storage::maintenance::legacy::generations_engine::{
+    control::update::{after_unlink, Unlinked},
     optional_file, LeafAction, LegacyNativeWork,
 };
 
