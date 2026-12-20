@@ -46,3 +46,30 @@ pub(crate) fn manifest_entry(path: &str, artifact_key: Option<&str>) -> Manifest
         materialized_at: "unix:0".to_string(),
     }
 }
+
+#[cfg(test)]
+pub(crate) fn test_request(
+    source_root: &std::path::Path,
+    state_root: &std::path::Path,
+    artifact_root: &std::path::Path,
+    previous_manifest: Option<NativeManifest>,
+    candidate_paths: Vec<String>,
+) -> NativeSyntaxMaterializationRequest {
+    NativeSyntaxMaterializationRequest {
+        source_root: source_root.to_string_lossy().into_owned(),
+        repository_label: "execution-test".to_string(),
+        mode: "changed".to_string(),
+        parser_version: "test".to_string(),
+        manifest_schema_version: 1,
+        ontology: "code_ontology_v1".to_string(),
+        previous_manifest,
+        candidate_paths,
+        artifact_root: artifact_root.to_string_lossy().into_owned(),
+        db_path: state_root.join("graph.ldb").to_string_lossy().into_owned(),
+        staging_dir: state_root.join("staging").to_string_lossy().into_owned(),
+        strict: true,
+        spill_chunk_mib: 32,
+        max_parallelism: 2,
+        ..Default::default()
+    }
+}

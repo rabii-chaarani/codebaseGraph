@@ -667,16 +667,7 @@ fn resolve_runtime_reads_managed_v2_active_generation() {
         .unwrap(),
     )
     .unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "repo_root": root,
-            "storage_root": storage,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    crate::test_config::write_managed_config(&root, &state, &storage);
     fs::write(
         state.join("storage").join("active.json"),
         serde_json::to_vec(&serde_json::json!({
