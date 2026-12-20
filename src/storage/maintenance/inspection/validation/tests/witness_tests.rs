@@ -18,14 +18,7 @@ impl ReplayWitnesses for Replay {
         Ok(())
     }
     fn hash(&self, key: Key, domain: u64, _: &CleanupMemory) -> Result<[u8; 32], ValidationIssue> {
-        if self.collision {
-            Ok([0; 32])
-        } else {
-            let mut hash = Sha256::new();
-            hash.update(domain.to_le_bytes());
-            hash.update(key.0.as_bytes());
-            Ok(hash.finalize().into())
-        }
+        Ok(witness_hash(self.collision, domain, || key.0))
     }
     fn compare(
         &self,
@@ -110,4 +103,19 @@ fn dc_witness_each_field_chooses_first_nonempty_and_allocation_failure() {
     let small = CleanupMemory::new(64).unwrap();
     assert!(join_selected_witnesses(&replay, &small, 1).is_err());
     assert_eq!(small.used(), CleanupMemory::new(64).unwrap().used());
+}
+
+pub(super) fn witness_hash<'a>(
+    collision: bool,
+    domain: u64,
+    key: impl FnOnce() -> &'a str,
+) -> [u8; 32] {
+    if collision {
+        [0; 32]
+    } else {
+        let mut hash = Sha256::new();
+        hash.update(domain.to_le_bytes());
+        hash.update(key().as_bytes());
+        hash.finalize().into()
+    }
 }

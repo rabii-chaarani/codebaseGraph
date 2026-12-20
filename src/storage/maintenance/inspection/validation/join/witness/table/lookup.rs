@@ -15,11 +15,8 @@ impl<K: Copy> WitnessTable<K> {
         hash: [u8; 32],
     ) -> Result<Result<usize, usize>, ValidationIssue> {
         let key = event.fields[0].ok_or(ValidationIssue::Schema)?;
-        let start =
-            (u64::from_le_bytes(hash[..8].try_into().unwrap()) % self.capacity as u64) as usize;
-        for delta in 0..self.capacity {
+        for index in super::super::super::probe_indices(&hash, self.capacity) {
             self.probe()?;
-            let index = (start + delta) % self.capacity;
             let slot = self.get(index);
             let Some(previous) = slot.key else {
                 return Ok(Err(index));

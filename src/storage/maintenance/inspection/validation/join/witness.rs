@@ -2,7 +2,7 @@ use crate::storage::maintenance::inspection::validation::{
     CleanupMemory, RawRowsMatch, ReplayWitnesses, ValidationIssue,
 };
 
-use super::partition;
+use super::inspect_partitions;
 
 mod budget;
 mod collision;
@@ -20,8 +20,8 @@ pub(crate) fn join_selected_witnesses<R: ReplayWitnesses + ?Sized>(
     let _floor = budget::reserve::<R::Key>(memory, capacity)?;
     let mut table = table::WitnessTable::new(memory, capacity)?;
     let input = source::Input { replay: r, memory };
-    let mut stats = RawRowsMatch::default();
-    partition::visit(|prefix| step::inspect(&input, prefix, &mut table, &mut stats))?;
+    let mut stats =
+        inspect_partitions(|prefix, stats| step::inspect(&input, prefix, &mut table, stats))?;
     stats.lookup_probes = table.probes.get();
     Ok(stats)
 }

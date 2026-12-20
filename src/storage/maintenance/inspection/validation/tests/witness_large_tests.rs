@@ -28,14 +28,11 @@ impl ReplayWitnesses for Large {
         domain: u64,
         _: &CleanupMemory,
     ) -> Result<[u8; 32], ValidationIssue> {
-        if self.collision {
-            Ok([0; 32])
-        } else {
-            let mut hash = Sha256::new();
-            hash.update(domain.to_le_bytes());
-            hash.update(self.keys[key].as_bytes());
-            Ok(hash.finalize().into())
-        }
+        Ok(super::witness_tests::witness_hash(
+            self.collision,
+            domain,
+            || &self.keys[key],
+        ))
     }
     fn compare(&self, a: usize, b: usize, _: &CleanupMemory) -> Result<Ordering, ValidationIssue> {
         Ok(self.keys[a].cmp(&self.keys[b]))
