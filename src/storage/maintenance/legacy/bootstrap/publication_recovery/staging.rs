@@ -1,41 +1,23 @@
 mod boundary;
 
-use super::{admitted, apply};
-use crate::storage::{
-    locks::FixedControlError,
-    maintenance::{
-        collection::budget::{CleanupMemory, MutationGrant},
-        legacy::bootstrap::{LegacySourceOwner, PreparedLegacyStagingScope},
-    },
-};
+use super::apply;
+use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope;
 
-impl PreparedLegacyStagingScope {
-    pub(crate) fn recover_publication(
-        &mut self,
-        owner: Option<&mut LegacySourceOwner>,
-        grant: &mut MutationGrant,
-        memory: &CleanupMemory,
-    ) -> Result<bool, FixedControlError> {
-        let Some(plan) = self
-            .observation
-            .as_ref()
-            .and_then(|observation| observation.recovery.as_deref())
-        else {
-            return Ok(false);
-        };
-        let _floor = admitted::reserve(&mut self.binding, memory, grant)?;
-        let scratch = &mut self.scratch;
+recover_publication!(
+    PreparedLegacyStagingScope,
+    |prepared, plan, grant, owner| {
+        let scratch = &mut prepared.scratch;
         let paths = (
-            self.root.as_path(),
-            self.staging.as_path(),
-            self.paths[0].as_path(),
+            prepared.root.as_path(),
+            prepared.staging.as_path(),
+            prepared.paths[0].as_path(),
         );
-        let boundary = boundary::open(paths, (self.staging_stamp.identity(), plan), scratch)?;
+        let boundary = boundary::open(paths, (prepared.staging_stamp.identity(), plan), scratch)?;
         let scope = apply::Scope {
             root: &boundary.root,
             gate: &boundary.gate,
-            paths: &self.paths,
+            paths: &prepared.paths,
         };
         apply::recover(scope, plan, owner, scratch, grant)
     }
-}
+);
