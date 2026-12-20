@@ -3,19 +3,14 @@ use super::super::keys::decode_key;
 use super::super::publication::PRODUCER_HOOK;
 use super::super::{ArtifactExpectations, ArtifactStore, ArtifactWriteOutcome};
 use super::{sample_partition_for_key, unique_temp_dir};
+use crate::storage::maintenance::lifecycle::origin::{OriginObservation, OriginPhase};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
 
 fn tracked_origin_fixture(label: &str) -> (PathBuf, PathBuf) {
-    use {
-        crate::storage::layout::create_fresh_reference_root,
-        crate::storage::layout::managed::ManagedLayout, crate::storage::locks::open_locked,
-        crate::storage::locks::LockMode,
-        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    };
+    use crate::storage::layout::managed::ManagedLayout;
     let base = unique_temp_dir(label);
     fs::create_dir_all(&base).unwrap();
     // Darwin's temp_dir may spell /var through a symlink. Positive
@@ -23,13 +18,7 @@ fn tracked_origin_fixture(label: &str) -> (PathBuf, PathBuf) {
     // intentionally reject unresolved alias components.
     let base = fs::canonicalize(base).unwrap();
     let layout = ManagedLayout::new(base.join("storage"));
-    let fresh = create_fresh_reference_root(layout.storage_root())
-        .unwrap()
-        .unwrap();
-    layout.ensure_roots().unwrap();
-    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
+    let (_, writer) = super::initialize_domain(&layout);
     drop(writer);
     (base, layout.artifacts_root().to_path_buf())
 }
@@ -60,10 +49,6 @@ fn observed_origin(
 }
 #[test]
 fn dc_origin_parallel_parser_publications_both_retain_real_creation_receipts() {
-    use {
-        crate::storage::maintenance::lifecycle::origin::OriginObservation,
-        crate::storage::maintenance::lifecycle::origin::OriginPhase,
-    };
     let (base, root) = tracked_origin_fixture("dc-origin-parallel");
     let store = ArtifactStore::new(&root);
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
@@ -91,10 +76,6 @@ fn dc_origin_parallel_parser_publications_both_retain_real_creation_receipts() {
 }
 #[test]
 fn dc_origin_actual_fresh_publication_reuse_bounded_receipt_and_old_load_no_attestation() {
-    use {
-        crate::storage::maintenance::lifecycle::origin::OriginObservation,
-        crate::storage::maintenance::lifecycle::origin::OriginPhase,
-    };
     let (base, root) = tracked_origin_fixture("dc-origin-real-fresh");
     let store = ArtifactStore::new(&root);
     let key = "e".repeat(64);

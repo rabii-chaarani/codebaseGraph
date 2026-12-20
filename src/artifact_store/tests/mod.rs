@@ -1,3 +1,8 @@
+use crate::storage::{
+    layout::{create_fresh_reference_root, managed::ManagedLayout},
+    locks::{open_locked, LockMode, LockedFile},
+    maintenance::lifecycle::ownership::{initialize_fresh_reference_domain, ReferenceDomain},
+};
 mod cache;
 mod origin;
 
@@ -13,19 +18,8 @@ use crate::protocol::{
 use crate::syntax_materializer::{GraphEdgeRow, GraphNodeRow};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
 fn sample_profile() -> LanguageProfile {
     LanguageProfile {
@@ -240,4 +234,15 @@ fn streaming_partition_checksum_matches_the_legacy_canonical_payload() {
         partition_payload_sha256(&partition).unwrap(),
         legacy_checksum
     );
+}
+
+fn initialize_domain(layout: &ManagedLayout) -> (ReferenceDomain, LockedFile) {
+    let fresh = create_fresh_reference_root(layout.storage_root())
+        .unwrap()
+        .unwrap();
+    layout.ensure_roots().unwrap();
+    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
+    let domain = ReferenceDomain::managed(layout).unwrap();
+    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
+    (domain, writer)
 }

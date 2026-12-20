@@ -1,14 +1,7 @@
 use super::*;
 #[test]
 fn backup_restore_record_preserves_exact_identities_and_rejects_foreign_addresses() {
-    let path = std::env::temp_dir().join(format!(
-        "dc-backup-codec-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let path = crate::test_paths::unique_temp_dir("dc-backup-codec");
     std::fs::create_dir(&path).unwrap();
     let file = std::fs::File::create(path.join("partition.json")).unwrap();
     let stamp = crate::storage::locks::FixedFileStamp::capture(

@@ -14,14 +14,7 @@ use {
 };
 #[test]
 fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_without_minting_origin() {
-    let base = std::env::temp_dir().join(format!(
-        "dc-legacy-final-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let base = crate::test_paths::unique_temp_dir("dc-legacy-final");
     std::fs::create_dir_all(base.join("src")).unwrap();
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn old() {}\n").unwrap();

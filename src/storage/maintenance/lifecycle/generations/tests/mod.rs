@@ -60,14 +60,7 @@ fn generation_preparation_keeps_admission_images_out_of_fixed_owner_layout() {
 
 #[test]
 fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_detach() {
-    let base = std::env::temp_dir().join(format!(
-        "dc-gen-public-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let base = crate::test_paths::unique_temp_dir("dc-gen-public");
     std::fs::create_dir_all(base.join("src")).unwrap();
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn first_version() {}\n").unwrap();
