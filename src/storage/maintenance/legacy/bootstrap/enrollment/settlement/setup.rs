@@ -6,7 +6,7 @@ mod promotion;
 
 use super::controls::SourceControls;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
+use crate::storage::locks;
 use crate::storage::maintenance::{
     collection::budget::MutationGrant,
     legacy::guard::{invalid, Binding},
@@ -18,14 +18,14 @@ pub(super) fn require_existing(
     permission: &Permission<'_>,
     binding: Binding,
     grant: &mut MutationGrant,
-) -> Result<(), FixedControlError> {
+) -> Result<(), locks::FixedControlError> {
     if controls.created {
         birth::publish(prepared, controls, permission, binding, grant)?;
-        return Err(invalid(Problem::Busy));
+        return Err(invalid(locks::FixedControlProblem::Busy));
     }
     if prepared.observation.is_none() {
         promotion::promote(prepared, controls, permission, grant)?;
-        return Err(invalid(Problem::Busy));
+        return Err(invalid(locks::FixedControlProblem::Busy));
     }
     Ok(())
 }

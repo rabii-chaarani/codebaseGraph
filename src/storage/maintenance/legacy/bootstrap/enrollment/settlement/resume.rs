@@ -3,7 +3,7 @@ use super::{
     observed::accept, setup::require_existing,
 };
 use crate::storage::{
-    locks::FixedControlError,
+    locks,
     maintenance::{
         collection::budget::MutationGrant,
         legacy::bootstrap::{enrollment::permission::Permission, PreparedLegacyScope},
@@ -15,7 +15,7 @@ pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) fn read(
     controls: &SourceControls<'_>,
     permission: &Permission<'_>,
     grant: &mut MutationGrant,
-) -> Result<Accepted, FixedControlError> {
+) -> Result<Accepted, locks::FixedControlError> {
     let binding = current(prepared, controls)?;
     before_accept(prepared, permission.confirmation.is_some(), grant)?;
     require_existing(prepared, controls, permission, binding, grant)?;
