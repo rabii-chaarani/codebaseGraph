@@ -134,21 +134,21 @@ fn retired_semantic_options_are_absent_from_all_materialization_help() {
 fn materialize_defaults_to_parallel_builds() {
     let options = MaterializeOptions::parse(&[]).unwrap();
 
-    assert!(options.parallel);
+    assert!(options.input.parallel);
 }
 
 #[test]
 fn materialize_single_thread_disables_parallel_builds() {
     let options = MaterializeOptions::parse(&["--single-thread".to_string()]).unwrap();
 
-    assert!(!options.parallel);
+    assert!(!options.input.parallel);
 }
 
 #[test]
 fn materialize_parallel_flag_is_accepted_as_no_op() {
     let options = MaterializeOptions::parse(&["--parallel".to_string()]).unwrap();
 
-    assert!(options.parallel);
+    assert!(options.input.parallel);
 }
 
 #[test]
