@@ -2,11 +2,8 @@ mod file;
 
 use crate::storage::locks::{FixedControlError, RootedDirectory};
 use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::maintenance::legacy::bootstrap::{Entry, PreparedLegacyScope};
 use std::fs::File;
-use {
-    crate::storage::maintenance::legacy::bootstrap::Entry,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
-};
 
 pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) struct State {
     pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) file: File,

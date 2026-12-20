@@ -2,15 +2,15 @@ mod cohort;
 mod current;
 mod recovery;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::AcceptedLegacyRootCohort,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::{
+            budget::{CleanupMemory, MutationGrant},
+            scheduler::LegacyQuiescenceConfirmation,
+        },
+        legacy::bootstrap::{AcceptedLegacyRootCohort, PreparedLegacyScope},
+    },
 };
 
 pub(super) fn verify(

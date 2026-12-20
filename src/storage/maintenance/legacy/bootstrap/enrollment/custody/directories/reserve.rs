@@ -1,10 +1,6 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner;
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryReservation};
+use crate::storage::{locks::FixedControlError, maintenance::legacy::bootstrap::LegacySourceOwner};
 use std::path::Path;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
 
 pub(super) fn owner(
     root: &Path,

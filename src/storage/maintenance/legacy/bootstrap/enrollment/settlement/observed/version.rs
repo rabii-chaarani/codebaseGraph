@@ -2,11 +2,8 @@ mod source;
 
 use super::{Permission, PreparedLegacyScope};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Observation,
+use crate::storage::maintenance::legacy::guard::{
+    invalid, LegacyPhase, LegacyScopeKind, Observation,
 };
 
 pub(super) fn verify(

@@ -2,11 +2,12 @@ use super::{
     binding::current, confirmation::before_accept, controls::SourceControls, facts::Accepted,
     observed::accept, setup::require_existing,
 };
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::bootstrap::enrollment::permission::Permission,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::MutationGrant,
+        legacy::bootstrap::{enrollment::permission::Permission, PreparedLegacyScope},
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) fn read(

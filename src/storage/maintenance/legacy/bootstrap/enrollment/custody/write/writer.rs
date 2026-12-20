@@ -1,10 +1,9 @@
 mod selection;
 
 use crate::storage::locks::{FixedControlError, FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::bootstrap::lock_entry,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::bootstrap::{lock_entry, PreparedLegacyScope},
 };
 
 pub(super) fn acquire(

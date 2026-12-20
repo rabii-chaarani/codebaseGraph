@@ -1,10 +1,11 @@
 use super::{directories::open, state, use_guards::early, write, Custody};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope;
-use crate::storage::maintenance::lifecycle::ownership::PreparedAutomaticDirect;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::bootstrap::PreparedLegacyScope,
+        lifecycle::ownership::PreparedAutomaticDirect,
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) fn acquire(

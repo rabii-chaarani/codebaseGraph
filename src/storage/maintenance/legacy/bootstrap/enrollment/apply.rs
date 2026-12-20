@@ -3,10 +3,9 @@ use super::{
     finish::enroll as finish,
     intake::{prepare, Request},
 };
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MutationGrant},
 };
 
 /// Enrollment keeps the reader-facing exclusions through the callback and

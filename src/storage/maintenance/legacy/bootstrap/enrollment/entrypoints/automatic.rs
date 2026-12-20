@@ -1,15 +1,13 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::ownership::PreparedAutomaticDirect;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::enrollment::apply::enroll,
-    crate::storage::maintenance::legacy::bootstrap::enrollment::intake::Request,
-    crate::storage::maintenance::legacy::bootstrap::LegacyEnrollmentAuthority,
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::bootstrap::{
+            enrollment::{apply::enroll, intake::Request},
+            LegacyEnrollmentAuthority, LegacySourceOwner, PreparedLegacyScope,
+        },
+        lifecycle::ownership::PreparedAutomaticDirect,
+    },
 };
 
 /// A separate upgraded-protocol lane. No user permission or root cohort is
