@@ -27,7 +27,7 @@ mod required;
 #[cfg(test)]
 mod tests;
 use recommended::apply_recommended_guidance;
-use report::diagnostic_order;
+
 use required::{validate_concept, validate_index, validate_log};
 pub fn validate_bundle(bundle: &LoadedBundle, profile: ConformanceProfile) -> ConformanceReport {
     let mut diagnostics = bundle.diagnostics.clone();
@@ -41,7 +41,7 @@ pub fn validate_bundle(bundle: &LoadedBundle, profile: ConformanceProfile) -> Co
     }
 
     apply_recommended_guidance(bundle, &mut diagnostics);
-    diagnostics.sort_by(diagnostic_order);
+    diagnostics.sort_by(Diagnostic::source_order);
 
     let accepted = accepts_diagnostics(profile, &diagnostics);
 
