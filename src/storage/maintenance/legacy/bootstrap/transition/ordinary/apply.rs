@@ -1,15 +1,15 @@
 mod effect;
 
 use super::super::{record, retain, take};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::guard::LegacyPhase;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::{
+            bootstrap::{LegacySourceOwner, PreparedLegacyScope},
+            guard::LegacyPhase,
+        },
+    },
 };
 
 pub(super) fn advance(

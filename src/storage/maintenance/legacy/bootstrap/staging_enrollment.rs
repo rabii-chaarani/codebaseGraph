@@ -4,11 +4,12 @@ mod finish;
 mod intake;
 
 use super::{AcceptedLegacyRootCohort, LegacySourceOwner, PreparedLegacyStagingScope};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::{
+        budget::{CleanupMemory, MutationGrant},
+        scheduler::LegacyQuiescenceConfirmation,
+    },
 };
 
 pub(super) fn enroll<R>(
