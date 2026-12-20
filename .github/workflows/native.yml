@@ -47,9 +47,19 @@ jobs:
           ref: ${{ inputs.source-sha }}
 
       - name: Set up native dependencies
+        id: setup
         uses: ./.github/actions/setup-native
         with:
           target: ${{ inputs.target }}
+
+      - name: Cache native test dependencies
+        if: steps.setup.outputs.native-key != ''
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        continue-on-error: true
+        with:
+          shared-key: native-tests-${{ inputs.target }}-${{ steps.setup.outputs.native-key }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.cargo/**', '.github/actions/setup-native/action.yml', '.github/workflows/native.yml', 'crates/xtask/src/native*.rs', 'crates/xtask/src/native*/**/*.rs', 'build.rs') }}
+          cache-bin: false
+          cache-workspace-crates: false
 
       - name: Run platform tests
         id: platform_tests
