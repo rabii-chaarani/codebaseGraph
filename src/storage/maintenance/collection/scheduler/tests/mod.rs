@@ -5,6 +5,43 @@ use crate::storage::maintenance::collection::budget::{
 };
 use std::{sync::Arc, thread, time::Duration};
 
+pub(super) struct OpenAdmission;
+impl MaintenanceAdmission for OpenAdmission {
+    type Permit = ();
+    fn try_acquire(&self) -> Option<()> {
+        Some(())
+    }
+    fn stop_admission(&self) {}
+}
+
+// Drivers which never submit work must not enter the mutation phase.
+macro_rules! prepare_only {
+    ($driver:ty, |$this:ident, $cancel:pat_param| $body:block) => {
+        impl MaintenanceDriver for $driver {
+            type Work = ();
+
+            fn prepare(
+                &mut $this,
+                _: TargetBinding,
+                $cancel: &Cancellation<'_>,
+                _: &CleanupMemory,
+            ) -> Result<Option<()>, DriverError> $body
+
+            fn mutate(
+                &mut self,
+                _: &(),
+                _: &mut crate::storage::maintenance::collection::budget::MutationGrant,
+                _: Option<&LegacyQuiescenceConfirmation<'_>>,
+            ) -> Result<AttemptOutcome, DriverError> {
+                unreachable!()
+            }
+        }
+    };
+}
+pub(super) use prepare_only;
+pub(super) struct NeverCreated;
+prepare_only!(NeverCreated, |self, _| { unreachable!() });
+
 #[test]
 fn queued_confirmation_keeps_request_time_source_after_pair_replacement() {
     let root = crate::test_paths::unique_temp_dir("confirmation-source-version");
@@ -186,28 +223,12 @@ struct PausedDriver {
     release: std::sync::mpsc::Receiver<()>,
     _retained: MemoryReservation,
 }
-impl MaintenanceDriver for PausedDriver {
-    type Work = ();
-    fn prepare(
-        &mut self,
-        _: TargetBinding,
-        cancellation: &Cancellation<'_>,
-        _: &CleanupMemory,
-    ) -> Result<Option<()>, DriverError> {
-        self.entered.send(()).unwrap();
-        self.release.recv().unwrap();
-        assert!(cancellation.is_cancelled());
-        Ok(None)
-    }
-    fn mutate(
-        &mut self,
-        _: &(),
-        _: &mut MutationGrant,
-        _: Option<&LegacyQuiescenceConfirmation<'_>>,
-    ) -> Result<AttemptOutcome, DriverError> {
-        unreachable!()
-    }
-}
+prepare_only!(PausedDriver, |self, cancellation| {
+    self.entered.send(()).unwrap();
+    self.release.recv().unwrap();
+    assert!(cancellation.is_cancelled());
+    Ok(None)
+});
 
 #[test]
 fn dc_driver_one_account_covers_rebind_snapshots_and_retained_handle_lifetime() {
