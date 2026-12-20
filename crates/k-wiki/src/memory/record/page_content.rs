@@ -1,12 +1,12 @@
 use super::{AgentMemoryMetadata, MemoryRecord};
-pub(super) struct PageContent<'a> {
-    pub(super) bundle_id: &'a str,
+pub(super) struct PageContent {
+    pub(super) bundle_id: String,
     pub(super) concept_id: String,
-    pub(super) title: &'a str,
-    pub(super) description: &'a Option<String>,
-    pub(super) body: &'a str,
+    pub(super) title: String,
+    pub(super) description: Option<String>,
+    pub(super) body: String,
 }
-impl PageContent<'_> {
+impl PageContent {
     pub(super) fn into_record(
         self,
         memory_id: String,
@@ -14,15 +14,15 @@ impl PageContent<'_> {
         metadata: AgentMemoryMetadata,
     ) -> MemoryRecord {
         MemoryRecord {
-            bundle_id: self.bundle_id.to_owned(),
+            bundle_id: self.bundle_id,
             memory_id,
             concept_id: self.concept_id,
             source_path,
             kind: metadata.kind,
             status: metadata.status,
-            title: self.title.to_owned(),
-            description: self.description.clone(),
-            body_markdown: self.body.to_owned(),
+            title: self.title,
+            description: self.description,
+            body_markdown: self.body,
             owner: metadata.owner,
             created_at: metadata.created_at,
             last_verified_at: metadata.last_verified_at,

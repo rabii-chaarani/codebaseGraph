@@ -13,14 +13,14 @@ pub(crate) fn record_from_metadata(
     let memory_id = memory_id_from_concept(concept, metadata.kind)?;
     let title = concept
         .title
-        .as_deref()
+        .clone()
         .ok_or_else(|| "agent memory title is missing".to_string())?;
     Ok(PageContent {
-        bundle_id: &concept.bundle_id,
+        bundle_id: concept.bundle_id.clone(),
         concept_id: concept.id.clone(),
         title,
-        description: &concept.description,
-        body: &concept.body_markdown,
+        description: concept.description.clone(),
+        body: concept.body_markdown.clone(),
     }
     .into_record(memory_id, concept.source_path.clone(), metadata))
 }
@@ -31,11 +31,11 @@ pub(crate) fn record_from_request(
 ) -> MemoryRecord {
     let metadata = metadata_for_record(request);
     PageContent {
-        bundle_id: &request.bundle_id,
+        bundle_id: request.bundle_id.clone(),
         concept_id: source_path.trim_end_matches(".md").to_string(),
-        title: &request.title,
-        description: &request.description,
-        body: &request.body_markdown,
+        title: request.title.clone(),
+        description: request.description.clone(),
+        body: request.body_markdown.clone(),
     }
     .into_record(request.memory_id.clone(), source_path, metadata)
 }
