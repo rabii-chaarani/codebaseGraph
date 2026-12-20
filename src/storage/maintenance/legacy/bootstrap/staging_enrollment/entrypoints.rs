@@ -2,14 +2,9 @@ use super::{enroll, LegacyStagingEnrollmentAuthority};
 use crate::storage::locks::FixedControlError;
 #[cfg(test)]
 use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::AcceptedLegacyRootCohort,
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MutationGrant},
+    legacy::bootstrap::{AcceptedLegacyRootCohort, LegacySourceOwner, PreparedLegacyStagingScope},
 };
 
 #[cfg(test)]

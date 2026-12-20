@@ -2,10 +2,9 @@ mod record;
 
 use super::{Accepted, Custody, Permission, PreparedLegacyStagingScope};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::Binding,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::guard::{invalid, Binding},
 };
 
 pub(super) fn publish(

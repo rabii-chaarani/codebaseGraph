@@ -2,11 +2,8 @@ use super::super::{Permission, PreparedLegacyStagingScope};
 use crate::storage::locks::{
     FixedControlError, FixedControlKind as Kind, FixedControlProblem as Problem,
 };
+use crate::storage::maintenance::legacy::bootstrap::entry::{capture as capture_entry, Entry};
 use crate::storage::maintenance::legacy::guard::invalid;
-use {
-    crate::storage::maintenance::legacy::bootstrap::entry::capture as capture_entry,
-    crate::storage::maintenance::legacy::bootstrap::entry::Entry,
-};
 
 pub(in crate::storage::maintenance::legacy::bootstrap::staging_enrollment::intake::custody) struct Entries
 {

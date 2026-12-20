@@ -2,12 +2,9 @@ mod check;
 
 use super::PreparedLegacyStagingScope;
 use crate::storage::locks::{FixedControlError, FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::bootstrap::init_coordination,
-    crate::storage::maintenance::legacy::bootstrap::init_owner_coordination,
-    crate::storage::maintenance::legacy::bootstrap::lock_entry,
-    crate::storage::maintenance::legacy::bootstrap::Entry,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::bootstrap::{init_coordination, init_owner_coordination, lock_entry, Entry},
 };
 
 pub(super) fn gate(

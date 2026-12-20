@@ -1,17 +1,18 @@
 mod proof;
 
 use super::apply::advance;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::bootstrap::with_closed_staging_source;
-use crate::storage::maintenance::legacy::engine::LegacyStagingCohortDone;
-use crate::storage::maintenance::legacy::guard::LegacyPhase;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::{
+            bootstrap::{
+                with_closed_staging_source, LegacySourceOwner, PreparedLegacyStagingScope,
+            },
+            engine::LegacyStagingCohortDone,
+            guard::LegacyPhase,
+        },
+    },
 };
 
 pub(crate) fn finish_legacy_staging_cohort(
