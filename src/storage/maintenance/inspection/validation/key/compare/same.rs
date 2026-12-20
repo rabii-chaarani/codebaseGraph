@@ -1,7 +1,8 @@
 use super::super::decoder::json::Decoded;
 use super::complete::compare_complete;
-use crate::storage::maintenance::inspection::validation::CleanupMemory;
-use crate::storage::maintenance::inspection::validation::{ByteSource, Span, ValidationIssue};
+use crate::storage::maintenance::inspection::validation::{
+    ByteSource, CleanupMemory, Span, ValidationIssue,
+};
 use std::cmp::Ordering;
 
 pub(in crate::storage::maintenance::inspection::validation) fn compare<S: ByteSource + ?Sized>(

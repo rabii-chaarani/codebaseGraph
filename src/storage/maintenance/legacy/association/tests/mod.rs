@@ -1,20 +1,19 @@
 use super::*;
-use crate::protocol::{NativeManifest, NativeSyntaxMaterializationRequest};
-use crate::storage::maintenance::inspection::native_projection as native;
-use {
-    crate::storage::layout::create_fresh_reference_root,
-    crate::storage::layout::generation::managed_generation_id,
-    crate::storage::layout::managed::ManagedLayout,
-};
-use {
-    crate::storage::locks::open_locked, crate::storage::locks::path_identity,
-    crate::storage::locks::LockMode,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
-    crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
-    crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+use crate::{
+    protocol::{NativeManifest, NativeSyntaxMaterializationRequest},
+    storage::{
+        layout::{
+            create_fresh_reference_root, generation::managed_generation_id, managed::ManagedLayout,
+        },
+        locks::{open_locked, path_identity, LockMode},
+        maintenance::{
+            inspection::native_projection as native,
+            lifecycle::ownership::{
+                initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation,
+                ReferenceMutation,
+            },
+        },
+    },
 };
 #[derive(Default)]
 struct Certificates(std::cell::RefCell<Vec<[u8; LEGACY_CERTIFICATE_BYTES]>>);
