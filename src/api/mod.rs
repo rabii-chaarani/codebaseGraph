@@ -12,6 +12,7 @@ pub mod core;
 mod execution_context;
 pub mod facade;
 pub(crate) mod graph_read;
+mod json_file;
 pub mod lifecycle;
 mod materialization;
 #[cfg(all(test, debug_assertions))]
