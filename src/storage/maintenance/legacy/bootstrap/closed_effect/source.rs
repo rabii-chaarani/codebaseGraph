@@ -20,9 +20,7 @@ pub(crate) fn with_closed_source<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<R, FixedControlError> {
-    grant.check()?;
-    let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
-    authorize::current(prepared, owner, memory)?;
+    let _floor = authorize::current(prepared, owner, memory, grant)?;
     let directories = directories::open(prepared, grant)?;
     let guards = boundary::lock(prepared, owner, &directories, grant)?;
     payload::require_current(prepared, owner, grant)?;
