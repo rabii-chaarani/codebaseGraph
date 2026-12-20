@@ -1,3 +1,4 @@
+use crate::storage::maintenance::lifecycle::ownership::callbacks;
 use crate::storage::{
     locks::{FixedControlError as Error, FixedControlScratch, FixedLockedFile},
     maintenance::collection::budget::{MutationGrant, ReservedBytes},
@@ -18,47 +19,27 @@ impl PreparedEpoch {
         scratch: &mut FixedControlScratch,
         grant: &mut MutationGrant,
         effect_entries: usize,
-        apply: &mut impl FnMut(CanonicalEpochAdvance, &mut MutationGrant) -> Result<(), Error>,
+        apply: &mut callbacks::Apply<'_>,
     ) -> Result<CanonicalEpochAdvance, Error> {
         self.with_local_validated(
-            read,
-            scratch,
-            grant,
-            effect_entries,
-            &mut |_, _| Ok(()),
-            apply,
-        )
-    }
-    pub(in crate::storage) fn with_local_validated(
-        &self,
-        read: &mut ReservedBytes,
-        scratch: &mut FixedControlScratch,
-        grant: &mut MutationGrant,
-        effect_entries: usize,
-        validate: &mut impl FnMut(&mut FixedControlScratch, &mut MutationGrant) -> Result<(), Error>,
-        apply: &mut impl FnMut(CanonicalEpochAdvance, &mut MutationGrant) -> Result<(), Error>,
-    ) -> Result<CanonicalEpochAdvance, Error> {
-        self.with_local_validated_owned_root(
             None,
             read,
             scratch,
             grant,
-            effect_entries,
-            validate,
-            apply,
+            callbacks::Effects {
+                entries: effect_entries,
+                validate: &mut |_, _| Ok(()),
+                apply,
+            },
         )
     }
-    // Keep independent borrowed authorities and caller-owned scratch explicit.
-    #[allow(clippy::too_many_arguments)]
-    pub(in crate::storage) fn with_local_validated_owned_root(
+    pub(in crate::storage) fn with_local_validated(
         &self,
         borrowed_root: Option<&FixedLockedFile>,
         read: &mut ReservedBytes,
         scratch: &mut FixedControlScratch,
         grant: &mut MutationGrant,
-        effect_entries: usize,
-        validate: &mut impl FnMut(&mut FixedControlScratch, &mut MutationGrant) -> Result<(), Error>,
-        apply: &mut impl FnMut(CanonicalEpochAdvance, &mut MutationGrant) -> Result<(), Error>,
+        effects: callbacks::Effects<'_>,
     ) -> Result<CanonicalEpochAdvance, Error> {
         let io = LocalIo {
             read,
@@ -69,9 +50,9 @@ impl PreparedEpoch {
             self.frame(),
             borrowed_root,
             io,
-            effect_entries,
-            validate,
-            apply,
+            effects.entries,
+            effects.validate,
+            effects.apply,
         )
     }
 }

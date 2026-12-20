@@ -1198,10 +1198,7 @@ fn dc_epoch_optional_managed_cleanup_preserves_committed_read_and_residue() {
         let fixture = Fixture::new();
         let (layout, domain) = tracked_domain(&fixture, "optional-managed-domain");
         let store = ManagedStore::new(layout.clone());
-        let old = publish_tracked_generation(&store, b"old committed graph");
-        let retained = store.open_read().unwrap();
-        let active = publish_tracked_generation(&store, b"current committed graph");
-        let old_path = layout.generation(&old).unwrap().db_path();
+        let (retained, active, old_path) = retained_generation(&store, &layout);
         let old_identity = path_identity(&old_path).unwrap();
         let (epoch_path, permissions, epoch_bytes) = faulted_epoch(&domain, fault);
         let report = store.cleanup().unwrap();
@@ -1235,12 +1232,7 @@ fn dc_epoch_optional_direct_cleanup_preserves_committed_read_but_not_journal_rep
         let fixture = Fixture::new();
         let parent = fixture.root.join("optional-direct-domain");
         let layout = DirectLayout::new(parent.join("graph.ldb"), parent.join("manifest.json"));
-        let store = DirectStore::new(layout.clone()).unwrap();
-        let mut writer = store.begin_write().unwrap();
-        fs::write(writer.db_candidate_path(), b"committed graph").unwrap();
-        fs::write(writer.manifest_candidate_path(), b"{}").unwrap();
-        writer.publish().unwrap();
-        writer.finish();
+        let store = committed_direct(&layout);
         let domain = ReferenceDomain::direct(&layout).unwrap();
         let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
         fs::write(layout.db_candidate_path(), b"unpublished residue").unwrap();
@@ -2867,7 +2859,7 @@ fn write_prepared_journal(layout: &DirectLayout, database: &[u8]) {
     write_json_atomically(&layout.journal_path(), &journal).unwrap();
 }
 
-fn faulted_epoch(
+pub(crate) fn faulted_epoch(
     domain: &ReferenceDomain,
     fault: EpochControlFault,
 ) -> (PathBuf, fs::Permissions, Vec<u8>) {
@@ -2915,4 +2907,29 @@ pub(crate) fn initialize_domain(
     let domain = ReferenceDomain::managed(layout).unwrap();
     assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
     (domain, writer)
+}
+
+pub(crate) fn committed_direct(layout: &DirectLayout) -> DirectStore {
+    let store = DirectStore::new(layout.clone()).unwrap();
+    let mut writer = store.begin_write().unwrap();
+    fs::write(writer.db_candidate_path(), b"committed graph").unwrap();
+    fs::write(writer.manifest_candidate_path(), b"{}").unwrap();
+    writer.publish().unwrap();
+    writer.finish();
+    store
+}
+
+pub(crate) fn retained_generation(
+    store: &ManagedStore,
+    layout: &ManagedLayout,
+) -> (
+    crate::storage::managed::ManagedReadSnapshot,
+    String,
+    PathBuf,
+) {
+    let old = publish_tracked_generation(store, b"old committed graph");
+    let retained = store.open_read().unwrap();
+    let active = publish_tracked_generation(store, b"current committed graph");
+    let old_path = layout.generation(&old).unwrap().db_path();
+    (retained, active, old_path)
 }

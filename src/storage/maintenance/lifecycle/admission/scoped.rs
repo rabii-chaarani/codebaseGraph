@@ -1,9 +1,7 @@
 mod invoke;
 mod prepare;
 
-pub(crate) use invoke::{
-    with_scoped_reference_invalidation, with_scoped_reference_invalidation_owned_root,
-};
+pub(crate) use invoke::with_scoped_reference_invalidation;
 pub(crate) use prepare::prepare_scoped_invalidation;
 
 use super::{FixedControlScratch, PreparedEpoch, ReservedBytes};

@@ -19,6 +19,7 @@ pub(super) fn run(
     let barrier = prepared.barrier.as_ref();
     with_scoped_reference_invalidation(
         &mut prepared.epoch,
+        None,
         grant,
         entries,
         &mut |scratch, grant| {

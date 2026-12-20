@@ -1,4 +1,5 @@
 use crate::storage::locks::{FixedControlError as Error, FixedControlScratch};
+use crate::storage::maintenance::lifecycle::ownership::callbacks;
 use {
     crate::storage::maintenance::collection::budget::MutationGrant,
     crate::storage::maintenance::collection::budget::ReservedBytes,
@@ -20,8 +21,8 @@ pub(in crate::storage) fn with_canonical_epoch_handles(
     scratch: &mut FixedControlScratch,
     grant: &mut MutationGrant,
     effect_entries: usize,
-    validate: &mut impl FnMut(&mut FixedControlScratch, &mut MutationGrant) -> Result<(), Error>,
-    apply: &mut impl FnMut(CanonicalEpochAdvance, &mut MutationGrant) -> Result<(), Error>,
+    validate: &mut callbacks::Validate<'_>,
+    apply: &mut callbacks::Apply<'_>,
 ) -> Result<CanonicalEpochAdvance, Error> {
     let io = EpochIo {
         read,
