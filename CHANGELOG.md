@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.4](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.3...v5.1.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ci:** prevent redundant full CI on stacked PRs and balance Windows tests ([#796](https://github.com/rabii-chaarani/codebaseGraph/issues/796)) ([7b820ec](https://github.com/rabii-chaarani/codebaseGraph/commit/7b820ec47b0b6e0444158001e8f18fc015413931))
+
 ## [5.1.3](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.2...v5.1.3) (2026-12-20)
 
 
