@@ -12,7 +12,7 @@ use super::context::Planner;
 mod recovery;
 
 impl Planner<'_> {
-    pub(super) fn route(
+    pub(super) fn route_generation(
         &self,
         state: &mut GenerationPreparationState,
         metadata: MemoryBox<PreparedPrivateMetadata>,
@@ -24,7 +24,7 @@ impl Planner<'_> {
         let payload = metadata.payload().ok_or_else(changed)?;
         match role(payload) {
             PayloadRole::Completed => self.completed(metadata),
-            PayloadRole::Other => self.select(state, metadata, scope),
+            PayloadRole::Other => self.select_generation(state, metadata, scope),
             PayloadRole::Open => self.retained(metadata, scope),
         }
     }
