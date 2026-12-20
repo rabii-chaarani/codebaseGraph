@@ -24,12 +24,7 @@ impl TransportPayload {
 
 impl TransportError {
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self {
-            code: code.into(),
-            message: message.into(),
-            details: None,
-            retryable: false,
-        }
+        crate::api::WikiApiError::new(code, message).into()
     }
 
     pub fn with_details(mut self, details: Value) -> Self {
