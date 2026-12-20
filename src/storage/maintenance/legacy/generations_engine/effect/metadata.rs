@@ -5,6 +5,7 @@ use crate::storage::maintenance::legacy::guard::LegacyPhase;
 
 mod closed;
 mod removed;
+mod update;
 
 pub(super) fn publish(
     app: &mut Application<'_>,
