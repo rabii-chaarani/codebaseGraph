@@ -138,9 +138,7 @@ fn verify_checkout_allows_clean_assume_unchanged_and_skip_worktree_metadata() {
 #[test]
 fn verify_checkout_accepts_clean_flagged_metadata_without_mutating_index() {
     for flag in ["--assume-unchanged", "--skip-worktree"] {
-        let (fixture, sha) = checkout_fixture();
-        git(&fixture.root, ["update-index", flag, "Cargo.toml"]);
-        let before = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
+        let (fixture, sha, before) = flagged_metadata(flag);
         assert!(before.status.success());
         assert!(
             crate::ci::verify_checkout(&fixture.root, &sha).is_ok(),
@@ -154,24 +152,16 @@ fn verify_checkout_accepts_clean_flagged_metadata_without_mutating_index() {
 #[test]
 fn verify_checkout_rejects_flagged_dirty_metadata_without_mutating_index() {
     for flag in ["--assume-unchanged", "--skip-worktree"] {
-        let (fixture, sha) = checkout_fixture();
-        git(&fixture.root, ["update-index", flag, "Cargo.toml"]);
-        let before = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
+        let (fixture, sha, before) = flagged_metadata(flag);
         fs::write(fixture.root.join("Cargo.toml"), b"hidden dirty metadata\n").unwrap();
-        let error = crate::ci::verify_checkout(&fixture.root, &sha).unwrap_err();
-        assert!(error.contains("tracked changes"), "flag={flag}: {error}");
-        let after = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
-        assert_eq!(after.stdout, before.stdout, "flag={flag}");
+        assert_dirty_index_preserved(&fixture, &sha, flag, before);
     }
 }
 
 #[test]
 fn verify_checkout_rejects_tracked_changes_hidden_by_assume_unchanged_or_skip_worktree() {
     for flag in ["--assume-unchanged", "--skip-worktree"] {
-        let fixture = Fixture::new();
-        let mut files = checkout_files();
-        files.insert("src/lib.rs".to_string(), b"tracked source\n".to_vec());
-        let sha = fixture.commit(&files, "flagged product source");
+        let (fixture, sha) = source_fixture();
         git(&fixture.root, ["update-index", flag, "src/lib.rs"]);
         let before = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
         fs::write(
@@ -198,10 +188,7 @@ fn verify_checkout_rejects_tracked_changes_hidden_by_assume_unchanged_or_skip_wo
         assert!(git_output(&fixture.root, ["diff", "--quiet", "--"])
             .status
             .success());
-        let error = crate::ci::verify_checkout(&fixture.root, &sha).unwrap_err();
-        assert!(error.contains("tracked changes"), "flag={flag}: {error}");
-        let after = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
-        assert_eq!(after.stdout, before.stdout, "flag={flag}");
+        assert_dirty_index_preserved(&fixture, &sha, flag, before);
     }
 }
 
@@ -231,41 +218,7 @@ fn verify_checkout_accepts_clean_flagged_executable_and_nonexecutable_modes() {
         (0o755, true, "--assume-unchanged"),
         (0o644, false, "--skip-worktree"),
     ] {
-        let fixture = Fixture::new();
-        git(&fixture.root, ["config", "core.filemode", "true"]);
-        let mut files = checkout_files();
-        files.insert("src/tool.sh".to_string(), b"#!/bin/sh\nexit 0\n".to_vec());
-        fixture.commit(&files, "clean mode flagged source");
-        let path = fixture.root.join("src/tool.sh");
-        let mut permissions = fs::metadata(&path).unwrap().permissions();
-        permissions.set_mode(committed_mode);
-        fs::set_permissions(&path, permissions).unwrap();
-        let chmod = if executable {
-            "--chmod=+x"
-        } else {
-            "--chmod=-x"
-        };
-        git(&fixture.root, ["update-index", chmod, "src/tool.sh"]);
-        if executable {
-            git(
-                &fixture.root,
-                [
-                    "-c",
-                    "user.name=COD-110 tests",
-                    "-c",
-                    "user.email=cod110@example.invalid",
-                    "commit",
-                    "--quiet",
-                    "-m",
-                    "commit file mode",
-                ],
-            );
-        }
-        let sha = String::from_utf8(git_output(&fixture.root, ["rev-parse", "HEAD"]).stdout)
-            .unwrap()
-            .trim()
-            .to_string();
-        git(&fixture.root, ["update-index", flag, "src/tool.sh"]);
+        let (fixture, sha, path) = flagged_tool(flag, committed_mode);
         let before = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
         assert!(
             crate::ci::verify_checkout(&fixture.root, &sha).is_ok(),
@@ -289,41 +242,7 @@ fn verify_checkout_rejects_flagged_mode_only_change_without_mutating_index() {
         ("--assume-unchanged", 0o644, 0o755),
         ("--skip-worktree", 0o755, 0o644),
     ] {
-        let fixture = Fixture::new();
-        git(&fixture.root, ["config", "core.filemode", "true"]);
-        let mut files = checkout_files();
-        files.insert("src/tool.sh".to_string(), b"#!/bin/sh\nexit 0\n".to_vec());
-        fixture.commit(&files, "mode-only flag fixture");
-        let path = fixture.root.join("src/tool.sh");
-        let mut permissions = fs::metadata(&path).unwrap().permissions();
-        permissions.set_mode(committed_mode);
-        fs::set_permissions(&path, permissions).unwrap();
-        let chmod = if committed_mode == 0o755 {
-            "--chmod=+x"
-        } else {
-            "--chmod=-x"
-        };
-        git(&fixture.root, ["update-index", chmod, "src/tool.sh"]);
-        if committed_mode == 0o755 {
-            git(
-                &fixture.root,
-                [
-                    "-c",
-                    "user.name=COD-110 tests",
-                    "-c",
-                    "user.email=cod110@example.invalid",
-                    "commit",
-                    "--quiet",
-                    "-m",
-                    "set source mode",
-                ],
-            );
-        }
-        let sha = String::from_utf8(git_output(&fixture.root, ["rev-parse", "HEAD"]).stdout)
-            .unwrap()
-            .trim()
-            .to_string();
-        git(&fixture.root, ["update-index", flag, "src/tool.sh"]);
+        let (fixture, sha, path) = flagged_tool(flag, committed_mode);
         let index_before = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
         let mut permissions = fs::metadata(&path).unwrap().permissions();
         permissions.set_mode(changed_mode);
@@ -340,12 +259,7 @@ fn verify_checkout_rejects_flagged_mode_only_change_without_mutating_index() {
 fn verify_checkout_rejects_unflagged_mode_only_change() {
     use std::os::unix::fs::PermissionsExt;
 
-    let fixture = Fixture::new();
-    git(&fixture.root, ["config", "core.filemode", "true"]);
-    let mut files = checkout_files();
-    files.insert("src/tool.sh".to_string(), b"#!/bin/sh\nexit 0\n".to_vec());
-    fixture.commit(&files, "unflagged mode fixture");
-    let path = fixture.root.join("src/tool.sh");
+    let (fixture, path) = tool_fixture();
     git(&fixture.root, ["update-index", "--chmod=+x", "src/tool.sh"]);
     git(
         &fixture.root,
@@ -432,10 +346,7 @@ fn verify_checkout_respects_configured_core_filemode_false_for_flagged_files() {
 
 #[test]
 fn verify_checkout_rejects_dirty_tracked_source_outside_metadata_set() {
-    let fixture = Fixture::new();
-    let mut files = checkout_files();
-    files.insert("src/lib.rs".to_string(), b"tracked source\n".to_vec());
-    let sha = fixture.commit(&files, "source checkout with product file");
+    let (fixture, sha) = source_fixture();
     fs::write(
         fixture.root.join("src/lib.rs"),
         b"modified tracked source\n",
@@ -448,10 +359,7 @@ fn verify_checkout_rejects_dirty_tracked_source_outside_metadata_set() {
 
 #[test]
 fn verify_checkout_accepts_clean_flagged_tracked_source_outside_metadata() {
-    let fixture = Fixture::new();
-    let mut files = checkout_files();
-    files.insert("src/lib.rs".to_string(), b"tracked source\n".to_vec());
-    let sha = fixture.commit(&files, "source checkout with product file");
+    let (fixture, sha) = source_fixture();
     for flag in ["--assume-unchanged", "--skip-worktree"] {
         git(&fixture.root, ["update-index", flag, "src/lib.rs"]);
         let before = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
@@ -479,10 +387,7 @@ fn verify_checkout_accepts_clean_flagged_tracked_source_outside_metadata() {
 #[test]
 fn verify_checkout_rejects_dirty_tracked_source_hidden_by_index_flags_outside_metadata() {
     for flag in ["--assume-unchanged", "--skip-worktree"] {
-        let fixture = Fixture::new();
-        let mut files = checkout_files();
-        files.insert("src/lib.rs".to_string(), b"tracked source\n".to_vec());
-        let sha = fixture.commit(&files, "source checkout with product file");
+        let (fixture, sha) = source_fixture();
         git(&fixture.root, ["update-index", flag, "src/lib.rs"]);
         fs::write(fixture.root.join("src/lib.rs"), b"changed tracked source\n").unwrap();
         assert!(
@@ -613,4 +518,79 @@ fn duplicate_tree_paths_are_never_accepted() {
     let duplicate = entry.repeat(2);
     let error = crate::ci::checkout::parse_tree(duplicate.as_bytes()).unwrap_err();
     assert_eq!(error, "tracked source tree entry is malformed: Cargo.toml");
+}
+
+#[cfg(unix)]
+fn flagged_tool(flag: &str, committed_mode: u32) -> (Fixture, String, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let executable = committed_mode == 0o755;
+    let (fixture, path) = tool_fixture();
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+    permissions.set_mode(committed_mode);
+    fs::set_permissions(&path, permissions).unwrap();
+    let chmod = if executable {
+        "--chmod=+x"
+    } else {
+        "--chmod=-x"
+    };
+    git(&fixture.root, ["update-index", chmod, "src/tool.sh"]);
+    if executable {
+        git(
+            &fixture.root,
+            [
+                "-c",
+                "user.name=COD-110 tests",
+                "-c",
+                "user.email=cod110@example.invalid",
+                "commit",
+                "--quiet",
+                "-m",
+                "commit file mode",
+            ],
+        );
+    }
+    let sha = String::from_utf8(git_output(&fixture.root, ["rev-parse", "HEAD"]).stdout)
+        .unwrap()
+        .trim()
+        .to_string();
+    git(&fixture.root, ["update-index", flag, "src/tool.sh"]);
+    (fixture, sha, path)
+}
+
+fn source_fixture() -> (Fixture, String) {
+    let fixture = Fixture::new();
+    let mut files = checkout_files();
+    files.insert("src/lib.rs".to_string(), b"tracked source\n".to_vec());
+    let sha = fixture.commit(&files, "source checkout with product file");
+    (fixture, sha)
+}
+
+fn flagged_metadata(flag: &str) -> (Fixture, String, std::process::Output) {
+    let (fixture, sha) = checkout_fixture();
+    git(&fixture.root, ["update-index", flag, "Cargo.toml"]);
+    let before = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
+    (fixture, sha, before)
+}
+
+fn assert_dirty_index_preserved(
+    fixture: &Fixture,
+    sha: &str,
+    flag: &str,
+    before: std::process::Output,
+) {
+    let error = crate::ci::verify_checkout(&fixture.root, sha).unwrap_err();
+    assert!(error.contains("tracked changes"), "flag={flag}: {error}");
+    let after = git_output(&fixture.root, ["ls-files", "--stage", "-v", "-z"]);
+    assert_eq!(after.stdout, before.stdout, "flag={flag}");
+}
+
+#[cfg(unix)]
+fn tool_fixture() -> (Fixture, std::path::PathBuf) {
+    let fixture = Fixture::new();
+    git(&fixture.root, ["config", "core.filemode", "true"]);
+    let mut files = checkout_files();
+    files.insert("src/tool.sh".to_string(), b"#!/bin/sh\nexit 0\n".to_vec());
+    fixture.commit(&files, "tool mode fixture");
+    let path = fixture.root.join("src/tool.sh");
+    (fixture, path)
 }
