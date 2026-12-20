@@ -1,12 +1,12 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use {
-    crate::storage::maintenance::collection::candidate::prepare_generation_completion,
-    crate::storage::maintenance::collection::candidate::PreparedGenerationCompletion,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::{
+            budget::CleanupMemory,
+            candidate::{prepare_generation_completion, PreparedGenerationCompletion},
+        },
+        lifecycle::admission::{PreparedPrivateMetadata, RootOriginBinding},
+    },
 };
 
 use super::super::super::errors::{candidate::candidate_error, changed};
