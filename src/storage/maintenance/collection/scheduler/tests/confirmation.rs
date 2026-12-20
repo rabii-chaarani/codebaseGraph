@@ -1,13 +1,8 @@
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox, MutationGrant},
+    lifecycle::admission::{prepare_legacy_confirmation_source, LegacyConfirmationSource},
+};
 use std::time::Duration;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::prepare_legacy_confirmation_source,
-    crate::storage::maintenance::lifecycle::admission::LegacyConfirmationSource,
-};
 
 use super::*;
 

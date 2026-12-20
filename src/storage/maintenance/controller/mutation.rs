@@ -1,13 +1,7 @@
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::collection::candidate::advance_candidate,
-    crate::storage::maintenance::collection::candidate::CandidateStatus,
-    crate::storage::maintenance::collection::candidate::PreparedCandidate,
-};
-use {
-    crate::storage::maintenance::collection::scheduler::AttemptOutcome,
-    crate::storage::maintenance::collection::scheduler::DriverError,
-    crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation,
+use crate::storage::maintenance::collection::{
+    budget::MutationGrant,
+    candidate::{advance_candidate, CandidateStatus, PreparedCandidate},
+    scheduler::{AttemptOutcome, DriverError, LegacyQuiescenceConfirmation},
 };
 
 use super::MaintenanceController;

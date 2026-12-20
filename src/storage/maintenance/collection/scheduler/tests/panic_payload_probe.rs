@@ -1,11 +1,8 @@
 use super::*;
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MutationGrant};
 use std::{
     thread,
     time::{Duration, Instant},
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
 };
 struct Admission;
 impl MaintenanceAdmission for Admission {

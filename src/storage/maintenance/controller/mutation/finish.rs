@@ -1,11 +1,6 @@
-use {
-    crate::storage::maintenance::collection::candidate::finish_candidate,
-    crate::storage::maintenance::collection::candidate::PreparedCandidate,
-};
-use {
-    crate::storage::maintenance::collection::scheduler::AttemptOutcome,
-    crate::storage::maintenance::collection::scheduler::Cancellation,
-    crate::storage::maintenance::collection::scheduler::DriverError,
+use crate::storage::maintenance::collection::{
+    candidate::{finish_candidate, PreparedCandidate},
+    scheduler::{AttemptOutcome, Cancellation, DriverError},
 };
 
 use super::{candidate_outcome, MaintenanceController};

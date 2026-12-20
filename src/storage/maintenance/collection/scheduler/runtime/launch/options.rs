@@ -1,7 +1,8 @@
 use std::time::Duration;
 
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use crate::storage::maintenance::lifecycle::admission::PreparedLegacyConfirmationSource;
+use crate::storage::maintenance::{
+    collection::budget::MemoryBox, lifecycle::admission::PreparedLegacyConfirmationSource,
+};
 
 use super::super::super::coalescing::DEFAULT_INTERVAL;
 use super::super::super::TargetBinding;
