@@ -1,3 +1,5 @@
+#[path = "support/storage_maintenance/request.rs"]
+mod request;
 use codebase_graph::api::{
     CodebaseGraphApi, MaterializationRequest, OperationRequest, OutputFormat, QueryRequest,
     RepoSelector, SearchRequest,
@@ -87,21 +89,13 @@ fn managed_reads_survive_deferred_retired_generation_deletion() {
     );
 
     let result = CodebaseGraphApi::new()
-        .execute_operation(&OperationRequest::Search(SearchRequest {
-            repo: RepoSelector {
+        .execute_operation(&brief_search(
+            RepoSelector {
                 repo_root: Some(repo.clone()),
                 ..RepoSelector::default()
             },
-            query: "new_symbol".to_string(),
-            layer: "semantic".to_string(),
-            profile: "brief".to_string(),
-            limit: 3,
-            budget: 0,
-            context_limit: 0,
-            max_depth: None,
-            detail: "slim".to_string(),
-            output_format: OutputFormat::Typed,
-        }))
+            "new_symbol",
+        ))
         .expect("new generation must remain queryable during deferred cleanup");
     assert!(result.payload["results"].is_array());
 
@@ -210,23 +204,15 @@ fn direct_search_sidecars_publish_with_the_database_and_remain_queryable() {
     }
 
     let search = CodebaseGraphApi::new()
-        .execute_operation(&OperationRequest::Search(SearchRequest {
-            repo: RepoSelector {
+        .execute_operation(&brief_search(
+            RepoSelector {
                 repo_root: Some(repo.clone()),
                 config_path: None,
                 db_path: Some(db_path),
                 manifest_path: Some(manifest_path),
             },
-            query: "searchable_sidecar".to_string(),
-            layer: "semantic".to_string(),
-            profile: "brief".to_string(),
-            limit: 3,
-            budget: 0,
-            context_limit: 0,
-            max_depth: None,
-            detail: "slim".to_string(),
-            output_format: OutputFormat::Typed,
-        }))
+            "searchable_sidecar",
+        ))
         .unwrap()
         .payload;
     assert!(search["results"]
@@ -329,16 +315,7 @@ fn collect_managed_until_owned_idle(repo: &Path) {
         .values()
         .filter_map(|entry| entry.artifact_key.clone())
         .collect::<BTreeSet<_>>();
-    let receipts = ["runs", "workers", "phases"]
-        .into_iter()
-        .filter_map(|name| fs::read_dir(storage.join(name)).ok())
-        .flatten()
-        .map(|entry| {
-            fs::read_dir(entry.unwrap().path().join(".workspace-origins"))
-                .map(|entries| entries.count())
-                .unwrap_or(0)
-        })
-        .sum::<usize>();
+    let receipts = receipt_count::count(&storage, &["runs", "workers", "phases"]);
     let attempts = 128
         + 16 * (receipts
             + expected.len()
@@ -444,29 +421,17 @@ fn materialize_request(
     db_path: Option<PathBuf>,
     manifest_path: Option<PathBuf>,
 ) -> MaterializationRequest {
-    MaterializationRequest {
-        repo: RepoSelector {
+    request::materialization(
+        RepoSelector {
             repo_root: Some(repo_root.to_path_buf()),
             config_path: None,
             db_path,
             manifest_path,
         },
-        native_request_path: None,
-        source_root: None,
-        mode: "full".to_string(),
-        include_fts: false,
-        use_git: false,
-        git_diff: false,
-        git_base: None,
-        include_patterns: Vec::new(),
-        exclude_patterns: Vec::new(),
-        candidate_paths: Vec::new(),
-        parallel: false,
-        spill_chunk_mib: None,
-        max_parallelism: None,
-        progress: false,
-        output_format: OutputFormat::Typed,
-    }
+        "full",
+        false,
+        None,
+    )
 }
 
 fn write_managed_config(repo_root: &Path) {
@@ -581,3 +546,20 @@ fn temp_repo(name: &str) -> PathBuf {
     fs::canonicalize(&root)
         .unwrap_or_else(|error| panic!("failed to resolve temp dir {}: {error}", root.display()))
 }
+fn brief_search(repo: RepoSelector, query: &str) -> OperationRequest {
+    OperationRequest::Search(SearchRequest {
+        repo,
+        query: query.into(),
+        layer: "semantic".to_string(),
+        profile: "brief".to_string(),
+        limit: 3,
+        budget: 0,
+        context_limit: 0,
+        max_depth: None,
+        detail: "slim".to_string(),
+        output_format: OutputFormat::Typed,
+    })
+}
+
+#[path = "support/storage_maintenance/receipt_count.rs"]
+mod receipt_count;
