@@ -10,6 +10,7 @@ mod confirmation_source;
 mod controller;
 mod cursor;
 mod observer;
+mod optional;
 mod projection;
 mod startup;
 mod target;
@@ -17,6 +18,7 @@ mod time;
 
 pub(crate) use client::MaintenanceClient;
 pub(crate) use cursor::{CursorAddress, MaintenanceCursor, WorkCategory, CURSOR_BYTES};
+use optional::missing_as_none;
 pub(crate) use projection::MaintenanceProjection;
 pub(crate) use startup::start_controller;
 pub(crate) use target::AccountedMaintenanceTarget;

@@ -1,5 +1,4 @@
 use std::fs::File;
-use std::io::ErrorKind;
 
 use crate::storage::locks::{FileIdentity, FixedControlError, RootedDirectory};
 use crate::storage::maintenance::collection::budget::CleanupMemory;
@@ -19,10 +18,10 @@ pub(super) fn load(
     reference: (FileIdentity, FileIdentity, [u8; 32], FileIdentity),
     memory: &CleanupMemory,
 ) -> Result<Option<PendingControls>, FixedControlError> {
-    let binding_file = match root.open_readonly_file(BINDING) {
-        Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.into()),
+    let Some(binding_file) =
+        crate::storage::maintenance::missing_as_none(root.open_readonly_file(BINDING))?
+    else {
+        return Ok(None);
     };
     let binding = binding::decode(&binding_file)?;
     let transport = Transport::prepare(
