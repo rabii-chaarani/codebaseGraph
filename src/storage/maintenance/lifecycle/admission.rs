@@ -36,38 +36,24 @@ pub(crate) use confirmation::{
 pub(crate) use canonical::{prepare_canonical, with_prepared_canonical};
 
 use crate::storage::inventory::MaintenanceTarget;
+use crate::storage::{
+    layout::{direct::DirectLayout, managed::ManagedLayout},
+    locks::{
+        open_fixed_control, FixedControlError, FixedControlKind as Kind,
+        FixedControlProblem as Problem, FixedControlScratch, FixedFileStamp, FixedLockedFile,
+        LockMode, RootedDirectory,
+    },
+    maintenance::{
+        collection::budget::{
+            CleanupMemory, MemoryBox, MemoryReservation, MutationGrant, ReservedBytes,
+        },
+        inspection::projection::{project_binding, BoundConfiguration, ProjectionFailure},
+        lifecycle::ownership::{
+            self, CanonicalEpochAdvance, EpochLock, PreparedEpoch, ReferenceDomain, ReferenceEpoch,
+        },
+    },
+};
 use std::path::{Path, PathBuf};
-use {
-    crate::storage::layout::direct::DirectLayout, crate::storage::layout::managed::ManagedLayout,
-};
-use {
-    crate::storage::locks::open_fixed_control, crate::storage::locks::FixedControlError,
-    crate::storage::locks::FixedControlKind as Kind,
-    crate::storage::locks::FixedControlProblem as Problem,
-    crate::storage::locks::FixedControlScratch, crate::storage::locks::FixedFileStamp,
-    crate::storage::locks::FixedLockedFile, crate::storage::locks::LockMode,
-    crate::storage::locks::RootedDirectory,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
-};
-use {
-    crate::storage::maintenance::inspection::projection::project_binding,
-    crate::storage::maintenance::inspection::projection::BoundConfiguration,
-    crate::storage::maintenance::inspection::projection::ProjectionFailure,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership,
-    crate::storage::maintenance::lifecycle::ownership::CanonicalEpochAdvance,
-    crate::storage::maintenance::lifecycle::ownership::EpochLock,
-    crate::storage::maintenance::lifecycle::ownership::PreparedEpoch,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
-};
 
 pub(crate) type AdmissionError = FixedControlError;
 pub(crate) type EpochAdvance = CanonicalEpochAdvance;

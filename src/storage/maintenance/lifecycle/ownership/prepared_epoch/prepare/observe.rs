@@ -1,9 +1,6 @@
-use crate::storage::locks::{
-    FixedControlError as Error, FixedControlProblem as Problem, FixedControlScratch,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlProblem as Problem, FixedControlScratch},
+    maintenance::collection::budget::{CleanupMemory, ReservedBytes},
 };
 
 use super::super::super::read_reference_epoch;

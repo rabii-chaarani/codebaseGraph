@@ -5,12 +5,9 @@ use super::super::{
     OriginFacts, OriginObservation, OriginPhase, OriginScope, FRAME, PAYLOAD_NAME,
 };
 use super::OriginWriter;
+use crate::storage::{locks::FileIdentity, maintenance::collection::budget::CleanupMemory};
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
-use {
-    crate::storage::locks::FileIdentity,
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-};
 #[test]
 fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
     let path = std::env::temp_dir().join(format!(
