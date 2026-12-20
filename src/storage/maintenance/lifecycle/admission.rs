@@ -17,8 +17,7 @@ pub(crate) use metadata::{
     PrivateMetadataMutation,
 };
 pub(crate) use scoped::{
-    prepare_scoped_invalidation, with_scoped_reference_invalidation,
-    with_scoped_reference_invalidation_owned_root, PreparedScopedInvalidation,
+    prepare_scoped_invalidation, with_scoped_reference_invalidation, PreparedScopedInvalidation,
 };
 mod confirmation;
 mod target;
