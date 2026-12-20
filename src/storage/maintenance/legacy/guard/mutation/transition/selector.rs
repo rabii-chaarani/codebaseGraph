@@ -1,13 +1,11 @@
 use super::super::super::disk::SELECTOR;
 use super::super::durable::write_range;
 use crate::storage::maintenance::collection::budget::MutationGrant;
-use std::fs::File;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem};
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_commit,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::lifecycle::controls::{encode_commit, CommitFact, COMMIT_BYTES},
 };
+use std::fs::File;
 
 pub(in crate::storage::maintenance::legacy::guard) fn commit_image(
     nonce: &[u8; 32],

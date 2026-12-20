@@ -2,12 +2,9 @@ mod prepare;
 mod publish;
 
 use super::SourceTransition;
-use crate::storage::maintenance::collection::budget::MemoryReservation;
-use {
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::INTENT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::storage::maintenance::{
+    collection::budget::MemoryReservation,
+    lifecycle::controls::{CommitFact, COMMIT_BYTES, INTENT_BYTES, SLOT_BYTES},
 };
 
 /// Encoded source state prepared outside the execution permit. The owner

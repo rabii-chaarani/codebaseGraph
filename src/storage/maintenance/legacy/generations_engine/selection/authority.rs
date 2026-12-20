@@ -1,8 +1,11 @@
 use super::{active::ActiveSource, site::Site, Search};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use crate::storage::maintenance::legacy::bootstrap::AcceptedLegacyRootCohort;
-use crate::storage::maintenance::legacy::generations_engine::Job;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::MemoryBox,
+        legacy::{bootstrap::AcceptedLegacyRootCohort, generations_engine::Job},
+    },
+};
 
 mod assemble;
 mod automatic;

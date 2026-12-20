@@ -1,6 +1,7 @@
 use super::*;
-use crate::storage::layout::generation::managed_generation_id;
-use crate::storage::maintenance::lifecycle::admission::tests::Fixture;
+use crate::storage::{
+    layout::generation::managed_generation_id, maintenance::lifecycle::admission::tests::Fixture,
+};
 use std::fs;
 
 #[test]
