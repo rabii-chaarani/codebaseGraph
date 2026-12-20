@@ -1,12 +1,4 @@
-use super::{
-    nonblocking::try_open_locked_inner,
-    protocol::{open_locked_inner, OpenPolicy},
-};
-use crate::{
-    error::NativeError,
-    storage::locks::{LockMode, LockedFile},
-};
-use std::path::Path;
+use super::common::*;
 
 /// Pure observation: never creates a missing parent or file.
 pub(crate) fn try_open_existing_locked(

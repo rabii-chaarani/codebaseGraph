@@ -1,7 +1,7 @@
 use super::{FixedControlError, FixedControlProblem, FixedControlScratch};
 use std::{os::windows::ffi::OsStrExt, path::Path};
 
-pub(super) struct EncodedPath<'a>(&'a [u16]);
+pub(in crate::storage::locks::fixed::open) struct EncodedPath<'a>(&'a [u16]);
 
 impl EncodedPath<'_> {
     pub(super) fn as_ptr(&self) -> *const u16 {
@@ -9,7 +9,7 @@ impl EncodedPath<'_> {
     }
 }
 
-pub(super) fn encode_path<'a>(
+pub(in crate::storage::locks::fixed::open) fn encode_path<'a>(
     path: &Path,
     scratch: &'a mut FixedControlScratch,
 ) -> Result<EncodedPath<'a>, FixedControlError> {

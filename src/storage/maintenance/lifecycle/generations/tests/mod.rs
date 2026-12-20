@@ -217,11 +217,12 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     let advance = prepared
         .with_admitted(&mut grant, 3, &mut |mutation, grant| {
             grant.check_time()?;
-            mutation.source_parent().rename_file_no_replace(
+            mutation.source_parent().rename_no_replace(
                 mutation.leaf().name(),
                 mutation.source_parent(),
                 b".test-detached-database",
                 mutation.leaf().payload,
+                crate::storage::locks::FixedControlKind::File,
             )?;
             grant.check_time()?;
             mutation.source_parent().sync_namespace()?;

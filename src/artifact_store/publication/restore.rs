@@ -15,11 +15,12 @@ impl Candidate<'_> {
                 "artifact_publication_parent_changed".into(),
             ));
         }
-        self.temp.rename_file_no_replace(
+        self.temp.rename_no_replace(
             ENVELOPE_FILE_NAME.as_bytes(),
             directory,
             ENVELOPE_FILE_NAME.as_bytes(),
             self.payload_identity,
+            crate::storage::locks::FixedControlKind::File,
         )?;
 
         self.verify_restored(directory)?;
