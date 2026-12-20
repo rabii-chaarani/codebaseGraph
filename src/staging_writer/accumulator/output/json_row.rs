@@ -1,6 +1,7 @@
 use super::*;
 impl JsonTableSink {
     pub(super) fn append(&mut self, encoded: &[u8]) -> Result<(), NativeError> {
+        self.rotate(encoded.len())?;
         let writer = self.writer.as_mut().ok_or_else(|| {
             NativeError::InvalidInput("staging JSON writer is not open".to_string())
         })?;

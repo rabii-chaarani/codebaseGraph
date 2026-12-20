@@ -5,10 +5,7 @@ fn declaration() -> SyntaxNode {
     SyntaxNode {
         node_type: "declaration".into(),
         text: String::new(),
-        line_start: None,
-        line_end: None,
-        byte_start: None,
-        byte_end: None,
+        span: Default::default(),
         capture_name: String::new(),
         field_name: None,
         children: vec![],

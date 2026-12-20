@@ -1,3 +1,4 @@
+pub(super) use crate::normalize::SourceSpan;
 use crate::syntax_materializer::{GraphEdgeRow, GraphNodeRow};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,10 +14,8 @@ pub(super) struct NodeStagedRow {
     pub(super) path: String,
     pub(super) qualified_name: String,
     pub(super) scope_id: String,
-    pub(super) line_start: Option<i64>,
-    pub(super) line_end: Option<i64>,
-    pub(super) byte_start: Option<i64>,
-    pub(super) byte_end: Option<i64>,
+    #[serde(flatten)]
+    pub(super) span: SourceSpan,
     pub(super) tree_sitter_node_type: String,
     pub(super) capture_name: String,
     pub(super) summary: String,
@@ -37,10 +36,8 @@ pub(super) struct EdgeStagedRow {
     pub(super) field_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) child_index: Option<i64>,
-    pub(super) line_start: Option<i64>,
-    pub(super) line_end: Option<i64>,
-    pub(super) byte_start: Option<i64>,
-    pub(super) byte_end: Option<i64>,
+    #[serde(flatten)]
+    pub(super) span: SourceSpan,
     pub(super) metadata: Value,
 }
 
@@ -54,10 +51,12 @@ pub(super) fn node_fields(node: &GraphNodeRow, content_hash: Option<&str>) -> No
         path: node.path.clone(),
         qualified_name: node.qualified_name.clone(),
         scope_id: node.scope_id.clone(),
-        line_start: node.line_start,
-        line_end: node.line_end,
-        byte_start: node.byte_start,
-        byte_end: node.byte_end,
+        span: SourceSpan {
+            line_start: node.line_start,
+            line_end: node.line_end,
+            byte_start: node.byte_start,
+            byte_end: node.byte_end,
+        },
         tree_sitter_node_type: node.tree_sitter_node_type.clone(),
         capture_name: node.capture_name.clone(),
         summary: node.summary.clone(),
@@ -76,10 +75,12 @@ pub(super) fn edge_fields(edge: &GraphEdgeRow) -> EdgeStagedRow {
         confidence: edge.confidence,
         field_name: edge.field_name.clone(),
         child_index: edge.child_index,
-        line_start: edge.line_start,
-        line_end: edge.line_end,
-        byte_start: edge.byte_start,
-        byte_end: edge.byte_end,
+        span: SourceSpan {
+            line_start: edge.line_start,
+            line_end: edge.line_end,
+            byte_start: edge.byte_start,
+            byte_end: edge.byte_end,
+        },
         metadata: edge.metadata.clone(),
     }
 }

@@ -82,10 +82,12 @@ fn duplicate_typed_rows_keep_first_non_empty_fields() {
     let mut first = node("sym:one", "Symbol", "");
     first.label.clear();
     first.line_start = None;
+    first.byte_start = Some(8);
     first.summary = "first-summary".to_string();
     let mut second = node("sym:one", "Symbol", "foo");
     second.label = "second-label".to_string();
     second.line_start = Some(42);
+    second.byte_start = Some(12);
     second.summary = "second-summary".to_string();
     second.metadata = json!({"source": "later"});
     let first_file = node("file:one", "File", "file.py");
@@ -103,6 +105,8 @@ fn duplicate_typed_rows_keep_first_non_empty_fields() {
     assert_eq!(symbol_rows[0]["label"], "second-label");
     assert_eq!(symbol_rows[0]["summary"], "first-summary");
     assert_eq!(symbol_rows[0]["line_start"], 42);
+    assert_eq!(symbol_rows[0]["byte_start"], 8);
+    assert!(symbol_rows[0].get("span").is_none());
     assert_eq!(symbol_rows[0]["metadata"], json!({"source": "later"}));
     let file_rows = read_json_array(&staging_dir.join("file.json"));
     assert_eq!(file_rows[0]["content_hash"], "hash-2");

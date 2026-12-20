@@ -1,3 +1,5 @@
+mod span;
+pub(crate) use span::SourceSpan;
 mod context;
 mod fields;
 
@@ -9,10 +11,7 @@ use std::collections::BTreeMap;
 pub(crate) struct SyntaxNode {
     pub(crate) node_type: String,
     pub(crate) text: String,
-    pub(crate) line_start: Option<i64>,
-    pub(crate) line_end: Option<i64>,
-    pub(crate) byte_start: Option<i64>,
-    pub(crate) byte_end: Option<i64>,
+    pub(crate) span: SourceSpan,
     pub(crate) capture_name: String,
     pub(crate) field_name: Option<String>,
     pub(crate) children: Vec<SyntaxNode>,
