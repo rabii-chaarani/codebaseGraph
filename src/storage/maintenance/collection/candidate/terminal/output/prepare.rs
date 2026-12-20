@@ -2,11 +2,16 @@ mod roots;
 mod work;
 
 use super::receipt::Receipt;
-use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryBox};
-use crate::storage::maintenance::collection::candidate::terminal::output::context::Context;
-use crate::storage::maintenance::collection::candidate::terminal::output::work::TerminalWork;
-use crate::storage::maintenance::collection::candidate::{CandidateError, CandidateReport};
-use crate::storage::maintenance::lifecycle::controls::PreparedTerminalWorkspace;
+use crate::storage::maintenance::{
+    collection::{
+        budget::{CleanupMemory, MemoryBox},
+        candidate::{
+            terminal::output::{context::Context, work::TerminalWork},
+            CandidateError, CandidateReport,
+        },
+    },
+    lifecycle::controls::PreparedTerminalWorkspace,
+};
 
 pub(in crate::storage::maintenance::collection::candidate) fn prepare_terminal_output(
     ready: MemoryBox<PreparedTerminalWorkspace>,

@@ -1,10 +1,7 @@
 use sha2::Digest;
 
+use crate::storage::maintenance::collection::json::{JsonFailure, MaintenanceJsonReader};
 use std::io::Read;
-use {
-    crate::storage::maintenance::collection::json::JsonFailure,
-    crate::storage::maintenance::collection::json::MaintenanceJsonReader,
-};
 
 impl<R: Read> MaintenanceJsonReader<R> {
     pub(in crate::storage::maintenance::collection::json) fn byte(
