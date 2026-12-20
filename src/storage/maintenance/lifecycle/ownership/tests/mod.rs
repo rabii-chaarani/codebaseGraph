@@ -92,7 +92,7 @@ fn tracked_domain(fixture: &Fixture, name: &str) -> (ManagedLayout, ReferenceDom
     let domain = initialize_domain(&layout).0;
     (layout, domain)
 }
-fn observed(domain: &ReferenceDomain) -> ReferenceEpoch {
+pub(crate) fn observed(domain: &ReferenceDomain) -> ReferenceEpoch {
     match observe_reference_epoch(domain).unwrap() {
         EpochObservation::Verified(epoch) => epoch,
         other => panic!("expected verified epoch: {other:?}"),

@@ -13,7 +13,7 @@ use crate::storage::{
                     origin::{count::PAYLOADS, leaf::BoundLeaf, model::Origin},
                 },
             },
-            ownership::{ReferenceDomain, ReferenceEpoch},
+            ownership::ReferenceDomain,
         },
     },
 };
@@ -28,20 +28,11 @@ use super::names::NAMES;
 use super::removal::{
     prepare::prepare_generation_root_removal, GenerationRootOutcome, PreparedGenerationRootRemoval,
 };
+use crate::storage::maintenance::lifecycle::ownership::tests::observed as epoch;
 use crate::{
     api::{execute_materialization, MaterializeOptions},
     storage::maintenance::lifecycle::admission::AdmissionError,
 };
-fn epoch(domain: &ReferenceDomain) -> ReferenceEpoch {
-    match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(domain)
-        .unwrap()
-    {
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(epoch) => {
-            epoch
-        }
-        other => panic!("actual reference epoch unavailable: {other:?}"),
-    }
-}
 #[test]
 fn generation_preparation_keeps_admission_images_out_of_fixed_owner_layout() {
     // The worker remains 256 KiB on every platform. These fixed owner
@@ -65,14 +56,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn first_version() {}\n").unwrap();
     let storage = base.join(".codebaseGraph/storage");
-    let options = MaterializeOptions {
-        source_root: Some(base.clone()),
-        storage_root: Some(storage.clone()),
-        mode: "full".into(),
-        parallel: false,
-        use_git: false,
-        ..MaterializeOptions::default()
-    };
+    let options = generation_options(&base, &storage);
     let (_, first) =
         execute_materialization(&options).expect("actual first managed public producer");
     let first_id = first.active_generation.unwrap();
@@ -99,19 +83,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         observe_generation_disposition(layout.storage_root(), &first_paths, &memory).unwrap(),
         GenerationDisposition::Final
     );
-    std::fs::write(
-        base.join(".codebaseGraph/config.json"),
-        serde_json::to_vec(&serde_json::json!({"schema_version":3,"storage_root":storage}))
-            .unwrap(),
-    )
-    .unwrap();
-    let target = MaintenanceTarget {
-        repository_root: base.clone(),
-        state_root: base.join(".codebaseGraph"),
-        storage_root: Some(storage),
-        direct_pair: None,
-        config_path: None,
-    };
+    let target = configured_target(&base, &storage);
     let domain = ReferenceDomain::managed(&layout).unwrap();
     let original = epoch(&domain);
     let mut discovered = Vec::new();
@@ -428,4 +400,31 @@ fn dc_generation_preparation_cancellation_has_no_creating_effects() {
         )),
         Err(GenerationError::Cancelled)
     ));
+}
+
+use std::path::Path;
+pub(crate) fn generation_options(base: &Path, storage: &Path) -> MaterializeOptions {
+    MaterializeOptions {
+        source_root: Some(base.to_owned()),
+        storage_root: Some(storage.to_owned()),
+        mode: "full".into(),
+        parallel: false,
+        use_git: false,
+        ..MaterializeOptions::default()
+    }
+}
+pub(crate) fn configured_target(base: &Path, storage: &Path) -> MaintenanceTarget {
+    std::fs::write(
+        base.join(".codebaseGraph/config.json"),
+        serde_json::to_vec(&serde_json::json!({"schema_version":3,"storage_root":storage}))
+            .unwrap(),
+    )
+    .unwrap();
+    MaintenanceTarget {
+        repository_root: base.to_owned(),
+        state_root: base.join(".codebaseGraph"),
+        storage_root: Some(storage.to_owned()),
+        direct_pair: None,
+        config_path: None,
+    }
 }

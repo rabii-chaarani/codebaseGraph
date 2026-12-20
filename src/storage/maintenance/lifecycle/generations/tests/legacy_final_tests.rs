@@ -1,4 +1,5 @@
-use crate::api::{execute_materialization, MaterializeOptions};
+use super::tests::generation_options;
+use crate::api::execute_materialization;
 use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{self, RootedDirectory};
@@ -19,14 +20,7 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn old() {}\n").unwrap();
     let storage = base.join(".codebaseGraph/storage");
-    let options = MaterializeOptions {
-        source_root: Some(base.clone()),
-        storage_root: Some(storage.clone()),
-        mode: "full".into(),
-        parallel: false,
-        use_git: false,
-        ..MaterializeOptions::default()
-    };
+    let options = generation_options(&base, &storage);
     let (_, first) = execute_materialization(&options).unwrap();
     let first = first.active_generation.unwrap();
     let layout = ManagedLayout::new(&storage);
