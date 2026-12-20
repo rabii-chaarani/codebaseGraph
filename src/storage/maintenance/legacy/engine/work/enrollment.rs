@@ -19,7 +19,13 @@ pub(super) fn apply<R>(
     if needs_confirmation && confirmation.is_none() {
         return Err(invalid());
     }
-    match source::with_legacy_enrollment(scope, confirmation, grant, memory, apply) {
+    match source::with_legacy_enrollment(
+        scope,
+        source::enrollment_request::confirmed(confirmation),
+        grant,
+        memory,
+        apply,
+    ) {
         Ok(outcome) => Ok(Some(outcome)),
         Err(FixedControlError::Invalid(FixedControlProblem::Busy))
             if scope.enrollment_pending() =>

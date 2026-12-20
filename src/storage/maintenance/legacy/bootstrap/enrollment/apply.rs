@@ -10,7 +10,7 @@ use crate::storage::{
 
 /// Enrollment keeps the reader-facing exclusions through the callback and
 /// returns the separate janitor owner lease for association and payload work.
-pub(in crate::storage::maintenance::legacy::bootstrap) fn enroll<R>(
+pub(crate) fn enroll<R>(
     prepared: &mut PreparedLegacyScope,
     request: Request<'_, '_, '_>,
     grant: &mut MutationGrant,
