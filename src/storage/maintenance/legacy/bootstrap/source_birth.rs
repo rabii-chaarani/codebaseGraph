@@ -3,13 +3,9 @@ mod prepare;
 mod promotion;
 mod publish;
 
-use {
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::legacy::guard::SourceCreationCapsule,
-    crate::storage::maintenance::legacy::guard::SOURCE_CAPSULE_BYTES,
+use crate::storage::maintenance::{
+    collection::budget::{MemoryBox, MemoryReservation},
+    legacy::guard::{SourceCreationCapsule, SOURCE_CAPSULE_BYTES},
 };
 
 pub(super) struct PreparedSourceBirth {

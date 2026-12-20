@@ -1,15 +1,12 @@
 mod capsule;
 
 use super::controls::Controls;
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::guard::prepare_source_observation_boxed,
-    crate::storage::maintenance::legacy::guard::Binding,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        legacy::guard::{prepare_source_observation_boxed, Binding, Record},
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::bootstrap::source_observation) type Accepted =

@@ -1,8 +1,5 @@
 use crate::storage::locks::{FixedControlError, FixedControlScratch};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryBox};
 
 #[inline(never)]
 pub(in crate::storage::maintenance::legacy::bootstrap) fn boxed(

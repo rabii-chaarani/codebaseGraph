@@ -1,10 +1,5 @@
 use crate::storage::locks::{FileIdentity, FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::Binding,
-    crate::storage::maintenance::legacy::guard::Record,
-    crate::storage::maintenance::legacy::guard::SourceCreationCapsule,
-};
+use crate::storage::maintenance::legacy::guard::{invalid, Binding, Record, SourceCreationCapsule};
 
 pub(super) fn verify(
     capsule: &SourceCreationCapsule,

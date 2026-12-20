@@ -4,11 +4,8 @@ mod write;
 use super::PreparedSourceBirth;
 use crate::storage::locks::{FixedControlError, RootedDirectory};
 use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::maintenance::legacy::guard::{Binding, Record};
 use std::fs::File;
-use {
-    crate::storage::maintenance::legacy::guard::Binding,
-    crate::storage::maintenance::legacy::guard::Record,
-};
 
 impl PreparedSourceBirth {
     pub(in crate::storage::maintenance::legacy::bootstrap) fn publish_created(

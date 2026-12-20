@@ -1,8 +1,9 @@
 use super::super::capsule;
 use super::{birth, capture, publication, request::Request};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{collection::budget::CleanupMemory, legacy::bootstrap::PreparedLegacyScope},
+};
 
 pub(super) fn prepare(
     prepared: &mut PreparedLegacyScope,

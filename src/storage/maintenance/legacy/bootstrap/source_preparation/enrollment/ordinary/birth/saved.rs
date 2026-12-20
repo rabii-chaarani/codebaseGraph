@@ -2,11 +2,7 @@ mod payload;
 
 use super::PreparedLegacyScope;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::SourceCreationCapsule,
-};
+use crate::storage::maintenance::legacy::guard::{invalid, LegacyScopeKind, SourceCreationCapsule};
 
 pub(super) fn verify(
     prepared: &mut PreparedLegacyScope,

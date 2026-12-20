@@ -1,16 +1,15 @@
 use super::prepare_legacy_scope_source;
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::scope_layout::prepare::prepare,
-    crate::storage::maintenance::legacy::bootstrap::LegacyScope,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
-    crate::storage::maintenance::legacy::bootstrap::PreparedSourceObservation,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        legacy::bootstrap::{
+            scope_layout::prepare::prepare, LegacyScope, PreparedLegacyScope,
+            PreparedSourceObservation,
+        },
+        lifecycle::admission::PreparedTargetBinding,
+    },
 };
 
 pub(crate) fn prepare_legacy_scope(
