@@ -766,14 +766,14 @@ fn watch_backend_parser_accepts_native_without_fallback() {
 fn watch_materialize_options_default_to_parallel_builds() {
     let options = WatchOptions::parse(&[]).unwrap();
 
-    assert!(options.materialize.parallel);
+    assert!(options.materialize.input.parallel);
 }
 
 #[test]
 fn watch_materialize_options_accept_single_thread_opt_out() {
     let options = WatchOptions::parse(&["--single-thread".to_string()]).unwrap();
 
-    assert!(!options.materialize.parallel);
+    assert!(!options.materialize.input.parallel);
 }
 
 #[test]

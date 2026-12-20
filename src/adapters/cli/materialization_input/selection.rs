@@ -13,12 +13,12 @@ impl MaterializeOptions {
         };
         match name {
             "--git-base" => {
-                self.git_base = Some(value("revision")?);
-                self.git_diff = true;
+                self.input.git_base = Some(value("revision")?);
+                self.input.git_diff = true;
             }
-            "--mode" => self.mode = value("value")?,
-            "--include" => self.include_patterns.push(value("glob pattern")?),
-            "--exclude" => self.exclude_patterns.push(value("glob pattern")?),
+            "--mode" => self.input.mode = value("value")?,
+            "--include" => self.input.include_patterns.push(value("glob pattern")?),
+            "--exclude" => self.input.exclude_patterns.push(value("glob pattern")?),
             _ => return Ok(false),
         }
         Ok(true)
