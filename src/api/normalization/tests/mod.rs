@@ -253,3 +253,57 @@ fn operation_schema_requirements_share_normalization_policy() {
     assert_eq!(required_fields("syntax"), ["language"]);
     assert!(required_fields("context").is_empty());
 }
+
+fn impact(arguments: serde_json::Value) -> Result<OperationRequest, crate::api::ApiError> {
+    prepare_operation_request(
+        "change_impact",
+        &OperationInvocation {
+            repo: RepoSelector::default(),
+            arguments,
+            output_format: OutputFormat::Typed,
+        },
+    )
+}
+
+#[test]
+fn change_impact_pins_context() {
+    for args in [
+        json!({"query":"invoice"}),
+        json!({"node_id":"f","node_type":"Function","max_depth":0}),
+    ] {
+        let OperationRequest::Context(request) = impact(args.clone()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(request.layer, "semantic");
+        assert_eq!(request.profile, "change_impact");
+        assert_eq!(request.query.as_deref(), args["query"].as_str());
+        assert_eq!(request.node_id.as_deref(), args["node_id"].as_str());
+        assert_eq!(
+            request.max_depth,
+            args["max_depth"].as_u64().map(|v| v as usize)
+        );
+    }
+}
+
+#[test]
+fn change_impact_rejects_ambiguous_or_invalid_arguments() {
+    for args in [
+        json!({}),
+        json!({"node_id":"f"}),
+        json!({"node_type":"Function"}),
+        json!({"query":" "}),
+        json!({"query":1}),
+        json!({"query":"x","node_id":"f","node_type":"Function"}),
+        json!({"query":"x","layer":"semantic"}),
+        json!({"query":"x","profile":"brief"}),
+        json!({"query":"x","budget":-1}),
+        json!({"query":"x","limit":0}),
+        json!({"query":"x","context_limit":false}),
+        json!({"query":"x","detail":"unknown"}),
+        json!({"query":"x","max_depth":1.5}),
+        json!({"query":"x","unsupported":true}),
+    ] {
+        assert!(impact(args.clone()).is_err(), "{args}");
+    }
+    impact(json!({"query":"x","budget":0,"context_limit":0})).unwrap();
+}

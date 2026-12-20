@@ -105,7 +105,8 @@ fn graph_operations_retain_tool_names() {
             "graph_health",
             "graph_search",
             "graph_context",
-            "graph_query"
+            "graph_query",
+            "graph_change_impact"
         ]
     );
 }

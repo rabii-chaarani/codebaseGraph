@@ -1,6 +1,6 @@
 ## Stdio compatibility check
 
-The tool inventory in `tools.json` was captured from v4.2.4.
+The eight original entries in `tools.json` were captured from v4.2.4. The ninth tool, `graph_change_impact`, reuses the semantic context contract.
 Run `cargo test --locked --lib mcp_stdio_serves_tools_and_tool_errors`
 to compare the SDK response to the full catalog, including input schemas.
 

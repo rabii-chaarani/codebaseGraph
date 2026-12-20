@@ -1,5 +1,5 @@
 use super::*;
-pub(super) const OPERATIONS: [OperationDescriptor; 4] = [
+pub(super) const OPERATIONS: [OperationDescriptor; 5] = [
     OperationDescriptor {
         id: "health",
         summary: "Check codebase graph and manifest availability",
@@ -31,5 +31,13 @@ pub(super) const OPERATIONS: [OperationDescriptor; 4] = [
         surfaces: &["api", "cli", "mcp"],
         supported_outputs: &[OutputFormat::Typed, OutputFormat::Block],
         mcp_tool_name: Some("graph_query"),
+    },
+    OperationDescriptor {
+        id: "change_impact",
+        summary: "Inspect likely change impact via incoming and outgoing semantic relationships. Supply query or both node_id and node_type. Results are candidates, not proof of breakage.",
+        request_schema: impact_request_schema,
+        surfaces: &["mcp"],
+        supported_outputs: &[OutputFormat::Typed, OutputFormat::Block],
+        mcp_tool_name: Some("graph_change_impact"),
     },
 ];

@@ -323,3 +323,120 @@ fn handshake() -> [serde_json::Value; 2] {
         json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
     ]
 }
+
+#[test]
+fn change_impact_stdio_matches_profile_and_recovers_from_invalid_input() {
+    let root = unique_temp_dir("impact-stdio");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("service.py"),
+        concat!(
+            "def helper():\n    return 1\n",
+            "def invoice():\n    return helper()\n",
+            "def entry():\n    return invoice()\n",
+            "def unrelated():\n    pass\n"
+        ),
+    )
+    .unwrap();
+    setup_search_fixture_repo(&root);
+    let options = McpServeOptions {
+        repo_root: Some(root.clone()),
+        ..Default::default()
+    };
+    let call = |id: u32, name: &str, mut args: serde_json::Value| {
+        args["include_structured_content"] = json!(true);
+        json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}})
+    };
+    let [init, ready] = handshake();
+    let tool = "graph_change_impact";
+    let mut query = json!({"query":"invoice","output_format":"json","context_limit":12});
+    let search = call(2, tool, query.clone());
+    query["profile"] = json!("change_impact");
+    query["layer"] = json!("semantic");
+    let results = exchange(
+        &options,
+        &[
+            init,
+            ready,
+            search,
+            call(3, "graph_context", query),
+            call(4, tool, json!({"query":"invoice","profile":"brief"})),
+            json!({"jsonrpc":"2.0","id":5,"method":"ping"}),
+        ],
+        mcp_test_graph_busy,
+    );
+    let payload = &results[1]["result"]["structuredContent"];
+    assert_eq!(payload["profile"], "change_impact", "{results:?}");
+    assert_eq!(payload, &results[2]["result"]["structuredContent"]);
+    assert_eq!(results[3]["result"]["isError"], true);
+    assert_eq!(
+        results[3]["result"]["structuredContent"]["error"]["tool"],
+        tool
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(
+            results[1]["result"]["content"][0]["text"].as_str().unwrap()
+        )
+        .unwrap(),
+        *payload
+    );
+    assert_eq!(results[4]["result"], json!({}));
+    let target = payload["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hit| hit["label"] == "invoice" && hit["type"] == "Function")
+        .unwrap();
+    let [init, ready] = handshake();
+    let mut node =
+        json!({"node_id":target["id"],"node_type":"Function","max_depth":1,"context_limit":20});
+    let explicit = call(2, tool, node.clone());
+    node["profile"] = json!("change_impact");
+    let results = exchange(
+        &options,
+        &[
+            init,
+            ready,
+            explicit,
+            call(3, "graph_context", node),
+            call(4, tool, json!({"query":"missingxyzabc"})),
+            call(
+                5,
+                tool,
+                json!({"node_id":target["id"],"node_type":"Function","context_limit":1}),
+            ),
+            call(
+                6,
+                tool,
+                json!({"node_id":target["id"],"node_type":"Function","max_depth":0}),
+            ),
+        ],
+        mcp_test_graph_busy,
+    );
+    assert_eq!(results[1]["result"], results[2]["result"]);
+    let rows = results[1]["result"]["structuredContent"]["context"]
+        .as_array()
+        .unwrap();
+    assert!(
+        rows.iter()
+            .any(|r| r["direction"] == "incoming" && r["relation"] == "Defines"),
+        "{rows:?}"
+    );
+    assert!(rows.iter().all(|r| r["label"] != "unrelated"));
+    assert_eq!(
+        results[4]["result"]["structuredContent"]["context"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        results[5]["result"]["structuredContent"]["context"],
+        json!([])
+    );
+    assert_eq!(
+        results[3]["result"]["structuredContent"]["results"],
+        json!([])
+    );
+    fs::remove_dir_all(root).unwrap();
+}

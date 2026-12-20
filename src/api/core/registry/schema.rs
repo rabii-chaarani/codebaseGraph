@@ -38,6 +38,14 @@ pub(super) fn context_request_schema() -> serde_json::Value {
     schema
 }
 
+pub(super) fn impact_request_schema() -> serde_json::Value {
+    let mut schema = context_request_schema();
+    let properties = schema.as_object_mut().unwrap();
+    properties.remove("layer");
+    properties.remove("profile");
+    schema
+}
+
 pub(super) fn query_request_schema() -> serde_json::Value {
     json!({
         "statement": {"type": "string"},

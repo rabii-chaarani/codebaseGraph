@@ -6,7 +6,8 @@ pub(crate) fn prepare_operation_request(
     let request = match operation_id {
         "health" => health::request(invocation)?,
         "search" => read::search(invocation),
-        "context" => read::context(invocation),
+        "change_impact" => return impact::prepare(invocation),
+        "context" => OperationRequest::Context(read::context(invocation)),
         "query" => read::query(invocation),
         _ => lookup::catalog(operation_id, invocation)?,
     };

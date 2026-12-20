@@ -113,6 +113,7 @@ Once connected, an MCP client can call these read-oriented graph tools:
 | --- | --- |
 | `graph_health` | Check database and manifest health. |
 | `graph_search` | Find graph entities with compact context. |
+| `graph_change_impact` | Which related symbols and evidence should I inspect before editing a symbol? |
 | `graph_context` | Retrieve definitions, dependencies, call graphs, docs, runtime, or change impact. |
 | `graph_schema` | Inspect the ontology and indexes. |
 | `graph_query_helpers` | Discover named query helpers. |
@@ -208,8 +209,8 @@ hours are removed. Copilot cloud agent events are detected and no-op
 successfully.
 
 The watcher owns graph refresh. Hooks do not add a post-edit rebuild or a
-forced stop action. When an agent needs callers, dependencies, runtime paths,
-documentation, or change impact, it should call `graph_context` explicitly.
+forced stop action. Call `graph_change_impact` to inspect likely impact. Use
+`graph_context` for callers, dependencies, runtime paths, or documentation.
 
 ### Output and failure policy
 
@@ -222,3 +223,19 @@ agent, or silently use a graph belonging to another repository.
 For repair steps, see [Hook troubleshooting](troubleshooting.md). For the
 shared coordinator and request path, see [Public Operations and Runtime Paths](../knowledge/architecture/operation-paths.md)
 and [Graph Runtime Architecture](../knowledge/architecture/graph-runtime.md).
+
+## Inspecting a proposed symbol change
+
+Call `graph_change_impact` with a search query or a node pair from `graph_search`. For example, these are two alternative `tools/call` parameter objects.
+
+```json
+{"name":"graph_change_impact","arguments":{"query":"calculate_invoice_total","limit":1,"context_limit":6}}
+```
+
+```json
+{"name":"graph_change_impact","arguments":{"node_id":"<id from graph_search>","node_type":"Function","max_depth":1,"output_format":"json","include_structured_content":true}}
+```
+
+Query mode returns `results` with context per match. A node pair returns `context` for that node. The tool fixes the semantic layer and the `change_impact` profile, so omit `layer` and `profile`. On older servers call `graph_context` with those two settings explicitly.
+
+The walk follows incoming and outgoing edges up to three hops by default. Inspect direction and relation to distinguish callers from callees and supporting evidence. Results depend on the indexed graph and row limits (three matches and three context rows by default). An empty result cannot establish that an edit is safe. This tool does not read Git diffs.

@@ -24,8 +24,7 @@ pub(in crate::adapters) fn mcp_tool_payload_with_context(
     };
     match options.api.as_ref() {
         Some(api)
-            if execution_context.deadline.is_none()
-                || !matches!(operation.id, "health" | "search" | "query" | "context") =>
+            if execution_context.deadline.is_none() || !crate::api::shared_read(operation.id) =>
         {
             api.execute_invocation(operation.id, &invocation)
         }

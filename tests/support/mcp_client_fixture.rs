@@ -11,7 +11,7 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("start") {
         let responses = [
             r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25"}}"#,
-            r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_health"},{"name":"graph_search"},{"name":"graph_context"},{"name":"graph_query"},{"name":"graph_schema"},{"name":"graph_query_helpers"},{"name":"graph_architecture_queries"},{"name":"graph_syntax"}]}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_health"},{"name":"graph_search"},{"name":"graph_change_impact"},{"name":"graph_context"},{"name":"graph_query"},{"name":"graph_schema"},{"name":"graph_query_helpers"},{"name":"graph_architecture_queries"},{"name":"graph_syntax"}]}}"#,
             r#"{"jsonrpc":"2.0","id":3,"result":{"structuredContent":{"ok":true}}}"#,
             r#"{"jsonrpc":"2.0","id":4,"result":{"isError":false}}"#,
             r#"{"jsonrpc":"2.0","id":5,"result":{"isError":true}}"#,

@@ -152,6 +152,7 @@ fn managed_instruction_block_replaces_stale_guidance_and_preserves_surrounding_t
     assert!(!updated.contains("old semantic-only guidance"));
     for expected in [
         "graph_syntax",
+        "graph_change_impact",
         "layer: \"semantic\"",
         "layer: \"syntax\"",
         "layer: \"hybrid\"",

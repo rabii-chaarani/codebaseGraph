@@ -63,9 +63,7 @@ mod maintenance;
 mod queue;
 #[cfg(test)]
 mod tests;
-pub(super) fn shared_read(id: &str) -> bool {
-    matches!(id, "query" | "search" | "context" | "health")
-}
+pub(super) use crate::api::shared_read;
 mod entry;
 mod expiry;
 mod take;
