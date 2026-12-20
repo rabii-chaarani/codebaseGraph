@@ -1,13 +1,8 @@
 use super::super::super::scope_kind::LegacyScopeKind;
 use super::super::primary;
-use super::LegacyNativeUseGuard;
-use crate::error::NativeError;
-use std::path::Path;
+use super::Path;
 
-pub(super) fn observe(
-    database: &Path,
-    parent: &Path,
-) -> Result<Option<LegacyNativeUseGuard>, NativeError> {
+pub(super) fn observe(database: &Path, parent: &Path) -> super::GuardResult {
     let Some(storage) = storage_root(database, parent) else {
         return Ok(None);
     };
@@ -21,15 +16,12 @@ pub(super) fn observe(
     {
         return Ok(None);
     }
-    if !observed.record.permits_primary_use() {
-        return Err(NativeError::InvalidInput(
-            "legacy generation is closed for maintenance".into(),
-        ));
-    }
-    Ok(Some(LegacyNativeUseGuard {
-        use_guard: guard,
-        database: database.to_owned(),
-    }))
+    super::permitted(
+        database,
+        guard,
+        observed.record.permits_primary_use(),
+        "legacy generation is closed for maintenance",
+    )
 }
 
 fn storage_root<'a>(database: &Path, parent: &'a Path) -> Option<&'a Path> {

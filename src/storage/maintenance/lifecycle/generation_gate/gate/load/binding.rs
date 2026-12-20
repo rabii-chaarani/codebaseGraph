@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::{
     error::NativeError,
-    storage::{locks::RootedDirectory, maintenance::collection::budget::CleanupMemory},
+    storage::{locks, maintenance::collection::budget},
 };
 
 use crate::storage::maintenance::lifecycle::generation_gate::{
@@ -14,9 +14,9 @@ use super::{bootstrap, verify};
 use crate::storage::maintenance::lifecycle::generation_gate::gate::parent::current_parent_scope;
 
 pub(super) fn read(
-    root: &RootedDirectory,
+    root: &locks::RootedDirectory,
     file: &File,
-    memory: &CleanupMemory,
+    memory: &budget::CleanupMemory,
     bootstrap_path: Option<&Path>,
 ) -> Result<Option<GateBinding>, NativeError> {
     let image = exact(file);
