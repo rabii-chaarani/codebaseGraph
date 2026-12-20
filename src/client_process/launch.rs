@@ -1,5 +1,4 @@
-#[cfg(windows)]
-use super::{batch, validate_batch_script_path, ExecutableKind};
+mod native;
 use super::{ClientExecutable, Command};
 
 pub(super) fn command(client: &ClientExecutable, args: &[String]) -> Result<Command, String> {
@@ -9,11 +8,7 @@ pub(super) fn command(client: &ClientExecutable, args: &[String]) -> Result<Comm
         }
     }
 
-    #[cfg(windows)]
-    if client.kind == ExecutableKind::Batch {
-        validate_batch_script_path(&client.path)?;
-        batch::validate_arguments(args)?;
-    }
+    native::validate_launch(client, args)?;
     let mut command = Command::new(&client.path);
     command.args(args);
     Ok(command)

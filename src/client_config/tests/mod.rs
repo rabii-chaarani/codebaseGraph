@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[cfg(not(windows))]
 use super::configure_command;
-use super::{configure_windows_command, resolve_client_config_path, ClientConfigEnvironment};
+use super::{configure_windows_command, ClientConfigEnvironment};
 
 struct TestDir(PathBuf);
 
@@ -294,9 +294,25 @@ fn project_override_precedes_user_directory_for_codex() {
         "project",
         Path::new("repo"),
         &environment,
-        true,
         || panic!("project config must not query user profile"),
     )
     .unwrap();
     assert_eq!(path, Path::new("repo/.codex/config.toml"));
+}
+
+fn resolve_client_config_path(
+    adapter: &str,
+    scope: &str,
+    repo: &Path,
+    environment: &ClientConfigEnvironment,
+    windows: bool,
+    profile: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    super::paths::resolve_client_config_path(adapter, scope, repo, environment, || {
+        if windows {
+            super::platform::windows_home(environment, profile)
+        } else {
+            Ok(super::platform::portable_home(environment))
+        }
+    })
 }

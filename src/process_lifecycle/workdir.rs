@@ -4,11 +4,7 @@ pub(super) fn create(spec: &SpawnSpec) -> Result<BuildDescriptorV2, String> {
     let build_id = random_id()?;
     let dir = spec.workspace.join(format!(".lifecycle-{build_id}"));
     create_recorded(&dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).map_err(err)?;
-    }
+    platform::secure_workdir(&dir).map_err(err)?;
     let lease_path = dir.join("lease");
     create_bound_private_control(&lease_path)?;
     let descriptor = BuildDescriptorV2 {

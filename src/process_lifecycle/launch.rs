@@ -14,17 +14,6 @@ pub(super) fn spawn(spec: &SpawnSpec, dir: &Path) -> Result<GuardianChild, Strin
             OutputMode::Null => Stdio::null(),
         })
         .stderr(Stdio::from(open_private_append(&spec.stderr_path)?));
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        unsafe {
-            command.pre_exec(|| {
-                if libc::setsid() < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
+    platform::configure_guardian(&mut command);
     Ok(GuardianChild(Some(command.spawn().map_err(err)?)))
 }

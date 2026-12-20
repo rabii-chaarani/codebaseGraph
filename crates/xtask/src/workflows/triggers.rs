@@ -1,7 +1,8 @@
 use super::*;
-pub(super) fn check(ci: &YamlValue, issues: &mut Vec<String>) {
-    let pull_request_bases = BTreeSet::from([
+pub(super) fn bases() -> BTreeSet<String> {
+    BTreeSet::from([
         "main",
+        "staging/platform-abstraction",
         "cod103-stack/cod-105",
         "cod103-stack/cod-106",
         "cod103-stack/cod-56",
@@ -10,13 +11,12 @@ pub(super) fn check(ci: &YamlValue, issues: &mut Vec<String>) {
     ])
     .into_iter()
     .map(str::to_string)
-    .collect::<BTreeSet<_>>();
-    if !yaml_matches_string_set(
-        yaml_path(ci, &["on", "pull_request", "branches"]),
-        &pull_request_bases,
-    ) {
+    .collect()
+}
+pub(super) fn check(ci: &YamlValue, issues: &mut Vec<String>) {
+    if !yaml_matches_string_set(yaml_path(ci, &["on", "pull_request", "branches"]), &bases()) {
         issues.push(
-            "FAIL: workflow-trigger-invalid: CI pull_request branches must contain exactly main and the five approved COD-103 stack bases.".to_string(),
+            "FAIL: workflow-trigger-invalid: CI pull_request branches must contain exactly main, staging/platform-abstraction and the five approved COD-103 stack bases.".to_string(),
         );
     }
     activities(ci, issues);

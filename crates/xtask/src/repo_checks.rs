@@ -36,6 +36,7 @@ pub(crate) fn release_gate(args: Vec<String>) -> Result<(), String> {
     }
     security::check_security_policy(&mut issues);
     check_rust_only_files(&mut issues);
+    lock_boundary::check(&mut issues);
     metadata::check_cargo_metadata(&mut issues);
     versions::check_release_version_sync(&mut issues);
     release_config::check_release_please_config(&mut issues);
@@ -50,6 +51,7 @@ pub(crate) fn release_gate(args: Vec<String>) -> Result<(), String> {
     outcome::finish(issues)
 }
 mod docs;
+mod lock_boundary;
 mod sources;
 pub(crate) use docs::is_docs_helper_path;
 use sources::check_rust_only_files;

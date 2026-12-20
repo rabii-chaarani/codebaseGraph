@@ -1,5 +1,4 @@
 use super::*;
-#[cfg(target_os = "macos")]
 impl LadybugWritePhase {
     pub(super) fn trace_label(&self) -> String {
         let label = match self {

@@ -22,3 +22,4 @@ pub(crate) fn file_link_count(_: &File) -> Result<u64, NativeError> {
         "physical_link_count_unavailable".into(),
     ))
 }
+pub(super) const DIRECTORY_NOT_EMPTY: Option<i32> = None;

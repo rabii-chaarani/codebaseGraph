@@ -1,6 +1,6 @@
 use super::{
     existing::open_existing_shared_coordination,
-    protocol::{open_locked_inner, LockWait, OpenPolicy},
+    protocol::{open_locked_inner, OpenPolicy},
 };
 use crate::{
     error::NativeError,
@@ -16,12 +16,7 @@ pub(crate) fn open_shared_coordination(path: &Path) -> Result<LockedFile, Native
     match open_existing_shared_coordination(path) {
         Ok(lease) => Ok(lease),
         Err(NativeError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
-            match open_locked_inner(
-                path,
-                LockMode::Shared,
-                LockWait::Blocking,
-                OpenPolicy::CreateFile,
-            ) {
+            match open_locked_inner(path, LockMode::Shared, OpenPolicy::CreateFile) {
                 Ok(lease) => Ok(lease),
                 Err(create_error) => open_existing_shared_coordination(path).or(Err(create_error)),
             }

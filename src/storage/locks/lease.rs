@@ -3,7 +3,6 @@ mod acquired;
 #[path = "lease/tests/before_lock.rs"]
 mod before_lock;
 mod binding;
-mod contention;
 pub(super) mod coordination;
 mod fixed;
 mod fresh;
@@ -12,7 +11,6 @@ mod release;
 
 #[cfg(test)]
 pub(crate) use self::before_lock::before_lock_test_hook;
-pub(crate) use self::contention::is_lock_contended;
 pub(crate) use self::fresh::create_new_coordination_in;
 pub(crate) use self::open::{
     creating::{open_locked, try_open_locked, try_open_locked_in_existing_parent},

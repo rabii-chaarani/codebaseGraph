@@ -1,6 +1,6 @@
 use super::{absolute_path, ClientExecutable, Path, PathBuf};
 
-pub(super) fn discover_non_windows(
+pub(super) fn discover(
     program: &str,
     path_entries: &[PathBuf],
     current_dir: &Path,
