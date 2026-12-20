@@ -52,22 +52,27 @@ pub(super) fn create_bundle_schema() -> Value {
     })
 }
 
+fn frontmatter_properties() -> Value {
+    json!({
+        "type": {"type": "string"},
+        "title": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]},
+        "resource": {"type": ["string", "null"]},
+        "tags": {"type": "array", "items": {"type": "string"}, "default": []},
+        "timestamp": {"type": ["string", "null"]},
+        "extensions": {"type": "object", "default": {}},
+    })
+}
+
 pub(super) fn create_page_schema() -> Value {
+    let mut properties = frontmatter_properties();
+    properties["bundle_id"] = json!({"type":"string"});
+    properties["page_path"] = json!({"type":"string"});
+    properties["body_markdown"] = json!({"type":["string","null"]});
+    properties["include_structured_content"] = json!({"type":"boolean","default":false});
     json!({
         "type": "object",
-        "properties": {
-            "bundle_id": {"type": "string"},
-            "page_path": {"type": "string"},
-            "type": {"type": "string"},
-            "title": {"type": ["string", "null"]},
-            "description": {"type": ["string", "null"]},
-            "resource": {"type": ["string", "null"]},
-            "tags": {"type": "array", "items": {"type": "string"}, "default": []},
-            "timestamp": {"type": ["string", "null"]},
-            "extensions": {"type": "object", "default": {}},
-            "body_markdown": {"type": ["string", "null"]},
-            "include_structured_content": {"type": "boolean", "default": false}
-        },
+        "properties": properties,
         "required": ["bundle_id", "page_path", "type"],
         "additionalProperties": false
     })
@@ -81,15 +86,7 @@ pub(super) fn populate_page_schema() -> Value {
             "page_path": {"type": "string"},
             "frontmatter": {
                 "type": "object",
-                "properties": {
-                    "type": {"type": "string"},
-                    "title": {"type": ["string", "null"]},
-                    "description": {"type": ["string", "null"]},
-                    "resource": {"type": ["string", "null"]},
-                    "tags": {"type": "array", "items": {"type": "string"}, "default": []},
-                    "timestamp": {"type": ["string", "null"]},
-                    "extensions": {"type": "object", "default": {}}
-                },
+                "properties": frontmatter_properties(),
                 "required": ["type"],
                 "additionalProperties": false
             },
