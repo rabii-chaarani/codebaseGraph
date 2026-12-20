@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.3](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.2...v5.1.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **storage:** distinguish lock contention from I/O errors and isolate platform operations ([#710](https://github.com/rabii-chaarani/codebaseGraph/issues/710)) ([2e3c37b](https://github.com/rabii-chaarani/codebaseGraph/commit/2e3c37bd0a183075ea4c48ebf231190f48b9147c))
+
 ## [5.1.2](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.1...v5.1.2) (2026-12-19)
 
 
