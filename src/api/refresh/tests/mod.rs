@@ -25,13 +25,12 @@ use crate::{
 use notify::{Event, EventKind};
 use serde_json::json;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fs,
     sync::{Arc, Mutex},
     time::Instant,
 };
 
-use crate::protocol::ManifestDiff;
 use crate::storage::layout::direct::DirectLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use std::{
@@ -42,21 +41,7 @@ use std::{
 
 use crate::test_paths::unique_temp_dir;
 
-fn skipped_response() -> NativeSyntaxMaterializationResponse {
-    NativeSyntaxMaterializationResponse::skipped(
-        BTreeMap::new(),
-        ManifestDiff {
-            added: Vec::new(),
-            modified: Vec::new(),
-            unchanged: Vec::new(),
-            deleted: Vec::new(),
-            force_rebuild: false,
-        },
-        Vec::new(),
-        Vec::new(),
-        BTreeMap::new(),
-    )
-}
+use crate::api::materialization::empty_test_response as skipped_response;
 
 #[test]
 fn refresh_status_reports_configured_limits_and_worker_placeholders() {

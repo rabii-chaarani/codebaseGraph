@@ -4,19 +4,12 @@ pub(super) fn wait(
     deadline: Instant,
     reply: &CoordinatorReply,
 ) -> Result<(), ApiError> {
-    if Instant::now() >= deadline {
-        return Err(if context.deadline.is_some() {
-            ExecutionContext::expired_error()
-        } else {
-            ApiError::new(
-                "coordinator_unavailable",
-                format!(
-                    "repository coordinator kept rejecting the request before dispatch: {reply:?}"
-                ),
-            )
-            .retryable(true)
-        });
-    }
+    check_deadline(
+        context,
+        deadline,
+        reply,
+        "repository coordinator kept rejecting the request before dispatch",
+    )?;
     thread::sleep(
         COORDINATOR_POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now())),
     );
@@ -27,17 +20,12 @@ pub(super) fn check_stale(
     deadline: Instant,
     reply: &CoordinatorReply,
 ) -> Result<(), ApiError> {
-    if Instant::now() >= deadline {
-        return Err(if context.deadline.is_some() {
-            ExecutionContext::expired_error()
-        } else {
-            ApiError::new(
-                "coordinator_unavailable",
-                format!("repository coordinator route stayed stale: {reply:?}"),
-            )
-            .retryable(true)
-        });
-    }
+    check_deadline(
+        context,
+        deadline,
+        reply,
+        "repository coordinator route stayed stale",
+    )?;
     if context.deadline.is_some() {
         return Err(ApiError::new(
                             "coordinator_route_stale",
@@ -46,4 +34,19 @@ pub(super) fn check_stale(
                         .retryable(true));
     }
     Ok(())
+}
+
+fn check_deadline(
+    context: ExecutionContext,
+    deadline: Instant,
+    reply: &CoordinatorReply,
+    reason: &str,
+) -> Result<(), ApiError> {
+    if Instant::now() < deadline {
+        return Ok(());
+    }
+    if context.deadline.is_some() {
+        return Err(ExecutionContext::expired_error());
+    }
+    Err(ApiError::new("coordinator_unavailable", format!("{reason}: {reply:?}")).retryable(true))
 }

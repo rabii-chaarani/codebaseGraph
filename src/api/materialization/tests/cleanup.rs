@@ -108,19 +108,7 @@ fn refresh_noop_aborts_prepared_writer_when_storage_identity_rebinds() {
     assert!(!active_pointer.exists());
 
     write_config(&storage_two, &root);
-    let mut response = NativeSyntaxMaterializationResponse::skipped(
-        BTreeMap::new(),
-        crate::protocol::ManifestDiff {
-            added: Vec::new(),
-            modified: Vec::new(),
-            unchanged: Vec::new(),
-            deleted: Vec::new(),
-            force_rebuild: false,
-        },
-        Vec::new(),
-        Vec::new(),
-        BTreeMap::new(),
-    );
+    let mut response = empty_test_response();
     let error = acknowledge_refresh_noop(execution, Some(&identity), &mut response).unwrap_err();
     assert!(error.contains("storage root changed"));
     assert!(!active_pointer.exists());
@@ -138,19 +126,7 @@ fn refresh_noop_aborts_prepared_writer_when_storage_identity_rebinds() {
     write_config(&storage_one, &root);
     let execution = prepare_storage_execution(&options).unwrap();
     write_config(&storage_one, &other_root);
-    let mut response = NativeSyntaxMaterializationResponse::skipped(
-        BTreeMap::new(),
-        crate::protocol::ManifestDiff {
-            added: Vec::new(),
-            modified: Vec::new(),
-            unchanged: Vec::new(),
-            deleted: Vec::new(),
-            force_rebuild: false,
-        },
-        Vec::new(),
-        Vec::new(),
-        BTreeMap::new(),
-    );
+    let mut response = empty_test_response();
     let error = acknowledge_refresh_noop(execution, Some(&identity), &mut response).unwrap_err();
     assert!(
         error.contains("repository root") || error.contains("conflicts with install config root")

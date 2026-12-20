@@ -21,3 +21,13 @@ impl ExecutionContext {
 mod deadline;
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn peer_disconnected(peer: &std::net::TcpStream) -> bool {
+    match peer.peek(&mut [0]) {
+        Ok(n) => n == 0,
+        Err(e) => !matches!(
+            e.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+        ),
+    }
+}
