@@ -1,9 +1,5 @@
+use super::{yaml_mapping_key_set, yaml_path, yaml_step_by_id, yaml_step_by_name, yaml_string_set};
 use crate::native_target::NATIVE_TARGETS;
-use crate::workflows::yaml_mapping_key_set;
-use crate::workflows::yaml_path;
-use crate::workflows::yaml_step_by_id;
-use crate::workflows::yaml_step_by_name;
-use crate::workflows::yaml_string_set;
 use std::collections::BTreeSet;
 use yaml_serde::Value as YamlValue;
 
