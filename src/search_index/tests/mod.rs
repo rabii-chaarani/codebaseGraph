@@ -4,7 +4,7 @@ use super::{search, sidecar_path, validate};
 use serde_json::json;
 use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[test]
 fn sidecar_build_and_search_use_deterministic_bm25_ties() {
@@ -213,6 +213,3 @@ impl Drop for Fixture {
         }
     }
 }
-
-#[allow(dead_code)]
-fn _assert_path(_: &Path) {}
