@@ -49,13 +49,10 @@ fn dc_driver_real_requested_allocations_fit_tight_ceiling_and_aligned_factory() 
 }
 use super::runtime::StartError;
 use super::*;
+use crate::storage::maintenance::collection::budget::CleanupMemory;
 use std::alloc::{GlobalAlloc, Layout};
 use std::cell::UnsafeCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
 #[derive(Copy, Clone)]
 struct Entry {
     ptr: usize,
@@ -140,35 +137,12 @@ unsafe impl GlobalAlloc for Allocator {
         q
     }
 }
-struct Admission;
-impl MaintenanceAdmission for Admission {
-    type Permit = ();
-    fn try_acquire(&self) -> Option<()> {
-        Some(())
-    }
-    fn stop_admission(&self) {}
-}
+use super::tests::OpenAdmission as Admission;
 struct Driver;
-impl MaintenanceDriver for Driver {
-    type Work = ();
-    fn prepare(
-        &mut self,
-        _: TargetBinding,
-        _: &Cancellation<'_>,
-        _: &CleanupMemory,
-    ) -> Result<Option<()>, DriverError> {
-        PREPARED.store(true, Ordering::Release);
-        Ok(None)
-    }
-    fn mutate(
-        &mut self,
-        _: &(),
-        _: &mut MutationGrant,
-        _: Option<&LegacyQuiescenceConfirmation<'_>>,
-    ) -> Result<AttemptOutcome, DriverError> {
-        unreachable!()
-    }
-}
+super::tests::prepare_only!(Driver, |self, _| {
+    PREPARED.store(true, Ordering::Release);
+    Ok(None)
+});
 
 fn reset() {
     assert_eq!(LIVE.load(Ordering::Relaxed), 0);
