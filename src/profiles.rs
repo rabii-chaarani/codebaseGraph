@@ -33,3 +33,13 @@ pub(crate) fn built_in_profiles() -> Vec<LanguageProfile> {
         systems::fortran(),
     ]
 }
+
+#[cfg(test)]
+pub(crate) fn test_rust_profile(relations: Vec<String>) -> LanguageProfile {
+    let mut mapping = captures::mapping("definition.function", &["function_item"], "Function");
+    mapping.relation_types = relations;
+    LanguageProfile {
+        capture_mappings: vec![mapping],
+        ..systems::rust()
+    }
+}

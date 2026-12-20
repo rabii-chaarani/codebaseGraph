@@ -28,3 +28,21 @@ pub(crate) const SEARCH_BACKEND_FORMAT_VERSION: u64 = 1;
 mod maintenance_summary_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) fn manifest_entry(path: &str, artifact_key: Option<&str>) -> ManifestEntry {
+    ManifestEntry {
+        path: path.to_string(),
+        content_hash: "hash".to_string(),
+        language: "rust".to_string(),
+        partition_id: crate::hash::partition_id(path),
+        artifact_key: artifact_key.map(str::to_string),
+        node_ids: Vec::new(),
+        edge_ids: Vec::new(),
+        node_types: Default::default(),
+        edge_types: Default::default(),
+        node_count: 0,
+        edge_count: 0,
+        materialized_at: "unix:0".to_string(),
+    }
+}
