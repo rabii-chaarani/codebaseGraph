@@ -32,7 +32,6 @@ pub(super) fn publish(types: FieldTypes, fields: &mut BTreeMap<String, Value>) {
     );
 }
 /// Collect each child kind once in deterministic order for the wire format.
-
 pub(super) fn record(types: &mut FieldTypes, name: &str, child: Node<'_>) {
     types
         .direct
