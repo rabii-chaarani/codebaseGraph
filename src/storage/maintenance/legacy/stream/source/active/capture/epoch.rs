@@ -1,11 +1,11 @@
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use sha2::{Digest, Sha256};
-use {
-    crate::storage::maintenance::lifecycle::ownership::expected_reference_current,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::maintenance::lifecycle::ownership::{
+    expected_reference_current, ReferenceDomain, ReferenceEpoch,
 };
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::collection::budget::CleanupMemory,
+};
+use sha2::{Digest, Sha256};
 
 pub(super) fn require_current(
     domain: &ReferenceDomain,

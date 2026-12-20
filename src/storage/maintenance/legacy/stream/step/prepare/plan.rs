@@ -2,16 +2,16 @@ mod append;
 mod finish;
 mod reset;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::state::StreamState,
-    crate::storage::maintenance::legacy::stream::step::action::LegacyStreamAction,
-};
-use {
-    crate::storage::maintenance::legacy::stream::step::owned::effect::StreamEffect,
-    crate::storage::maintenance::legacy::stream::step::result::Outcome,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::stream::{
+            protocol::state::StreamState,
+            step::{action::LegacyStreamAction, owned::effect::StreamEffect, result::Outcome},
+        },
+        lifecycle::admission::PreparedPrivateMetadata,
+    },
 };
 
 pub(super) struct PlannedEffect {

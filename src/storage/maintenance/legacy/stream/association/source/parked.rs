@@ -1,12 +1,17 @@
 mod current;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::association::SelectedBackupAssociationState;
-use {
-    crate::storage::maintenance::legacy::stream::association::context::scope::AssociationScope,
-    crate::storage::maintenance::legacy::stream::association::producer::association_error,
-    crate::storage::maintenance::legacy::stream::association::state::AssociationTransportState,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::{
+            association::SelectedBackupAssociationState,
+            stream::association::{
+                context::scope::AssociationScope, producer::association_error,
+                state::AssociationTransportState,
+            },
+        },
+    },
 };
 
 pub(super) fn check<'a>(
