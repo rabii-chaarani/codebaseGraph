@@ -36,10 +36,10 @@ pub(in crate::storage::maintenance::lifecycle::admission::confirmation) fn legac
         crate::storage::locks::path_identity(&target.state_root)
             .map_err(|_| invalid(Problem::Changed))?,
     )?;
-    let state = match root.open_readonly_file(legacy::STATE) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
+    let Some(state) =
+        crate::storage::maintenance::missing_as_none(root.open_readonly_file(legacy::STATE))?
+    else {
+        return Ok(None);
     };
     let gate = root.open_readonly_file(legacy::GATE)?;
     let observed = legacy::observe_files(&root, &gate, &state)?;

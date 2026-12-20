@@ -3,10 +3,10 @@ use super::{Image, NativeError, PublisherBinding, RootedDirectory};
 use crate::storage::maintenance::lifecycle::controls::BINDING_NAME;
 
 pub(super) fn read(directory: &RootedDirectory) -> Result<Option<Image>, NativeError> {
-    let file = match directory.open_readonly_file(BINDING_NAME) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.into()),
+    let Some(file) =
+        crate::storage::maintenance::missing_as_none(directory.open_readonly_file(BINDING_NAME))?
+    else {
+        return Ok(None);
     };
     let Ok(bytes) = read_exact_image(&file) else {
         return Ok(None);

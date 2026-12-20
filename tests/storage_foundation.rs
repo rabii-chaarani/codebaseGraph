@@ -22,6 +22,8 @@ mod storage {
     pub(crate) mod layout;
     pub(crate) mod locks;
     pub(crate) mod maintenance {
+        mod optional;
+        use optional::missing_as_none;
         pub(crate) mod collection {
             pub(crate) mod budget;
             pub(crate) mod json;
