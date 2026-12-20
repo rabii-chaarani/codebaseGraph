@@ -1,12 +1,8 @@
 use super::PreparedLegacyScope;
 use crate::storage::locks::{created_file_nonce, FixedControlError, RootedDirectory};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::guard::read_creation_capsule,
-    crate::storage::maintenance::legacy::guard::SourceCreationCapsule,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    legacy::guard::{read_creation_capsule, SourceCreationCapsule},
 };
 
 #[inline(never)]

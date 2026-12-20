@@ -2,13 +2,11 @@ mod facts;
 mod headers;
 
 use super::super::{capture::Capture, Headers};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::guard::PreparedSourceObservationData;
-use std::fs::File;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryBox};
+use crate::storage::{
+    locks::FixedControlError, maintenance::legacy::guard::PreparedSourceObservationData,
 };
+use std::fs::File;
 
 pub(super) fn read(
     capture: &Capture<'_>,

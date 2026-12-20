@@ -1,11 +1,9 @@
 mod member;
 
 use super::{FileIdentity, FixedControlError, PreparedLegacyScope, Request};
-use crate::storage::maintenance::legacy::bootstrap::source_preparation::confirmation::digest;
-use {
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::maintenance::legacy::{
+    bootstrap::source_preparation::confirmation::digest,
+    guard::{LegacyPhase, LegacyScopeKind, Record},
 };
 
 pub(super) fn permission(

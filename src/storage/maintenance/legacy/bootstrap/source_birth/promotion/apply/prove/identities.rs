@@ -2,11 +2,8 @@ use crate::storage::locks::{
     FixedControlError, FixedControlKind as Kind, FixedControlProblem as Problem, FixedFileStamp,
     RootedDirectory,
 };
+use crate::storage::maintenance::legacy::guard::{invalid, Binding};
 use std::fs::File;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::Binding,
-};
 
 pub(super) fn verify(
     binding: &Binding,
