@@ -3126,11 +3126,17 @@ fn workflow_policy_rejects_mutated_purpose_and_preflight_consumers() {
 #[test]
 fn native_dependencies_use_optional_caches_without_skipping_builds() {
     let action = include_str!("../../../../.github/actions/setup-native/action.yml");
-    assert!(action.contains("VCPKG_BINARY_SOURCES"));
+    assert!(!action.contains("VCPKG_BINARY_SOURCES"));
     assert!(action.contains("vcpkg install"));
     let native = include_str!("../../../../.github/workflows/native.yml");
     let jobs = &yaml_serde::from_str::<YamlValue>(native).unwrap()["jobs"];
     let steps = jobs["tests"]["steps"].as_sequence().unwrap();
+    assert_eq!(steps[0]["with"]["ref"].as_str(), Some("${{ github.sha }}"));
+    let (tests, artifact) = native.split_once("  native:").unwrap();
+    assert!(tests.contains("VCPKG_BINARY_SOURCES"));
+    assert!(tests.contains("github.sha != inputs.source-sha"));
+    assert!(!artifact.contains("vcpkg-binaries"));
+    assert!(!artifact.contains("Swatinem/"));
     let cache = steps
         .iter()
         .find(|s| {
@@ -3157,11 +3163,6 @@ fn native_dependencies_use_optional_caches_without_skipping_builds() {
     ] {
         assert!(key.contains(input), "missing cache key input {input}");
     }
-    assert!(!native
-        .split_once("  native:")
-        .unwrap()
-        .1
-        .contains("Swatinem/"));
 }
 
 #[test]
