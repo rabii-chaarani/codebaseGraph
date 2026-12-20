@@ -7,7 +7,7 @@ mod change;
 mod grant_io;
 mod validate;
 
-pub(super) use grant_io::EpochIo;
+pub(super) use super::super::io::grant::EpochIo;
 
 pub(super) fn transition(
     frame: &CanonicalEpochFrame<'_>,

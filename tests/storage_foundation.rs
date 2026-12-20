@@ -26,6 +26,7 @@ mod storage {
     pub(crate) mod layout;
     pub(crate) mod locks;
     pub(crate) mod maintenance {
+        mod file_reads;
         mod optional;
         use optional::missing_as_none;
         pub(crate) mod collection {

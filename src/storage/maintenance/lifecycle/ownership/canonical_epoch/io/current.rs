@@ -8,10 +8,10 @@ use crate::storage::{
     maintenance::collection::budget::ReservedBytes,
 };
 
-use super::super::super::super::super::REFERENCE_EPOCH_SIZE;
-use super::CanonicalEpochFrame;
+use super::super::super::REFERENCE_EPOCH_SIZE;
+use super::super::CanonicalEpochFrame;
 
-pub(super) fn read_current(
+pub(in crate::storage::maintenance::lifecycle::ownership) fn read_current(
     frame: &CanonicalEpochFrame<'_>,
     file: &mut File,
     read: &mut ReservedBytes,
