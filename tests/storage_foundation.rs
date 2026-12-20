@@ -1,6 +1,8 @@
 #[path = "../src/error.rs"]
 #[allow(dead_code)]
 mod error;
+#[path = "../src/hash/search.rs"]
+mod hash;
 #[path = "../src/process_lifecycle/mod.rs"]
 #[allow(dead_code)]
 mod process_lifecycle;

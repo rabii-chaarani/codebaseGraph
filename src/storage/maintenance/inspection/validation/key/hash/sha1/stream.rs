@@ -1,5 +1,5 @@
 use super::super::super::KeyBytes;
-use super::block::compress;
+use crate::hash::compress_block as compress;
 use crate::storage::maintenance::inspection::validation::ValidationIssue;
 
 pub(in super::super) fn hash(mut input: impl KeyBytes) -> Result<[u8; 20], ValidationIssue> {
