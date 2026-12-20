@@ -1,6 +1,8 @@
 use super::Active;
-use crate::storage::maintenance::collection::candidate::{CandidateError, CandidateReport, Work};
-use crate::storage::maintenance::collection::journal::RetirementStage;
+use crate::storage::maintenance::collection::{
+    candidate::{CandidateError, CandidateReport, Work},
+    journal::RetirementStage,
+};
 
 impl Active<'_> {
     pub(super) fn dispatch(

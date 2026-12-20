@@ -3,10 +3,13 @@ mod missing;
 mod prepare;
 
 use super::Effect;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::CandidateReport;
-use crate::storage::maintenance::lifecycle::origin::ORIGIN_NAME;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::{budget::MutationGrant, candidate::CandidateReport},
+        lifecycle::origin::ORIGIN_NAME,
+    },
+};
 
 impl Effect<'_, '_> {
     pub(super) fn unlink_receipt(

@@ -26,6 +26,10 @@ use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::maintenance::collection::budget::MutationGrant;
 use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
 use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
+use crate::storage::{
+    locks::{self, FixedControlKind, FixedFileStamp, RootedDirectory},
+    maintenance::collection::budget::{CleanupMemory, MemoryBox, MemoryReservation},
+};
 pub(crate) use advance::advance_candidate;
 #[cfg(test)]
 use artifact::verify_stream;
@@ -46,15 +50,6 @@ pub(crate) use preparation::{prepare_candidate_with_state, CandidatePreparationS
 use report::deferred;
 pub(crate) use report::{candidate_reason, CandidateAdvance, CandidateReport, CandidateStatus};
 use work::{LeafAction, PreparedAppend, Work};
-use {
-    crate::storage::locks, crate::storage::locks::FixedControlKind,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::RootedDirectory,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
 
 #[cfg(all(test, debug_assertions))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
