@@ -13,11 +13,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-fn binary() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_codebase-graph")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")))
-}
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+use cli_binary::binary;
 
 struct Fixture {
     root: PathBuf,
@@ -25,6 +23,17 @@ struct Fixture {
 }
 
 impl Fixture {
+    fn read_only_database(&self) -> lbug::Database {
+        let (db_path, _) = self.paths();
+        lbug::Database::new(
+            &db_path,
+            lbug::SystemConfig::default()
+                .read_only(true)
+                .max_num_threads(1),
+        )
+        .unwrap()
+    }
+
     fn new(direct: bool) -> Self {
         let root = std::env::temp_dir().join(format!(
             "copy-phase-{}-{}",
@@ -357,14 +366,7 @@ fn jumbo_staged_row_survives_real_copy_and_fresh_process_read() {
             && event["staged_file_bytes"]
                 .as_u64()
                 .is_some_and(|bytes| bytes > 1024 * 1024)));
-    let (db_path, _) = fixture.paths();
-    let database = lbug::Database::new(
-        &db_path,
-        lbug::SystemConfig::default()
-            .read_only(true)
-            .max_num_threads(1),
-    )
-    .unwrap();
+    let database = fixture.read_only_database();
     let connection = lbug::Connection::new(&database).unwrap();
     let rows = string_rows(&connection, "MATCH (n:SyntaxCapture) WHERE n.tree_sitter_node_type='block_comment' RETURN CAST(n.metadata AS STRING)");
     let metadata: Value = serde_json::from_str(&rows[0][0]).unwrap();
@@ -478,14 +480,7 @@ fn bounded_production_chunks_reopen_with_primary_keys_connectors_and_search() {
         .any(|event| event["phase_kind"] == "index"));
     assert_eq!(distinct_phase_processes(&copies), Ok(()));
 
-    let (db_path, _) = fixture.paths();
-    let database = lbug::Database::new(
-        &db_path,
-        lbug::SystemConfig::default()
-            .read_only(true)
-            .max_num_threads(1),
-    )
-    .unwrap();
+    let database = fixture.read_only_database();
     let connection = lbug::Connection::new(&database).unwrap();
     let functions = string_rows(
         &connection,
@@ -588,14 +583,7 @@ fn bounded_production_chunks_reopen_with_primary_keys_connectors_and_search() {
     // Same source paths and content, fresh candidate, only the existing spill setting differs.
     let control_trace = fixture.root.join("control-trace");
     assert_success(&fixture.build(&control_trace, 32));
-    let (control_db_path, _) = fixture.paths();
-    let control_database = lbug::Database::new(
-        &control_db_path,
-        lbug::SystemConfig::default()
-            .read_only(true)
-            .max_num_threads(1),
-    )
-    .unwrap();
+    let control_database = fixture.read_only_database();
     let control_connection = lbug::Connection::new(&control_database).unwrap();
     assert_eq!(logical_snapshot(&control_connection), chunked_snapshot);
     drop(control_connection);

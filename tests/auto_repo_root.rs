@@ -5,34 +5,12 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-fn bin() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_codebase-graph")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")))
-}
-
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
-
-fn run_cli<I, S>(cwd: &Path, args: I) -> Output
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<std::ffi::OsStr>,
-{
-    Command::new(bin())
-        .args(args)
-        .current_dir(cwd)
-        .output()
-        .unwrap()
-}
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+use cli_binary::binary;
+#[path = "support/cli_fixture.rs"]
+mod cli_fixture;
+use cli_fixture::{run_cli, unique_temp_dir};
 
 fn assert_success(output: &Output) {
     assert!(
@@ -118,18 +96,7 @@ fn build_and_plan_auto_detect_git_root_from_nested_directory() {
     if Command::new("git").arg("--version").output().is_err() {
         return;
     }
-    let root = unique_temp_dir("codebase-graph-auto-root-build");
-    let nested = root.join("src").join("cli");
-    fs::create_dir_all(&nested).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    assert!(Command::new("git")
-        .arg("init")
-        .current_dir(&root)
-        .output()
-        .unwrap()
-        .status
-        .success());
-
+    let (root, nested) = nested_git_repo("codebase-graph-auto-root-build");
     let build = run_cli(
         &nested,
         ["build", "--mode", "full", "--no-git", "--no-fts", "--json"],
@@ -156,18 +123,7 @@ fn install_auto_detects_git_root_from_nested_directory() {
     if Command::new("git").arg("--version").output().is_err() {
         return;
     }
-    let root = unique_temp_dir("codebase-graph-auto-root-install");
-    let nested = root.join("src").join("cli");
-    fs::create_dir_all(&nested).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    assert!(Command::new("git")
-        .arg("init")
-        .current_dir(&root)
-        .output()
-        .unwrap()
-        .status
-        .success());
-
+    let (root, nested) = nested_git_repo("codebase-graph-auto-root-install");
     let install = run_cli(
         &nested,
         [
@@ -224,7 +180,7 @@ fn mcp_commands_auto_detect_installed_repo_root_from_nested_directory() {
         canonical_path(&root)
     );
 
-    let mut start = Command::new(bin())
+    let mut start = Command::new(binary())
         .args(["mcp", "start"])
         .current_dir(&nested)
         .stdin(Stdio::piped())
@@ -276,7 +232,7 @@ fn mcp_commands_auto_detect_installed_repo_root_from_nested_directory() {
 #[test]
 fn retired_mcp_commands_explain_stdio_migration() {
     for command in ["daemon", "http"] {
-        let result = std::process::Command::new(bin())
+        let result = std::process::Command::new(binary())
             .args(["mcp", command, "--invalid"])
             .output()
             .unwrap();
@@ -315,7 +271,7 @@ fn migrate_managed_stdio_is_transactional_and_repeatable() {
     let mut payload = json!({"mcpServers":{"codebase_graph_test":{"type":"http","url":url},"codebase_graph":{"type":"http","url":"http://127.0.0.1:42420/mcp"},"foreign":{"command":"keep"}}});
     fs::write(&client, payload.to_string()).unwrap();
     let invoke = |args: &[&str]| {
-        std::process::Command::new(bin())
+        std::process::Command::new(binary())
             .args(["mcp", "migrate"])
             .args(args)
             .current_dir(&root)
@@ -362,4 +318,20 @@ fn migrate_managed_stdio_is_transactional_and_repeatable() {
         "unchanged"
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+fn nested_git_repo(prefix: &str) -> (PathBuf, PathBuf) {
+    let root = unique_temp_dir(prefix);
+    let nested = root.join("src").join("cli");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    assert!(Command::new("git")
+        .arg("init")
+        .current_dir(&root)
+        .output()
+        .unwrap()
+        .status
+        .success());
+
+    (root, nested)
 }
