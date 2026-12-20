@@ -1,31 +1,37 @@
-use crate::storage::maintenance::inspection::validation::{
-    compare, ByteSource, Span, ValidationIssue,
-};
-
+use super::{Declaration, ValidationIssue};
 use std::cmp::Ordering;
-
-pub(super) fn id<S: ByteSource + ?Sized>(
-    source: &S,
-    previous: Option<Span>,
-    next: Span,
-) -> Result<(), ValidationIssue> {
-    if let Some(previous) = previous {
-        if compare(source, previous, next)? == Ordering::Greater {
-            return Err(ValidationIssue::RawRowsDiffer);
+impl Declaration {
+    fn validate(self, order: Ordering) -> Result<(), ValidationIssue> {
+        match self {
+            Self::Id if order == Ordering::Greater => Err(ValidationIssue::RawRowsDiffer),
+            Self::Type if order != Ordering::Less => Err(ValidationIssue::NonProducer),
+            _ => Ok(()),
         }
     }
-    Ok(())
 }
 
-pub(super) fn kind<S: ByteSource + ?Sized>(
+#[test]
+fn repeated_ids_and_repeated_type_keys_have_different_ordering_rules() {
+    assert!(Declaration::Id.validate(Ordering::Equal).is_ok());
+    assert!(matches!(
+        Declaration::Type.validate(Ordering::Equal),
+        Err(ValidationIssue::NonProducer)
+    ));
+    assert!(matches!(
+        Declaration::Id.validate(Ordering::Greater),
+        Err(ValidationIssue::RawRowsDiffer)
+    ));
+}
+
+use crate::storage::maintenance::inspection::validation::{compare, ByteSource, Span};
+pub(super) fn check<S: ByteSource + ?Sized>(
+    form: Declaration,
     source: &S,
     previous: Option<Span>,
-    next: Span,
+    id: Span,
 ) -> Result<(), ValidationIssue> {
-    if let Some(previous) = previous {
-        if compare(source, previous, next)? != Ordering::Less {
-            return Err(ValidationIssue::NonProducer);
-        }
+    if let Some(last) = previous {
+        form.validate(compare(source, last, id)?)?;
     }
     Ok(())
 }

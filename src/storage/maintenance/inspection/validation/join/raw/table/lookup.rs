@@ -16,11 +16,8 @@ impl Table {
         event: JoinEvent,
         hash: [u8; 32],
     ) -> Result<Result<usize, usize>, ValidationIssue> {
-        let start =
-            (u64::from_le_bytes(hash[..8].try_into().unwrap()) % self.capacity as u64) as usize;
-        for delta in 0..self.capacity {
+        for index in super::super::super::probe_indices(&hash, self.capacity) {
             self.probe()?;
-            let index = (start + delta) % self.capacity;
             let row = self.row(index);
             if !row.occupied {
                 // Buckets have no deletion holes: insertion uses this first

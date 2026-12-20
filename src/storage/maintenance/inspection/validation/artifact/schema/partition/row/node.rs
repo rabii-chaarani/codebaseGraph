@@ -3,9 +3,7 @@ use crate::storage::maintenance::inspection::validation::{
     ByteSource, NumberKind, ValidationIssue,
 };
 
-use super::project;
-
-const FIELDS: &[&str] = &[
+pub(super) const FIELDS: &[&str] = &[
     "id",
     "table",
     "label",
@@ -24,15 +22,9 @@ const FIELDS: &[&str] = &[
     "summary",
     "metadata",
 ];
-pub(super) fn read<S: ByteSource + ?Sized>(
-    scanner: &mut Scanner<'_, S>,
-    ordinal: u64,
-) -> Result<(), ValidationIssue> {
-    let required = ((1 << FIELDS.len()) - 1) & !(1 << 5);
-    project::read(scanner, FIELDS, required, 0, ordinal, field)
-}
+pub(super) const OPTIONAL: u64 = 1 << 5;
 
-fn field<S: ByteSource + ?Sized>(
+pub(super) fn field<S: ByteSource + ?Sized>(
     scanner: &mut Scanner<'_, S>,
     index: usize,
 ) -> Result<(), ValidationIssue> {

@@ -2,7 +2,7 @@ use crate::storage::maintenance::inspection::validation::{
     CleanupMemory, RawRowsMatch, ReplayEvents, ValidationIssue,
 };
 
-use super::partition;
+use super::inspect_partitions;
 
 mod collision;
 mod fill;
@@ -34,8 +34,8 @@ pub(in crate::storage::maintenance::inspection::validation) fn join_inner<
         memory,
         forced,
     };
-    let mut stats = RawRowsMatch::default();
-    partition::visit(|prefix| step::inspect(&input, prefix, &mut table, &mut stats))?;
+    let mut stats =
+        inspect_partitions(|prefix, stats| step::inspect(&input, prefix, &mut table, stats))?;
     stats.lookup_probes = table.probes.get();
     Ok(stats)
 }

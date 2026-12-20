@@ -14,9 +14,9 @@ impl<S: ByteSource + ?Sized> Scanner<'_, S> {
         let mut count = 0u64;
         while self.peek()?.kind != TokenKind::ArrayEnd {
             if edge {
-                edge::read(self, count)?;
+                project::read(self, edge::FIELDS, edge::OPTIONAL, 1, count, edge::field)?;
             } else {
-                node::read(self, count)?;
+                project::read(self, node::FIELDS, node::OPTIONAL, 0, count, node::field)?;
             }
             count = count.checked_add(1).ok_or(ValidationIssue::Overflow)?;
         }
