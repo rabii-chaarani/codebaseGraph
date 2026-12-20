@@ -1,18 +1,23 @@
 //! Legacy source enrollment, recovery, and scope mutation.
 
+use crate::storage::maintenance::lifecycle::controls::CommitFact;
 use crate::storage::{
-    inventory::{DirectPair, MaintenanceTarget},
+    inventory::DirectPair,
     locks::{
         FileIdentity, FixedControlScratch, FixedFileStamp, FixedLockedFile,
         COORDINATION_HEADER_BYTES,
     },
     maintenance::{
-        collection::budget::{CleanupMemory, MemoryBox, MemoryReservation},
+        collection::budget::{MemoryBox, MemoryReservation},
         legacy::guard::{Binding, PreparedSourcePublication, Record},
         lifecycle::admission::{LegacyConfirmationSource, PreparedTargetBinding},
     },
 };
-use crate::storage::{locks::FixedControlError, maintenance::lifecycle::controls::CommitFact};
+#[cfg(test)]
+use crate::storage::{
+    inventory::MaintenanceTarget, locks::FixedControlError,
+    maintenance::collection::budget::CleanupMemory,
+};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
@@ -138,9 +143,7 @@ pub(crate) struct PreparedLegacyStagingScope {
     _floor: MemoryReservation,
 }
 
-// Preserve standalone value callers; joined-worker staging uses the charged
-// core directly so no raw scope Result/value is copied above source observation.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn prepare_legacy_staging_scope(
     target: &MaintenanceTarget,
     binding: &PreparedTargetBinding,
