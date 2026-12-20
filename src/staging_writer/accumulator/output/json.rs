@@ -33,12 +33,9 @@ impl JsonTableSink {
             self.open_chunk()?;
         }
 
-        self.rotate(encoded.len())?;
         self.append(&encoded)
     }
-    pub(in crate::staging_writer::accumulator) fn finish(
-        mut self,
-    ) -> Result<(Vec<String>, usize), NativeError> {
+    pub(in crate::staging_writer::accumulator) fn finish(mut self) -> SinkResult {
         self.close_chunk()?;
         Ok((self.copy_statements, self.row_count))
     }
