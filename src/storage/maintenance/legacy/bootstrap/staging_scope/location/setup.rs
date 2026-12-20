@@ -4,12 +4,9 @@ mod pins;
 use super::PinnedDirectories;
 use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryReservation};
 use crate::storage::maintenance::legacy::guard::invalid;
 use std::path::Path;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
 
 pub(in crate::storage::maintenance::legacy::bootstrap::staging_scope) fn prepare<'a>(
     target: &'a MaintenanceTarget,

@@ -1,10 +1,6 @@
 use super::{Permission, PreparedLegacyStagingScope};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::Record,
-};
+use crate::storage::maintenance::legacy::guard::{invalid, LegacyPhase, Record};
 
 pub(super) fn make_preparing(
     prepared: &PreparedLegacyStagingScope,
