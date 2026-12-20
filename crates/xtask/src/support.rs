@@ -36,3 +36,11 @@ pub(crate) fn unique_temp_dir(prefix: &str) -> Result<PathBuf, String> {
     fs::create_dir_all(&path).map_err(|error| error.to_string())?;
     Ok(path)
 }
+
+pub(crate) fn smoke_executable(path: &std::path::Path) -> Result<PathBuf, String> {
+    if !path.exists() {
+        return Err(format!("binary does not exist: {}", path.display()));
+    }
+    path.canonicalize()
+        .map_err(|error| format!("failed to resolve binary {}: {error}", path.display()))
+}

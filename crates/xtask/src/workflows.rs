@@ -73,3 +73,10 @@ pub(crate) fn workflow_yaml_error(text: &str) -> Option<String> {
         .err()
         .map(|error| error.to_string())
 }
+
+fn required_inputs_match(required_step: &yaml_serde::Value) -> bool {
+    yaml_path(required_step, &["env", "RESULTS"]).and_then(yaml_serde::Value::as_str)
+        == Some("${{ toJSON(needs) }}")
+        && yaml_path(required_step, &["env", "DECISION"]).and_then(yaml_serde::Value::as_str)
+            == Some("${{ needs.classify.outputs.decision }}")
+}

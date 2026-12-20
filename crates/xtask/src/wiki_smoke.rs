@@ -13,16 +13,7 @@ mod preview;
 #[cfg(test)]
 mod tests;
 pub(crate) fn smoke_wiki_artifact(executable: &Path) -> Result<(), String> {
-    if !executable.exists() {
-        return Err(format!("binary does not exist: {}", executable.display()));
-    }
-    let executable = executable.canonicalize().map_err(|error| {
-        format!(
-            "failed to resolve wiki binary {}: {error}",
-            executable.display()
-        )
-    })?;
-
+    let executable = crate::support::smoke_executable(executable)?;
     let temp = fixture::create()?;
     let bundle = temp.join("bundle");
     let site = temp.join("site");
