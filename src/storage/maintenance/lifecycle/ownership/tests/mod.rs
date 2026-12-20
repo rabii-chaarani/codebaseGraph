@@ -352,18 +352,7 @@ fn dc_s2_producer_capability_borrows_live_tracked_root_and_activity() {
         observe_reference_epoch(&domain).unwrap(),
         EpochObservation::Pending(_)
     ));
-    trait AmbiguousIfSend<A> {
-        fn check() {}
-    }
-    impl<T: ?Sized> AmbiguousIfSend<()> for T {}
-    impl<T: ?Sized + Send> AmbiguousIfSend<u8> for T {}
-    let _ = <ArtifactRootProducerCapability<'_> as AmbiguousIfSend<_>>::check;
-    trait AmbiguousIfSync<A> {
-        fn check() {}
-    }
-    impl<T: ?Sized> AmbiguousIfSync<()> for T {}
-    impl<T: ?Sized + Sync> AmbiguousIfSync<u8> for T {}
-    let _ = <ArtifactRootProducerCapability<'_> as AmbiguousIfSync<_>>::check;
+    crate::storage::locks::assert_thread_bound!(ArtifactRootProducerCapability<'_>);
     trait AmbiguousIfClone<A> {
         fn check() {}
     }
