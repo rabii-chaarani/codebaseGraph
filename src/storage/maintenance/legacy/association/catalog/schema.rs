@@ -1,11 +1,11 @@
 pub(in crate::storage::maintenance::legacy::association) mod endpoints;
 mod fields;
-pub(in crate::storage::maintenance::legacy::association) mod tables;
+pub(in crate::storage::maintenance::legacy::association) use crate::storage::maintenance::legacy::tables;
 
 pub(super) use fields::property;
 
-const COLUMN_TABLES: usize = 37;
-pub(super) const NODE_TABLES: usize = 62;
+use tables::COLUMN_TABLES;
+pub(super) use tables::NODE_TABLES;
 
 pub(super) fn property_count(index: usize) -> usize {
     if index < COLUMN_TABLES {
