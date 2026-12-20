@@ -36,10 +36,6 @@ pub use metadata::hook_target_path;
 use metadata::reload_instructions;
 use names::event_names;
 pub use selection::resolve_agent_hook_clients;
-#[allow(dead_code)]
-pub(crate) fn setup_config_path(repo_root: &Path) -> PathBuf {
-    repo_root.join(".codebaseGraph/config.json")
-}
 
 mod cleanup;
 mod commands;

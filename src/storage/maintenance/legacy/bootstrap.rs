@@ -147,18 +147,6 @@ pub(crate) struct PreparedLegacyStagingScope {
     _floor: MemoryReservation,
 }
 
-// Preserve the existing value API for standalone callers; worker preparation
-// returns the charged opaque cohort directly without copying its raw Result.
-#[allow(dead_code)]
-pub(crate) fn observe_accepted_root_cohort(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    memory: &CleanupMemory,
-) -> Result<Option<AcceptedLegacyRootCohort>, FixedControlError> {
-    observe_accepted_root_cohort_boxed(target, binding, memory)
-        .map(|cohort| cohort.map(MemoryBox::into_inner))
-}
-
 // Preserve standalone value callers; joined-worker staging uses the charged
 // core directly so no raw scope Result/value is copied above source observation.
 #[allow(dead_code)]
