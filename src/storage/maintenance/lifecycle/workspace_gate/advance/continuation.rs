@@ -1,10 +1,11 @@
-use super::super::outcome::publisher::Publisher;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-
-use super::super::outcome::WorkspaceRemovalProgress;
-use super::super::prepared::PreparedWorkspaceRemoval;
-use super::admission::Admission;
+use super::{
+    super::{
+        outcome::{publisher::Publisher, WorkspaceRemovalProgress},
+        prepared::PreparedWorkspaceRemoval,
+    },
+    admission::Admission,
+};
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
 
 pub(super) fn run(
     prepared: &mut PreparedWorkspaceRemoval,

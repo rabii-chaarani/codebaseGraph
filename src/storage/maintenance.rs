@@ -11,16 +11,15 @@ mod controller;
 mod cursor;
 mod file_reads;
 mod observer;
-mod optional;
 mod preparation;
 mod projection;
 mod startup;
 mod target;
 mod time;
 
+use super::atomic::missing_as_none;
 pub(crate) use client::MaintenanceClient;
 pub(crate) use cursor::{CursorAddress, MaintenanceCursor, WorkCategory, CURSOR_BYTES};
-use optional::missing_as_none;
 pub(crate) use projection::MaintenanceProjection;
 pub(crate) use startup::start_controller;
 pub(crate) use target::AccountedMaintenanceTarget;

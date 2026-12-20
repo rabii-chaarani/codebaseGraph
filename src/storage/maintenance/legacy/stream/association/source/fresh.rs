@@ -1,12 +1,14 @@
 mod closed;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::stream::association::context::scope::AssociationScope;
-use crate::storage::maintenance::legacy::stream::association::source::files::SourceFiles;
-use {
-    crate::storage::maintenance::legacy::stream::source::ActiveSourceSnapshot,
-    crate::storage::maintenance::legacy::stream::source::StreamSource,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::stream::{
+            association::{context::scope::AssociationScope, source::files::SourceFiles},
+            source::{ActiveSourceSnapshot, StreamSource},
+        },
+    },
 };
 
 pub(super) fn observe(

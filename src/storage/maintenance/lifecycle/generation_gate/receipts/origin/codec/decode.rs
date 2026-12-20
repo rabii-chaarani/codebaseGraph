@@ -1,11 +1,7 @@
-use crate::storage::maintenance::lifecycle::generation_gate::names::directory::gen_name;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::format::ORIGIN_BYTES;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::field::field;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::decode::id_get;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::model::Origin,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::scope_codec::from_image,
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    names::directory::gen_name,
+    receipts::origin::{format::ORIGIN_BYTES, leaves, model::Origin, scope_codec::from_image},
+    wire::{field::field, identity::decode::id_get},
 };
 
 mod header;

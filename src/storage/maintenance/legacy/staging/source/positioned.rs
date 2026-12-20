@@ -1,4 +1,4 @@
-mod read;
+use crate::storage::maintenance::inspection::file_source;
 
 use super::super::{ByteSource, ValidationIssue};
 use super::Source;
@@ -14,6 +14,6 @@ impl ByteSource for Source<'_> {
         }
         let count = usize::try_from((self.len - offset).min(out.len() as u64))
             .map_err(|_| ValidationIssue::Overflow)?;
-        read::positioned(self.file, offset, &mut out[..count])
+        file_source::positioned(self.file, offset, &mut out[..count])
     }
 }

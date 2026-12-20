@@ -352,14 +352,10 @@ fn drain(root: &FixtureRoot) {
 
 #[test]
 fn dc_s5_empty_terminal_workspace_removal_fits_actual_grants() {
-    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-    use crate::storage::run_workspace::RunWorkspace;
     let root = installed_fixture();
     let (storage, active, _) = committed(&root);
     prepare_canonical_fixture_registry(&storage, &active);
-    let layout = ManagedLayout::new(storage);
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
+    let run = scoped_run(&storage);
     let terminal = run.retire_for_maintenance().unwrap();
     let mut last = None;
     for _ in 0..64 {
@@ -916,11 +912,7 @@ fn dc_s5_foreign_leaf_stays_at_its_original_path_when_owned_neighbor_is_unrefere
                     | "unknown_program_origin"
             )
         });
-        assert_eq!(observe_file(&foreign), foreign_before);
-        assert_eq!(
-            crate::storage::locks::path_identity(&foreign).unwrap(),
-            foreign_identity
-        );
+        assert_foreign_file(&foreign, &foreign_before, foreign_identity);
         assert_eq!(
             crate::storage::locks::path_identity(&directory).unwrap(),
             directory_identity
@@ -1506,8 +1498,6 @@ fn observed_directory_paths(root: &Path) -> std::collections::BTreeMap<(u64, u64
 
 #[test]
 fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_without_edit() {
-    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-    use crate::storage::run_workspace::RunWorkspace;
     use {
         crate::storage::maintenance::lifecycle::origin::decode_workspace_output_origin,
         crate::storage::maintenance::lifecycle::origin::WorkspaceOriginPhase,
@@ -1517,9 +1507,7 @@ fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_with
     let (storage, _, _) = committed(&root);
     let before = all_function_rows(&root);
     let partition = emitted_partition(&root);
-    let layout = ManagedLayout::new(storage.clone());
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
+    let run = scoped_run(&storage);
     let run_root = run.root().to_owned();
     let staging = run.staging_root();
     let copy_calls = emit_staging_partition(&partition, &staging);
@@ -1728,8 +1716,6 @@ fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_with
 #[test]
 fn dc_s5_real_containment_fifo_retires_with_pin_receipt_and_terminal_root() {
     use crate::process_lifecycle::{OutputMode, PreparedChild, SpawnSpec};
-    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-    use crate::storage::run_workspace::RunWorkspace;
     use std::os::unix::fs::FileTypeExt;
     use {
         crate::storage::maintenance::lifecycle::origin::decode_workspace_output_origin,
@@ -1739,9 +1725,7 @@ fn dc_s5_real_containment_fifo_retires_with_pin_receipt_and_terminal_root() {
     let root = installed_fixture();
     let (storage, _, _) = committed(&root);
     let before = BehaviorSnapshot::observe(&root, 0).unwrap();
-    let layout = ManagedLayout::new(storage);
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
+    let run = scoped_run(&storage);
     let run_root = run.root().to_owned();
     let executable = std::env::var_os("CARGO_BIN_EXE_codebase-graph")
         .map(PathBuf::from)
@@ -1993,11 +1977,7 @@ fn dc_s5_real_referenced_historical_backup_preserves_foreign_canonical() {
     let foreign_identity = crate::storage::locks::path_identity(&foreign).unwrap();
     for _ in 0..64 {
         collector_attempt(&fixture.root);
-        assert_eq!(observe_file(&foreign), foreign_before);
-        assert_eq!(
-            crate::storage::locks::path_identity(&foreign).unwrap(),
-            foreign_identity
-        );
+        assert_foreign_file(&foreign, &foreign_before, foreign_identity);
         assert_eq!(
             observe_file(&fixture.backup.join("partition.json")),
             fixture.payload
@@ -2852,11 +2832,7 @@ fn dc_s5_real_copied_orphan_staging_requires_confirmation_then_retires_without_s
         } else {
             assert_root_migration_accepted(&root);
         }
-        assert_eq!(observe_file(&foreign), foreign_before);
-        assert_eq!(
-            crate::storage::locks::path_identity(&foreign).unwrap(),
-            foreign_identity
-        );
+        assert_foreign_file(&foreign, &foreign_before, foreign_identity);
         assert_eq!(
             crate::storage::locks::path_identity(&copied.directory).unwrap(),
             directory_identity
@@ -3014,3 +2990,23 @@ fn bound_target(
 
 #[path = "receipt_count.rs"]
 mod receipt_count;
+
+fn assert_foreign_file(
+    foreign: &Path,
+    before: &FileObservation,
+    identity: crate::storage::locks::FileIdentity,
+) {
+    assert_eq!(&observe_file(foreign), before);
+    assert_eq!(
+        crate::storage::locks::path_identity(foreign).unwrap(),
+        identity
+    );
+}
+
+fn scoped_run(storage: &Path) -> crate::storage::run_workspace::RunWorkspace {
+    use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
+    use crate::storage::run_workspace::RunWorkspace;
+    let layout = ManagedLayout::new(storage);
+    let domain = ReferenceDomain::managed(&layout).unwrap();
+    RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap()
+}

@@ -50,3 +50,9 @@ pub(super) fn cut(root: FileIdentity, point: BackupFault) {
         panic!("fixture backup restore cut: {point:?}");
     }
 }
+
+impl BackupFault {
+    pub(in crate::storage::maintenance::collection::backup) fn cut(self, root: FileIdentity) {
+        cut(root, self)
+    }
+}

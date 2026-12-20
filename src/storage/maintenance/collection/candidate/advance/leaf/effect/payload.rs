@@ -18,8 +18,8 @@ impl Effect<'_, '_> {
         self.sync_root(grant)?;
         #[cfg(all(test, debug_assertions))]
         {
-            use crate::storage::maintenance::collection::candidate::{fault, CandidateFault};
-            fault::reach(leaf.scope.root, CandidateFault::AfterPayloadUnlink)?;
+            use crate::storage::maintenance::collection::candidate::CandidateFault;
+            CandidateFault::AfterPayloadUnlink.reach(leaf.scope.root)?;
         }
         Ok(())
     }

@@ -1,10 +1,9 @@
 use super::{FixedControlError, FixedFileStamp};
-use std::fs::File;
-use {
-    crate::storage::locks::read_fixed_range,
-    crate::storage::maintenance::lifecycle::ownership::automatic_direct::errors::changed,
-    crate::storage::maintenance::lifecycle::ownership::ArtifactCohortRecord,
+use crate::storage::{
+    locks::read_fixed_range,
+    maintenance::lifecycle::ownership::{automatic_direct::errors::changed, ArtifactCohortRecord},
 };
+use std::fs::File;
 
 pub(super) fn read_record(
     file: &File,

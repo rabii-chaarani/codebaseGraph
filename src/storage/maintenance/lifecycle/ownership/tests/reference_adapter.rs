@@ -250,17 +250,16 @@ impl MaintenanceLease<'_> {
         })
     }
 
+    fn direct_destinations(&self) -> Result<(&DatabaseUseLease, &DatabaseUseLease), NativeError> {
+        match self._database.as_slice() {
+            [database, manifest, ..] => Ok((database, manifest)),
+            _ => Err(invalid("not_a_direct_destination")),
+        }
+    }
     pub(crate) fn direct_publication_cohort_record(
         &self,
     ) -> Result<PublicationCohortRecord, NativeError> {
-        let database = self
-            ._database
-            .first()
-            .ok_or_else(|| invalid("not_a_direct_destination"))?;
-        let manifest = self
-            ._database
-            .get(1)
-            .ok_or_else(|| invalid("not_a_direct_destination"))?;
+        let (database, manifest) = self.direct_destinations()?;
         self.publication_cohort_record(database, manifest)
     }
 
@@ -304,14 +303,7 @@ impl MaintenanceLease<'_> {
         &self,
         record: &PublicationCohortRecord,
     ) -> Result<bool, NativeError> {
-        let database = self
-            ._database
-            .first()
-            .ok_or_else(|| invalid("not_a_direct_destination"))?;
-        let manifest = self
-            ._database
-            .get(1)
-            .ok_or_else(|| invalid("not_a_direct_destination"))?;
+        let (database, manifest) = self.direct_destinations()?;
         self.publication_cohort_verified(record, database, manifest)
     }
 

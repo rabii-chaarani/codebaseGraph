@@ -10,7 +10,7 @@ use super::super::TargetBinding;
 use super::Mailbox;
 
 impl Mailbox {
-    pub(in crate::storage::maintenance::collection::scheduler) fn starting(
+    pub(in super::super) fn starting(
         binding: TargetBinding,
         interval: Duration,
         confirmation: bool,
@@ -24,9 +24,7 @@ impl Mailbox {
 }
 
 impl Mailbox {
-    pub(in crate::storage::maintenance::collection::scheduler) fn lock(
-        &self,
-    ) -> MutexGuard<'_, Control> {
+    pub(in super::super) fn lock(&self) -> MutexGuard<'_, Control> {
         self.control
             .lock()
             .unwrap_or_else(|error| error.into_inner())

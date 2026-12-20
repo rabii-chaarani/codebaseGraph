@@ -1,10 +1,12 @@
-use crate::error::NativeError;
-use crate::storage::locks::{FileIdentity, FixedFileStamp, RootedDirectory};
-
-use crate::storage::maintenance::lifecycle::generation_gate::files::record::read;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LegacyFinal,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LEGACY_FINAL_NAME,
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::{FileIdentity, FixedFileStamp, RootedDirectory},
+        maintenance::lifecycle::generation_gate::{
+            files::record::read,
+            receipts::legacy::{LegacyFinal, LEGACY_FINAL_NAME},
+        },
+    },
 };
 
 pub(crate) fn read_legacy_final(

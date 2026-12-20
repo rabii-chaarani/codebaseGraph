@@ -1,8 +1,10 @@
-use crate::storage::locks::{FixedControlError, FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::{
-    collection::budget::MutationGrant,
-    legacy::bootstrap::{
-        init_coordination, init_owner_coordination, lock_entry, Entry, PreparedLegacyScope,
+use crate::storage::{
+    locks::{FixedControlError, FixedLockedFile, RootedDirectory},
+    maintenance::{
+        collection::budget::MutationGrant,
+        legacy::bootstrap::{
+            init_coordination, init_owner_coordination, lock_entry, Entry, PreparedLegacyScope,
+        },
     },
 };
 

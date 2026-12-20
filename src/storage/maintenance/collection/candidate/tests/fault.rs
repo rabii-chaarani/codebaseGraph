@@ -114,3 +114,9 @@ pub(super) fn reach(root: locks::FileIdentity, point: CandidateFault) -> std::io
     }
     Ok(())
 }
+
+impl CandidateFault {
+    pub(super) fn reach(self, root: locks::FileIdentity) -> std::io::Result<()> {
+        reach(root, self)
+    }
+}

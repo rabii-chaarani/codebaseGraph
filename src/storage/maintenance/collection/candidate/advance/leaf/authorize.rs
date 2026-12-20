@@ -3,10 +3,13 @@ pub(super) use source::Opened;
 mod stream;
 
 use super::{effect, Plan};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::CandidateReport;
-use crate::storage::maintenance::lifecycle::admission::CanonicalMutation;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::{budget::MutationGrant, candidate::CandidateReport},
+        lifecycle::admission::CanonicalMutation,
+    },
+};
 
 impl Plan<'_> {
     pub(super) fn apply(

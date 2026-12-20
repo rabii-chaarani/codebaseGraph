@@ -1,10 +1,11 @@
 mod runs;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::bootstrap::checked_entry,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::MutationGrant,
+        legacy::bootstrap::{checked_entry, PreparedLegacyScope},
+    },
 };
 
 pub(super) fn verify(

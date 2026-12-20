@@ -1,11 +1,10 @@
 mod birth;
 
 use super::{Error, Ledger, ReferenceDomain};
-use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::control_image::read_matching_prefix,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::images::object_image,
+use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::{
+    control_image::read_matching_prefix, images::object_image,
 };
+use std::fs::File;
 
 pub(super) fn verify(
     domain: &ReferenceDomain,

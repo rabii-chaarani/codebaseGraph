@@ -1,7 +1,8 @@
-use crate::storage::maintenance::lifecycle::generation_gate::gate::state::GateState;
-use crate::storage::maintenance::lifecycle::generation_gate::names::directory::gen_name;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::field::field;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::decode::id_get;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    gate::state::GateState,
+    names::directory::gen_name,
+    wire::{field::field, identity::decode::id_get},
+};
 
 mod header;
 

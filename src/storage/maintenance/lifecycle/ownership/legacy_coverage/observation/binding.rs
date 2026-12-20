@@ -3,12 +3,10 @@ use super::Problem;
 mod identity;
 
 use super::{Error, ReferenceDomain, RootedDirectory};
-use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::binding::scope_digest,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::controls::verify_birth,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::ledger_file::LedgerState,
+use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::{
+    binding::scope_digest, controls::verify_birth, ledger_file::LedgerState,
 };
+use std::fs::File;
 
 pub(super) fn verify(
     domain: &ReferenceDomain,

@@ -1,9 +1,5 @@
 use std::io;
 
 pub(super) fn present<T>(result: io::Result<T>) -> Result<Option<T>, String> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.to_string()),
-    }
+    crate::storage::atomic::missing_as_none(result).map_err(|error| error.to_string())
 }

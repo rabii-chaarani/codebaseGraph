@@ -1,14 +1,18 @@
 mod payload;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::stream::association::state::AssociationTransportState;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::frame::fingerprint,
-    crate::storage::maintenance::legacy::stream::protocol::frame::kind::LegacyFrameKind,
-    crate::storage::maintenance::legacy::stream::protocol::frame::record::LegacyStreamFrame,
-    crate::storage::maintenance::legacy::stream::protocol::state::StreamState,
-    crate::storage::maintenance::legacy::stream::step::action::LegacyStreamAction,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::stream::{
+            association::state::AssociationTransportState,
+            protocol::{
+                frame::{fingerprint, kind::LegacyFrameKind, record::LegacyStreamFrame},
+                state::StreamState,
+            },
+            step::action::LegacyStreamAction,
+        },
+    },
 };
 
 pub(super) fn prepare(

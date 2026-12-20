@@ -1,9 +1,9 @@
 mod phase;
 
-use super::super::wire::encode;
-use super::WORKSPACE_RETIRE_BYTES;
-use crate::storage::maintenance::collection::candidate::terminal::output::resume::Recovery;
-use crate::storage::maintenance::collection::candidate::CandidateReport;
+use super::{super::wire::encode, WORKSPACE_RETIRE_BYTES};
+use crate::storage::maintenance::collection::candidate::{
+    terminal::output::resume::Recovery, CandidateReport,
+};
 
 impl Recovery<'_> {
     pub(super) fn accept_tail(&mut self, tail: &[u8], report: &mut CandidateReport) -> bool {

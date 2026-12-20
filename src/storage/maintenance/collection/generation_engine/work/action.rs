@@ -8,40 +8,31 @@ use {
     crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
 };
 
-pub(in crate::storage::maintenance::collection::generation_engine) enum Action {
+pub(in super::super) enum Action {
     Metadata(MetadataAction),
     Leaf(LeafAction),
     Root(RootAction),
 }
 
-pub(in crate::storage::maintenance::collection::generation_engine) struct MetadataAction {
-    pub(in crate::storage::maintenance::collection::generation_engine) metadata:
-        MemoryBox<PreparedPrivateMetadata>,
-    pub(in crate::storage::maintenance::collection::generation_engine) update:
-        MemoryBox<PreparedControlUpdate>,
-    pub(in crate::storage::maintenance::collection::generation_engine) append:
-        Option<MemoryBox<[u8; GENERATION_PROOF_BYTES]>>,
-    pub(in crate::storage::maintenance::collection::generation_engine) reset: bool,
+pub(in super::super) struct MetadataAction {
+    pub(in super::super) metadata: MemoryBox<PreparedPrivateMetadata>,
+    pub(in super::super) update: MemoryBox<PreparedControlUpdate>,
+    pub(in super::super) append: Option<MemoryBox<[u8; GENERATION_PROOF_BYTES]>>,
+    pub(in super::super) reset: bool,
 }
 
-pub(in crate::storage::maintenance::collection::generation_engine) struct LeafAction {
-    pub(in crate::storage::maintenance::collection::generation_engine) prepared:
-        MemoryBox<PreparedGeneration>,
-    pub(in crate::storage::maintenance::collection::generation_engine) metadata:
-        MemoryBox<PreparedPrivateMetadata>,
-    pub(in crate::storage::maintenance::collection::generation_engine) update:
-        MemoryBox<PreparedControlUpdate>,
-    pub(in crate::storage::maintenance::collection::generation_engine) tombstone: [u8; 73],
-    pub(in crate::storage::maintenance::collection::generation_engine) detached: bool,
+pub(in super::super) struct LeafAction {
+    pub(in super::super) prepared: MemoryBox<PreparedGeneration>,
+    pub(in super::super) metadata: MemoryBox<PreparedPrivateMetadata>,
+    pub(in super::super) update: MemoryBox<PreparedControlUpdate>,
+    pub(in super::super) tombstone: [u8; 73],
+    pub(in super::super) detached: bool,
 }
 
-pub(in crate::storage::maintenance::collection::generation_engine) struct RootAction {
-    pub(in crate::storage::maintenance::collection::generation_engine) prepared:
-        MemoryBox<PreparedGenerationRootRemoval>,
-    pub(in crate::storage::maintenance::collection::generation_engine) metadata:
-        MemoryBox<PreparedPrivateMetadata>,
-    pub(in crate::storage::maintenance::collection::generation_engine) completion:
-        PreparedGenerationCompletion,
+pub(in super::super) struct RootAction {
+    pub(in super::super) prepared: MemoryBox<PreparedGenerationRootRemoval>,
+    pub(in super::super) metadata: MemoryBox<PreparedPrivateMetadata>,
+    pub(in super::super) completion: PreparedGenerationCompletion,
 }
 
 impl From<RootAction> for Action {

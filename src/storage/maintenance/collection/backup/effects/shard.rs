@@ -1,5 +1,5 @@
 use crate::storage::maintenance::collection::backup::{
-    changed, BackupRestoreRecord, FixedControlError, RootedDirectory,
+    changed, BackupAddress, BackupRestoreRecord, FileIdentity, FixedControlError, RootedDirectory,
 };
 
 pub(super) fn open(
@@ -7,11 +7,7 @@ pub(super) fn open(
     canonical: &[u8; 64],
     record: BackupRestoreRecord,
 ) -> Result<RootedDirectory, FixedControlError> {
-    let shard = root.open_directory_readonly(&canonical[..2])?;
-    if shard.identity() != record.shard {
-        return Err(changed());
-    }
-    Ok(shard)
+    checked_open(root, &canonical[..2], record.shard)
 }
 
 pub(super) fn source(
@@ -19,11 +15,7 @@ pub(super) fn source(
     name: &[u8],
     record: BackupRestoreRecord,
 ) -> Result<RootedDirectory, FixedControlError> {
-    let source = shard.open_directory_readonly(name)?;
-    if source.identity() != record.source {
-        return Err(changed());
-    }
-    Ok(source)
+    checked_open(shard, name, record.source)
 }
 
 pub(in super::super) fn destination(
@@ -31,9 +23,26 @@ pub(in super::super) fn destination(
     canonical: &[u8; 64],
     record: BackupRestoreRecord,
 ) -> Result<RootedDirectory, FixedControlError> {
-    let destination = shard.open_directory_readonly(canonical)?;
-    if destination.identity() != record.destination {
+    checked_open(shard, canonical, record.destination)
+}
+
+fn checked_open(
+    parent: &RootedDirectory,
+    name: &[u8],
+    identity: FileIdentity,
+) -> Result<RootedDirectory, FixedControlError> {
+    let child = parent.open_directory_readonly(name)?;
+    if child.identity() != identity {
         return Err(changed());
     }
-    Ok(destination)
+    Ok(child)
+}
+pub(super) fn source_shard(
+    root: &RootedDirectory,
+    address: &BackupAddress,
+    record: BackupRestoreRecord,
+) -> Result<RootedDirectory, FixedControlError> {
+    let shard = open(root, &address.canonical(), record)?;
+    source(&shard, address.name(), record)?;
+    Ok(shard)
 }

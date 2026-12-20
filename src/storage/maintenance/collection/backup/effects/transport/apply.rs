@@ -17,11 +17,9 @@ pub(super) fn move_payload(
 ) -> Result<(), FixedControlError> {
     held.require_pair(control)?;
     let record = control.record;
-    let canonical = address.canonical();
-    let shard = shard::open(mutation.directory(), &canonical, record)?;
-    shard::source(&shard, address.name(), record)?;
+    let shard = shard::source_shard(mutation.directory(), address, record)?;
     held.require_directory(record)?;
-    let destination = shard::destination(&shard, &canonical, record)?;
+    let destination = shard::destination(&shard, &address.canonical(), record)?;
     creator(&destination, record, held.marker_wire)?;
     held.require_payload(record)?;
     publish::rename(held.source, &shard, &destination, record, grant)

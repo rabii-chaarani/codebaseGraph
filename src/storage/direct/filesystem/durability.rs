@@ -3,9 +3,7 @@ use crate::storage::atomic::sync_dir;
 use std::{fs::OpenOptions, path::Path};
 
 pub(in crate::storage::direct) fn sync_parent(path: &Path) -> Result<(), NativeError> {
-    let parent = path.parent().ok_or_else(|| {
-        NativeError::InvalidInput(format!("path {} has no parent", path.display()))
-    })?;
+    let parent = crate::storage::atomic::parent(path)?;
     sync_dir(parent)?;
     if path.exists() {
         OpenOptions::new()

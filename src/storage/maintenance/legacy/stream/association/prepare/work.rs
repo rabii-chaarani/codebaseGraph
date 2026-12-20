@@ -4,13 +4,15 @@ mod completion;
 
 pub(super) use completion::take as take_completed;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::association::SelectedBackupAssociationState;
-use crate::storage::maintenance::legacy::stream::association::prepare::observed::Observed;
-use {
-    crate::storage::maintenance::legacy::stream::association::context::AssociationRequest,
-    crate::storage::maintenance::legacy::stream::association::producer,
-    crate::storage::maintenance::legacy::stream::association::state::result::AssociationSourceProgress,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::legacy::{
+        association::SelectedBackupAssociationState,
+        stream::association::{
+            context::AssociationRequest, prepare::observed::Observed, producer,
+            state::result::AssociationSourceProgress,
+        },
+    },
 };
 
 #[inline(never)]

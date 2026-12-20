@@ -1,8 +1,13 @@
-use crate::storage::locks::{FileIdentity, FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::lifecycle::admission::AdmissionError;
-use crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name;
-use crate::storage::maintenance::lifecycle::generations::writer;
+use crate::storage::{
+    locks::{FileIdentity, FixedLockedFile, RootedDirectory},
+    maintenance::{
+        collection::budget::MutationGrant,
+        lifecycle::{
+            admission::AdmissionError, generation_gate::names::resource::resource_name,
+            generations::writer,
+        },
+    },
+};
 
 pub(in crate::storage::maintenance::lifecycle::generations::leaf::mutation::advance) fn names(
     resource: &[u8; 83],

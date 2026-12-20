@@ -1,7 +1,7 @@
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::final_record::format::FINAL_BYTES;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::final_record::Final;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::encode::id_put;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::seal::write::write as seal_write;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    receipts::final_record::{format::FINAL_BYTES, Final},
+    wire::{identity::encode::id_put, seal::write::write as seal_write},
+};
 
 impl Final {
     pub(crate) fn encode(self) -> [u8; FINAL_BYTES] {

@@ -1,10 +1,15 @@
 use super::closed_version::{phase::is_closed, LegacyClosedVersion};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::guard::LegacyScopeKind;
-use {
-    crate::storage::maintenance::legacy::bootstrap::source_observation::accepted_source_observation,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::{
+            bootstrap::{
+                source_observation::accepted_source_observation, PreparedLegacyStagingScope,
+            },
+            guard::LegacyScopeKind,
+        },
+    },
 };
 
 pub(crate) fn observe_legacy_staging_source_version(

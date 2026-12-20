@@ -27,5 +27,5 @@ pub(crate) fn finish_legacy_retirement(
             publication.publish(&state, owner.binding, owner.commit, next, grant)
         });
     prepared.publication = Some(publication);
-    owner::commit(owner, next, result?)
+    super::super::retain::publication(owner, result?, next)
 }

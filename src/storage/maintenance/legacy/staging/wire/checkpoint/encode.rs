@@ -1,8 +1,7 @@
-use super::super::identity::put_id;
-use super::super::number::put64;
-use super::super::seal::finish;
-use super::super::spans;
-use super::{StagingProjectionCheckpoint, STAGING_CHECKPOINT_BYTES};
+use super::{
+    super::{identity::put_id, number::put64, seal::finish, spans},
+    StagingProjectionCheckpoint, STAGING_CHECKPOINT_BYTES,
+};
 
 impl StagingProjectionCheckpoint {
     pub(crate) fn encode(&self, out: &mut [u8; STAGING_CHECKPOINT_BYTES]) {

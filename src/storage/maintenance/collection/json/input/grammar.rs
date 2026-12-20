@@ -1,4 +1,4 @@
-use crate::storage::maintenance::collection::json::{JsonFailure, MaintenanceJsonReader};
+use super::super::{JsonFailure, MaintenanceJsonReader};
 use std::io::Read;
 
 impl<R: Read> MaintenanceJsonReader<R> {

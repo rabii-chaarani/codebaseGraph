@@ -1,8 +1,13 @@
-use crate::storage::locks::{FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
-use crate::storage::maintenance::lifecycle::generations::discovery::feed::CandidateSink;
-use crate::storage::maintenance::lifecycle::generations::discovery::scan::failure::WalkError;
-use crate::storage::maintenance::lifecycle::generations::discovery::scan::walk::counts::Counts;
+use crate::storage::{
+    locks::{FileIdentity, RootedDirectory},
+    maintenance::lifecycle::{
+        admission::RootOriginBinding,
+        generations::discovery::{
+            feed::CandidateSink,
+            scan::{failure::WalkError, walk::counts::Counts},
+        },
+    },
+};
 
 mod candidate;
 mod disposition;

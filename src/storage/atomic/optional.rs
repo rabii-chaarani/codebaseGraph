@@ -1,7 +1,7 @@
 use std::io;
 
 /// A missing file is expected during observation. Preserve all other I/O errors.
-pub(super) fn missing_as_none<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+pub(in crate::storage) fn missing_as_none<T>(result: io::Result<T>) -> io::Result<Option<T>> {
     match result {
         Ok(value) => Ok(Some(value)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),

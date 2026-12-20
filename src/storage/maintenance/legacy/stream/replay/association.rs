@@ -1,12 +1,14 @@
 mod certificate;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::stream::replay::LegacyStreamReplay;
-use {
-    crate::storage::maintenance::legacy::association::LegacyCacheCertificate,
-    crate::storage::maintenance::legacy::association::LegacyIssue,
-    crate::storage::maintenance::legacy::association::ReplayLegacyCertificates,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::{
+            association::{LegacyCacheCertificate, LegacyIssue, ReplayLegacyCertificates},
+            stream::replay::LegacyStreamReplay,
+        },
+    },
 };
 
 impl ReplayLegacyCertificates for LegacyStreamReplay<'_> {

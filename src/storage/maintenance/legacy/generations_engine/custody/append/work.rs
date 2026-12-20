@@ -1,10 +1,15 @@
 use super::{prepare::prepare, step::prepare_step};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use crate::storage::maintenance::legacy::generations_engine::plan::Preparation;
-use crate::storage::maintenance::legacy::generations_engine::{Job, LegacyNativeWork};
-use crate::storage::maintenance::legacy::stream::protocol::LegacyStreamHeader;
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::MemoryBox,
+        legacy::{
+            generations_engine::{plan::Preparation, Job, LegacyNativeWork},
+            stream::protocol::LegacyStreamHeader,
+        },
+        lifecycle::admission::PreparedPrivateMetadata,
+    },
+};
 
 pub(in super::super) fn work(
     preparation: &Preparation<'_>,

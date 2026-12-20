@@ -16,10 +16,8 @@ pub(super) fn remove(
     grant: &mut MutationGrant,
 ) -> Result<(), FixedControlError> {
     let record = control.record;
-    let canonical = address.canonical();
-    let shard = shard::open(mutation.directory(), &canonical, record)?;
-    shard::source(&shard, address.name(), record)?;
-    let destination = shard::destination(&shard, &canonical, record)?;
+    let shard = shard::source_shard(mutation.directory(), address, record)?;
+    let destination = shard::destination(&shard, &address.canonical(), record)?;
     if retained.source.identity() != record.source {
         return Err(changed());
     }

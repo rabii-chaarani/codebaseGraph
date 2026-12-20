@@ -44,7 +44,7 @@ macro_rules! transition {
 mod ordinary;
 mod plan;
 mod record;
-mod retain;
+use super::retain;
 mod staging;
 mod take;
 

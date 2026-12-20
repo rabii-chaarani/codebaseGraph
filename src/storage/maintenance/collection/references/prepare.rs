@@ -2,11 +2,13 @@ mod epoch;
 mod reservation;
 
 use super::{scan, ArtifactReferences, ReferenceIssue};
-use {
-    crate::storage::inventory::MaintenanceTarget, crate::storage::locks::FixedControlScratch,
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlScratch,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        lifecycle::ownership::{ReferenceDomain, ReferenceEpoch},
+    },
 };
 
 /// Observe every relevant current manifest under the ORIGINAL expected epoch.

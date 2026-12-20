@@ -1,6 +1,5 @@
+use super::super::{JsonFailure, MaintenanceJsonReader};
 use sha2::Digest;
-
-use crate::storage::maintenance::collection::json::{JsonFailure, MaintenanceJsonReader};
 use std::io::Read;
 
 impl<R: Read> MaintenanceJsonReader<R> {

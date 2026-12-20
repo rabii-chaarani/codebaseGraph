@@ -28,3 +28,8 @@ pub(crate) const GENERATION_PROOF_BYTES: usize = 4096;
 mod legacy_final_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+
+#[cfg(windows)]
+const PATH_BYTES: usize = 65536;
+#[cfg(not(windows))]
+const PATH_BYTES: usize = 4096;

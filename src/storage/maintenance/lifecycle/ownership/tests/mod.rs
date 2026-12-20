@@ -1341,10 +1341,7 @@ fn dc_s2_family_group_deduplicates_same_parent_and_retains_all_guards() {
     let manifest = fixture.root.join("same-parent.json");
     fs::write(&database, b"db").unwrap();
     fs::write(&manifest, b"{}").unwrap();
-    let mut group = DatabaseUseLease::try_exclusive_many(&[&database, &manifest])
-        .unwrap()
-        .unwrap();
-    assert!(Arc::ptr_eq(&group[0].family, &group[1].family));
+    let mut group = exclusive_family(&database, &manifest);
     let first = group[0].exclusive_proof().unwrap();
     let second = group[1].exclusive_proof().unwrap();
     assert_eq!(first.family_coordination, second.family_coordination);
@@ -1528,10 +1525,7 @@ fn dc_s2_family_macos_parent_aliases_deduplicate_physical_family() {
         path_identity(&parent).unwrap(),
         path_identity(&alias).unwrap()
     );
-    let group = DatabaseUseLease::try_exclusive_many(&[&database, &manifest])
-        .unwrap()
-        .unwrap();
-    assert!(Arc::ptr_eq(&group[0].family, &group[1].family));
+    exclusive_family(&database, &manifest);
 }
 
 #[test]
@@ -2716,8 +2710,7 @@ fn dc_fixed_epoch_callback_error_and_unwind_release_owned_controls_only() {
 fn dc_fixed_epoch_zero_and_short_grants_have_no_epoch_effect() {
     for remaining in [0, 1, 16] {
         let fixture = Fixture::new();
-        let (layout, domain) = tracked_domain(&fixture, "fixed-budget");
-        let (expected, paths, mut buffers) = epoch_inputs(&domain);
+        let (layout, expected, paths, mut buffers) = tracked_epoch(&fixture, "fixed-budget");
         let mut frame = buffers.prepare(&paths, &expected);
         let (before, writer, root) = snapshot_and_lock(&paths, &layout);
         let mut grant = epoch_grant();
@@ -2755,8 +2748,7 @@ fn dc_fixed_epoch_complete_effect_reservation_allows_its_last_reserved_entry() {
 #[test]
 fn dc_fixed_epoch_expired_grant_does_not_open_or_change_epoch_controls() {
     let fixture = Fixture::new();
-    let (layout, domain) = tracked_domain(&fixture, "fixed-expired");
-    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let (layout, expected, paths, mut buffers) = tracked_epoch(&fixture, "fixed-expired");
     let mut frame = buffers.prepare(&paths, &expected);
     let (before, writer, root) = snapshot_and_lock(&paths, &layout);
     assert!(matches!(
@@ -2930,4 +2922,29 @@ pub(crate) fn clear_fixture_receipts(root: &std::path::Path) {
     for entry in fs::read_dir(root.join(".workspace-origins")).unwrap() {
         fs::remove_file(entry.unwrap().path()).unwrap();
     }
+}
+
+fn exclusive_family(
+    database: &std::path::Path,
+    manifest: &std::path::Path,
+) -> Vec<DatabaseUseLease> {
+    let group = DatabaseUseLease::try_exclusive_many(&[database, manifest])
+        .unwrap()
+        .unwrap();
+    assert!(Arc::ptr_eq(&group[0].family, &group[1].family));
+    group
+}
+
+fn tracked_epoch(
+    fixture: &Fixture,
+    name: &str,
+) -> (
+    ManagedLayout,
+    ReferenceEpoch,
+    FixedEpochPaths,
+    FixedEpochBuffers,
+) {
+    let (layout, domain) = tracked_domain(fixture, name);
+    let (expected, paths, buffers) = epoch_inputs(&domain);
+    (layout, expected, paths, buffers)
 }
