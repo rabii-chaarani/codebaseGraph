@@ -2,12 +2,7 @@ mod payload;
 
 use super::PreparedLegacyScope;
 use crate::storage::locks::{FileIdentity, FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Record,
-};
+use crate::storage::maintenance::legacy::guard::{invalid, LegacyPhase, LegacyScopeKind, Record};
 
 pub(super) fn verify(
     prepared: &PreparedLegacyScope,

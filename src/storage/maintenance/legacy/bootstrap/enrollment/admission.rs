@@ -4,11 +4,12 @@ use super::{
     intake::Request,
     permission::{claim::Claim, Permission},
 };
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::bootstrap::PreparedLegacyScope,
+    },
 };
 
 pub(super) fn accept<'a>(

@@ -1,12 +1,11 @@
 use crate::storage::locks::{
     FixedControlError, FixedControlKind as Kind, FixedControlProblem as Problem,
 };
-use crate::storage::maintenance::legacy::guard::invalid;
-use {
-    crate::storage::maintenance::legacy::bootstrap::entry::capture as capture_entry,
-    crate::storage::maintenance::legacy::bootstrap::entry::Entry,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::maintenance::legacy::bootstrap::{
+    entry::{capture as capture_entry, Entry},
+    PreparedLegacyScope,
 };
+use crate::storage::maintenance::legacy::guard::invalid;
 
 pub(super) struct Controls {
     pub(super) gate: Entry,
