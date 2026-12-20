@@ -15,13 +15,18 @@ impl Effect<'_, '_> {
         grant.check_time()?;
         self.root.unlink_file(&leaf.tombstone(), leaf.payload)?;
         *self.changed = true;
-        grant.check_time()?;
-        self.root.sync_namespace()?;
+        self.sync_root(grant)?;
         #[cfg(all(test, debug_assertions))]
         {
             use crate::storage::maintenance::collection::candidate::{fault, CandidateFault};
             fault::reach(leaf.scope.root, CandidateFault::AfterPayloadUnlink)?;
         }
         Ok(())
+    }
+}
+impl Effect<'_, '_> {
+    pub(super) fn sync_root(&self, grant: &mut MutationGrant) -> Result<(), FixedControlError> {
+        grant.check_time()?;
+        self.root.sync_namespace().map_err(Into::into)
     }
 }
