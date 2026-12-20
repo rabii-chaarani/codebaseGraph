@@ -13,7 +13,7 @@ pub(crate) fn validate_staging_payload(
     source_context: [u8; 32],
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
-    emit: &mut dyn FnMut(&StagingRowWitness) -> Result<(), StagingIssue>,
+    emit: &mut super::super::EmitRow<'_>,
 ) -> Result<StagingPayloadCertificate, StagingIssue> {
     if cancel() {
         return Err(StagingIssue::Cancelled);

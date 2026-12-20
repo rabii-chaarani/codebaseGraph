@@ -135,9 +135,7 @@ fn managed_read_recovery_does_not_recreate_a_partially_retired_run_lease() {
     let retired = run.retire_for_maintenance().unwrap();
     // Isolate fixed root transport after receipt collection. Every receipt
     // here was created by this fixture, as in the root-transport unit tests.
-    for entry in fs::read_dir(retired.join(".workspace-origins")).unwrap() {
-        fs::remove_file(entry.unwrap().path()).unwrap();
-    }
+    crate::storage::maintenance::lifecycle::ownership::tests::clear_fixture_receipts(&retired);
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let mut terminal =
         crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(

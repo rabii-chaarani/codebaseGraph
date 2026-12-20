@@ -24,11 +24,7 @@ impl RunWorkspace {
         &self,
         journal: RunJournal,
     ) -> Result<(), NativeError> {
-        if let (Some(registration), Some(owner), Some(mutation)) = (
-            &self.workspace_registration,
-            self.lease.as_deref(),
-            self._reference_mutation.as_ref(),
-        ) {
+        if let Some((registration, owner, mutation)) = self.registration() {
             let _ = registration.source_change(
                 owner,
                 mutation,
@@ -37,5 +33,18 @@ impl RunWorkspace {
             );
         }
         self.write_metadata(&self.journal_path(), &journal)
+    }
+}
+
+impl RunJournal {
+    pub(in crate::storage) fn missing(name: &str) -> Self {
+        Self {
+            run_id: name.trim_start_matches("run-").to_string(),
+            phase: RunPhase::CleanupPending,
+            base_generation_id: None,
+            candidate_generation_id: None,
+            active_generation_id: None,
+            last_error: Some("missing journal".to_string()),
+        }
     }
 }

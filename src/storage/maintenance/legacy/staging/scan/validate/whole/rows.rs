@@ -6,7 +6,7 @@ use super::{Scanner, StagingIssue, StagingRowWitness, TokenKind};
 pub(super) fn complete(
     scan: &mut Scanner<'_>,
     template: StagingRowWitness,
-    emit: &mut dyn FnMut(&StagingRowWitness) -> Result<(), StagingIssue>,
+    emit: &mut super::super::super::super::EmitRow<'_>,
 ) -> Result<(u64, [u8; 32]), StagingIssue> {
     let mut count = 0u64;
     let mut chain = [0; 32];
