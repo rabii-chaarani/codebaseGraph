@@ -15,6 +15,7 @@ const fn default_max_parallelism() -> usize {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(test, derive(Default))]
 pub struct NativeSyntaxMaterializationRequest {
     pub source_root: String,
     pub repository_label: String,

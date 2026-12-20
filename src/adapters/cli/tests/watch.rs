@@ -717,17 +717,7 @@ fn watch_auto_backend_refreshes_after_probe_resolution() {
 #[test]
 fn watch_rejects_legacy_v1_before_creating_probe() {
     let root = unique_temp_dir("codebase-graph-rust-watch-legacy-v1");
-    let state_dir = root.join(".codebaseGraph");
-    fs::create_dir_all(&state_dir).unwrap();
-    fs::write(
-        state_dir.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 1,
-            "repo_root": root,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let state_dir = crate::test_config::write_legacy_root(&root);
 
     let error = run(
         [

@@ -13,22 +13,7 @@ use std::{fs, path::PathBuf};
 
 use crate::test_paths::unique_temp_dir;
 
-fn write_legacy_install_config(root: &PathBuf) {
-    let state = root.join(".codebaseGraph");
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_string_pretty(&json!({
-            "schema_version": 1,
-            "repo_root": root,
-            "database_path": state.join("legacy.ldb"),
-            "manifest_path": state.join("legacy-manifest.json"),
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-}
-
+use crate::test_config::write_legacy_install_config;
 #[test]
 fn operation_registry_is_unique_and_sorted() {
     let core = ApiCore::new();
