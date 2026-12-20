@@ -1,12 +1,10 @@
 use super::{boxed, work, Action, Job, LegacyNativeWork};
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedControlUpdate,
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::admission::{PreparedControlUpdate, PreparedPrivateMetadata},
+    },
 };
 
 pub(super) struct MetadataAction {

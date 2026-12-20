@@ -1,11 +1,9 @@
 use super::super::SourceTransition;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem};
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_intent,
-    crate::storage::maintenance::lifecycle::controls::encode_slot,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::INTENT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::lifecycle::controls::{
+        encode_intent, encode_slot, CommitFact, INTENT_BYTES, SLOT_BYTES,
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::guard) fn plan(

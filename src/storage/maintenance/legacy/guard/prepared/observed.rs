@@ -2,12 +2,11 @@ mod snapshot;
 
 use super::super::observation::Observation;
 use super::{build::prepare_pending_source_recovery, PreparedSourceRecovery};
-use std::fs::File;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::RootedDirectory};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::{FixedControlError, RootedDirectory},
+    maintenance::collection::budget::{CleanupMemory, MemoryBox},
 };
+use std::fs::File;
 
 pub(in crate::storage) fn prepare_source_observation(
     root: &RootedDirectory,

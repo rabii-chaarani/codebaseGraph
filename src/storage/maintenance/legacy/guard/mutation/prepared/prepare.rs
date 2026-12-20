@@ -1,13 +1,11 @@
 use super::super::{transition, SourceTransition};
 use super::PreparedSourcePublication;
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::controls::INTENT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::controls::{INTENT_BYTES, SLOT_BYTES},
+    },
 };
 
 impl PreparedSourcePublication {
