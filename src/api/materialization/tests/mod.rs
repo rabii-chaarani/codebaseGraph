@@ -22,7 +22,7 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
     ))
 }
 
-fn empty_test_response() -> NativeSyntaxMaterializationResponse {
+pub(in crate::api) fn empty_test_response() -> NativeSyntaxMaterializationResponse {
     NativeSyntaxMaterializationResponse::skipped(
         BTreeMap::new(),
         crate::protocol::ManifestDiff {

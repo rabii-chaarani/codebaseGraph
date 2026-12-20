@@ -36,11 +36,7 @@ fn ping_stays_responsive_and_graph_requests_are_rejected_while_busy() {
 
     release_guard.release();
     assert_eq!(request.join().unwrap().unwrap().operation, "blocked");
-    let idle_deadline = Instant::now() + Duration::from_secs(1);
-    while client.active_operation() == Some(true) && Instant::now() < idle_deadline {
-        thread::sleep(COORDINATOR_POLL_INTERVAL);
-    }
-    assert_eq!(client.active_operation(), Some(false));
+    assert_idle(&client);
     assert_eq!(
         client
             .execute_invocation("later", &test_invocation())
@@ -59,10 +55,7 @@ fn caller_deadline_does_not_release_the_real_execution_permit() {
     let root = temp_dir("deadline-permit");
     let client = test_client(&root, move |operation_id, invocation, _context| {
         execute_calls.fetch_add(1, Ordering::Relaxed);
-        if operation_id == "health" {
-            let _ = entered_tx.send(());
-            wait_for_release(&execute_release_state);
-        }
+        block_health(operation_id, &entered_tx, &execute_release_state);
         Ok(test_response(operation_id, invocation))
     });
     let release_guard = ReleaseGuard(release_state);
@@ -96,11 +89,7 @@ fn caller_deadline_does_not_release_the_real_execution_permit() {
     );
 
     release_guard.release();
-    let idle_deadline = Instant::now() + Duration::from_secs(1);
-    while client.active_operation() == Some(true) && Instant::now() < idle_deadline {
-        thread::sleep(COORDINATOR_POLL_INTERVAL);
-    }
-    assert_eq!(client.active_operation(), Some(false));
+    assert_idle(&client);
     assert_eq!(
         client
             .execute_invocation("after-timeout", &test_invocation())
@@ -117,10 +106,7 @@ fn drain_waits_for_active_execution_after_the_caller_times_out() {
     let execute_release_state = Arc::clone(&release_state);
     let root = temp_dir("drain-active");
     let client = test_client(&root, move |operation_id, invocation, _context| {
-        if operation_id == "health" {
-            let _ = entered_tx.send(());
-            wait_for_release(&execute_release_state);
-        }
+        block_health(operation_id, &entered_tx, &execute_release_state);
         Ok(test_response(operation_id, invocation))
     });
     let release_guard = ReleaseGuard(release_state);
@@ -329,4 +315,23 @@ fn health_reports_owner_limits_and_completed_queries() {
     assert_eq!(report["queued"], 0);
     drop(client);
     fs::remove_dir_all(root).unwrap();
+}
+
+fn assert_idle(client: &CoordinatorClient) {
+    let idle_deadline = Instant::now() + Duration::from_secs(1);
+    while client.active_operation() == Some(true) && Instant::now() < idle_deadline {
+        thread::sleep(COORDINATOR_POLL_INTERVAL);
+    }
+    assert_eq!(client.active_operation(), Some(false));
+}
+
+fn block_health(
+    operation_id: &str,
+    entered_tx: &std::sync::mpsc::SyncSender<()>,
+    execute_release_state: &ExecutionGateState,
+) {
+    if operation_id == "health" {
+        let _ = entered_tx.send(());
+        wait_for_release(execute_release_state);
+    }
 }
