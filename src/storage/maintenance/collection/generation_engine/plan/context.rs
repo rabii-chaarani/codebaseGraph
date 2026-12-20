@@ -1,8 +1,9 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        lifecycle::ownership::{ReferenceDomain, ReferenceEpoch},
+    },
 };
 
 mod exact;

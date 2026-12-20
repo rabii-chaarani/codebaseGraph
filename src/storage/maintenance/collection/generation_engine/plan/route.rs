@@ -1,7 +1,6 @@
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::maintenance::{
+    collection::budget::MemoryBox,
+    lifecycle::admission::{PreparedPrivateMetadata, RootOriginBinding},
 };
 
 use super::super::control::format::{role, PayloadRole};
