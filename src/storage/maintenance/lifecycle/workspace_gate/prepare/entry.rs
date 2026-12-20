@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::controls::PreparedTerminalWorkspace;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{controls::PreparedTerminalWorkspace, ownership::ReferenceDomain},
+    },
 };
 
 use super::super::prepared::PreparedWorkspaceRemoval;

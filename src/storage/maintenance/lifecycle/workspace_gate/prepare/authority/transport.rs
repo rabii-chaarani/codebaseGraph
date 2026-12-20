@@ -1,7 +1,6 @@
-use crate::storage::locks::{FileIdentity, FixedControlError, RootedDirectory};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::{FileIdentity, FixedControlError, RootedDirectory},
+    maintenance::collection::budget::{CleanupMemory, MemoryBox},
 };
 
 use super::super::super::transport::Transport;

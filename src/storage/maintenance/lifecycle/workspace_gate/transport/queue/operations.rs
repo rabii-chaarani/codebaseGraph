@@ -1,10 +1,9 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::ReservedBytes;
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_commit,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::ReservedBytes,
+        lifecycle::controls::{encode_commit, CommitFact, COMMIT_BYTES, SELECTOR_BYTES},
+    },
 };
 
 use super::super::super::errors::fixed_invalid;

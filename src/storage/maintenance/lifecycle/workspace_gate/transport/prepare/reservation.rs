@@ -1,8 +1,9 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, ReservedBytes},
+        lifecycle::controls::SELECTOR_BYTES,
+    },
 };
 
 pub(super) fn reserve(memory: &CleanupMemory) -> Result<ReservedBytes, FixedControlError> {
