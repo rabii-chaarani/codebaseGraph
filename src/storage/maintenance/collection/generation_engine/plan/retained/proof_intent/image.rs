@@ -1,16 +1,14 @@
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MemoryBox},
 };
 
 use super::super::super::super::errors::changed;
 use super::super::super::super::memory::boxed;
 
-use crate::storage::maintenance::lifecycle::generations::GENERATION_PROOF_BYTES;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::wire::fingerprint::digest,
-    crate::storage::maintenance::lifecycle::generation_gate::wire::seal::write::write,
+use crate::storage::maintenance::lifecycle::{
+    generation_gate::wire::{fingerprint::digest, seal::write::write},
+    generations::GENERATION_PROOF_BYTES,
 };
 
 /// Scoped admission can advance while an immutable bundle stays closed.

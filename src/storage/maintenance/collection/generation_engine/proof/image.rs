@@ -1,10 +1,12 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::fingerprint::digest;
-use crate::storage::maintenance::lifecycle::generations::GENERATION_PROOF_BYTES;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            admission::PreparedPrivateMetadata, generation_gate::wire::fingerprint::digest,
+            generations::GENERATION_PROOF_BYTES,
+        },
+    },
 };
 
 use super::super::memory::boxed;

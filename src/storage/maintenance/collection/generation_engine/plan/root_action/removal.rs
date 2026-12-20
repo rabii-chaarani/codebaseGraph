@@ -1,12 +1,18 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::generations::removal::prepare::prepare_generation_root_removal;
-use crate::storage::maintenance::lifecycle::generations::removal::PreparedGenerationRootRemoval;
-use crate::storage::maintenance::lifecycle::generations::GENERATION_PROOF_BYTES;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            generations::{
+                removal::{
+                    prepare::prepare_generation_root_removal, PreparedGenerationRootRemoval,
+                },
+                GENERATION_PROOF_BYTES,
+            },
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 use super::super::super::errors::generation::generation_error;

@@ -1,7 +1,10 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::CandidateReport;
-use crate::storage::maintenance::lifecycle::admission::with_reserved_private_metadata;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::{budget::MutationGrant, candidate::CandidateReport},
+        lifecycle::admission::with_reserved_private_metadata,
+    },
+};
 
 #[cfg(test)]
 use super::super::fault;

@@ -1,9 +1,10 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::candidate::idle_control_cursor;
-use crate::storage::maintenance::MaintenanceCursor;
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::candidate::idle_control_cursor,
+        lifecycle::admission::{PreparedPrivateMetadata, RootOriginBinding},
+        MaintenanceCursor,
+    },
 };
 
 use super::super::super::errors::{candidate::candidate_error, changed};

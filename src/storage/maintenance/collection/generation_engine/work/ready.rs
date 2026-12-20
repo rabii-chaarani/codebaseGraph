@@ -1,7 +1,6 @@
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MemoryBox},
 };
 
 use super::super::memory::boxed;
