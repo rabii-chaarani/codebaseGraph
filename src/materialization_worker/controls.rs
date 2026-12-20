@@ -6,15 +6,7 @@ pub(super) fn worker_control_paths(
         let layout = ManagedLayout::new(storage_root);
         return Ok((layout.worker_lock_path(), layout.worker_state_path()));
     }
-    let db_path = options
-        .db
-        .as_ref()
-        .ok_or_else(|| "materialization worker requires a database path".to_string())?;
-    let manifest_path = options
-        .manifest
-        .as_ref()
-        .ok_or_else(|| "materialization worker requires a manifest path".to_string())?;
-    let layout = DirectLayout::new(db_path, manifest_path);
+    let layout = super::paths::direct_layout(options)?;
     Ok((layout.worker_lock_path(), layout.worker_state_path()))
 }
 

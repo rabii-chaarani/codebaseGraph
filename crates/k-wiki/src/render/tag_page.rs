@@ -17,11 +17,7 @@ impl Renderer {
             stylesheet_href,
             title: format!("Tag: {}", tag),
             description: format!("Browse #{} concepts in {}", tag, bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current(tag),
-            ],
+            breadcrumbs: self.page_breadcrumbs(bundle, tag)?,
             page_nav: self.bundle_navigation(bundle)?,
             main,
             sidebar,

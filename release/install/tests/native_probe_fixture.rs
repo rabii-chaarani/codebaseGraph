@@ -332,22 +332,10 @@ fn fold_ascii(value: u16) -> u16 {
 }
 
 unsafe fn equals_ascii(value: *const u16, expected: &[u8]) -> bool {
-    let length = match wide_length(value) {
-        Some(length) => length,
-        None => return false,
-    };
-    if length != expected.len() {
-        return false;
+    match wide_length(value) {
+        Some(length) => equals_key(value, length, expected),
+        None => false,
     }
-
-    let mut index = 0usize;
-    while index < length {
-        if *value.add(index) != *expected.as_ptr().add(index) as u16 {
-            return false;
-        }
-        index += 1;
-    }
-    true
 }
 
 unsafe fn wide_length(value: *const u16) -> Option<usize> {

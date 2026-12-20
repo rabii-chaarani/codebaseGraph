@@ -16,11 +16,7 @@ impl Renderer {
             stylesheet_href,
             title: format!("Graph neighborhood for {}", bundle.title),
             description: format!("Optional graph context for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Graph neighborhood"),
-            ],
+            breadcrumbs: self.page_breadcrumbs(bundle, "Graph neighborhood")?,
             page_nav: self.bundle_navigation(bundle)?,
             main,
             sidebar,

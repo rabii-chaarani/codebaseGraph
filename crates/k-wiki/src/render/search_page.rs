@@ -16,11 +16,7 @@ impl Renderer {
             stylesheet_href,
             title: format!("Search {}", bundle.title),
             description: format!("Search index for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Search"),
-            ],
+            breadcrumbs: self.page_breadcrumbs(bundle, "Search")?,
             page_nav: self.bundle_navigation(bundle)?,
             main,
             sidebar,

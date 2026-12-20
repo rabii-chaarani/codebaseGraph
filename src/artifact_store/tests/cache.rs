@@ -85,8 +85,7 @@ fn artifact_store_treats_corrupt_or_mismatched_payloads_as_cache_miss() {
     fs::create_dir_all(&payload_dir).unwrap();
     fs::write(payload_dir.join(ENVELOPE_FILE_NAME), "{not-json").unwrap();
 
-    let loaded = store.load_partition(&key, &sample_expectations()).unwrap();
-    assert!(loaded.is_none());
+    assert_cache_miss(&store, &key);
 
     let _ = fs::remove_dir_all(root);
 }
@@ -105,8 +104,7 @@ fn artifact_store_rejects_prior_format_envelopes() {
     envelope["format_version"] = serde_json::Value::from(ARTIFACT_FORMAT_VERSION - 1);
     fs::write(&payload_path, serde_json::to_vec(&envelope).unwrap()).unwrap();
 
-    let loaded = store.load_partition(&key, &sample_expectations()).unwrap();
-    assert!(loaded.is_none());
+    assert_cache_miss(&store, &key);
 
     let _ = fs::remove_dir_all(root);
 }
@@ -345,4 +343,9 @@ fn sample_expectations() -> ArtifactExpectations<'static> {
         content_hash: "content-hash",
         language: "rust",
     }
+}
+
+fn assert_cache_miss(store: &ArtifactStore, key: &str) {
+    let loaded = store.load_partition(key, &sample_expectations()).unwrap();
+    assert!(loaded.is_none());
 }

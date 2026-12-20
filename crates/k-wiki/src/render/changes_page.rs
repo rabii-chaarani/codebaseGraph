@@ -16,11 +16,7 @@ impl Renderer {
             stylesheet_href,
             title: format!("Changes for {}", bundle.title),
             description: format!("Recent changes for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Changes"),
-            ],
+            breadcrumbs: self.page_breadcrumbs(bundle, "Changes")?,
             page_nav: self.bundle_navigation(bundle)?,
             main,
             sidebar,

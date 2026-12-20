@@ -6,6 +6,8 @@ pub(super) use candidate::recognize_candidate_lock;
 pub(super) use input::parse_lock_packages;
 use std::collections::BTreeSet;
 
+const WORKSPACE_NAMES: [&str; 3] = ["codebase-graph", "k-wiki", "xtask"];
+
 #[derive(Default)]
 pub(super) struct LockPackage {
     pub(super) name: Option<String>,
@@ -19,7 +21,7 @@ pub(super) struct LockPackage {
 pub(super) fn recognize_lock(bytes: &[u8]) -> Result<Vec<(String, Span)>, ()> {
     let packages = parse_lock_packages(bytes)?;
     let mut spans = Vec::new();
-    for name in ["codebase-graph", "k-wiki", "xtask"] {
+    for name in WORKSPACE_NAMES {
         let matched: Vec<&LockPackage> = packages
             .iter()
             .filter(|package| package.name.as_deref() == Some(name) && !package.source_seen)

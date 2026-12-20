@@ -120,10 +120,7 @@ fn typescript_tree_sitter_parser_marks_profile_captures() {
         .any(|(capture, _)| capture == "reference.import"));
     assert!(captures.contains(&("definition.interface".to_string(), "Service".to_string())));
     assert!(captures.contains(&("definition.type_alias".to_string(), "Id".to_string())));
-    assert!(captures.contains(&("definition.class".to_string(), "Worker".to_string())));
-    assert!(captures.contains(&("definition.method".to_string(), "run".to_string())));
-    assert!(captures.contains(&("definition.function".to_string(), "helper".to_string())));
-    assert!(captures.contains(&("reference.call".to_string(), "value".to_string())));
+    assert_component_captures(&captures, "helper");
     assert_eq!(output.root.node_type, "program");
     assert!(output.diagnostics.is_empty());
 }
@@ -153,10 +150,7 @@ fn javascript_tree_sitter_parser_marks_profile_captures_and_jsx() {
     assert!(captures
         .iter()
         .any(|(capture, _)| capture == "reference.import"));
-    assert!(captures.contains(&("definition.class".to_string(), "Worker".to_string())));
-    assert!(captures.contains(&("definition.method".to_string(), "run".to_string())));
-    assert!(captures.contains(&("definition.function".to_string(), "Card".to_string())));
-    assert!(captures.contains(&("reference.call".to_string(), "value".to_string())));
+    assert_component_captures(&captures, "Card");
     assert_eq!(output.root.node_type, "program");
     assert!(output.diagnostics.is_empty());
     assert!(contains_node_type(&output.root, "jsx_element"));
@@ -328,4 +322,11 @@ fn shared_package_prioritizes_the_tsx_grammar() {
     tsx.grammar_package = "tree_sitter_typescript".into();
     let entry = tree_sitter::grammar::lookup(&tsx).unwrap();
     assert_eq!(entry.nodes, tree_sitter_typescript::TSX_NODE_TYPES);
+}
+
+fn assert_component_captures(captures: &[(String, String)], name: &str) {
+    assert!(captures.contains(&("definition.class".to_string(), "Worker".to_string())));
+    assert!(captures.contains(&("definition.method".to_string(), "run".to_string())));
+    assert!(captures.contains(&("definition.function".to_string(), name.to_string())));
+    assert!(captures.contains(&("reference.call".to_string(), "value".to_string())));
 }

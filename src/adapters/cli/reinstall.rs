@@ -16,11 +16,5 @@ pub(in crate::adapters::cli) fn run_reinstall<W: Write>(
         .execute_operation(&OperationRequest::Reinstall(request))
         .map_err(|error| error.message)?
         .payload;
-    writeln!(
-        stdout,
-        "{}",
-        serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(())
+    super::output::write_api_response(stdout, &payload, true, true)
 }

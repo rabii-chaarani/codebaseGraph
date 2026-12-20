@@ -197,6 +197,7 @@ fn missing_corrupt_and_symlink_payloads_preserve_existing_destination_files() {
     let external = root.join("outside runtime");
     fs::write(&external, &saved).unwrap();
     symlink(&external, &selected_path).unwrap();
+    assert!(selected_path.is_symlink());
     run_fails_before_destination_changes(&root, &source, &destination);
 
     fs::remove_dir_all(root.parent().unwrap()).unwrap();

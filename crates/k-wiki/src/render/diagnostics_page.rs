@@ -16,11 +16,7 @@ impl Renderer {
             stylesheet_href,
             title: format!("Diagnostics for {}", bundle.title),
             description: format!("Diagnostics and broken links for {}", bundle.title),
-            breadcrumbs: vec![
-                Breadcrumb::link("Home", &self.routes.home().route),
-                Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-                Breadcrumb::current("Diagnostics"),
-            ],
+            breadcrumbs: self.page_breadcrumbs(bundle, "Diagnostics")?,
             page_nav: self.bundle_navigation(bundle)?,
             main,
             sidebar,

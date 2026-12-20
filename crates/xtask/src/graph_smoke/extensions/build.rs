@@ -1,7 +1,6 @@
 use super::*;
 pub(super) fn run(executable: &Path, fixture: &Path) -> Result<(), String> {
-    let sample = fixture.join("sample");
-    let database = fixture.join("extension-smoke.ldb");
+    let (sample, database) = sample_paths(fixture);
     let manifest = fixture.join("extension-manifest.json");
     run_checked_in(
         executable,

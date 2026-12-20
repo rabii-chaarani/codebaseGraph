@@ -19,13 +19,7 @@ pub(in crate::adapters::cli) fn run_mcp_install<W: Write>(
         .execute_operation(&request)
         .map_err(|error| error.message)?;
     let payload = attach_install_verification(response.payload, &options);
-    writeln!(
-        stdout,
-        "{}",
-        serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(())
+    super::super::output::write_api_response(stdout, &payload, true, true)
 }
 fn request(options: &McpInstallOptions) -> OperationRequest {
     OperationRequest::InstallMcp(McpInstallRequest {

@@ -1,12 +1,16 @@
-use super::model::LeaderWatch;
-use super::preparation::prepare_leader_execution;
-use crate::api::context::RepoRuntime;
-use crate::api::contracts::RepoSelector;
-use crate::api::refresh::config::resolve_service_config;
-use crate::api::refresh::config::RefreshServiceConfig;
-use crate::api::refresh::service::RefreshServiceContext;
-use crate::api::refresh::state::RefreshState;
-use crate::storage::locks::RefreshLease;
+use super::{model::LeaderWatch, preparation::prepare_leader_execution};
+use crate::{
+    api::{
+        context::RepoRuntime,
+        contracts::RepoSelector,
+        refresh::{
+            config::{resolve_service_config, RefreshServiceConfig},
+            service::RefreshServiceContext,
+            state::RefreshState,
+        },
+    },
+    storage::locks::RefreshLease,
+};
 use std::sync::Arc;
 
 pub(in crate::api::refresh) fn run_refresh_leader(

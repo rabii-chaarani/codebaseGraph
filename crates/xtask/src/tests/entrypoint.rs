@@ -825,14 +825,7 @@ fn run_ci_step(
         .arg(script)
         .current_dir(&workspace)
         .env_clear()
-        .env(
-            "PATH",
-            std::env::join_paths(
-                std::iter::once(bin.clone())
-                    .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-            )
-            .unwrap(),
-        )
+        .env("PATH", path_with_bin(&bin))
         .env("RUNNER_TEMP", &root)
         .env("GITHUB_EVENT_PATH", &events_path)
         .env("GITHUB_OUTPUT", root.join("output"))
@@ -2679,11 +2672,7 @@ fn installer_rejects_removed_hosts_before_reading_archives_or_writing_destinatio
     fs::create_dir(&bin).unwrap();
     let uname = bin.join("uname");
     let target = root.join("installed");
-    let path = std::env::join_paths(
-        std::iter::once(bin.clone())
-            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-    )
-    .unwrap();
+    let path = path_with_bin(&bin);
     let installer = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../release/install/install.sh");
     for system in ["Linux", "Darwin"] {
         fs::write(
@@ -3629,4 +3618,13 @@ pub(crate) fn commit_fixture(root: &std::path::Path, message: &str) -> String {
         .unwrap();
     assert!(head.status.success());
     String::from_utf8(head.stdout).unwrap().trim().to_string()
+}
+
+#[cfg(unix)]
+fn path_with_bin(bin: &Path) -> std::ffi::OsString {
+    std::env::join_paths(
+        std::iter::once(bin.to_owned())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap()
 }
