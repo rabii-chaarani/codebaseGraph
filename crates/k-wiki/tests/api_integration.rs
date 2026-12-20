@@ -3,16 +3,11 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use k_wiki::{
     adapters::{http, mcp},
     api::mcp_operation_descriptor,
-    authoring::{
-        AuthoringConfig, AuthoringService, BundleRoot, NoopRefreshNotifier, NoopValidator,
-        RepositoryRoot,
-    },
     service::LocalWikiService,
 };
 use serde_json::{json, Value};
@@ -1604,60 +1599,14 @@ fn run_mcp_install(
     command.output().expect("run MCP install")
 }
 
-struct TestDir {
-    path: PathBuf,
-}
+#[path = "support/test_dir.rs"]
+mod test_dir;
+use test_dir::TestDir;
 
-impl TestDir {
-    fn new(prefix: &str) -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("{prefix}-{nonce}"));
-        fs::create_dir_all(&path).expect("create test directory");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
-
+#[path = "support/authoring.rs"]
+mod authoring;
 fn authoring_api(temp: &TestDir) -> k_wiki::api::OkfWikiApi<LocalWikiService> {
-    let repository = temp.path().join("repository");
-    let bundle = repository.join("docs");
-    fs::create_dir_all(&bundle).expect("create bundle");
-    fs::write(
-        bundle.join("index.md"),
-        "---\nokf_version: '0.1'\ntitle: Docs\n---\n# Docs\n",
-    )
-    .expect("write root index");
-    let authoring = AuthoringService::new(
-        AuthoringConfig {
-            repositories: vec![RepositoryRoot {
-                id: "repo".into(),
-                root_path: repository,
-            }],
-            bundles: vec![BundleRoot {
-                id: "docs".into(),
-                repository_id: "repo".into(),
-                root_path: bundle.clone(),
-            }],
-        },
-        NoopValidator,
-        NoopRefreshNotifier,
-    )
-    .expect("configure authoring");
-    LocalWikiService::new(vec![bundle])
-        .with_authoring(authoring)
-        .into_api()
+    authoring::docs_api(temp.path()).1
 }
 
 fn docs_bundle(temp: &TestDir) -> PathBuf {
