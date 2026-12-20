@@ -10,10 +10,7 @@ pub(super) fn valid(jobs: &YamlValue) -> bool {
     let needs = yaml_path(required, &["needs"]).and_then(yaml_string_set);
     needs == Some(required_needs)
         && yaml_path(required, &["if"]).and_then(YamlValue::as_str) == Some("${{ always() }}")
-        && yaml_path(required_step, &["env", "RESULTS"]).and_then(YamlValue::as_str)
-            == Some("${{ toJSON(needs) }}")
-        && yaml_path(required_step, &["env", "DECISION"]).and_then(YamlValue::as_str)
-            == Some("${{ needs.classify.outputs.decision }}")
+        && super::super::required_inputs_match(required_step)
         && yaml_path(required_step, &["env", "GH_TOKEN"]).and_then(YamlValue::as_str)
             == Some("${{ github.token }}")
         && [
