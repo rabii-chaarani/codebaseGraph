@@ -1,20 +1,17 @@
 mod payload;
 
 use super::PreparedLegacyScope;
-use crate::storage::locks::{FileIdentity, FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::locks::{
+    FileIdentity, FixedControlError as Error, FixedControlProblem as Problem,
 };
+use crate::storage::maintenance::legacy::guard::{invalid, LegacyPhase, LegacyScopeKind, Record};
 
 pub(super) fn verify(
     prepared: &PreparedLegacyScope,
     (artifact, member): (FileIdentity, FileIdentity),
     cohort: bool,
     record: &Record,
-) -> Result<(), FixedControlError> {
+) -> Result<(), Error> {
     if prepared.location.kind == LegacyScopeKind::ManagedAdministration
         || record.phase == LegacyPhase::Active
         || cohort && record.phase == LegacyPhase::Removed

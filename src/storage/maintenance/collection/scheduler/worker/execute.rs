@@ -2,8 +2,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::storage::maintenance::collection::budget::CleanupMemory;
 
-use super::super::shared::Shared;
-use super::super::{DriverError, MaintenanceAdmission, MaintenanceDriver};
+use super::super::{shared::Shared, DriverError, MaintenanceAdmission, MaintenanceDriver};
 use super::exit::{fail, WorkerExit};
 use super::run;
 

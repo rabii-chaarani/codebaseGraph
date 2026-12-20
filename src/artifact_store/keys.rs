@@ -9,7 +9,8 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 mod encoding;
-pub(super) use encoding::{decode_key, hex_lower};
+pub(super) use crate::hash::hex_lower;
+pub(super) use encoding::decode_key;
 mod validation;
 pub(super) use validation::{is_valid_artifact_prefix, validate_artifact_key};
 #[derive(Debug, Clone, Serialize)]

@@ -1,6 +1,5 @@
 use super::Effect;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
 
 impl Effect<'_, '_> {
     pub(super) fn finish_rename(
@@ -14,8 +13,7 @@ impl Effect<'_, '_> {
         self.plan.observe_rename(&moved)?;
         grant.check_time()?;
         directory.sync_namespace()?;
-        grant.check_time()?;
-        self.root.sync_namespace()?;
+        self.sync_root(grant)?;
         #[cfg(all(test, debug_assertions))]
         {
             use crate::storage::maintenance::collection::candidate::{fault, CandidateFault};

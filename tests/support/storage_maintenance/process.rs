@@ -82,12 +82,8 @@ impl FaultFixture {
             .arg(self.root().path())
             .env("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR", &barrier)
             .stdin(Stdio::null())
-            .stdout(Stdio::from(
-                fs::File::create(&stdout).map_err(|error| error.to_string())?,
-            ))
-            .stderr(Stdio::from(
-                fs::File::create(&stderr).map_err(|error| error.to_string())?,
-            ))
+            .stdout(capture_file(&stdout)?)
+            .stderr(capture_file(&stderr)?)
             .spawn()
             .map_err(|error| error.to_string())?;
         Ok(OwnedBuild {
@@ -498,9 +494,7 @@ impl FaultFixture {
             .current_dir(self.root().path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::from(
-                fs::File::create(&stderr).map_err(|error| error.to_string())?,
-            ))
+            .stderr(capture_file(&stderr)?)
             .spawn()
             .map_err(|error| error.to_string())?;
         let stdin = child.stdin.take().ok_or("MCP stdin missing")?;
@@ -810,19 +804,9 @@ impl CoveredEpochObservation {
                     directory.display()
                 ));
             }
-            for (phase, frame) in origin.as_chunks::<512>().0.iter().enumerate() {
-                if &frame[..8] != b"CGORIG01"
-                    || frame[24] != phase as u8
-                    || frame[480..] != Sha256::digest(&frame[..480])[..]
-                {
-                    return Err("actual producer receipt incomplete or corrupt".into());
-                }
-            }
+            let actual_key = receipt::published_key(&origin)
+                .ok_or("actual producer receipt incomplete or corrupt")?;
             let last = &origin[1536..];
-            let actual_key = last[64..96]
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>();
             let payload =
                 fs::read(directory.join("partition.json")).map_err(|error| error.to_string())?;
             if actual_key != key
@@ -922,3 +906,12 @@ mod tests {
         assert_eq!(error, expected.to_string());
     }
 }
+
+fn capture_file(path: &Path) -> Result<Stdio, String> {
+    fs::File::create(path)
+        .map(Stdio::from)
+        .map_err(|error| error.to_string())
+}
+
+#[path = "receipt.rs"]
+mod receipt;

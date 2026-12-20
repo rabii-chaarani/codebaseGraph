@@ -7,10 +7,8 @@
 //! precise accounting for new objects, while an already seen identity
 //! confirms that its size was counted elsewhere in the observation.
 
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
+use crate::storage::maintenance::collection::budget::{
+    CleanupMemory, ReservedBytes, ResourceLimit,
 };
 
 pub(super) mod identity;

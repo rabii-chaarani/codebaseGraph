@@ -3,16 +3,11 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use k_wiki::{
     adapters::{http, mcp},
     api::mcp_operation_descriptor,
-    authoring::{
-        AuthoringConfig, AuthoringService, BundleRoot, NoopRefreshNotifier, NoopValidator,
-        RepositoryRoot,
-    },
     service::LocalWikiService,
 };
 use serde_json::{json, Value};
@@ -21,34 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[test]
 fn mcp_authoring_round_trip_creates_populates_reads_and_searches_a_concept() {
     let temp = TestDir::new("k-wiki-mcp-round-trip");
-    let repository = temp.path().join("repository");
-    let bundle = repository.join("docs");
-    fs::create_dir_all(&bundle).expect("create bundle");
-    fs::write(
-        bundle.join("index.md"),
-        "---\nokf_version: '0.1'\ntitle: Docs\n---\n# Docs\n",
-    )
-    .expect("write root index");
-
-    let authoring = AuthoringService::new(
-        AuthoringConfig {
-            repositories: vec![RepositoryRoot {
-                id: "repo".into(),
-                root_path: repository,
-            }],
-            bundles: vec![BundleRoot {
-                id: "docs".into(),
-                repository_id: "repo".into(),
-                root_path: bundle.clone(),
-            }],
-        },
-        NoopValidator,
-        NoopRefreshNotifier,
-    )
-    .expect("configure authoring");
-    let api = LocalWikiService::new(vec![bundle])
-        .with_authoring(authoring)
-        .into_api();
+    let api = authoring_api(&temp);
     let mut session = mcp_session();
 
     let created = call_tool(
@@ -128,33 +96,7 @@ fn mcp_authoring_round_trip_creates_populates_reads_and_searches_a_concept() {
 #[test]
 fn mcp_memory_round_trip_records_activates_and_recalls_repository_knowledge() {
     let temp = TestDir::new("k-wiki-mcp-memory-round-trip");
-    let repository = temp.path().join("repository");
-    let bundle = repository.join("docs");
-    fs::create_dir_all(&bundle).expect("create bundle");
-    fs::write(
-        bundle.join("index.md"),
-        "---\nokf_version: '0.1'\ntitle: Docs\n---\n# Docs\n",
-    )
-    .expect("write root index");
-    let authoring = AuthoringService::new(
-        AuthoringConfig {
-            repositories: vec![RepositoryRoot {
-                id: "repo".into(),
-                root_path: repository,
-            }],
-            bundles: vec![BundleRoot {
-                id: "docs".into(),
-                repository_id: "repo".into(),
-                root_path: bundle.clone(),
-            }],
-        },
-        NoopValidator,
-        NoopRefreshNotifier,
-    )
-    .expect("configure authoring");
-    let api = LocalWikiService::new(vec![bundle])
-        .with_authoring(authoring)
-        .into_api();
+    let api = authoring_api(&temp);
     let mut session = mcp_session();
 
     let recorded = call_tool(
@@ -460,11 +402,7 @@ fn cli_validate_and_build_use_the_integrated_public_api() {
         ])
         .output()
         .expect("run validation");
-    assert!(
-        validation.status.success(),
-        "{}",
-        String::from_utf8_lossy(&validation.stderr)
-    );
+    assert_success(&validation);
     let validation_payload: Value =
         serde_json::from_slice(&validation.stdout).expect("validation should emit JSON");
     assert_eq!(validation_payload["kind"], "validation");
@@ -479,11 +417,7 @@ fn cli_validate_and_build_use_the_integrated_public_api() {
         ])
         .output()
         .expect("run build");
-    assert!(
-        build.status.success(),
-        "{}",
-        String::from_utf8_lossy(&build.stderr)
-    );
+    assert_success(&build);
     assert!(output.join("index.html").is_file());
 }
 
@@ -502,11 +436,7 @@ fn install_command_initializes_repository_local_wiki_state() {
         ])
         .output()
         .expect("run install");
-    assert!(
-        install.status.success(),
-        "{}",
-        String::from_utf8_lossy(&install.stderr)
-    );
+    assert_success(&install);
     for directory in [
         ".kwiki/staging",
         ".kwiki/generations",
@@ -584,34 +514,10 @@ fn mcp_install_command_registers_the_repository_knowledge_bundle() {
     )
     .expect("write client config");
 
-    let bootstrap = Command::new(binary)
-        .args([
-            "install",
-            "--repo-root",
-            repository.to_str().expect("repository root"),
-        ])
-        .output()
-        .expect("bootstrap repository");
-    assert!(bootstrap.status.success());
+    bootstrap_repository(binary, &repository);
 
-    let registration = Command::new(binary)
-        .args([
-            "mcp",
-            "install",
-            "--client",
-            "generic",
-            "--repo-root",
-            repository.to_str().expect("repository root"),
-            "--client-config-path",
-            client_config.to_str().expect("client config path"),
-        ])
-        .output()
-        .expect("register MCP client");
-    assert!(
-        registration.status.success(),
-        "{}",
-        String::from_utf8_lossy(&registration.stderr)
-    );
+    let registration = generic_install(binary, &repository, &client_config, &[]);
+    assert_success(&registration);
     let result: Value = serde_json::from_slice(&registration.stdout).expect("registration JSON");
     assert_eq!(result["action"], "updated");
     let server_name = result["server_name"].as_str().expect("server name");
@@ -639,19 +545,7 @@ fn mcp_install_command_registers_the_repository_knowledge_bundle() {
         );
     }
 
-    let repeat = Command::new(binary)
-        .args([
-            "mcp",
-            "install",
-            "--client",
-            "generic",
-            "--repo-root",
-            repository.to_str().expect("repository root"),
-            "--client-config-path",
-            client_config.to_str().expect("client config path"),
-        ])
-        .output()
-        .expect("reuse MCP registration");
+    let repeat = generic_install(binary, &repository, &client_config, &[]);
     assert!(repeat.status.success());
     let repeat: Value = serde_json::from_slice(&repeat.stdout).expect("repeat registration JSON");
     assert_eq!(repeat["action"], "unchanged");
@@ -691,40 +585,24 @@ fn mcp_install_command_keeps_codex_project_and_local_registrations_repository_lo
     bootstrap_repository(binary, &repository_a);
     bootstrap_repository(binary, &repository_b);
 
-    let local = run_mcp_install(
+    let local = install_at_home(
         binary,
         &repository_a,
         &["--client", "codex", "--scope", "local"],
-        &[
-            ("HOME", fake_home.as_path()),
-            ("CODEX_HOME", fake_home.join(".codex").as_path()),
-            ("OPENCLAW_HOME", fake_home.join(".openclaw").as_path()),
-        ],
+        &fake_home,
     );
-    assert!(
-        local.status.success(),
-        "{}",
-        String::from_utf8_lossy(&local.stderr)
-    );
+    assert_success(&local);
     let local_json: Value = serde_json::from_slice(&local.stdout).expect("local JSON");
     assert_eq!(local_json["server_name"], "k_wiki");
     assert_eq!(local_json["target_locality"], "repository_local");
 
-    let project = run_mcp_install(
+    let project = install_at_home(
         binary,
         &repository_b,
         &["--client", "codex", "--scope", "project"],
-        &[
-            ("HOME", fake_home.as_path()),
-            ("CODEX_HOME", fake_home.join(".codex").as_path()),
-            ("OPENCLAW_HOME", fake_home.join(".openclaw").as_path()),
-        ],
+        &fake_home,
     );
-    assert!(
-        project.status.success(),
-        "{}",
-        String::from_utf8_lossy(&project.stderr)
-    );
+    assert_success(&project);
     let project_json: Value = serde_json::from_slice(&project.stdout).expect("project JSON");
     assert_eq!(project_json["server_name"], "k_wiki");
     assert_eq!(project_json["target_locality"], "repository_local");
@@ -744,28 +622,12 @@ fn mcp_install_command_keeps_codex_project_and_local_registrations_repository_lo
 #[test]
 fn mcp_install_command_verifies_the_registered_single_bundle_runtime() {
     let temp = TestDir::new("k-wiki-mcp-install-verify");
-    let repository = temp.path().join("repository");
-    let fake_home = temp.path().join("home");
-    fs::create_dir_all(&repository).expect("create repository");
-    fs::create_dir_all(&fake_home).expect("create fake home");
+    let (repository, fake_home) = install_paths(&temp, "home");
     let binary = env!("CARGO_BIN_EXE_k-wiki");
     bootstrap_repository(binary, &repository);
 
-    let output = run_mcp_install(
-        binary,
-        &repository,
-        &["--client", "codex", "--scope", "project", "--verify"],
-        &[
-            ("HOME", fake_home.as_path()),
-            ("CODEX_HOME", fake_home.join(".codex").as_path()),
-            ("K_WIKI_SERVER_COMMAND", Path::new(binary)),
-        ],
-    );
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let output = verify_project(binary, &repository, &fake_home, Path::new(binary));
+    assert_success(&output);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("verification JSON");
     assert_eq!(payload["method"], "file_adapter");
     assert_eq!(payload["target_locality"], "repository_local");
@@ -808,24 +670,12 @@ fn mcp_install_command_verifies_the_registered_single_bundle_runtime() {
 #[test]
 fn mcp_install_command_keeps_registration_when_runtime_verification_fails() {
     let temp = TestDir::new("k-wiki-mcp-install-unverified");
-    let repository = temp.path().join("repository");
-    let fake_home = temp.path().join("home");
-    fs::create_dir_all(&repository).expect("create repository");
-    fs::create_dir_all(&fake_home).expect("create fake home");
+    let (repository, fake_home) = install_paths(&temp, "home");
     let binary = env!("CARGO_BIN_EXE_k-wiki");
     bootstrap_repository(binary, &repository);
     let missing = repository.join("missing-k-wiki");
 
-    let output = run_mcp_install(
-        binary,
-        &repository,
-        &["--client", "codex", "--scope", "project", "--verify"],
-        &[
-            ("HOME", fake_home.as_path()),
-            ("CODEX_HOME", fake_home.join(".codex").as_path()),
-            ("K_WIKI_SERVER_COMMAND", missing.as_path()),
-        ],
-    );
+    let output = verify_project(binary, &repository, &fake_home, missing.as_path());
     assert!(!output.status.success());
     let payload: Value = serde_json::from_slice(&output.stderr).expect("error JSON");
     assert_eq!(payload["error"]["code"], "mcp_installation_unverified");
@@ -863,11 +713,7 @@ fn mcp_install_command_uses_distinct_shared_names_for_same_basename_repositories
         ],
         &[],
     );
-    assert!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
-    );
+    assert_success(&first);
     let first_json: Value = serde_json::from_slice(&first.stdout).expect("first JSON");
 
     let second = run_mcp_install(
@@ -883,11 +729,7 @@ fn mcp_install_command_uses_distinct_shared_names_for_same_basename_repositories
         ],
         &[],
     );
-    assert!(
-        second.status.success(),
-        "{}",
-        String::from_utf8_lossy(&second.stderr)
-    );
+    assert_success(&second);
     let second_json: Value = serde_json::from_slice(&second.stdout).expect("second JSON");
 
     let first_name = first_json["server_name"]
@@ -938,11 +780,7 @@ fn mcp_install_command_preserves_explicit_shared_name_and_rejects_shared_k_wiki_
         ],
         &[],
     );
-    assert!(
-        explicit.status.success(),
-        "{}",
-        String::from_utf8_lossy(&explicit.stderr)
-    );
+    assert_success(&explicit);
     let explicit_json: Value = serde_json::from_slice(&explicit.stdout).expect("explicit JSON");
     assert_eq!(explicit_json["server_name"], "team_docs_wiki");
 
@@ -983,11 +821,7 @@ fn mcp_install_command_reports_unique_manual_registration_and_cleanup_instructio
         &[],
     );
 
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert_success(&output);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("manual result JSON");
     let server_name = payload["server_name"].as_str().expect("manual server name");
     assert!(server_name.starts_with("k_wiki_repository_"));
@@ -1008,10 +842,7 @@ fn mcp_install_command_reports_unique_manual_registration_and_cleanup_instructio
 #[test]
 fn mcp_install_command_rejects_conflicting_existing_entries_without_rewriting_files() {
     let temp = TestDir::new("k-wiki-mcp-install-conflicts");
-    let repository = temp.path().join("repository");
-    let fake_home = temp.path().join("home");
-    fs::create_dir_all(&repository).expect("create repository");
-    fs::create_dir_all(&fake_home).expect("create fake home");
+    let (repository, fake_home) = install_paths(&temp, "home");
     let binary = env!("CARGO_BIN_EXE_k-wiki");
     bootstrap_repository(binary, &repository);
 
@@ -1058,7 +889,7 @@ fn mcp_install_command_rejects_conflicting_existing_entries_without_rewriting_fi
     )
     .expect("write codex config");
     let before_toml = fs::read_to_string(&codex_config).expect("read toml before");
-    let toml_result = run_mcp_install(
+    let toml_result = install_at_home(
         binary,
         &repository,
         &[
@@ -1069,11 +900,7 @@ fn mcp_install_command_rejects_conflicting_existing_entries_without_rewriting_fi
             "--client-config-path",
             codex_config.to_str().expect("codex config"),
         ],
-        &[
-            ("HOME", fake_home.as_path()),
-            ("CODEX_HOME", fake_home.join(".codex").as_path()),
-            ("OPENCLAW_HOME", fake_home.join(".openclaw").as_path()),
-        ],
+        &fake_home,
     );
     assert!(!toml_result.status.success());
     assert!(String::from_utf8_lossy(&toml_result.stderr).contains("refusing to overwrite"));
@@ -1124,11 +951,7 @@ fn mcp_install_command_removes_legacy_shared_entry_and_reports_dry_run_cleanup()
         ],
         &[],
     );
-    assert!(
-        installed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&installed.stderr)
-    );
+    assert_success(&installed);
     let installed_json: Value = serde_json::from_slice(&installed.stdout).expect("installed JSON");
     assert_eq!(installed_json["legacy_cleanup"]["action"], "removed");
     let configured: Value =
@@ -1168,11 +991,7 @@ fn mcp_install_command_removes_legacy_shared_entry_and_reports_dry_run_cleanup()
         ],
         &[],
     );
-    assert!(
-        dry_run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&dry_run.stderr)
-    );
+    assert_success(&dry_run);
     let dry_run_json: Value = serde_json::from_slice(&dry_run.stdout).expect("dry run JSON");
     assert_eq!(dry_run_json["action"], "dry_run");
     assert_eq!(dry_run_json["legacy_cleanup"]["action"], "removed");
@@ -1185,29 +1004,18 @@ fn mcp_install_command_removes_legacy_shared_entry_and_reports_dry_run_cleanup()
 #[test]
 fn mcp_install_command_dry_run_reports_per_client_targets_for_all_clients() {
     let temp = TestDir::new("k-wiki-mcp-install-all-clients");
-    let repository = temp.path().join("repository");
-    let fake_home = temp.path().join("home");
-    fs::create_dir_all(&repository).expect("create repository");
-    fs::create_dir_all(&fake_home).expect("create fake home");
+    let (repository, fake_home) = install_paths(&temp, "home");
     let binary = env!("CARGO_BIN_EXE_k-wiki");
 
     bootstrap_repository(binary, &repository);
 
-    let output = run_mcp_install(
+    let output = install_at_home(
         binary,
         &repository,
         &["--client", "all", "--scope", "local", "--dry-run"],
-        &[
-            ("HOME", fake_home.as_path()),
-            ("CODEX_HOME", fake_home.join(".codex").as_path()),
-            ("OPENCLAW_HOME", fake_home.join(".openclaw").as_path()),
-        ],
+        &fake_home,
     );
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert_success(&output);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("all clients JSON");
     let results = payload["results"].as_array().expect("all-client results");
     assert!(results.iter().any(|result| {
@@ -1227,21 +1035,13 @@ fn mcp_install_command_dry_run_reports_per_client_targets_for_all_clients() {
     }));
     assert!(!repository.join(".codex/config.toml").exists());
 
-    let installed = run_mcp_install(
+    let installed = install_at_home(
         binary,
         &repository,
         &["--client", "all", "--scope", "local"],
-        &[
-            ("HOME", fake_home.as_path()),
-            ("CODEX_HOME", fake_home.join(".codex").as_path()),
-            ("OPENCLAW_HOME", fake_home.join(".openclaw").as_path()),
-        ],
+        &fake_home,
     );
-    assert!(
-        installed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&installed.stderr)
-    );
+    assert_success(&installed);
     let installed_payload: Value =
         serde_json::from_slice(&installed.stdout).expect("installed all-client JSON");
     let installed_results = installed_payload["results"]
@@ -1293,11 +1093,7 @@ fn mcp_install_command_preserves_other_repository_legacy_codex_registration() {
         ],
     );
 
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert_success(&output);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("registration JSON");
     assert_eq!(payload["target_locality"], "repository_local");
     assert_eq!(
@@ -1332,10 +1128,7 @@ fn mcp_install_command_preserves_other_repository_legacy_codex_registration() {
 #[test]
 fn mcp_install_command_removes_same_repository_legacy_codex_registration() {
     let temp = TestDir::new("k-wiki-mcp-install-same-repo-legacy");
-    let repository = temp.path().join("repository");
-    let codex_home = temp.path().join("home/.codex");
-    fs::create_dir_all(&repository).expect("create repository");
-    fs::create_dir_all(&codex_home).expect("create Codex home");
+    let (repository, codex_home) = install_paths(&temp, "home/.codex");
     let binary = env!("CARGO_BIN_EXE_k-wiki");
     bootstrap_repository(binary, &repository);
     let bundle = repository
@@ -1351,20 +1144,8 @@ fn mcp_install_command_removes_same_repository_legacy_codex_registration() {
     )
     .expect("seed shared registration");
 
-    let output = run_mcp_install(
-        binary,
-        &repository,
-        &["--client", "codex", "--scope", "project"],
-        &[
-            ("HOME", temp.path().join("home").as_path()),
-            ("CODEX_HOME", codex_home.as_path()),
-        ],
-    );
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let output = install_project(binary, &repository, &temp, &codex_home);
+    assert_success(&output);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("install JSON");
     assert_eq!(payload["legacy_cleanup"]["action"], "removed");
     assert!(repository.join(".codex/config.toml").is_file());
@@ -1485,15 +1266,7 @@ fn mcp_install_command_rejects_malformed_legacy_registration_before_local_instal
     let binary = env!("CARGO_BIN_EXE_k-wiki");
     bootstrap_repository(binary, &repository);
 
-    let output = run_mcp_install(
-        binary,
-        &repository,
-        &["--client", "codex", "--scope", "project"],
-        &[
-            ("HOME", temp.path().join("home").as_path()),
-            ("CODEX_HOME", codex_home.as_path()),
-        ],
-    );
+    let output = install_project(binary, &repository, &temp, &codex_home);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("missing args"));
     assert!(!repository.join(".codex/config.toml").exists());
@@ -1505,22 +1278,12 @@ fn mcp_install_command_requires_an_initialized_knowledge_bundle() {
     let repository = temp.path().join("repository");
     fs::create_dir_all(&repository).expect("create repository");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_k-wiki"))
-        .args([
-            "mcp",
-            "install",
-            "--client",
-            "generic",
-            "--repo-root",
-            repository.to_str().expect("repository root"),
-            "--client-config-path",
-            temp.path()
-                .join("mcp.json")
-                .to_str()
-                .expect("client config path"),
-        ])
-        .output()
-        .expect("run MCP installer");
+    let output = generic_install(
+        env!("CARGO_BIN_EXE_k-wiki"),
+        &repository,
+        &temp.path().join("mcp.json"),
+        &[],
+    );
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("run k-wiki install first"));
 }
@@ -1532,15 +1295,7 @@ fn mcp_install_command_rejects_unsupported_clients_and_scopes() {
     fs::create_dir_all(&repository).expect("create repository");
     let binary = env!("CARGO_BIN_EXE_k-wiki");
 
-    let bootstrap = Command::new(binary)
-        .args([
-            "install",
-            "--repo-root",
-            repository.to_str().expect("repository root"),
-        ])
-        .output()
-        .expect("bootstrap repository");
-    assert!(bootstrap.status.success());
+    bootstrap_repository(binary, &repository);
 
     for (option, value, expected_error) in [
         ("--client", "unknown", "unsupported MCP client"),
@@ -1550,24 +1305,12 @@ fn mcp_install_command_rejects_unsupported_clients_and_scopes() {
             "MCP install scope must be local, user, or project",
         ),
     ] {
-        let output = Command::new(binary)
-            .args([
-                "mcp",
-                "install",
-                "--client",
-                "generic",
-                option,
-                value,
-                "--repo-root",
-                repository.to_str().expect("repository root"),
-                "--client-config-path",
-                temp.path()
-                    .join("mcp.json")
-                    .to_str()
-                    .expect("client config path"),
-            ])
-            .output()
-            .expect("run MCP installer");
+        let output = generic_install(
+            binary,
+            &repository,
+            &temp.path().join("mcp.json"),
+            &[option, value],
+        );
         assert!(!output.status.success());
         assert!(String::from_utf8_lossy(&output.stderr).contains(expected_error));
     }
@@ -1576,22 +1319,9 @@ fn mcp_install_command_rejects_unsupported_clients_and_scopes() {
 #[test]
 fn mcp_stdio_binary_advertises_the_packaged_knowledge_wiki_schema() {
     let temp = TestDir::new("k-wiki-mcp-binary");
-    let bundle = temp.path().join("docs");
-    fs::create_dir_all(&bundle).expect("create bundle");
-    fs::write(
-        bundle.join("index.md"),
-        "---\nokf_version: '0.1'\ntitle: Docs\n---\n# Docs\n",
-    )
-    .expect("write bundle index");
+    let bundle = docs_bundle(&temp);
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_k-wiki"))
-        .arg("mcp")
-        .arg(&bundle)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("start MCP binary");
+    let mut child = spawn_mcp(&bundle);
     {
         let mut stdin = child.stdin.take().expect("MCP stdin");
         writeln!(
@@ -1613,17 +1343,7 @@ fn mcp_stdio_binary_advertises_the_packaged_knowledge_wiki_schema() {
         .expect("write tools list");
     }
 
-    let output = child.wait_with_output().expect("wait for MCP binary");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let responses = String::from_utf8(output.stdout)
-        .expect("UTF-8 MCP output")
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).expect("JSON-RPC response"))
-        .collect::<Vec<_>>();
+    let responses = responses(child);
     assert_eq!(
         responses[0]["result"]["serverInfo"]["name"],
         "Knowledge Wiki"
@@ -1650,13 +1370,7 @@ fn mcp_stdio_binary_advertises_the_packaged_knowledge_wiki_schema() {
 #[test]
 fn mcp_stdio_memory_recall_with_unicode_keeps_the_transport_open() {
     let temp = TestDir::new("k-wiki-mcp-unicode-memory");
-    let bundle = temp.path().join("docs");
-    fs::create_dir_all(&bundle).expect("create bundle");
-    fs::write(
-        bundle.join("index.md"),
-        "---\nokf_version: '0.1'\ntitle: Docs\n---\n# Docs\n",
-    )
-    .expect("write bundle index");
+    let bundle = docs_bundle(&temp);
     let body = format!("🦀{}needle{}é", "x".repeat(47), "x".repeat(47));
     let messages = [
         json!({
@@ -1696,31 +1410,14 @@ fn mcp_stdio_memory_recall_with_unicode_keeps_the_transport_open() {
         json!({"jsonrpc": "2.0", "id": 6, "method": "ping"}),
     ];
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_k-wiki"))
-        .arg("mcp")
-        .arg(&bundle)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("start MCP binary");
+    let mut child = spawn_mcp(&bundle);
     {
         let mut stdin = child.stdin.take().expect("MCP stdin");
         for message in messages {
             writeln!(stdin, "{message}").expect("write MCP request");
         }
     }
-    let output = child.wait_with_output().expect("wait for MCP binary");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let responses = String::from_utf8(output.stdout)
-        .expect("UTF-8 MCP output")
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).expect("JSON-RPC response"))
-        .collect::<Vec<_>>();
+    let responses = responses(child);
     assert_eq!(responses.len(), 6);
     for (index, response) in responses.iter().enumerate() {
         assert_eq!(response["id"], index + 1);
@@ -1879,11 +1576,7 @@ fn bootstrap_repository(binary: &str, repository: &Path) {
         ])
         .output()
         .expect("bootstrap repository");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert_success(&output);
 }
 
 fn run_mcp_install(
@@ -1906,28 +1599,136 @@ fn run_mcp_install(
     command.output().expect("run MCP install")
 }
 
-struct TestDir {
-    path: PathBuf,
+#[path = "support/test_dir.rs"]
+mod test_dir;
+use test_dir::TestDir;
+
+#[path = "support/authoring.rs"]
+mod authoring;
+fn authoring_api(temp: &TestDir) -> k_wiki::api::OkfWikiApi<LocalWikiService> {
+    authoring::docs_api(temp.path()).1
 }
 
-impl TestDir {
-    fn new(prefix: &str) -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("{prefix}-{nonce}"));
-        fs::create_dir_all(&path).expect("create test directory");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
+fn docs_bundle(temp: &TestDir) -> PathBuf {
+    let bundle = temp.path().join("docs");
+    fs::create_dir_all(&bundle).expect("create bundle");
+    fs::write(
+        bundle.join("index.md"),
+        "---\nokf_version: '0.1'\ntitle: Docs\n---\n# Docs\n",
+    )
+    .expect("write bundle index");
+    bundle
 }
 
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
+fn spawn_mcp(bundle: &Path) -> std::process::Child {
+    Command::new(env!("CARGO_BIN_EXE_k-wiki"))
+        .arg("mcp")
+        .arg(bundle)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start MCP binary")
+}
+
+fn responses(child: std::process::Child) -> Vec<Value> {
+    let output = child.wait_with_output().expect("wait for MCP binary");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .expect("UTF-8 MCP output")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).expect("JSON-RPC response"))
+        .collect::<Vec<_>>()
+}
+
+fn assert_success(output: &std::process::Output) {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn install_at_home(
+    binary: &str,
+    repo: &Path,
+    args: &[&str],
+    fake_home: &Path,
+) -> std::process::Output {
+    run_mcp_install(
+        binary,
+        repo,
+        args,
+        &[
+            ("HOME", fake_home),
+            ("CODEX_HOME", fake_home.join(".codex").as_path()),
+            ("OPENCLAW_HOME", fake_home.join(".openclaw").as_path()),
+        ],
+    )
+}
+
+fn install_paths(temp: &TestDir, home: &str) -> (PathBuf, PathBuf) {
+    let repository = temp.path().join("repository");
+    let home = temp.path().join(home);
+    fs::create_dir_all(&repository).expect("create repository");
+    fs::create_dir_all(&home).expect("create client home");
+    (repository, home)
+}
+
+fn generic_install(
+    binary: &str,
+    repository: &Path,
+    client: &Path,
+    extra: &[&str],
+) -> std::process::Output {
+    Command::new(binary)
+        .args(["mcp", "install", "--client", "generic"])
+        .args(extra)
+        .args([
+            "--repo-root",
+            repository.to_str().expect("repository root"),
+            "--client-config-path",
+            client.to_str().expect("client config path"),
+        ])
+        .output()
+        .expect("run MCP installer")
+}
+
+fn verify_project(
+    binary: &str,
+    repository: &Path,
+    fake_home: &Path,
+    server: &Path,
+) -> std::process::Output {
+    run_mcp_install(
+        binary,
+        repository,
+        &["--client", "codex", "--scope", "project", "--verify"],
+        &[
+            ("HOME", fake_home),
+            ("CODEX_HOME", fake_home.join(".codex").as_path()),
+            ("K_WIKI_SERVER_COMMAND", server),
+        ],
+    )
+}
+
+fn install_project(
+    binary: &str,
+    repository: &Path,
+    temp: &TestDir,
+    codex_home: &Path,
+) -> std::process::Output {
+    run_mcp_install(
+        binary,
+        repository,
+        &["--client", "codex", "--scope", "project"],
+        &[
+            ("HOME", temp.path().join("home").as_path()),
+            ("CODEX_HOME", codex_home),
+        ],
+    )
 }

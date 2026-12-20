@@ -1,10 +1,10 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryReservation, ResourceLimit},
+        legacy::bootstrap::PreparedLegacyStagingScope,
+    },
 };
 
 pub(super) fn reserve(

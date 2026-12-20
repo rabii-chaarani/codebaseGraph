@@ -1,7 +1,6 @@
-use crate::storage::locks::{FixedControlError, FixedFileStamp, RootedDirectory};
-use {
-    crate::storage::maintenance::collection::budget::MutationGrant,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::{FixedControlError, FixedFileStamp, RootedDirectory},
+    maintenance::collection::budget::{MutationGrant, ReservedBytes},
 };
 
 use super::super::super::names::NAMES;

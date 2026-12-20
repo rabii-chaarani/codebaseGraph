@@ -1,12 +1,18 @@
 use std::path::Path;
 
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::lifecycle::admission::AdmissionError;
-use crate::storage::maintenance::lifecycle::generation_gate::files::generation::open_generation;
-use crate::storage::maintenance::lifecycle::generations::admission_fault::admission_invalid;
-use crate::storage::maintenance::lifecycle::generations::inventory::GenerationInventory;
-use crate::storage::maintenance::lifecycle::generations::writer;
+use crate::storage::{
+    locks::RootedDirectory,
+    maintenance::{
+        collection::budget::MutationGrant,
+        lifecycle::{
+            admission::AdmissionError,
+            generation_gate::files::generation::open_generation,
+            generations::{
+                admission_fault::admission_invalid, inventory::GenerationInventory, writer,
+            },
+        },
+    },
+};
 
 use super::{controls, LockedGeneration};
 

@@ -20,13 +20,6 @@ pub(super) fn schema(
 }
 
 pub(super) fn index(connection: &Connection<'_>, table: &str) -> Result<(), NativeError> {
-    let statement = format!(
-        "CREATE HASH INDEX `pk_{table}_id` IF NOT EXISTS FOR (node:`{table}`) ON (node.id)"
-    );
-    connection.query(&statement).map_err(|error| {
-        NativeError::Database(format!(
-            "failed to build primary-key index for node table {table}: {error}"
-        ))
-    })?;
+    super::super::statements::create_hash_index(connection, table)?;
     checkpoint(connection, &format!("primary-key index for {table}"))
 }

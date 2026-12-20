@@ -1,8 +1,13 @@
-use crate::storage::locks::{FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::lifecycle::admission::AdmissionError;
-use crate::storage::maintenance::lifecycle::generations::admission_fault::admission_invalid;
-use crate::storage::maintenance::lifecycle::generations::names::NAMES;
+use crate::storage::{
+    locks::{FixedFileStamp, RootedDirectory},
+    maintenance::{
+        collection::budget::MutationGrant,
+        lifecycle::{
+            admission::AdmissionError,
+            generations::{admission_fault::admission_invalid, names::NAMES},
+        },
+    },
+};
 
 pub(super) fn verify(
     directory: &RootedDirectory,

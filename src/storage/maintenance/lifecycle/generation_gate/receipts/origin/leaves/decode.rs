@@ -1,8 +1,5 @@
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::BoundLeaf,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::PAYLOADS,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::SIZE,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::START,
+use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::{
+    BoundLeaf, PAYLOADS, SIZE, START,
 };
 
 mod entry;

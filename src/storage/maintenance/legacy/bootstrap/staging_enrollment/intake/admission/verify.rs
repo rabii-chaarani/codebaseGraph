@@ -1,10 +1,11 @@
 use super::super::{AcceptedLegacyRootCohort, PreparedLegacyStagingScope};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
-use crate::storage::maintenance::legacy::guard::invalid;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::maintenance::{
+    collection::{
+        budget::{CleanupMemory, MutationGrant},
+        scheduler::LegacyQuiescenceConfirmation,
+    },
+    legacy::guard::invalid,
 };
 
 pub(super) fn current(

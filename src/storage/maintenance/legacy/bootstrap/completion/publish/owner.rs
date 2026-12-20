@@ -2,11 +2,9 @@ use super::super::super::LegacySourceOwner;
 use crate::storage::locks::{
     FixedControlError, FixedControlKind as Kind, FixedControlProblem as Problem, FixedFileStamp,
 };
-use crate::storage::maintenance::lifecycle::controls::CommitFact;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::maintenance::{
+    legacy::guard::{invalid, LegacyPhase, Record},
+    lifecycle::controls::CommitFact,
 };
 
 pub(super) fn removed(mut record: Record) -> Result<Record, FixedControlError> {

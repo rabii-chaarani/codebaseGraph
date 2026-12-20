@@ -22,13 +22,19 @@ pub(super) fn normalize_tree_sitter_node(node: Node<'_>, source_bytes: &[u8]) ->
     SyntaxNode {
         node_type: node.kind().to_string(),
         text,
-        line_start: Some((node.start_position().row + 1) as i64),
-        line_end: Some((node.end_position().row + 1) as i64),
-        byte_start: Some(node.start_byte() as i64),
-        byte_end: Some(node.end_byte() as i64),
+        span: span(node),
         capture_name: String::new(),
         field_name: None,
         children,
         fields,
+    }
+}
+
+fn span(node: Node<'_>) -> crate::normalize::SourceSpan {
+    crate::normalize::SourceSpan {
+        line_start: Some((node.start_position().row + 1) as i64),
+        line_end: Some((node.end_position().row + 1) as i64),
+        byte_start: Some(node.start_byte() as i64),
+        byte_end: Some(node.end_byte() as i64),
     }
 }

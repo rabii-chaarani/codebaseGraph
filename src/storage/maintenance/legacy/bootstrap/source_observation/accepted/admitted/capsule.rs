@@ -2,13 +2,9 @@ use super::{boxed, Accepted, Controls};
 use crate::storage::locks::{
     created_file_nonce, FixedControlError, FixedControlProblem as Problem,
 };
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::read_creation_capsule,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    legacy::guard::{invalid, read_creation_capsule},
 };
 
 pub(super) fn recover(

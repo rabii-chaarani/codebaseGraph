@@ -11,8 +11,8 @@ pub(super) fn retain(
 ) -> LegacySourceOwner {
     LegacySourceOwner {
         state_stamp: pins.state_stamp,
-        state_pin: pins.state_pin,
-        gate_pin: pins.gate_pin,
+        state_pin: pins.state,
+        gate_pin: pins.gate,
         gate_header: pins.gate_header,
         artifact_header: prepared.coordination[2],
         owner_header: pins.owner_header,

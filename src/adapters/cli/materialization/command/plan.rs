@@ -21,5 +21,5 @@ pub(in crate::adapters::cli) fn run_plan<W: Write>(
     let response = api
         .execute_operation(&OperationRequest::Plan(request))
         .map_err(|error| error.message)?;
-    output::write(stdout, &response.payload, options.json_output)
+    write_api_response(stdout, &response.payload, options.json_output, true)
 }

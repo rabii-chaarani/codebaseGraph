@@ -2,11 +2,8 @@ use super::super::Problem;
 use super::write_fixed_range;
 use super::{Error, MutationGrant, PreparedLegacyCoverage, RootedDirectory};
 use crate::storage::locks::FixedFileStamp;
+use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::{parent, NAMES};
 use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::parent,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::NAMES,
-};
 
 impl PreparedLegacyCoverage {
     pub(in crate::storage::maintenance::lifecycle::ownership::legacy_coverage::advance) fn acknowledge_control(

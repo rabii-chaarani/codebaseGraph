@@ -12,6 +12,7 @@ pub mod core;
 mod execution_context;
 pub mod facade;
 pub(crate) mod graph_read;
+mod json_file;
 pub mod lifecycle;
 mod materialization;
 #[cfg(all(test, debug_assertions))]
@@ -27,7 +28,7 @@ pub use contracts::{
     RefreshWatchSummary, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
 };
 pub use core::OperationDescriptor;
-pub(crate) use execution_context::{ExecutionContext, MAX_HOOK_TIMEOUT};
+pub(crate) use execution_context::{peer_disconnected, ExecutionContext, MAX_HOOK_TIMEOUT};
 pub(crate) use facade::CoordinatorCodebaseGraphApi;
 pub use facade::{CodebaseGraphApi, OperationExecutor};
 pub use lifecycle::{
@@ -55,3 +56,7 @@ pub(crate) use refresh::{
 #[path = "tests/boundary.rs"]
 mod boundary_tests;
 pub(crate) mod cancel;
+
+#[cfg(test)]
+#[path = "../../tests/support/storage_maintenance/request.rs"]
+pub(crate) mod test_request;

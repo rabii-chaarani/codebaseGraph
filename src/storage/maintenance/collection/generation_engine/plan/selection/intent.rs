@@ -1,10 +1,10 @@
 use super::super::super::proof::advisory::ExactProof;
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
-use crate::storage::maintenance::lifecycle::generations::discovery::report::GenerationReport;
-use crate::storage::maintenance::{CursorAddress, MaintenanceCursor};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    lifecycle::{
+        admission::PreparedPrivateMetadata, generations::discovery::report::GenerationReport,
+    },
+    CursorAddress, MaintenanceCursor,
 };
 
 use super::super::super::work::metadata::prepare_work;

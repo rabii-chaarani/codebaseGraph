@@ -2,15 +2,15 @@ use super::{
     control::{box_control, Input},
     plan::PlannedEffect,
 };
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::header::geometry::HEADER_BYTES,
-    crate::storage::maintenance::legacy::stream::protocol::header::record::LegacyStreamHeader,
-};
-use {
-    crate::storage::maintenance::legacy::stream::step::owned::PreparedLegacyStreamStep,
-    crate::storage::maintenance::legacy::stream::step::result::Outcome,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::MemoryBox,
+        legacy::stream::{
+            protocol::header::{geometry::HEADER_BYTES, record::LegacyStreamHeader},
+            step::{owned::PreparedLegacyStreamStep, result::Outcome},
+        },
+    },
 };
 
 pub(super) fn finish(

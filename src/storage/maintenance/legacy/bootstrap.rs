@@ -1,29 +1,25 @@
 //! Legacy source enrollment, recovery, and scope mutation.
 
-use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance::lifecycle::controls::CommitFact;
+use crate::storage::{
+    inventory::DirectPair,
+    locks::{
+        FileIdentity, FixedControlScratch, FixedFileStamp, FixedLockedFile,
+        COORDINATION_HEADER_BYTES,
+    },
+    maintenance::{
+        collection::budget::{MemoryBox, MemoryReservation},
+        legacy::guard::{Binding, PreparedSourcePublication, Record},
+        lifecycle::admission::{LegacyConfirmationSource, PreparedTargetBinding},
+    },
+};
+#[cfg(test)]
+use crate::storage::{
+    inventory::MaintenanceTarget, locks::FixedControlError,
+    maintenance::collection::budget::CleanupMemory,
+};
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use {crate::storage::inventory::DirectPair, crate::storage::inventory::MaintenanceTarget};
-use {
-    crate::storage::locks::FileIdentity, crate::storage::locks::FixedControlScratch,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::FixedLockedFile,
-    crate::storage::locks::COORDINATION_HEADER_BYTES,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::legacy::guard::Binding,
-    crate::storage::maintenance::legacy::guard::PreparedSourcePublication,
-    crate::storage::maintenance::legacy::guard::Record,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::LegacyConfirmationSource,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
 
 mod closed_effect;
 mod cohort;
@@ -32,6 +28,7 @@ mod completion;
 mod coordination;
 mod enrollment;
 mod entry;
+mod pins;
 mod publication_recovery;
 mod scope_layout;
 mod source_birth;
@@ -39,6 +36,7 @@ mod source_observation;
 mod source_owner;
 mod source_preparation;
 mod staging_enrollment;
+mod staging_roots;
 mod staging_scope;
 mod transition;
 
@@ -50,9 +48,7 @@ use coordination::{
     existing_coordination_nonce, init_coordination, init_owner_coordination, raw_coordination,
 };
 pub(crate) use enrollment::authority::LegacyEnrollmentAuthority;
-pub(crate) use enrollment::entrypoints::{
-    with_legacy_enrollment, with_legacy_enrollment_automatic, with_legacy_enrollment_in_cohort,
-};
+pub(crate) use enrollment::{enrollment_request, with_legacy_enrollment};
 use entry::{checked::checked_entry, locked::lock_entry, Entry};
 use source_birth::PreparedSourceBirth;
 use source_observation::PreparedSourceObservation;
@@ -147,21 +143,7 @@ pub(crate) struct PreparedLegacyStagingScope {
     _floor: MemoryReservation,
 }
 
-// Preserve the existing value API for standalone callers; worker preparation
-// returns the charged opaque cohort directly without copying its raw Result.
-#[allow(dead_code)]
-pub(crate) fn observe_accepted_root_cohort(
-    target: &MaintenanceTarget,
-    binding: &PreparedTargetBinding,
-    memory: &CleanupMemory,
-) -> Result<Option<AcceptedLegacyRootCohort>, FixedControlError> {
-    observe_accepted_root_cohort_boxed(target, binding, memory)
-        .map(|cohort| cohort.map(MemoryBox::into_inner))
-}
-
-// Preserve standalone value callers; joined-worker staging uses the charged
-// core directly so no raw scope Result/value is copied above source observation.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn prepare_legacy_staging_scope(
     target: &MaintenanceTarget,
     binding: &PreparedTargetBinding,

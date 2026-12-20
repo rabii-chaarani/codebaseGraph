@@ -12,7 +12,7 @@ pub(super) fn json(
     source_context: [u8; 32],
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
-    emit: &mut dyn FnMut(&StagingRowWitness) -> Result<(), StagingIssue>,
+    emit: &mut super::super::super::EmitRow<'_>,
 ) -> Result<StagingPayloadCertificate, StagingIssue> {
     let mut scan = open::whole_json(source, memory, cancel)?;
     let (rows, witness_chain) = rows::complete(&mut scan, row, emit)?;

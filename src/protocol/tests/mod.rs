@@ -1,7 +1,6 @@
 use super::{
-    CaptureMapping, LanguageProfile, ManifestEntry, NativeManifest,
-    NativeSyntaxMaterializationRequest, OntologyRelationType, OntologySchema,
-    SearchBackendMetadata, SEARCH_BACKEND_FORMAT_VERSION,
+    LanguageProfile, ManifestEntry, NativeManifest, NativeSyntaxMaterializationRequest,
+    OntologyRelationType, OntologySchema, SearchBackendMetadata, SEARCH_BACKEND_FORMAT_VERSION,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -106,23 +105,7 @@ fn optional_manifest_artifact_fields_roundtrip() {
         parser_version: "native-test".to_string(),
         graph_build_digest: Some("digest".to_string()),
         search_backend: None,
-        files: BTreeMap::from([(
-            "src/lib.rs".to_string(),
-            ManifestEntry {
-                path: "src/lib.rs".to_string(),
-                content_hash: "hash".to_string(),
-                language: "rust".to_string(),
-                partition_id: "partition".to_string(),
-                artifact_key: Some("artifact".to_string()),
-                node_ids: Vec::new(),
-                edge_ids: Vec::new(),
-                node_types: BTreeMap::new(),
-                edge_types: BTreeMap::new(),
-                node_count: 0,
-                edge_count: 0,
-                materialized_at: "unix:0".to_string(),
-            },
-        )]),
+        files: BTreeMap::from([("src/lib.rs".to_string(), artifact_entry())]),
     };
 
     let encoded = serde_json::to_string(&manifest).unwrap();
@@ -164,21 +147,7 @@ fn manifest_search_backend_metadata_roundtrips_with_checksums() {
 
 #[test]
 fn compact_v5_manifest_entry_omits_artifact_local_row_identity() {
-    let entry = ManifestEntry {
-        path: "src/lib.rs".to_string(),
-        content_hash: "hash".to_string(),
-        language: "rust".to_string(),
-        partition_id: "partition".to_string(),
-        artifact_key: Some("artifact".to_string()),
-        node_ids: vec!["node:1".to_string(), "node:2".to_string()],
-        edge_ids: vec!["edge:1".to_string()],
-        node_types: BTreeMap::from([("node:1".to_string(), "File".to_string())]),
-        edge_types: BTreeMap::from([("edge:1".to_string(), "Contains".to_string())]),
-        node_count: 0,
-        edge_count: 0,
-        materialized_at: "unix:0".to_string(),
-    }
-    .compact();
+    let entry = compact_entry("File", "Contains");
 
     let value = serde_json::to_value(entry).unwrap();
     let object = value.as_object().unwrap();
@@ -236,21 +205,7 @@ fn v4_manifest_remains_readable_for_one_upgrade_rebuild() {
 
 #[test]
 fn compact_manifest_entry_retains_counts_without_row_identity_vectors() {
-    let entry = ManifestEntry {
-        path: "src/lib.rs".to_string(),
-        content_hash: "hash".to_string(),
-        language: "rust".to_string(),
-        partition_id: "partition".to_string(),
-        artifact_key: Some("artifact".to_string()),
-        node_ids: vec!["node:1".to_string(), "node:2".to_string()],
-        edge_ids: vec!["edge:1".to_string()],
-        node_types: BTreeMap::from([("node:1".to_string(), "Function".to_string())]),
-        edge_types: BTreeMap::from([("edge:1".to_string(), "Calls".to_string())]),
-        node_count: 0,
-        edge_count: 0,
-        materialized_at: "unix:0".to_string(),
-    }
-    .compact();
+    let entry = compact_entry("Function", "Calls");
 
     assert_eq!(entry.node_count, 2);
     assert_eq!(entry.edge_count, 1);
@@ -295,21 +250,7 @@ fn graph_build_digest_tracks_output_shaping_inputs_but_not_atomic_rebuild() {
     );
 
     let mut changed = request.clone();
-    changed.profiles = vec![super::LanguageProfile {
-        language: "rust".to_string(),
-        suffixes: vec![".rs".to_string()],
-        grammar_package: "tree_sitter_rust".to_string(),
-        grammar_version: "tree_sitter_rust@0.24.2".to_string(),
-        root_node_types: vec!["source_file".to_string()],
-        capture_mappings: vec![CaptureMapping {
-            capture_name: "definition.function".to_string(),
-            parser_node_types: vec!["function_item".to_string()],
-            target_node_type: "Function".to_string(),
-            relation_types: Vec::new(),
-            context_rule: String::new(),
-            construct: String::new(),
-        }],
-    }];
+    changed.profiles = vec![crate::profiles::test_rust_profile(Vec::new())];
     assert_ne!(
         baseline,
         changed.graph_build_compatibility_digest().unwrap()
@@ -340,4 +281,22 @@ fn retired_semantic_request_keys_do_not_change_native_build_digest() {
         current.graph_build_compatibility_digest().unwrap(),
         legacy.graph_build_compatibility_digest().unwrap()
     );
+}
+
+fn artifact_entry() -> ManifestEntry {
+    ManifestEntry {
+        partition_id: "partition".into(),
+        ..super::manifest_entry("src/lib.rs", Some("artifact"))
+    }
+}
+
+fn compact_entry(node: &str, edge: &str) -> ManifestEntry {
+    ManifestEntry {
+        node_ids: vec!["node:1".into(), "node:2".into()],
+        edge_ids: vec!["edge:1".into()],
+        node_types: BTreeMap::from([("node:1".into(), node.into())]),
+        edge_types: BTreeMap::from([("edge:1".into(), edge.into())]),
+        ..artifact_entry()
+    }
+    .compact()
 }

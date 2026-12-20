@@ -1,8 +1,13 @@
-use crate::error::NativeError;
-use crate::storage::locks::{FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::admission::AdmissionError;
-use crate::storage::maintenance::lifecycle::generation_gate::files::generation::open_generation;
-use crate::storage::maintenance::lifecycle::generations::admission_fault::admission_invalid;
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::{FileIdentity, RootedDirectory},
+        maintenance::lifecycle::{
+            admission::AdmissionError, generation_gate::files::generation::open_generation,
+            generations::admission_fault::admission_invalid,
+        },
+    },
+};
 
 pub(super) fn open(
     root: &RootedDirectory,

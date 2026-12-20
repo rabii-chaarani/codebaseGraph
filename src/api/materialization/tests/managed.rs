@@ -130,10 +130,7 @@ fn assert_managed_snapshot_released_with_writer_owned(
 
 #[test]
 fn managed_native_postreconcile_active_change_remains_primary() {
-    let (root, options, _) = committed_artifact_fixture(true);
-    MANAGED_SNAPSHOT_RELEASE_OBSERVED.with(|observed| observed.set(false));
-    POST_MANAGED_SNAPSHOT_DROP_HOOK
-        .with(|hook| hook.set(Some(assert_managed_snapshot_released_with_writer_owned)));
+    let (root, options) = observe_snapshot_release();
     POST_MANAGED_RECONCILE_HOOK.with(|hook| {
         hook.set(Some(|_, store| {
             let _state = crate::storage::locks::open_locked(
@@ -258,10 +255,7 @@ fn bounded_measurement_counts_actual_native_graph_and_active_cache_without_follo
 
 #[test]
 fn managed_native_verification_snapshot_drops_before_writer_release() {
-    let (root, options, _) = committed_artifact_fixture(true);
-    MANAGED_SNAPSHOT_RELEASE_OBSERVED.with(|observed| observed.set(false));
-    POST_MANAGED_SNAPSHOT_DROP_HOOK
-        .with(|hook| hook.set(Some(assert_managed_snapshot_released_with_writer_owned)));
+    let (root, options) = observe_snapshot_release();
     fs::write(root.join("src/lib.rs"), "pub fn no_hidden_janitor() {}\n").unwrap();
     let (_, response) = execute_materialization(&options).unwrap();
     assert!(
@@ -270,4 +264,12 @@ fn managed_native_verification_snapshot_drops_before_writer_release() {
     );
     assert_published_graph_readable(&options, &response);
     fs::remove_dir_all(root).unwrap();
+}
+
+fn observe_snapshot_release() -> (std::path::PathBuf, super::MaterializeOptions) {
+    let (root, options, _) = committed_artifact_fixture(true);
+    MANAGED_SNAPSHOT_RELEASE_OBSERVED.with(|observed| observed.set(false));
+    POST_MANAGED_SNAPSHOT_DROP_HOOK
+        .with(|hook| hook.set(Some(assert_managed_snapshot_released_with_writer_owned)));
+    (root, options)
 }

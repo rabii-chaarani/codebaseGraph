@@ -60,7 +60,8 @@ mod values;
 use values::*;
 #[path = "presentation_support/formatting.rs"]
 mod formatting;
-use formatting::*;
+use formatting::block_json_value;
+pub(crate) use formatting::block_value;
 
 #[cfg(test)]
 #[test]

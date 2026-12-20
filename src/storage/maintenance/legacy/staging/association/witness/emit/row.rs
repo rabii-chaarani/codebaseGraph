@@ -15,7 +15,7 @@ impl<R: ReplayStagingCertificates + ?Sized> StagingWitnesses<'_, R> {
         }
         event.declaration()?;
         if row.profile.kind == StagingPayloadKind::Edge {
-            self.emit_edge(&mut event, memory)
+            super::edge::emit_edge(self, &mut event, memory)
         } else {
             self.emit_node(&mut event, memory)
         }

@@ -11,7 +11,7 @@ pub(super) fn trace<S: ByteSource + ?Sized>(
     reader: &mut CatalogCursor<'_, S>,
     table: &mut CatalogTableCell,
     memory: &CleanupMemory,
-    emit: &mut impl FnMut(NativeCatalogEvent) -> Result<(), NativeUnknown>,
+    emit: &mut impl super::super::CatalogSink,
 ) -> Result<(), NativeUnknown> {
     emit(NativeCatalogEvent::Table {
         id: table.id,

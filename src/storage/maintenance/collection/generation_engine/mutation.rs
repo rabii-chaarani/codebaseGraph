@@ -1,7 +1,9 @@
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::CandidateReport;
-use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::{
+        budget::MutationGrant, candidate::CandidateReport, scheduler::LegacyQuiescenceConfirmation,
+    },
+};
 
 use super::work::action::Action;
 use super::work::GenerationWork;

@@ -30,19 +30,5 @@ pub(in crate::adapters::cli) fn run_uninstall<W: Write>(
         .execute_operation(&OperationRequest::Uninstall(request))
         .map_err(|error| error.message)?
         .payload;
-    if options.json {
-        writeln!(
-            stdout,
-            "{}",
-            serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
-        )
-        .map_err(|error| error.to_string())?;
-    } else {
-        let text = payload
-            .get("text")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| "block response did not contain text".to_string())?;
-        write!(stdout, "{text}").map_err(|error| error.to_string())?;
-    }
-    Ok(())
+    super::output::write_api_response(stdout, &payload, options.json, true)
 }

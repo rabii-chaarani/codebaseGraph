@@ -1,5 +1,5 @@
-use crate::storage::locks::{FixedControlError as Error, FixedControlScratch, FixedLockedFile};
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::locks::{FixedControlError as Error, FixedLockedFile};
+use crate::storage::maintenance::lifecycle::ownership::callbacks;
 
 use super::super::super::{canonical_epoch::CanonicalEpochFrame, CanonicalEpochAdvance};
 use super::LocalIo;
@@ -12,8 +12,8 @@ pub(super) fn advance(
     borrowed_root: Option<&FixedLockedFile>,
     mut io: LocalIo<'_>,
     effect_entries: usize,
-    validate: &mut impl FnMut(&mut FixedControlScratch, &mut MutationGrant) -> Result<(), Error>,
-    apply: &mut impl FnMut(CanonicalEpochAdvance, &mut MutationGrant) -> Result<(), Error>,
+    validate: &mut callbacks::Validate<'_>,
+    apply: &mut callbacks::Apply<'_>,
 ) -> Result<CanonicalEpochAdvance, Error> {
     io.grant.check()?;
     let controls = controls::pin(&frame, borrowed_root, &mut io)?;

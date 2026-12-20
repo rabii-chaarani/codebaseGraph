@@ -1,10 +1,11 @@
 use super::{PreparedLegacyScope, UseGuards};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::legacy::guard::invalid;
-use {
-    crate::storage::maintenance::legacy::bootstrap::init_coordination,
-    crate::storage::maintenance::legacy::bootstrap::raw_coordination,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::{
+        bootstrap::{init_coordination, raw_coordination},
+        guard::invalid,
+    },
 };
 
 pub(super) fn initialize(

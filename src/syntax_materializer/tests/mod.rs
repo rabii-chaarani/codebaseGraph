@@ -240,10 +240,12 @@ fn syntax_node(
     SyntaxNode {
         node_type: node_type.to_string(),
         text: text.to_string(),
-        line_start: Some(1),
-        line_end: Some(text.lines().count().max(1) as i64),
-        byte_start: Some(0),
-        byte_end: Some(text.len() as i64),
+        span: crate::normalize::SourceSpan {
+            line_start: Some(1),
+            line_end: Some(text.lines().count().max(1) as i64),
+            byte_start: Some(0),
+            byte_end: Some(text.len() as i64),
+        },
         capture_name: String::new(),
         field_name: None,
         children,

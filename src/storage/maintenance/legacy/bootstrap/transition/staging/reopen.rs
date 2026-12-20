@@ -1,16 +1,11 @@
 use super::apply::advance;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MutationGrant},
+    legacy::{
+        bootstrap::{LegacySourceOwner, PreparedLegacyStagingScope},
+        guard::{invalid, LegacyPhase},
+    },
 };
 
 #[cfg(test)]

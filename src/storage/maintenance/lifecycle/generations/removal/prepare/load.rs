@@ -1,10 +1,12 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::lifecycle::generations::proof::BoundProof;
-use crate::storage::maintenance::lifecycle::generations::removal::prepare::failure::RootPreparationError;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            generations::{proof::BoundProof, removal::prepare::failure::RootPreparationError},
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 use super::super::PreparedGenerationRootRemoval;

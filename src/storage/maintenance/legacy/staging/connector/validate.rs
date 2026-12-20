@@ -12,7 +12,7 @@ pub(in crate::storage::maintenance::legacy::staging) fn validate_connector(
     source_context: [u8; 32],
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
-    emit: &mut dyn FnMut(&StagingRowWitness) -> Result<(), StagingIssue>,
+    emit: &mut super::super::EmitRow<'_>,
 ) -> Result<StagingPayloadCertificate, StagingIssue> {
     let _floor = scan::reserve(memory)?;
     let role = schema::role(template.profile)?;

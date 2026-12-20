@@ -1,9 +1,6 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
-};
-
+use std::fs;
+#[path = "support/test_dir.rs"]
+mod test_dir;
 use k_wiki::{
     diagnostic::Diagnostic,
     model::{Bundle, Concept, Link, LinkStatus},
@@ -12,10 +9,11 @@ use k_wiki::{
         ProjectionStoreError, PublishRequest,
     },
 };
+use test_dir::TestDir;
 
 #[test]
 fn projection_state_uses_the_repository_local_dot_kwiki_root() {
-    let temp = TestDir::new();
+    let temp = TestDir::new("k-wiki-projection");
     let store = ProjectionStore::new(temp.path());
 
     assert_eq!(store.state_root(), temp.path().join(".kwiki"));
@@ -23,7 +21,7 @@ fn projection_state_uses_the_repository_local_dot_kwiki_root() {
 
 #[test]
 fn publish_generation_is_atomic_and_retains_last_valid_projection_on_failure() {
-    let temp = TestDir::new();
+    let temp = TestDir::new("k-wiki-projection");
     let store = ProjectionStore::new(temp.path());
     let graph_state = temp.path().join(".codebaseGraph");
     fs::create_dir_all(&graph_state).expect("create graph state");
@@ -81,7 +79,7 @@ fn publish_generation_is_atomic_and_retains_last_valid_projection_on_failure() {
 
 #[test]
 fn unchanged_bundle_rebuild_is_a_cache_hit() {
-    let temp = TestDir::new();
+    let temp = TestDir::new("k-wiki-projection");
     let store = ProjectionStore::new(temp.path());
 
     let first = publish_bundle(
@@ -129,7 +127,7 @@ fn unchanged_bundle_rebuild_is_a_cache_hit() {
 
 #[test]
 fn newest_generation_wins_when_competing_builds_finish_out_of_order() {
-    let temp = TestDir::new();
+    let temp = TestDir::new("k-wiki-projection");
     let store = ProjectionStore::new(temp.path());
 
     let stale_token = store.begin_generation();
@@ -264,31 +262,5 @@ fn bundle_publication(
         bundle,
         dependency_index,
         search_artifact: search,
-    }
-}
-
-struct TestDir {
-    path: PathBuf,
-}
-
-impl TestDir {
-    fn new() -> Self {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("k-wiki-projection-{unique:x}"));
-        fs::create_dir_all(&path).expect("create temp directory");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
     }
 }

@@ -1,9 +1,12 @@
-use crate::error::NativeError;
-use crate::storage::locks::{file_identity, FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::generation_gate::files::native_lock::observe_native_lock;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name,
-    crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name_for,
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::{file_identity, FileIdentity, RootedDirectory},
+        maintenance::lifecycle::generation_gate::{
+            files::native_lock::observe_native_lock,
+            names::resource::{resource_name, resource_name_for},
+        },
+    },
 };
 
 pub(in crate::storage::maintenance::lifecycle::generations::publication) struct Controls {

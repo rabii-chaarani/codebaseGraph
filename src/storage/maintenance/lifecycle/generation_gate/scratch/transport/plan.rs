@@ -1,18 +1,12 @@
-use crate::error::NativeError;
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_commit,
-    crate::storage::maintenance::lifecycle::controls::encode_intent,
-    crate::storage::maintenance::lifecycle::controls::encode_slot,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::INTENT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::{
+    error::NativeError,
+    storage::maintenance::lifecycle::controls::{
+        encode_commit, encode_intent, encode_slot, CommitFact, COMMIT_BYTES, INTENT_BYTES,
+        SLOT_BYTES,
+    },
 };
 
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::GateState,
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch,
-};
+use crate::storage::maintenance::lifecycle::generation_gate::scratch::{GateState, RemovalScratch};
 
 impl RemovalScratch {
     pub(in crate::storage::maintenance::lifecycle::generation_gate::scratch) fn transition(

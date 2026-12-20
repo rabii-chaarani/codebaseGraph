@@ -1,8 +1,9 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use crate::storage::maintenance::lifecycle::admission::PreparedLegacyConfirmationSource;
+use crate::storage::maintenance::{
+    collection::budget::MemoryBox, lifecycle::admission::PreparedLegacyConfirmationSource,
+};
 
 use super::super::control::Control;
 use super::super::TargetBinding;

@@ -1,12 +1,12 @@
-use crate::storage::locks::{FixedControlError, FixedControlScratch};
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::prepare_scoped_invalidation,
-    crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlScratch},
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            admission::{prepare_scoped_invalidation, PreparedScopedInvalidation},
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 #[inline(never)]

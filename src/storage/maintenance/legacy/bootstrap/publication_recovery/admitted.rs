@@ -1,10 +1,8 @@
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::legacy::guard::invalid;
-use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryReservation, MutationGrant},
+    legacy::guard::invalid,
+    lifecycle::admission::PreparedTargetBinding,
 };
 
 pub(super) fn reserve(

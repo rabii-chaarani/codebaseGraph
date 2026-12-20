@@ -2,33 +2,14 @@ use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::Output,
 };
 
-fn bin() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_codebase-graph")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")))
-}
-
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
-
-fn run_cli(cwd: &Path, args: &[&str]) -> Output {
-    Command::new(bin())
-        .args(args)
-        .current_dir(cwd)
-        .output()
-        .unwrap()
-}
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+#[path = "support/cli_fixture.rs"]
+mod cli_fixture;
+use cli_fixture::{run_cli, unique_temp_dir};
 
 fn native_request(root: &Path, db: &Path, staging: &Path) -> PathBuf {
     let request_path = root.join("native-request.json");
@@ -77,7 +58,7 @@ fn standalone_native_request_uses_its_source_root_from_an_unrelated_cwd() {
 
     let output = run_cli(
         &unrelated,
-        &[
+        [
             "build",
             "--native-request",
             request.to_str().unwrap(),
@@ -123,7 +104,7 @@ fn bound_native_request_source_mismatch_is_rejected_before_direct_publication() 
 
     let output = run_cli(
         &unrelated,
-        &[
+        [
             "build",
             "--native-request",
             request.to_str().unwrap(),

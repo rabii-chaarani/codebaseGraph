@@ -1,27 +1,24 @@
 use super::*;
 pub(crate) fn count_graph_nodes(db_path: &Path) -> Result<u64, String> {
-    let db = session::database(db_path)?;
-    let conn = connect_ladybug_database(&db).map_err(|error| error.to_string())?;
-    session::watch::run(&conn, || {
-        count(
-            &conn,
-            "MATCH (n) RETURN count(n) AS total_nodes LIMIT 1",
-            "graph health",
-            "node count",
-        )
-    })
+    count_at(
+        db_path,
+        "MATCH (n) RETURN count(n) AS total_nodes LIMIT 1",
+        "graph health",
+        "node count",
+    )
 }
 pub(crate) fn count_graph_edges(db_path: &Path) -> Result<u64, String> {
+    count_at(
+        db_path,
+        "MATCH ()-[r]->() RETURN count(r) AS total_edges LIMIT 1",
+        "graph edge count",
+        "count",
+    )
+}
+fn count_at(db_path: &Path, statement: &str, name: &str, label: &str) -> Result<u64, String> {
     let db = session::database(db_path)?;
     let conn = connect_ladybug_database(&db).map_err(|error| error.to_string())?;
-    session::watch::run(&conn, || {
-        count(
-            &conn,
-            "MATCH ()-[r]->() RETURN count(r) AS total_edges LIMIT 1",
-            "graph edge count",
-            "count",
-        )
-    })
+    session::watch::run(&conn, || count(&conn, statement, name, label))
 }
 fn count(conn: &Connection, statement: &str, name: &str, label: &str) -> Result<u64, String> {
     let mut result = conn

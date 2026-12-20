@@ -2,12 +2,9 @@ mod snapshot;
 
 use super::{build, capture, PreparedSourceObservation};
 use crate::storage::locks::FixedControlError;
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryBox};
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
 
 impl PreparedSourceObservation {
     pub(in crate::storage::maintenance::legacy::bootstrap) fn read(

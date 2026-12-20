@@ -358,14 +358,7 @@ fn fixture_cleanup_accepts_only_unlocked_empty_preexecution_lease() {
     let lifecycle = root.join(".lifecycle-empty-startup");
     fs::create_dir(&lifecycle).unwrap();
     fs::write(lifecycle.join("lease"), b"").unwrap();
-    let live = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lifecycle.join("lease"))
-        .unwrap();
-    live.lock_exclusive().unwrap();
-    assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
-    drop(live);
+    assert_live_lease_blocks_cleanup(&root, &lifecycle);
     let foreign = lifecycle.join("foreign");
     fs::write(&foreign, b"must retain unknown startup evidence").unwrap();
     assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
@@ -390,7 +383,6 @@ fn fixture_cleanup_accepts_only_unlocked_empty_preexecution_lease() {
 
 #[test]
 fn fixture_cleanup_keeps_unproven_or_locked_containment() {
-    use fs2::FileExt;
     let root = temp_repo();
     let lifecycle = root.join(".lifecycle-unproven");
     fs::create_dir(&lifecycle).unwrap();
@@ -400,14 +392,7 @@ fn fixture_cleanup_keeps_unproven_or_locked_containment() {
     fs::write(lifecycle.join("retired"), b"invalid").unwrap();
     assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
     fs::write(lifecycle.join("retired"), b"retired-v2\n").unwrap();
-    let live = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lifecycle.join("lease"))
-        .unwrap();
-    live.lock_exclusive().unwrap();
-    assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
-    drop(live);
+    assert_live_lease_blocks_cleanup(&root, &lifecycle);
     let mut leases = Vec::new();
     assert!(hold_finished_leases(&root, &mut leases).unwrap());
     drop(leases);
@@ -415,25 +400,8 @@ fn fixture_cleanup_keeps_unproven_or_locked_containment() {
 }
 
 fn configured_repo() -> (PathBuf, PathBuf, Value) {
-    let root = temp_repo();
-    fs::write(
-        root.join("initial.py"),
-        "def initial_symbol():\n    return 1\n",
-    )
-    .unwrap();
-    let config = install(&root);
-    set_config(
-        &config,
-        ConfigSettings {
-            policy: "leader",
-            backend: "poll",
-            // Leave an observable quiescent window after completed recovery.
-            interval_ms: 5_000,
-            spill_chunk_mib: 32,
-            max_parallelism: 1,
-            exclude: &[],
-        },
-    );
+    // Leave a quiescent window after recovery.
+    let (root, config) = leader_repo(5_000);
     let previous =
         read_json_when_present(&root.join(".codebaseGraph/storage/active.json")).unwrap();
     fs::write(
@@ -733,25 +701,22 @@ struct Fixture {
 }
 
 impl Fixture {
-    fn new(timing: bool) -> Self {
-        let root = temp_repo();
-        fs::write(
-            root.join("initial.py"),
-            "def initial_symbol():\n    return 1\n",
-        )
-        .unwrap();
-        let config = install(&root);
-        set_config(
-            &config,
-            ConfigSettings {
-                policy: "leader",
-                backend: "poll",
-                interval_ms: 100,
-                spill_chunk_mib: 32,
-                max_parallelism: 1,
-                exclude: &[],
-            },
+    fn restart_server(&mut self) {
+        let (server, session) = start_stdio_with_env(
+            &self.config,
+            &self.root,
+            &[],
+            &[(
+                "CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR",
+                self.barrier.as_path(),
+            )],
         );
+        self.server = Some(server);
+        self.session = session;
+    }
+
+    fn new(timing: bool) -> Self {
+        let (root, config) = leader_repo(100);
         let previous_generation: Value = serde_json::from_slice(
             &fs::read(root.join(".codebaseGraph/storage/active.json")).unwrap(),
         )
@@ -1010,17 +975,7 @@ fn owner_exit_cleans_paused_worker_and_loader_before_recovery() {
     fixture.paused.clear();
     fixture.unchanged();
     fixture.release();
-    let (server, session) = start_stdio_with_env(
-        &fixture.config,
-        &fixture.root,
-        &[],
-        &[(
-            "CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR",
-            fixture.barrier.as_path(),
-        )],
-    );
-    fixture.server = Some(server);
-    fixture.session = session;
+    fixture.restart_server();
     fixture.verify_recovery();
 }
 
@@ -1031,17 +986,7 @@ fn unavailable_guardian_preserves_paused_tree_evidence_until_emptiness_is_proven
     fixture.pause(fixture.worker());
     fixture.pause(fixture.guardian());
     fixture.server.take();
-    let (server, session) = start_stdio_with_env(
-        &fixture.config,
-        &fixture.root,
-        &[],
-        &[(
-            "CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR",
-            fixture.barrier.as_path(),
-        )],
-    );
-    fixture.server = Some(server);
-    fixture.session = session;
+    fixture.restart_server();
     let mut blocked = Value::Null;
     wait_until("lost guardian did not expose unknown containment", || {
         blocked = fixture.session.health();
@@ -1099,4 +1044,16 @@ fn timing_wrapper_keeps_loader_in_build_containment() {
         .unwrap()
         .next()
         .is_some());
+}
+
+fn assert_live_lease_blocks_cleanup(root: &Path, lifecycle: &Path) {
+    use fs2::FileExt;
+    let live = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(lifecycle.join("lease"))
+        .unwrap();
+    live.lock_exclusive().unwrap();
+    assert!(!hold_finished_leases(root, &mut Vec::new()).unwrap());
+    drop(live);
 }

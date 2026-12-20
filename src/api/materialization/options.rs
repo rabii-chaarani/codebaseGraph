@@ -1,7 +1,6 @@
 use crate::api::context::{
     resolve_identity_path, resolve_repository_root, RepoRuntime, RepositoryIdentity,
 };
-#[cfg(test)]
 use crate::api::contracts::OutputFormat;
 use crate::api::contracts::{MaterializationRequest, RepoSelector};
 use crate::storage::managed::StorageMode;
@@ -53,8 +52,7 @@ fn resolve_materialization_path(path: &Path) -> Result<PathBuf, String> {
     resolve_identity_path(path, None)
 }
 
-#[cfg(test)]
-pub(crate) use tests::materialization_request;
+mod transport;
 pub(super) fn resolved_source_root(options: &MaterializeOptions) -> Result<PathBuf, String> {
     resolve_repository_root(options.source_root.as_deref())
 }

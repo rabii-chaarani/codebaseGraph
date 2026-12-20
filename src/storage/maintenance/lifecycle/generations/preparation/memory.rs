@@ -1,11 +1,7 @@
 use super::failure::PreparationError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::lifecycle::generations::inventory::GenerationInventory,
-    crate::storage::maintenance::lifecycle::generations::leaf::PreparedGeneration,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryReservation},
+    lifecycle::generations::{inventory::GenerationInventory, leaf::PreparedGeneration},
 };
 
 #[cfg(windows)]

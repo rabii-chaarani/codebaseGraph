@@ -1,9 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{collections::BTreeMap, time::Duration};
 
 use k_wiki::{
     diagnostic::Diagnostic,
@@ -80,8 +75,7 @@ fn concept_index_and_log_changes_invalidate_expected_artifacts() {
     assert!(invalidation.aggregate_history);
 }
 
-#[test]
-fn failed_refresh_records_diagnostics_until_a_successful_retry() {
+fn queued_alpha_refresh() -> (RefreshCoordinator, BTreeMap<String, BundleDependencyIndex>) {
     let dependencies = BTreeMap::from([(
         "alpha".to_string(),
         BundleDependencyIndex::from_bundle(&sample_bundle()),
@@ -91,6 +85,12 @@ fn failed_refresh_records_diagnostics_until_a_successful_retry() {
         bundle_id: "alpha".into(),
         path: "concepts/alpha.md".into(),
     });
+    (coordinator, dependencies)
+}
+
+#[test]
+fn failed_refresh_records_diagnostics_until_a_successful_retry() {
+    let (mut coordinator, dependencies) = queued_alpha_refresh();
 
     let lease = coordinator
         .start_next(&dependencies)
@@ -119,15 +119,7 @@ fn failed_refresh_records_diagnostics_until_a_successful_retry() {
 
 #[test]
 fn active_wiki_refresh_prevents_stale_publication_until_completion() {
-    let dependencies = BTreeMap::from([(
-        "alpha".to_string(),
-        BundleDependencyIndex::from_bundle(&sample_bundle()),
-    )]);
-    let mut coordinator = RefreshCoordinator::new();
-    coordinator.enqueue(RepositoryChange {
-        bundle_id: "alpha".into(),
-        path: "concepts/alpha.md".into(),
-    });
+    let (mut coordinator, dependencies) = queued_alpha_refresh();
     let first = coordinator.start_next(&dependencies).expect("first lease");
 
     coordinator.enqueue(RepositoryChange {
@@ -389,26 +381,4 @@ fn sample_bundle() -> Bundle {
         ..Concept::default()
     });
     bundle
-}
-
-#[allow(dead_code)]
-struct TestDir {
-    path: PathBuf,
-}
-
-#[allow(dead_code)]
-impl TestDir {
-    fn new() -> Self {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("k-wiki-refresh-{unique:x}"));
-        fs::create_dir_all(&path).expect("create temp directory");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
 }

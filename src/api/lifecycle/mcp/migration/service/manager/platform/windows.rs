@@ -7,10 +7,7 @@ pub(in crate::api::lifecycle::mcp::migration::service) fn path(
     Ok(root.join("mcp-daemon-task.xml"))
 }
 
-pub(in crate::api::lifecycle::mcp::migration::service) fn unregister(
-    id: &str,
-    path: &Path,
-) -> Result<(), String> {
+pub(super) fn unregister(id: &str, path: &Path) -> Result<(), String> {
     let schtasks = r"C:\Windows\System32\schtasks.exe";
     let task = run(schtasks, &["/Query", "/TN", id, "/XML"])?.replace('\0', "");
     let manifest = config::read(path)?;

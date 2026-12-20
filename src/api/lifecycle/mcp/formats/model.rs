@@ -37,3 +37,14 @@ pub(in crate::api::lifecycle) fn descriptor_signature(
         args: descriptor.args.clone(),
     }
 }
+
+impl RemovedNativeConfig {
+    pub(super) fn absent(payload: serde_json::Value) -> Self {
+        Self {
+            text: String::new(),
+            action: "unchanged".into(),
+            previous: serde_json::Value::Null,
+            payload,
+        }
+    }
+}

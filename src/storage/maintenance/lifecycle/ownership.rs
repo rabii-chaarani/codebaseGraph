@@ -18,6 +18,7 @@ const REFERENCE_SERIAL_FILE: &str = ".reference-epoch.lock";
 
 mod artifact_use;
 mod birth;
+pub(super) mod callbacks;
 pub(crate) use artifact_use::ArtifactUseLease;
 
 #[cfg(test)]

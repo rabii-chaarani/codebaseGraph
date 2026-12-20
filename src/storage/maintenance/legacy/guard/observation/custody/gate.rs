@@ -1,9 +1,8 @@
-use std::fs::File;
-use {
-    crate::storage::locks::read_coordination_incarnation, crate::storage::locks::FileIdentity,
-    crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem,
-    crate::storage::locks::RootedDirectory,
+use crate::storage::locks::{
+    read_coordination_incarnation, FileIdentity, FixedControlError, FixedControlProblem,
+    RootedDirectory,
 };
+use std::fs::File;
 
 pub(super) fn verify(
     root: &RootedDirectory,

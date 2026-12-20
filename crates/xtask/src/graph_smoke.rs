@@ -13,12 +13,7 @@ use transport::smoke_mcp_stdio;
 #[cfg(test)]
 mod tests;
 pub(crate) fn smoke_artifact(executable: &Path) -> Result<(), String> {
-    if !executable.exists() {
-        return Err(format!("binary does not exist: {}", executable.display()));
-    }
-    let executable = executable
-        .canonicalize()
-        .map_err(|error| error.to_string())?;
+    let executable = crate::support::smoke_executable(executable)?;
     let temp = unique_temp_dir("codebase_graph_smoke")?;
     fs::create_dir_all(temp.join("sample")).map_err(|error| error.to_string())?;
     fs::write(

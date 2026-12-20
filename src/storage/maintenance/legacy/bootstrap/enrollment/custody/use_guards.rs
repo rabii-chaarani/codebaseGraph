@@ -3,8 +3,9 @@ mod payload;
 
 use super::directories::Directories;
 use crate::storage::locks::{FixedControlError, FixedLockedFile};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope;
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant, legacy::bootstrap::PreparedLegacyScope,
+};
 
 pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) struct UseGuards {
     pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) root_use: FixedLockedFile,

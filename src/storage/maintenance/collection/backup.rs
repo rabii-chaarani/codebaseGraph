@@ -1,24 +1,17 @@
 //! Replacement-backup recovery facts and single-leaf effects. Journal ownership
 //! and durable intent belong to the candidate engine, never to this adapter.
 use crate::storage::maintenance::legacy::association::LegacyAssociation;
+use crate::storage::{
+    locks::{FileIdentity, FixedControlKind, FixedFileStamp, RootedDirectory},
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryReservation, MutationGrant},
+        lifecycle::ownership::{expected_reference_current, ReferenceDomain, ReferenceEpoch},
+    },
+};
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io;
-use {
-    crate::storage::locks::FileIdentity, crate::storage::locks::FixedControlKind,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::RootedDirectory,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::expected_reference_current,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
-};
 
 mod address;
 mod discovery;
@@ -85,17 +78,16 @@ pub(crate) struct PreparedBackup {
 #[cfg(test)]
 mod tests;
 
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use crate::storage::maintenance::collection::candidate::CandidateReport;
-use crate::storage::maintenance::collection::journal::BackupRestoreRecord;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem};
-use {
-    crate::storage::maintenance::lifecycle::admission,
-    crate::storage::maintenance::lifecycle::admission::PreparedCanonical,
-    crate::storage::maintenance::lifecycle::admission::PreparedControlUpdate,
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::{budget::MemoryBox, candidate::CandidateReport, journal::BackupRestoreRecord},
+        lifecycle::admission::{
+            self, PreparedCanonical, PreparedControlUpdate, PreparedPrivateMetadata,
+            PreparedTargetBinding,
+        },
+    },
 };
 const SAVED_CURSOR_BYTES: usize = crate::storage::maintenance::CURSOR_BYTES;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

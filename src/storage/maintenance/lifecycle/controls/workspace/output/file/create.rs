@@ -1,17 +1,19 @@
-use super::{Sha256, WorkspaceOutputFile, WorkspaceOutputLease};
+use super::{Sha256, WorkspaceOutputFile};
 use crate::error::NativeError;
 use crate::storage::locks::{file_identity, set_created_file_nonce};
 use sha2::Digest;
 use std::path::Path;
 
-use super::super::creation::{binding, path};
+use super::super::creation::{acquire, binding, Destination};
 
 impl WorkspaceOutputFile {
     pub(crate) fn create_new(path: &Path) -> Result<Option<Self>, NativeError> {
-        let Some(scope) = WorkspaceOutputLease::acquire(path)? else {
-            return Ok(None);
-        };
-        let Some((parent, name)) = path::resolve(path, &scope.binding)? else {
+        let Some(Destination {
+            scope,
+            parent,
+            name,
+        }) = acquire(path)?
+        else {
             return Ok(None);
         };
         let file = parent.create_new(name)?;

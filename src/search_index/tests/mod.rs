@@ -4,7 +4,7 @@ use super::{search, sidecar_path, validate};
 use serde_json::json;
 use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[test]
 fn sidecar_build_and_search_use_deterministic_bm25_ties() {
@@ -164,14 +164,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "codebase-graph-search-{name}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let root = crate::test_paths::unique_temp_dir(&format!("codebase-graph-search-{name}"));
         let staging_dir = root.join("staging");
         fs::create_dir_all(&staging_dir).unwrap();
         Self {
@@ -213,6 +206,3 @@ impl Drop for Fixture {
         }
     }
 }
-
-#[allow(dead_code)]
-fn _assert_path(_: &Path) {}

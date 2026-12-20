@@ -27,4 +27,4 @@ pub(crate) const GENERATION_PROOF_BYTES: usize = 4096;
 #[path = "generations/tests/legacy_final_tests.rs"]
 mod legacy_final_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

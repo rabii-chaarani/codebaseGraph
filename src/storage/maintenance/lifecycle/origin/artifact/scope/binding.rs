@@ -1,16 +1,12 @@
 use super::super::files::exact::read_exact;
 use crate::error::NativeError;
+use crate::storage::{
+    locks::{file_identity, FileIdentity, RootedDirectory},
+    maintenance::lifecycle::controls::{
+        PublisherBinding, BINDING_BYTES, BINDING_NAME, SELECTOR_NAME,
+    },
+};
 use std::fs::File;
-use {
-    crate::storage::locks::file_identity, crate::storage::locks::FileIdentity,
-    crate::storage::locks::RootedDirectory,
-};
-use {
-    crate::storage::maintenance::lifecycle::controls::PublisherBinding,
-    crate::storage::maintenance::lifecycle::controls::BINDING_BYTES,
-    crate::storage::maintenance::lifecycle::controls::BINDING_NAME,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_NAME,
-};
 
 pub(super) fn open(
     root: &RootedDirectory,

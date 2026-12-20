@@ -1,15 +1,12 @@
 mod caches;
 
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::legacy::bootstrap::checked_entry;
-use {
-    crate::storage::maintenance::legacy::bootstrap::enrollment::permission::claim::Claim,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::{
+        bootstrap::{checked_entry, enrollment::permission::claim::Claim, PreparedLegacyScope},
+        guard::{invalid, LegacyScopeKind},
+    },
 };
 
 pub(super) fn before_accept(

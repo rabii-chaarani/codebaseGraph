@@ -19,6 +19,7 @@ mod coordinator;
 pub mod db_writer;
 pub mod error;
 mod execution;
+mod file_names;
 mod hash;
 mod materialization_worker;
 mod normalize;
@@ -33,6 +34,10 @@ mod source_selection;
 mod staging_writer;
 mod storage;
 mod syntax_materializer;
+#[cfg(test)]
+mod test_config;
+#[cfg(test)]
+mod test_paths;
 
 pub use error::MaterializationError;
 pub use execution::{execute_materialization_pipeline, plan_materialization};

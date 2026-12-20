@@ -5,11 +5,10 @@ impl GraphQueryOptions {
             limit: 100,
             ..Self::default()
         };
-        let mut paths = Paths::default();
         let mut statement = None;
         let mut index = 0;
         while index < args.len() {
-            if paths.consume(args, index)? {
+            if paths::consume(&mut options.repo, args, index, "path")? {
                 index += 2;
                 continue;
             }
@@ -18,10 +17,6 @@ impl GraphQueryOptions {
         if !options.help {
             options.statement = statement.unwrap_or_default();
         }
-        options.repo_root = paths.root;
-        options.config = paths.config;
-        options.db = paths.db;
-        options.manifest = paths.manifest;
         Ok(options)
     }
 }

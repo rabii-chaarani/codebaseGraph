@@ -1,9 +1,7 @@
-use std::io;
-use {
-    crate::storage::maintenance::lifecycle::generations::error::generation_admission,
-    crate::storage::maintenance::lifecycle::generations::error::generation_error,
-    crate::storage::maintenance::lifecycle::generations::error::GenerationError,
+use crate::storage::maintenance::lifecycle::generations::error::{
+    generation_admission, generation_error, GenerationError,
 };
+use std::io;
 
 use super::WalkError;
 

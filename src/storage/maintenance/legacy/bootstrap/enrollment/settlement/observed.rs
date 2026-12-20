@@ -3,13 +3,9 @@ mod version;
 
 use super::{controls::SourceControls, facts::Accepted};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::bootstrap::enrollment::permission::Permission,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::Binding,
+use crate::storage::maintenance::legacy::{
+    bootstrap::{enrollment::permission::Permission, PreparedLegacyScope},
+    guard::{invalid, Binding},
 };
 
 pub(super) fn accept(

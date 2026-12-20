@@ -1,5 +1,6 @@
 use super::*;
-use crate::protocol::{ManifestEntry, NativeManifest, OntologySchema};
+use crate::execution::fixtures::{request, scanned_source};
+use crate::protocol::{ManifestEntry, NativeManifest};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -36,7 +37,7 @@ fn dc_s2_public_pipeline_keeps_use_guards_through_final_result_assembly() {
         .unwrap()
     );
     drop(writer);
-    let before =
+    let verified_epoch = || {
         match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(&domain)
             .unwrap()
         {
@@ -44,7 +45,9 @@ fn dc_s2_public_pipeline_keeps_use_guards_through_final_result_assembly() {
                 epoch,
             ) => epoch,
             other => panic!("{other:?}"),
-        };
+        }
+    };
+    let before = verified_epoch();
     let mut request = request(&source, &state, None, Vec::new());
     request.artifact_root = layout.artifacts_root().to_string_lossy().into_owned();
     let artifact = request.resolved_artifact_root();
@@ -81,15 +84,7 @@ fn dc_s2_public_pipeline_keeps_use_guards_through_final_result_assembly() {
     assert!(DatabaseUseLease::try_exclusive(&database)
         .unwrap()
         .is_some());
-    let after =
-        match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(&domain)
-            .unwrap()
-        {
-            crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(
-                epoch,
-            ) => epoch,
-            other => panic!("{other:?}"),
-        };
+    let after = verified_epoch();
     assert!(after.counter() > before.counter());
     fs::remove_dir_all(root).unwrap();
 }
@@ -119,15 +114,8 @@ fn dc_s2_pure_planning_does_not_create_use_coordination_files() {
 #[test]
 fn scanned_payload_completes_materialization_after_source_removal() {
     let root = unique_temp_dir("codebase-graph-scanned-pipeline");
-    let source_root = root.join("repository");
-    let state_root = root.join("state");
-    fs::create_dir_all(source_root.join("src")).expect("source directory should be created");
-    fs::create_dir_all(&state_root).expect("state directory should be created");
-    fs::write(
-        source_root.join("src/lib.rs"),
-        "pub fn scanned_pipeline() -> bool { true }\n",
-    )
-    .expect("source file should be written");
+    let (source_root, state_root) =
+        scanned_source(&root, "pub fn scanned_pipeline() -> bool { true }\n");
     let request = request(&source_root, &state_root, None, Vec::new());
     let mut timings = BTreeMap::new();
     let scan = crate::scan::scan_sources(&request).expect("scan should succeed");
@@ -147,24 +135,7 @@ fn scanned_payload_completes_materialization_after_source_removal() {
 #[test]
 fn unchanged_partitions_reuse_artifacts_without_reparsing() {
     let root = unique_temp_dir("codebase-graph-artifact-reuse");
-    let source_root = root.join("repository");
-    let initial_state = root.join("state-initial");
-    fs::create_dir_all(source_root.join("src")).unwrap();
-    fs::create_dir_all(&initial_state).unwrap();
-    fs::write(
-        source_root.join("src/helper.rs"),
-        "pub fn helper() -> bool { true }\n",
-    )
-    .unwrap();
-    fs::write(
-        source_root.join("src/caller.rs"),
-        "pub fn caller() -> bool { helper() }\n",
-    )
-    .unwrap();
-
-    let initial =
-        execute_materialization_pipeline(&request(&source_root, &initial_state, None, Vec::new()))
-            .unwrap();
+    let (source_root, initial) = initial_build(&root);
     let previous = manifest_from_response(&initial);
 
     fs::write(
@@ -192,24 +163,7 @@ fn unchanged_partitions_reuse_artifacts_without_reparsing() {
 #[test]
 fn missing_or_corrupt_unchanged_artifacts_rebuild_from_scanned_sources() {
     let root = unique_temp_dir("codebase-graph-artifact-rebuild");
-    let source_root = root.join("repository");
-    let initial_state = root.join("state-initial");
-    fs::create_dir_all(source_root.join("src")).unwrap();
-    fs::create_dir_all(&initial_state).unwrap();
-    fs::write(
-        source_root.join("src/helper.rs"),
-        "pub fn helper() -> bool { true }\n",
-    )
-    .unwrap();
-    fs::write(
-        source_root.join("src/caller.rs"),
-        "pub fn caller() -> bool { helper() }\n",
-    )
-    .unwrap();
-
-    let initial =
-        execute_materialization_pipeline(&request(&source_root, &initial_state, None, Vec::new()))
-            .unwrap();
+    let (source_root, initial) = initial_build(&root);
     let previous = manifest_from_response(&initial);
     let artifact_root = root.join("artifacts");
     let helper_key = previous.files["src/helper.rs"]
@@ -294,24 +248,7 @@ fn missing_or_corrupt_unchanged_artifacts_rebuild_from_scanned_sources() {
 #[test]
 fn cached_and_clean_builds_stage_identical_rows() {
     let root = unique_temp_dir("codebase-graph-artifact-determinism");
-    let source_root = root.join("repository");
-    let initial_state = root.join("state-initial");
-    fs::create_dir_all(source_root.join("src")).unwrap();
-    fs::create_dir_all(&initial_state).unwrap();
-    fs::write(
-        source_root.join("src/helper.rs"),
-        "pub fn helper() -> bool { true }\n",
-    )
-    .unwrap();
-    fs::write(
-        source_root.join("src/caller.rs"),
-        "pub fn caller() -> bool { helper() }\n",
-    )
-    .unwrap();
-
-    let initial =
-        execute_materialization_pipeline(&request(&source_root, &initial_state, None, Vec::new()))
-            .unwrap();
+    let (source_root, initial) = initial_build(&root);
     let previous = manifest_from_response(&initial);
 
     fs::write(
@@ -348,24 +285,7 @@ fn cached_and_clean_builds_stage_identical_rows() {
 #[test]
 fn deleted_files_are_excluded_from_materialized_entries() {
     let root = unique_temp_dir("codebase-graph-artifact-delete");
-    let source_root = root.join("repository");
-    let initial_state = root.join("state-initial");
-    fs::create_dir_all(source_root.join("src")).unwrap();
-    fs::create_dir_all(&initial_state).unwrap();
-    fs::write(
-        source_root.join("src/helper.rs"),
-        "pub fn helper() -> bool { true }\n",
-    )
-    .unwrap();
-    fs::write(
-        source_root.join("src/caller.rs"),
-        "pub fn caller() -> bool { helper() }\n",
-    )
-    .unwrap();
-
-    let initial =
-        execute_materialization_pipeline(&request(&source_root, &initial_state, None, Vec::new()))
-            .unwrap();
+    let (source_root, initial) = initial_build(&root);
     let previous = manifest_from_response(&initial);
 
     fs::remove_file(source_root.join("src/helper.rs")).unwrap();
@@ -436,24 +356,7 @@ fn graph_summary_counts_unique_ids_once() {
 #[test]
 fn digest_only_build_changes_can_reuse_all_raw_artifacts() {
     let root = unique_temp_dir("codebase-graph-artifact-digest-reuse");
-    let source_root = root.join("repository");
-    let initial_state = root.join("state-initial");
-    fs::create_dir_all(source_root.join("src")).unwrap();
-    fs::create_dir_all(&initial_state).unwrap();
-    fs::write(
-        source_root.join("src/helper.rs"),
-        "pub fn helper() -> bool { true }\n",
-    )
-    .unwrap();
-    fs::write(
-        source_root.join("src/caller.rs"),
-        "pub fn caller() -> bool { helper() }\n",
-    )
-    .unwrap();
-
-    let initial =
-        execute_materialization_pipeline(&request(&source_root, &initial_state, None, Vec::new()))
-            .unwrap();
+    let (source_root, initial) = initial_build(&root);
     let mut previous = manifest_from_response(&initial);
 
     let second_state = root.join("state-second");
@@ -477,24 +380,7 @@ fn digest_only_build_changes_can_reuse_all_raw_artifacts() {
 #[test]
 fn artifact_reuse_preserves_materialization_output() {
     let root = unique_temp_dir("codebase-graph-artifact-reuse");
-    let source_root = root.join("repository");
-    let initial_state = root.join("state-initial");
-    fs::create_dir_all(source_root.join("src")).unwrap();
-    fs::create_dir_all(&initial_state).unwrap();
-    fs::write(
-        source_root.join("src/helper.rs"),
-        "pub fn helper() -> bool { true }\n",
-    )
-    .unwrap();
-    fs::write(
-        source_root.join("src/caller.rs"),
-        "pub fn caller() -> bool { helper() }\n",
-    )
-    .unwrap();
-
-    let initial =
-        execute_materialization_pipeline(&request(&source_root, &initial_state, None, Vec::new()))
-            .unwrap();
+    let (source_root, initial) = initial_build(&root);
     let previous = manifest_from_response(&initial);
 
     let reuse_state = root.join("state-reuse");
@@ -514,46 +400,6 @@ fn artifact_reuse_preserves_materialization_output() {
     assert_eq!(initial.connector_rows, reused.connector_rows);
 
     let _ = fs::remove_dir_all(root);
-}
-
-fn request(
-    source_root: &Path,
-    state_root: &Path,
-    previous_manifest: Option<NativeManifest>,
-    candidate_paths: Vec<String>,
-) -> NativeSyntaxMaterializationRequest {
-    NativeSyntaxMaterializationRequest {
-        source_root: source_root.to_string_lossy().into_owned(),
-        repository_label: "execution-test".to_string(),
-        mode: "changed".to_string(),
-        parser_version: "test".to_string(),
-        manifest_schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        ontology_schema: OntologySchema::default(),
-        previous_manifest,
-        profiles: Vec::new(),
-        excluded_parts: Vec::new(),
-        include_patterns: Vec::new(),
-        exclude_patterns: Vec::new(),
-        ignore_patterns: Vec::new(),
-        candidate_paths,
-        artifact_root: state_root
-            .parent()
-            .unwrap_or(state_root)
-            .join("artifacts")
-            .to_string_lossy()
-            .into_owned(),
-        db_path: state_root.join("graph.ldb").to_string_lossy().into_owned(),
-        include_fts: false,
-        schema_statements: Vec::new(),
-        staging_dir: state_root.join("staging").to_string_lossy().into_owned(),
-        atomic_rebuild: false,
-        strict: true,
-        parallel: false,
-        spill_chunk_mib: 32,
-        max_parallelism: 2,
-        progress: false,
-    }
 }
 
 fn manifest_from_response(response: &NativeSyntaxMaterializationResponse) -> NativeManifest {
@@ -634,4 +480,26 @@ fn staged_entries_start_empty() {
     assert!(entries.rebuilt.is_empty());
     assert!(entries.materialized.is_empty());
     assert_eq!(entries.seconds, 0.0);
+}
+
+fn initial_build(root: &Path) -> (PathBuf, NativeSyntaxMaterializationResponse) {
+    let source_root = root.join("repository");
+    let initial_state = root.join("state-initial");
+    fs::create_dir_all(source_root.join("src")).unwrap();
+    fs::create_dir_all(&initial_state).unwrap();
+    fs::write(
+        source_root.join("src/helper.rs"),
+        "pub fn helper() -> bool { true }\n",
+    )
+    .unwrap();
+    fs::write(
+        source_root.join("src/caller.rs"),
+        "pub fn caller() -> bool { helper() }\n",
+    )
+    .unwrap();
+
+    let initial =
+        execute_materialization_pipeline(&request(&source_root, &initial_state, None, Vec::new()))
+            .unwrap();
+    (source_root, initial)
 }

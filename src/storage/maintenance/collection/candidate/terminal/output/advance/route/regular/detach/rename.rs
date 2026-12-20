@@ -14,8 +14,13 @@ impl Apply<'_> {
         let file = self.parent.open_existing(source)?;
         self.verify_file(&file)?;
         grant.check_time()?;
-        self.parent
-            .rename_file_no_replace(source, self.root, private, binding.output)?;
+        self.parent.rename_no_replace(
+            source,
+            self.root,
+            private,
+            binding.output,
+            crate::storage::locks::FixedControlKind::File,
+        )?;
         self.parent.sync_namespace()?;
         self.root.sync_namespace()?;
         let moved = self.root.open_readonly_file(private)?;

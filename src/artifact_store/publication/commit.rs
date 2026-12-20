@@ -29,11 +29,12 @@ impl Candidate<'_> {
     }
 
     fn rename(&self, temp_name: &str) -> std::io::Result<()> {
-        self.root.rename_directory_no_replace(
+        self.root.rename_no_replace(
             temp_name.as_bytes(),
             self.prefix,
             self.key.as_bytes(),
             self.temp.identity(),
+            crate::storage::locks::FixedControlKind::Directory,
         )
     }
     fn fallback(

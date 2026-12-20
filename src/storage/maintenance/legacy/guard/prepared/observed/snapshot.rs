@@ -1,10 +1,9 @@
 use super::super::super::observation::{observe_source_snapshot, Observation};
-use std::fs::File;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::RootedDirectory};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::{FixedControlError, RootedDirectory},
+    maintenance::collection::budget::{CleanupMemory, MemoryBox},
 };
+use std::fs::File;
 
 #[inline(never)]
 pub(super) fn source_snapshot_boxed(

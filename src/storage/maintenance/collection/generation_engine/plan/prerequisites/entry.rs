@@ -39,5 +39,5 @@ pub(crate) fn prepare_work(
         memory,
         cancel,
     }
-    .route(state, metadata, scope)
+    .route_generation(state, metadata, scope)
 }

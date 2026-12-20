@@ -1,13 +1,9 @@
-use crate::storage::locks::FixedControlError as Error;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
-};
-
 use super::super::super::REFERENCE_EPOCH_SIZE;
 use super::{ReferenceDomain, ReferenceEpoch};
+use crate::storage::locks::FixedControlError as Error;
+use crate::storage::maintenance::collection::budget::{
+    CleanupMemory, MemoryReservation, ReservedBytes, ResourceLimit,
+};
 
 mod matches;
 

@@ -1,11 +1,8 @@
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_intent,
-    crate::storage::maintenance::lifecycle::controls::encode_slot,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::INTENT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::lifecycle::controls::{
+        encode_intent, encode_slot, CommitFact, COMMIT_BYTES, INTENT_BYTES, SLOT_BYTES,
+    },
 };
 
 use super::super::super::errors::fixed_invalid;

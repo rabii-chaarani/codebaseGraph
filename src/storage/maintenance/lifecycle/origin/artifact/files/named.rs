@@ -1,11 +1,8 @@
 use super::super::{ORIGIN_NAME, PAYLOAD_NAME};
 use super::stable::stamp;
 use crate::error::NativeError;
+use crate::storage::locks::{file_identity, FileIdentity, FixedFileStamp, RootedDirectory};
 use std::fs::File;
-use {
-    crate::storage::locks::file_identity, crate::storage::locks::FileIdentity,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::RootedDirectory,
-};
 
 pub(in crate::storage::maintenance::lifecycle::origin::artifact) fn open_stamped_receipt(
     directory: &RootedDirectory,

@@ -29,15 +29,11 @@ pub(in crate::syntax_materializer) fn parameter_capture(
         capture.label = parameter_label(node);
         return capture;
     }
-    Capture {
-        capture_name: String::new(),
-        node_type: "arg".to_string(),
-        label: parameter_label(node),
-        text: node.text().to_string(),
-        line_start: node.line_start(),
-        line_end: node.line_end(),
-        byte_start: node.byte_start(),
-        byte_end: node.byte_end(),
-        fields: vec!["arg".to_string()],
-    }
+    tree::from_node(
+        node,
+        String::new(),
+        "arg".to_string(),
+        parameter_label(node),
+        vec!["arg".to_string()],
+    )
 }

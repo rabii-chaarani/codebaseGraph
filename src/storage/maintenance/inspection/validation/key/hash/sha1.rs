@@ -4,7 +4,6 @@ use crate::storage::maintenance::inspection::validation::{
     ByteSource, KeyEncoding, Span, ValidationIssue,
 };
 
-mod block;
 mod stream;
 
 pub(super) use stream::hash;

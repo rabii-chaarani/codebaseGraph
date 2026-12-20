@@ -1,12 +1,12 @@
-use crate::storage::locks::FileIdentity;
-use crate::storage::maintenance::lifecycle::generations::removal::PreparedGenerationRootRemoval;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::{
+    locks::FileIdentity,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            admission::{PreparedPrivateMetadata, RootOriginBinding},
+            generations::removal::PreparedGenerationRootRemoval,
+        },
+    },
 };
 
 use super::super::super::result::WorkResult;

@@ -4,11 +4,11 @@ impl GraphSearchOptions {
         let name = args[index].as_str();
         let number = || parse_usize_arg(args, index, name);
         match name {
-            "--limit" => self.limit = number()?,
-            "--context-limit" => self.context_limit = number()?,
-            "--budget" => self.budget = number()?,
-            "--max-depth" => self.max_depth = Some(number()?),
-            _ => return self.apply_path(args, index),
+            "--limit" => self.request.limit = number()?,
+            "--context-limit" => self.request.context_limit = number()?,
+            "--budget" => self.request.budget = number()?,
+            "--max-depth" => self.request.max_depth = Some(number()?),
+            _ => return paths::consume(&mut self.request.repo, args, index, "value"),
         }
         Ok(true)
     }

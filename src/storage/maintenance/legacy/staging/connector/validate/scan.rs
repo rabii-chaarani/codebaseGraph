@@ -9,7 +9,7 @@ pub(super) fn complete(
     csv: &mut Csv<'_>,
     template: StagingRowWitness,
     role: &[u8],
-    emit: &mut dyn FnMut(&StagingRowWitness) -> Result<(), StagingIssue>,
+    emit: &mut super::super::super::EmitRow<'_>,
 ) -> Result<(u64, [u8; 32]), StagingIssue> {
     let mut previous = [0; LINE_BYTES];
     let mut previous_len = 0;

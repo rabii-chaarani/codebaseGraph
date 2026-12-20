@@ -1,9 +1,9 @@
-use crate::storage::locks::FixedControlScratch;
-use crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation;
-use {
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::FixedControlScratch,
+    maintenance::{
+        collection::budget::{MemoryBox, MemoryReservation, ReservedBytes},
+        lifecycle::admission::PreparedScopedInvalidation,
+    },
 };
 
 mod layout;

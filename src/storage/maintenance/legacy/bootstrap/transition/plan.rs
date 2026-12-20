@@ -1,16 +1,11 @@
-mod entrypoints;
-
 use super::record;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::PreparedSourcePublication,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    legacy::{
+        bootstrap::LegacySourceOwner,
+        guard::{invalid, LegacyPhase, PreparedSourcePublication},
+    },
 };
 
 pub(super) fn prepare(

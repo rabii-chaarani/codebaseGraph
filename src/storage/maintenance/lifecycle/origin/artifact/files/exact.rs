@@ -1,7 +1,6 @@
 use super::{recheck::recheck, stable::stamp};
 use crate::error::NativeError;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 
 pub(in crate::storage::maintenance::lifecycle::origin::artifact) fn read_exact<const N: usize>(
     file: &File,
@@ -12,10 +11,7 @@ pub(in crate::storage::maintenance::lifecycle::origin::artifact) fn read_exact<c
             "artifact_origin_control_size".into(),
         ));
     }
-    let mut cursor = file;
-    cursor.seek(SeekFrom::Start(0))?;
-    let mut bytes = [0; N];
-    cursor.read_exact(&mut bytes)?;
+    let bytes = crate::storage::maintenance::file_reads::from_start(file)?;
     recheck(before, file)?;
     Ok(bytes)
 }

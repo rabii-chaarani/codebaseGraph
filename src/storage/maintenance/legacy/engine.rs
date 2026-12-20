@@ -20,37 +20,31 @@ pub(crate) use staging_job::{
 use staging_job::{StagingJob, StagingWork};
 pub(crate) use work::finish_work;
 
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::collection::candidate::CandidateReport;
-use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::name::ORIGIN_NAME;
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::{candidate::CandidateReport, scheduler::LegacyQuiescenceConfirmation},
+        lifecycle::generation_gate::receipts::origin::name::ORIGIN_NAME,
+    },
+};
+use crate::storage::{
+    locks::{
+        self, FixedControlError, FixedControlKind, FixedControlProblem, FixedFileStamp,
+        RootedDirectory,
+    },
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox, MemoryReservation, MutationGrant},
+        legacy::{
+            bootstrap as source,
+            bootstrap::{LegacyClosedVersion, LegacyScope, LegacySourceOwner, PreparedLegacyScope},
+        },
+        lifecycle::{
+            admission::{prepare_canonical, PreparedTargetBinding},
+            ownership::{ReferenceDomain, ReferenceEpoch},
+        },
+    },
+};
 use std::path::PathBuf;
-use {
-    crate::storage::locks, crate::storage::locks::FixedControlError,
-    crate::storage::locks::FixedControlKind, crate::storage::locks::FixedControlProblem,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::RootedDirectory,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap as source,
-    crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion,
-    crate::storage::maintenance::legacy::bootstrap::LegacyScope,
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::prepare_canonical,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
-};
 #[track_caller]
 fn invalid() -> FixedControlError {
     #[cfg(test)]
@@ -104,8 +98,7 @@ pub(crate) struct LegacyWork {
 pub(crate) fn is_legacy_payload(payload: &[u8]) -> bool {
     payload.starts_with(b"CGLEG001") || payload.starts_with(b"CGLGEN01")
 }
-use crate::storage::maintenance::legacy::staging;
-use crate::storage::maintenance::legacy::stream;
+use crate::storage::maintenance::legacy::{staging, stream};
 
 #[allow(clippy::too_many_arguments)]
 #[cfg(test)]

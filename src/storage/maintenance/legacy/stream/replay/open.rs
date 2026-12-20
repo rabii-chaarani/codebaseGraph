@@ -2,11 +2,14 @@ mod recover;
 
 mod verified;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
-use crate::storage::maintenance::legacy::stream::replay::LegacyStreamReplay;
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::{bootstrap::LegacyClosedVersion, stream::replay::LegacyStreamReplay},
+        lifecycle::admission::PreparedPrivateMetadata,
+    },
+};
 
 impl<'a> LegacyStreamReplay<'a> {
     pub(crate) fn new(

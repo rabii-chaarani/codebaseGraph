@@ -1,12 +1,8 @@
 use super::super::super::super::{record::read::validate_slot, slots::Images};
 use super::super::super::{durable, transition};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::maintenance::lifecycle::controls::{CommitFact, IntentFact};
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
 use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::IntentFact,
-};
 
 pub(super) fn finish(
     state: &File,

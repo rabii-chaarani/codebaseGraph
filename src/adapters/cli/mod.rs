@@ -6,6 +6,7 @@ mod install;
 pub(crate) mod materialization;
 mod materialization_input;
 mod mcp_command;
+mod output;
 pub(crate) mod reinstall;
 pub(crate) mod setup;
 pub(crate) mod uninstall;

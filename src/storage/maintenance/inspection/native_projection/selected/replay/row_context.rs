@@ -1,5 +1,6 @@
+use super::super::super::NativeHeader43Facts;
 use super::super::super::{NativeDataScratch, RowStringSource};
-use super::{ByteSource, CleanupMemory, NativeHeader43Facts};
+use super::{ByteSource, CleanupMemory};
 use crate::storage::maintenance::inspection::native_projection::NativeStringLocator;
 use std::cell::RefCell;
 

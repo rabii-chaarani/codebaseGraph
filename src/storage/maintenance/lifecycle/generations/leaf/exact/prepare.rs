@@ -1,11 +1,12 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::lifecycle::generations::leaf::failure::SelectionError;
-use crate::storage::maintenance::lifecycle::generations::leaf::model::PreparedGeneration;
-use crate::storage::maintenance::lifecycle::generations::preparation::common;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            generations::{leaf, preparation::common},
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 mod inventory;
@@ -19,7 +20,7 @@ pub(super) fn observe(
     selected: usize,
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
-) -> Result<MemoryBox<PreparedGeneration>, SelectionError> {
+) -> Result<MemoryBox<leaf::model::PreparedGeneration>, leaf::failure::SelectionError> {
     let mut prepared = common(target, domain, memory)?;
     let site = site::observe(&prepared.storage, &prepared.artifacts, generation, memory)?;
     let selection = inventory::capture(&site, selected, epoch, memory, cancel)?;
@@ -27,11 +28,11 @@ pub(super) fn observe(
         || !prepared
             .binding
             .is_current()
-            .map_err(SelectionError::Admission)?
+            .map_err(leaf::failure::SelectionError::Admission)?
     {
-        return Err(SelectionError::Changed);
+        return Err(leaf::failure::SelectionError::Changed);
     }
-    Ok(PreparedGeneration::allocate(
+    Ok(leaf::model::PreparedGeneration::allocate(
         domain, prepared, selection, memory,
     )?)
 }

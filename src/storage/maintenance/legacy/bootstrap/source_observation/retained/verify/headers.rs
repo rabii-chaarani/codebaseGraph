@@ -1,7 +1,6 @@
 use super::super::Headers;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::legacy::bootstrap::raw_coordination;
-use crate::storage::maintenance::legacy::guard::invalid;
+use crate::storage::maintenance::legacy::{bootstrap::raw_coordination, guard::invalid};
 use std::fs::File;
 
 pub(super) fn verify(

@@ -4,10 +4,9 @@ mod enter;
 use super::super::{
     LegacySourceOwner, LegacyStagingEnrollmentAuthority, PreparedLegacyStagingScope,
 };
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MutationGrant},
 };
 
 pub(crate) fn with_closed_staging_source<R>(
@@ -20,9 +19,7 @@ pub(crate) fn with_closed_staging_source<R>(
         &mut MutationGrant,
     ) -> Result<R, FixedControlError>,
 ) -> Result<R, FixedControlError> {
-    grant.check()?;
-    let _floor = memory.reserve(24576).map_err(FixedControlError::Resource)?;
-    authorize::current(prepared, owner, memory)?;
+    let _floor = authorize::current(prepared, owner, memory, grant)?;
     let custody = enter::open(prepared, owner, grant)?;
     apply(
         &LegacyStagingEnrollmentAuthority {

@@ -1,13 +1,15 @@
 mod prefix;
 mod verified;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::frame::geometry::FRAME_PREFIX,
-    crate::storage::maintenance::legacy::stream::protocol::frame::record::LegacyStreamFrame,
-    crate::storage::maintenance::legacy::stream::protocol::frame::storage::reserve,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::stream::protocol::frame::{
+            geometry::FRAME_PREFIX, record::LegacyStreamFrame, storage::reserve,
+        },
+        lifecycle::admission::PreparedPrivateMetadata,
+    },
 };
 
 impl LegacyStreamFrame {

@@ -1,12 +1,14 @@
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
+use crate::{error::NativeError, storage::locks::RootedDirectory};
 
-use crate::storage::layout::generation::file_evidence::recheck::recheck;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::names::binding::START_BINDING;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_DATA,
-    crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_SELECTOR,
+use crate::storage::{
+    layout::generation::file_evidence::recheck::recheck,
+    maintenance::lifecycle::generation_gate::{
+        gate::names::{
+            binding::START_BINDING,
+            images::{START_DATA, START_SELECTOR},
+        },
+        scratch::RemovalScratch,
+    },
 };
 
 impl RemovalScratch {

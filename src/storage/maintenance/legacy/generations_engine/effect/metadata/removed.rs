@@ -15,10 +15,7 @@ pub(super) fn publish(
         app.grant,
         effects,
         &mut |mutation, grant| {
-            if let Some(len) = action.reset {
-                mutation.reset_stream(len, grant)?;
-            }
-            mutation.publish_control(&action.update, grant)
+            super::update::publish(mutation, grant, action.reset, &action.update)
         },
     )?;
     Ok(())

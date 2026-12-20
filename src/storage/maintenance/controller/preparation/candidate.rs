@@ -1,14 +1,12 @@
-use crate::storage::inventory::measurement;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use {
-    crate::storage::maintenance::collection::candidate::prepare_candidate_with_state,
-    crate::storage::maintenance::collection::candidate::CandidateError,
-    crate::storage::maintenance::collection::candidate::CandidateReport,
-    crate::storage::maintenance::collection::candidate::PreparedCandidate,
-};
-use {
-    crate::storage::maintenance::collection::scheduler::Cancellation,
-    crate::storage::maintenance::collection::scheduler::DriverError,
+use crate::storage::{
+    inventory::measurement,
+    maintenance::collection::{
+        budget::CleanupMemory,
+        candidate::{
+            prepare_candidate_with_state, CandidateError, CandidateReport, PreparedCandidate,
+        },
+        scheduler::{Cancellation, DriverError},
+    },
 };
 
 use super::{controller_unix_ms, MaintenanceController};

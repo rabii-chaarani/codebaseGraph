@@ -43,5 +43,5 @@ fn document_counts_detect_token_overflow() {
 
 #[test]
 fn empty_stem_defaults_to_table() {
-    assert_eq!(stem::stage_file_stem("!?"), "table");
+    assert_eq!(crate::file_names::stage_file_stem("!?"), "table");
 }

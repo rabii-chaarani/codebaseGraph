@@ -3,12 +3,10 @@ mod ci;
 mod identity;
 mod proposal_policy;
 mod publishing;
-use crate::workflows::crate_preflight_policy_valid;
-use crate::workflows::yaml_contains_string;
-use crate::workflows::yaml_path;
-use crate::workflows::yaml_step_by_id;
-use crate::workflows::yaml_step_by_name;
-use crate::workflows::yaml_string_set;
+use super::{
+    crate_preflight_policy_valid, yaml_contains_string, yaml_path, yaml_step_by_id,
+    yaml_step_by_name, yaml_string_set,
+};
 use std::collections::BTreeSet;
 use yaml_serde::Value as YamlValue;
 

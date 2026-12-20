@@ -15,18 +15,7 @@ impl RefreshState {
     /// Mark a live task as blocked on a non-retryable error while retaining
     /// unsatisfied work for later recovery.
     pub(crate) fn mark_blocked(&self) {
-        self.update(|status| {
-            status.task_alive = true;
-            status.state = "blocked".to_string();
-            status.role = "blocked".to_string();
-            status.leader_pid = None;
-            status.worker_pid = None;
-            status.refreshing = false;
-            if status.pending && status.oldest_pending_unix_ms.is_none() {
-                status.oldest_pending_unix_ms = Some(unix_ms());
-            }
-            status.next_retry_unix_ms = None;
-        });
+        self.leave_leadership("blocked", true);
     }
 
     pub(crate) fn mark_blocked_until(&self, next_retry_unix_ms: u128) {
@@ -39,10 +28,14 @@ impl RefreshState {
     /// Mark the refresh task as terminal.  Terminal tasks must not retain
     /// leadership or worker identity in status.
     pub(crate) fn mark_stopped(&self) {
+        self.leave_leadership("stopped", false);
+    }
+
+    fn leave_leadership(&self, state: &str, task_alive: bool) {
         self.update(|status| {
-            status.task_alive = false;
-            status.state = "stopped".to_string();
-            status.role = "stopped".to_string();
+            status.task_alive = task_alive;
+            status.state = state.to_string();
+            status.role = state.to_string();
             status.leader_pid = None;
             status.worker_pid = None;
             status.refreshing = false;

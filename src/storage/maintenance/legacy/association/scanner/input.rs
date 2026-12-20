@@ -1,10 +1,8 @@
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::collection::json::MaintenanceJsonReader;
-use crate::storage::maintenance::inspection::validation::ByteSource;
-use crate::storage::maintenance::inspection::validation::Span;
-use crate::storage::maintenance::legacy::association::LegacyIssue;
-use crate::storage::maintenance::legacy::association::Scanner;
-use crate::storage::maintenance::legacy::association::Window;
+use crate::storage::maintenance::{
+    collection::{budget::CleanupMemory, json::MaintenanceJsonReader},
+    inspection::validation::{ByteSource, Span},
+    legacy::association::{LegacyIssue, Scanner, Window},
+};
 use std::fs::File;
 
 impl<'a> Scanner<'a> {

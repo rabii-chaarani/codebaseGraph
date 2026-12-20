@@ -1,11 +1,12 @@
 mod record;
 
 use super::{Accepted, Custody, Permission, PreparedLegacyStagingScope};
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::Binding,
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlProblem as Problem},
+    maintenance::{
+        collection::budget::MutationGrant,
+        legacy::guard::{invalid, Binding},
+    },
 };
 
 pub(super) fn publish(
@@ -14,7 +15,7 @@ pub(super) fn publish(
     permission: &Permission,
     binding: Binding,
     grant: &mut MutationGrant,
-) -> Result<Accepted, FixedControlError> {
+) -> Result<Accepted, Error> {
     if !permission.permits_creation() {
         return Err(invalid(Problem::InvalidRecord));
     }

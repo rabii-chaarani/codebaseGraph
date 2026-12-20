@@ -1,9 +1,6 @@
 use super::{LegacySourceOwner, LegacyStagingCohortDone};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-};
+use crate::storage::maintenance::legacy::guard::{invalid, LegacyPhase};
 
 pub(super) fn verify(
     owner: &LegacySourceOwner,

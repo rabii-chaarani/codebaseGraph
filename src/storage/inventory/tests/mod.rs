@@ -18,6 +18,23 @@ struct Fixture {
     target: MaintenanceTarget,
 }
 impl Fixture {
+    fn configured(&self, config: PathBuf) -> MaintenanceTarget {
+        MaintenanceTarget {
+            config_path: Some(config),
+            ..self.target.clone()
+        }
+    }
+    fn external_target(&self, external: &Self, binding: &Path) -> MaintenanceTarget {
+        external.active();
+        let storage = external.target.state_root.join("storage");
+        let config = self.root.join("external-config.json");
+        write_config(&config, &storage, binding);
+        MaintenanceTarget {
+            storage_root: Some(storage),
+            ..self.configured(config)
+        }
+    }
+
     fn new() -> Self {
         let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
             "inventory-fixture-{}-{}",
@@ -556,15 +573,8 @@ fn review_scope_rejects_source_state_and_unregistered_external_storage() {
 }
 #[test]
 fn review_bound_external_store_survives_missing_conventional_state() {
-    let fixture = Fixture::new();
-    let external = Fixture::new();
-    external.active();
-    let storage = external.target.state_root.join("storage");
-    let config = fixture.root.join("external-config.json");
-    write_config(&config, &storage, &fixture.root);
-    let mut target = fixture.target.clone();
-    target.config_path = Some(config);
-    target.storage_root = Some(storage.clone());
+    let (fixture, external, target) = bound_external();
+    let storage = target.storage_root.as_ref().unwrap();
     let before = tree(&fixture.root);
     let external_before = tree(&external.root);
     let observation = inspect_storage(&target);
@@ -581,13 +591,8 @@ fn review_bound_external_store_survives_missing_conventional_state() {
 fn review_external_config_requires_matching_repository_binding() {
     let fixture = Fixture::new();
     let external = Fixture::new();
-    external.active();
-    let storage = external.target.state_root.join("storage");
-    let config = fixture.root.join("external-config.json");
-    write_config(&config, &storage, &external.root);
-    let mut target = fixture.target.clone();
-    target.config_path = Some(config);
-    target.storage_root = Some(storage);
+    let target = fixture.external_target(&external, &external.root);
+
     let observation = inspect_storage(&target);
     assert_eq!(observation.status, InventoryStatus::Invalid);
     assert!(observation.entries.is_empty());
@@ -722,17 +727,10 @@ fn review_case_alias_roots_are_rejected_without_double_counting() {
 }
 #[test]
 fn review_current_configuration_is_revalidated_on_every_observation() {
-    let fixture = Fixture::new();
-    let external = Fixture::new();
-    external.active();
-    let storage = external.target.state_root.join("storage");
-    let config = fixture.root.join("external-config.json");
-    write_config(&config, &storage, &fixture.root);
-    let mut target = fixture.target.clone();
-    target.config_path = Some(config.clone());
-    target.storage_root = Some(storage.clone());
-    let observation =
-        inspect_with_hook(&target, || write_config(&config, &storage, &external.root));
+    let (_fixture, external, target) = bound_external();
+    let storage = target.storage_root.as_ref().unwrap();
+    let config = target.config_path.as_ref().unwrap();
+    let observation = inspect_with_hook(&target, || write_config(config, storage, &external.root));
     assert!(observation
         .issues
         .iter()
@@ -852,8 +850,7 @@ fn review_raw_config_direct_spelling_selects_matching_cache() {
         assert_ne!(raw_artifacts, direct_geometry::artifact_root(&normalized));
         let config = config_parent.join("config.json");
         fs::write(&config,serde_json::to_vec(&serde_json::json!({"repo_root":owner.root,"database_path":raw_db,"manifest_path":raw_manifest})).unwrap()).unwrap();
-        let mut target = owner.target.clone();
-        target.config_path = Some(config);
+        let target = owner.configured(config);
         let before = tree(&external.root);
         let observation = inspect_storage(&target);
         assert!(
@@ -911,8 +908,7 @@ fn overlapping_role_fixture(managed_inside_direct: bool) {
     .unwrap();
     let config = external.root.join("config.json");
     fs::write(&config,serde_json::to_vec(&serde_json::json!({"repo_root":owner.root,"schema_version":3,"storage_root":managed,"database_path":pair.database,"manifest_path":pair.manifest})).unwrap()).unwrap();
-    let mut target = owner.target.clone();
-    target.config_path = Some(config);
+    let mut target = owner.configured(config);
     target.storage_root = Some(managed);
     target.direct_pair = Some(pair);
     let before = tree(&external.root);
@@ -990,17 +986,12 @@ fn review_config_storage_parent_traversal_cannot_erase_symlink_or_missing_compon
         }
         let config = config_parent.join("config.json");
         fs::write(&config,serde_json::to_vec(&serde_json::json!({"schema_version":3,"repo_root":owner.root,"storage_root":"hop/../storage"})).unwrap()).unwrap();
-        let mut target = owner.target.clone();
-        target.config_path = Some(config);
-        let before = tree(&external.root);
-        let observation = inspect_storage(&target);
-        assert_eq!(observation.status, InventoryStatus::Invalid);
-        assert!(observation.entries.is_empty());
-        assert!(observation
-            .issues
-            .iter()
-            .any(|i| i == "configuration_storage_root_path_missing_or_symlinked"));
-        assert_eq!(before, tree(&external.root));
+        assert_rejected_link(
+            &owner,
+            &external,
+            config,
+            "configuration_storage_root_path_missing_or_symlinked",
+        );
     }
 }
 #[cfg(unix)]
@@ -1014,17 +1005,12 @@ fn review_config_repository_parent_traversal_cannot_erase_symlink() {
     symlink(external.root.join("child"), owner.root.join("hop")).unwrap();
     let config = owner.root.join("external-config.json");
     fs::write(&config,serde_json::to_vec(&serde_json::json!({"schema_version":3,"repo_root":"hop/..","storage_root":external.target.state_root.join("storage")})).unwrap()).unwrap();
-    let mut target = owner.target.clone();
-    target.config_path = Some(config);
-    let before = tree(&external.root);
-    let observation = inspect_storage(&target);
-    assert_eq!(observation.status, InventoryStatus::Invalid);
-    assert!(observation.entries.is_empty());
-    assert!(observation
-        .issues
-        .iter()
-        .any(|i| i == "configuration_repo_root_path_missing_or_symlinked"));
-    assert_eq!(before, tree(&external.root));
+    assert_rejected_link(
+        &owner,
+        &external,
+        config,
+        "configuration_repo_root_path_missing_or_symlinked",
+    );
 }
 #[test]
 fn review_real_directory_dot_parent_config_paths_remain_supported() {
@@ -1036,8 +1022,7 @@ fn review_real_directory_dot_parent_config_paths_remain_supported() {
     for storage in ["./storage", "real-hop/../storage"] {
         let config = external.target.state_root.join("bound-config.json");
         fs::write(&config,serde_json::to_vec(&serde_json::json!({"schema_version":3,"repo_root":owner.root.join("real-hop/.."),"storage_root":storage})).unwrap()).unwrap();
-        let mut target = owner.target.clone();
-        target.config_path = Some(config);
+        let target = owner.configured(config);
         let observation = inspect_storage(&target);
         assert_eq!(observation.active_generation.as_deref(), Some("current"));
         assert!(observation
@@ -1047,4 +1032,22 @@ fn review_real_directory_dot_parent_config_paths_remain_supported() {
                 && e.category == InventoryCategory::ActiveGraph));
         assert!(!target.state_root.exists());
     }
+}
+
+fn bound_external() -> (Fixture, Fixture, MaintenanceTarget) {
+    let fixture = Fixture::new();
+    let external = Fixture::new();
+    let target = fixture.external_target(&external, &fixture.root);
+    (fixture, external, target)
+}
+
+#[cfg(unix)]
+fn assert_rejected_link(owner: &Fixture, external: &Fixture, config: PathBuf, reason: &str) {
+    let target = owner.configured(config);
+    let before = tree(&external.root);
+    let observation = inspect_storage(&target);
+    assert_eq!(observation.status, InventoryStatus::Invalid);
+    assert!(observation.entries.is_empty());
+    assert!(observation.issues.iter().any(|i| i == reason));
+    assert_eq!(before, tree(&external.root));
 }

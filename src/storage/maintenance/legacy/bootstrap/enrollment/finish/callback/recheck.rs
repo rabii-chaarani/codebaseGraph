@@ -1,9 +1,7 @@
 use super::{FixedControlError, MutationGrant, PreparedLegacyScope};
-use crate::storage::maintenance::legacy::bootstrap::checked_entry;
-use {
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::maintenance::legacy::{
+    bootstrap::checked_entry,
+    guard::{LegacyPhase, LegacyScopeKind, Record},
 };
 
 pub(super) fn verify(

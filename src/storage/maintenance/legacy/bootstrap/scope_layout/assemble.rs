@@ -1,11 +1,10 @@
 use super::super::PreparedLegacyScope;
 use super::{captures::Captured, plan::Plan};
 use crate::storage::locks::{FixedControlError, COORDINATION_HEADER_BYTES};
-use crate::storage::maintenance::legacy::guard::LegacyScopeKind;
-use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    legacy::guard::LegacyScopeKind,
+    lifecycle::admission::PreparedTargetBinding,
 };
 
 pub(super) fn boxed(

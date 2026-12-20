@@ -1,10 +1,13 @@
 use std::io::ErrorKind;
 
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_DATA,
-    crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_SELECTOR,
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::RootedDirectory,
+        maintenance::lifecycle::generation_gate::gate::names::images::{
+            START_DATA, START_SELECTOR,
+        },
+    },
 };
 
 pub(super) fn require_absent(root: &RootedDirectory) -> Result<(), NativeError> {

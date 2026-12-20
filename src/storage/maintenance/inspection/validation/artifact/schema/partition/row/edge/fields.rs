@@ -1,6 +1,8 @@
 use super::{indices, ByteSource, NumberKind, Scanner, ValidationIssue};
 
-pub(super) fn scan<S: ByteSource + ?Sized>(
+pub(in crate::storage::maintenance::inspection::validation::artifact::schema::partition::row) fn scan<
+    S: ByteSource + ?Sized,
+>(
     scanner: &mut Scanner<'_, S>,
     index: usize,
 ) -> Result<(), ValidationIssue> {

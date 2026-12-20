@@ -1,13 +1,9 @@
 pub(in crate::storage::maintenance::legacy::guard) mod range;
 
 use super::super::disk::{intent_offset, slot_offset, SELECTOR};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::maintenance::lifecycle::controls::{COMMIT_BYTES, INTENT_BYTES};
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
 use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::INTENT_BYTES,
-};
 
 pub(in crate::storage) use range::write_range;
 

@@ -25,48 +25,23 @@ use crate::{
 use notify::{Event, EventKind};
 use serde_json::json;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fs,
-    path::PathBuf,
     sync::{Arc, Mutex},
     time::Instant,
 };
 
-use crate::protocol::ManifestDiff;
 use crate::storage::layout::direct::DirectLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
 use std::{
     sync::atomic::{AtomicUsize, Ordering},
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
-fn skipped_response() -> NativeSyntaxMaterializationResponse {
-    NativeSyntaxMaterializationResponse::skipped(
-        BTreeMap::new(),
-        ManifestDiff {
-            added: Vec::new(),
-            modified: Vec::new(),
-            unchanged: Vec::new(),
-            deleted: Vec::new(),
-            force_rebuild: false,
-        },
-        Vec::new(),
-        Vec::new(),
-        BTreeMap::new(),
-    )
-}
+use crate::api::materialization::empty_test_response as skipped_response;
 
 #[test]
 fn refresh_status_reports_configured_limits_and_worker_placeholders() {
@@ -243,12 +218,7 @@ fn configuration_change_restarts_before_a_failed_refresh_attempt() {
         retry_delay: &retry_delay,
     };
     let result = run_poll_watch_until(
-        RefreshLoopConfig {
-            poll_interval: Duration::from_millis(1),
-            debounce: Duration::from_millis(0),
-            max_wait: Duration::from_millis(2),
-            max_iterations: Some(1),
-        },
+        single_poll(),
         &filter,
         Some(Duration::from_millis(1)),
         hooks,
@@ -313,17 +283,7 @@ fn blocked_retry_deadline_grows_and_is_reported() {
 #[test]
 fn scheduler_waits_for_the_announced_blocked_retry_deadline() {
     let root = unique_temp_dir("codebase-graph-refresh-blocked-schedule");
-    fs::create_dir_all(&root).unwrap();
-    let source = root.join("main.py");
-    fs::write(&source, "print(0)\n").unwrap();
-    let filter = WatchEventFilter::from_options(
-        &root,
-        &MaterializeOptions {
-            source_root: Some(root.clone()),
-            ..MaterializeOptions::default()
-        },
-    )
-    .unwrap();
+    let (source, filter) = python_watch(&root);
     let writer = thread::spawn({
         let source = source.clone();
         move || {
@@ -361,12 +321,7 @@ fn scheduler_waits_for_the_announced_blocked_retry_deadline() {
         retry_delay: &retry_delay,
     };
     run_poll_watch_until(
-        RefreshLoopConfig {
-            poll_interval: Duration::from_millis(1),
-            debounce: Duration::from_millis(0),
-            max_wait: Duration::from_millis(2),
-            max_iterations: Some(1),
-        },
+        single_poll(),
         &filter,
         Some(Duration::from_secs(60)),
         hooks,
@@ -383,17 +338,7 @@ fn scheduler_waits_for_the_announced_blocked_retry_deadline() {
 #[test]
 fn sustained_path_events_still_force_a_due_full_reconciliation() {
     let root = unique_temp_dir("codebase-graph-refresh-periodic-full");
-    fs::create_dir_all(&root).unwrap();
-    let source = root.join("main.py");
-    fs::write(&source, "print(0)\n").unwrap();
-    let filter = WatchEventFilter::from_options(
-        &root,
-        &MaterializeOptions {
-            source_root: Some(root.clone()),
-            ..MaterializeOptions::default()
-        },
-    )
-    .unwrap();
+    let (source, filter) = python_watch(&root);
     let writer = thread::spawn({
         let source = source.clone();
         move || {
@@ -548,56 +493,9 @@ fn refresh_execution_plan_reresolves_managed_v2_active_generation() {
     fs::write(generation_two.join("graph.ldb"), b"db-two").unwrap();
     fs::write(generation_one.join("manifest.json"), "{}\n").unwrap();
     fs::write(generation_two.join("manifest.json"), "{}\n").unwrap();
-    fs::write(
-        generation_one.join("metadata.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "generation_id": "one",
-            "created_at_ms": 0,
-            "published_at_ms": 0,
-            "logical_size_bytes": 0,
-            "physical_size_bytes": 0,
-            "node_count": 0,
-            "edge_count": 0
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        generation_two.join("metadata.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "generation_id": "two",
-            "created_at_ms": 0,
-            "published_at_ms": 0,
-            "logical_size_bytes": 0,
-            "physical_size_bytes": 0,
-            "node_count": 0,
-            "edge_count": 0
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "repo_root": root,
-            "storage_root": storage,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        storage.join("active.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "generation_id": "one",
-            "activated_at_ms": 0,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    write_metadata(&generation_one, "one");
+    write_metadata(&generation_two, "two");
+    activate_first_generation(&root, &state, &storage);
 
     let selector = RepoSelector {
         repo_root: Some(root.clone()),
@@ -609,12 +507,9 @@ fn refresh_execution_plan_reresolves_managed_v2_active_generation() {
     let plan = RefreshExecutionPlan::new(
         selector,
         MaterializeOptions {
-            source_root: Some(runtime.repo_root.clone()),
-            config: runtime.config_path.clone(),
-            db: Some(runtime.db_path.clone()),
-            manifest: Some(runtime.manifest_path.clone()),
-            mode: "changed".to_string(),
-            ..MaterializeOptions::default()
+            storage_root: None,
+            mode: "changed".into(),
+            ..MaterializeOptions::for_runtime(&runtime)
         },
     )
     .unwrap();
@@ -675,17 +570,7 @@ fn refresh_execution_plan_reresolves_managed_v2_active_generation() {
 #[test]
 fn refresh_service_disables_legacy_v1_auto_refresh_with_remediation() {
     let root = unique_temp_dir("codebase-graph-refresh-legacy-disabled");
-    let state_dir = root.join(".codebaseGraph");
-    fs::create_dir_all(&state_dir).unwrap();
-    fs::write(
-        state_dir.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 1,
-            "repo_root": root,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    crate::test_config::write_legacy_root(&root);
 
     let mut service = start_refresh_service(
         RepoSelector {
@@ -848,41 +733,8 @@ fn refresh_runtime_releases_startup_read_lease_before_entering_a_watch_loop() {
     fs::write(generation_one.join("graph.ldb"), b"db").unwrap();
     fs::write(generation_one.join("manifest.json"), "{}\n").unwrap();
     fs::write(generation_one.join("lease.lock"), b"").unwrap();
-    fs::write(
-        generation_one.join("metadata.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "generation_id": "one",
-            "created_at_ms": 0,
-            "published_at_ms": 0,
-            "logical_size_bytes": 0,
-            "physical_size_bytes": 0,
-            "node_count": 0,
-            "edge_count": 0
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "repo_root": root,
-            "storage_root": storage,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        storage.join("active.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "generation_id": "one",
-            "activated_at_ms": 0,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    write_metadata(&generation_one, "one");
+    activate_first_generation(&root, &state, &storage);
 
     let runtime = resolve_refresh_runtime(&RepoSelector {
         repo_root: Some(root.clone()),
@@ -924,4 +776,87 @@ fn refresh_runtime_releases_direct_read_lease_before_entering_a_watch_loop() {
     drop(exclusive);
     drop(runtime);
     let _ = fs::remove_dir_all(root);
+}
+
+fn write_metadata(generation_one: &std::path::Path, id: &str) {
+    fs::write(
+        generation_one.join("metadata.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "schema_version": 2,
+            "generation_id": id,
+            "created_at_ms": 0,
+            "published_at_ms": 0,
+            "logical_size_bytes": 0,
+            "physical_size_bytes": 0,
+            "node_count": 0,
+            "edge_count": 0
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+}
+
+fn activate_first_generation(
+    root: &std::path::Path,
+    state: &std::path::Path,
+    storage: &std::path::Path,
+) {
+    crate::test_config::write_managed_config(root, state, storage);
+    fs::write(
+        storage.join("active.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "schema_version": 2,
+            "generation_id": "one",
+            "activated_at_ms": 0,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+}
+
+pub(super) fn single_poll() -> RefreshLoopConfig {
+    RefreshLoopConfig {
+        poll_interval: Duration::from_millis(1),
+        debounce: Duration::from_millis(0),
+        max_wait: Duration::from_millis(2),
+        max_iterations: Some(1),
+    }
+}
+
+pub(super) fn python_watch(root: &std::path::Path) -> (std::path::PathBuf, WatchEventFilter) {
+    fs::create_dir_all(root).unwrap();
+    let source = root.join("main.py");
+    fs::write(&source, "print(0)\n").unwrap();
+    let filter = WatchEventFilter::from_options(
+        root,
+        &MaterializeOptions {
+            source_root: Some(root.to_owned()),
+            ..MaterializeOptions::default()
+        },
+    )
+    .unwrap();
+    (source, filter)
+}
+
+#[test]
+fn blocked_and_stopped_clear_leadership_without_losing_pending_work() {
+    let state = RefreshState::with_config(RefreshServiceConfig::default());
+    state.mark_leader();
+    state.mark_retrying(42);
+    state.mark_blocked();
+    let blocked = state.snapshot();
+    assert!(blocked.task_alive && blocked.pending);
+    assert!(blocked.leader_pid.is_none() && blocked.next_retry_unix_ms.is_none());
+    assert_eq!(blocked.role, "blocked");
+    assert!(blocked.oldest_pending_unix_ms.is_some());
+    state.mark_leader();
+    state.mark_stopped();
+    let stopped = state.snapshot();
+    assert!(!stopped.task_alive && stopped.pending);
+    assert_eq!(stopped.role, "stopped");
+    assert!(stopped.leader_pid.is_none());
+    assert_eq!(
+        stopped.oldest_pending_unix_ms,
+        blocked.oldest_pending_unix_ms
+    );
 }

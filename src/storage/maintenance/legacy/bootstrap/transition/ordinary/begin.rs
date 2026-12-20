@@ -1,17 +1,14 @@
 use super::apply::advance;
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::legacy::association::LegacyAssociation;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem as Problem},
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::{
+            association::LegacyAssociation,
+            bootstrap::{LegacySourceOwner, PreparedLegacyScope},
+            guard::{invalid, LegacyPhase},
+        },
+    },
 };
 
 /// Matching producer facts may advance a genuinely closed source into effects.

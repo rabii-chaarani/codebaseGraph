@@ -1,12 +1,10 @@
 use crate::storage::locks::encode_coordination_incarnation;
 
-use crate::storage::maintenance::lifecycle::generation_gate::gate::state::GateState;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::evidence::RemovalEvidence;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::prepare::frames::source::Source;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name,
-    crate::storage::maintenance::lifecycle::generation_gate::names::resource::resource_name_for,
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    gate::state::GateState,
+    names::resource::{resource_name, resource_name_for},
+    receipts::evidence::RemovalEvidence,
+    scratch::{prepare::frames::source::Source, RemovalScratch},
 };
 
 /// The pointer must identify a live, uninitialized `RemovalScratch` allocation.

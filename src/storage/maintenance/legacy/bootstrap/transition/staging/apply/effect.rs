@@ -1,14 +1,11 @@
 use super::{FixedControlError, LegacySourceOwner, PreparedLegacyStagingScope};
-use crate::storage::maintenance::legacy::bootstrap::with_closed_staging_source;
-use crate::storage::maintenance::lifecycle::controls::CommitFact;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::guard::PreparedSourcePublication,
-    crate::storage::maintenance::legacy::guard::Record,
-    crate::storage::maintenance::legacy::guard::STAGING_STATE,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MutationGrant},
+    legacy::{
+        bootstrap::with_closed_staging_source,
+        guard::{PreparedSourcePublication, Record, STAGING_STATE},
+    },
+    lifecycle::controls::CommitFact,
 };
 
 pub(super) fn publish(

@@ -1,11 +1,18 @@
 use std::io::ErrorKind;
 
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::parent::current_parent_scope;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::final_record::read::read_final;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::read::read_origin;
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::RootedDirectory,
+        maintenance::{
+            collection::budget::CleanupMemory,
+            lifecycle::generation_gate::{
+                gate::parent::current_parent_scope,
+                receipts::{final_record::read::read_final, origin::read::read_origin},
+            },
+        },
+    },
+};
 
 use super::{legacy, GenerationDisposition};
 

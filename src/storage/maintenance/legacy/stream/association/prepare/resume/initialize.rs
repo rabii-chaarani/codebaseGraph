@@ -1,13 +1,17 @@
 mod job;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::association::SelectedBackupAssociationState;
-use crate::storage::maintenance::legacy::stream::association::prepare::observed::Observed;
-use {
-    crate::storage::maintenance::legacy::stream::association::context::scope::AssociationScope,
-    crate::storage::maintenance::legacy::stream::association::source::files::SourceFiles,
-    crate::storage::maintenance::legacy::stream::association::state::AssociationTransportState,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::{
+            association::SelectedBackupAssociationState,
+            stream::association::{
+                context::scope::AssociationScope, prepare::observed::Observed,
+                source::files::SourceFiles, state::AssociationTransportState,
+            },
+        },
+    },
 };
 
 pub(super) fn create(

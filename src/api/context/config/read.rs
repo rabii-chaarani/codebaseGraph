@@ -1,10 +1,5 @@
 use super::*;
-fn read_json_file(path: &Path) -> Result<serde_json::Value, String> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| format!("failed to read JSON file {}: {error}", path.display()))?;
-    serde_json::from_str(&text)
-        .map_err(|error| format!("failed to parse JSON file {}: {error}", path.display()))
-}
+use crate::api::json_file::read_json_file;
 
 pub(crate) fn read_install_config(path: &Path) -> Result<GraphInstallConfig, String> {
     let value = read_json_file(path)?;

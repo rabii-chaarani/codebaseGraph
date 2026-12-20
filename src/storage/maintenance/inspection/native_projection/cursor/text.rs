@@ -1,10 +1,6 @@
 use super::super::CleanupMemory;
 use super::{ByteSource, CatalogCursor, NativeUnknown};
-use {
-    crate::storage::maintenance::inspection::validation::key_stream_hash,
-    crate::storage::maintenance::inspection::validation::KeyEncoding,
-    crate::storage::maintenance::inspection::validation::Span,
-};
+use crate::storage::maintenance::inspection::validation::{key_stream_hash, KeyEncoding, Span};
 
 impl<S: ByteSource + ?Sized> CatalogCursor<'_, S> {
     pub(in super::super) fn text(&mut self, memory: &CleanupMemory) -> Result<Span, NativeUnknown> {

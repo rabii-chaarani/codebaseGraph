@@ -1,10 +1,11 @@
 use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::locks::{FixedControlError, FixedControlKind as Kind, FixedControlScratch};
-use crate::storage::maintenance::legacy::bootstrap::scope_layout::location::Location;
-use crate::storage::maintenance::legacy::guard::LegacyScopeKind;
-use {
-    crate::storage::maintenance::legacy::bootstrap::entry::capture,
-    crate::storage::maintenance::legacy::bootstrap::entry::Entry,
+use crate::storage::maintenance::legacy::{
+    bootstrap::{
+        entry::{capture, Entry},
+        scope_layout::location::Location,
+    },
+    guard::LegacyScopeKind,
 };
 
 pub(super) fn entries(

@@ -7,12 +7,12 @@ pub(super) fn complete(
     action: &mut RootAction,
 ) -> Result<(), FixedControlError> {
     let job = &mut app.job;
-    let mode = job.mode;
-    let current = job.current;
+    let (mode, current) = (job.mode, job.current);
+    let owner = job.owner.as_ref().ok_or_else(invalid)?;
     let identity = job.closed_version().member_identity();
     with_legacy_root_completion(
         &mut job.scope,
-        job.owner.as_ref().unwrap(),
+        owner,
         app.grant,
         app.memory,
         &mut |authority, grant| {

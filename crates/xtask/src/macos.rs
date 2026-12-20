@@ -1,3 +1,4 @@
+use crate::support::run_command as run;
 mod archive;
 use archive::extract_verified_source;
 use std::path::Path;
@@ -57,17 +58,6 @@ fn output(command: &mut Command, description: &str) -> Result<String, String> {
     }
     String::from_utf8(result.stdout)
         .map_err(|error| format!("{description} returned non-UTF-8 output: {error}"))
-}
-
-fn run(command: &mut Command, description: &str) -> Result<(), String> {
-    let status = command
-        .status()
-        .map_err(|error| format!("failed to run {description}: {error}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("{description} failed with status {status}"))
-    }
 }
 
 #[cfg(test)]

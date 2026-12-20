@@ -1,13 +1,8 @@
 use super::StateImage;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::SELECTOR,
-};
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_commit,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
+use crate::storage::maintenance::{
+    legacy::guard::{invalid, SELECTOR},
+    lifecycle::controls::{encode_commit, CommitFact, COMMIT_BYTES},
 };
 
 pub(super) fn initial(

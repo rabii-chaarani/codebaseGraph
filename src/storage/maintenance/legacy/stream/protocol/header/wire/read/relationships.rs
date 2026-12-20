@@ -1,11 +1,14 @@
 mod pending;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::frame::geometry::FRAME_LIMIT,
-    crate::storage::maintenance::legacy::stream::protocol::header::extent::StreamCheckpoint,
-    crate::storage::maintenance::legacy::stream::protocol::header::extent::StreamExtent,
-    crate::storage::maintenance::legacy::stream::protocol::header::intent::StreamIntent,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::legacy::stream::protocol::{
+        frame::geometry::FRAME_LIMIT,
+        header::{
+            extent::{StreamCheckpoint, StreamExtent},
+            intent::StreamIntent,
+        },
+    },
 };
 
 pub(super) fn check(

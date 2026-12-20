@@ -1,5 +1,4 @@
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 
 use crate::error::NativeError;
 
@@ -10,10 +9,7 @@ pub(crate) fn exact<const N: usize>(file: &File) -> Result<[u8; N], NativeError>
     if before.len() != N as u64 {
         return Err(NativeError::InvalidInput("generation_record_size".into()));
     }
-    let mut cursor = file;
-    cursor.seek(SeekFrom::Start(0))?;
-    let mut bytes = [0; N];
-    cursor.read_exact(&mut bytes)?;
+    let bytes = crate::storage::maintenance::file_reads::from_start(file)?;
     recheck(before, file)?;
     Ok(bytes)
 }

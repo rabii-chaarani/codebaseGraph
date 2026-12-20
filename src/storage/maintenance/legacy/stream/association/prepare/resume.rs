@@ -2,13 +2,15 @@ mod retained;
 
 mod initialize;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::legacy::association::SelectedBackupAssociationState;
-use crate::storage::maintenance::legacy::stream::association::prepare::observed::Observed;
-use {
-    crate::storage::maintenance::legacy::stream::association::context::AssociationRequest,
-    crate::storage::maintenance::legacy::stream::association::producer::association_error,
-    crate::storage::maintenance::legacy::stream::association::source::files::SourceFiles,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::legacy::{
+        association::SelectedBackupAssociationState,
+        stream::association::{
+            context::AssociationRequest, prepare::observed::Observed, producer::association_error,
+            source::files::SourceFiles,
+        },
+    },
 };
 
 pub(super) fn reset_complete(

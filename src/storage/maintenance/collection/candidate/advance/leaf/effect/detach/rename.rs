@@ -1,8 +1,11 @@
 use super::Effect;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::advance::leaf::error::invalid;
-use crate::storage::maintenance::lifecycle::origin::PAYLOAD_NAME;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::{budget::MutationGrant, candidate::advance::leaf::error::invalid},
+        lifecycle::origin::PAYLOAD_NAME,
+    },
+};
 use std::fs::File;
 
 impl Effect<'_, '_> {
@@ -26,11 +29,12 @@ impl Effect<'_, '_> {
     ) -> Result<(), FixedControlError> {
         let leaf = self.plan.leaf;
         grant.check_time()?;
-        self.source.directory.rename_file_no_replace(
+        self.source.directory.rename_no_replace(
             PAYLOAD_NAME,
             self.root,
             &leaf.tombstone(),
             leaf.payload,
+            crate::storage::locks::FixedControlKind::File,
         )?;
         *self.changed = true;
         Ok(())

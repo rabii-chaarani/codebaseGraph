@@ -12,19 +12,8 @@ pub(super) fn write_occurrence(
 }
 
 pub(super) fn term(reader: &mut impl Read, length: usize) -> Result<String, NativeError> {
-    if length > MAX_TERM_BYTES {
-        return Err(NativeError::InvalidInput(format!(
-            "search occurrence term exceeds limit: {length} > {MAX_TERM_BYTES}"
-        )));
-    }
-    let mut bytes = Vec::new();
-    bytes.try_reserve_exact(length).map_err(|error| {
-        NativeError::Io(std::io::Error::other(format!(
-            "search occurrence allocation failed: {error}"
-        )))
-    })?;
-    bytes.resize(length, 0);
-    reader.read_exact(&mut bytes)?;
+    let bytes =
+        crate::search_index::io::read_term_bytes(reader, length, MAX_TERM_BYTES, "occurrence")?;
     let term = String::from_utf8(bytes).map_err(|error| {
         NativeError::InvalidInput(format!("invalid UTF-8 search occurrence: {error}"))
     })?;

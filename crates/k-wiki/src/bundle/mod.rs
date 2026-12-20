@@ -103,7 +103,7 @@ pub fn load_bundle(root: impl AsRef<Path>) -> io::Result<LoadedBundle> {
     bundle
         .entries
         .sort_by(|left, right| left.source_path.cmp(&right.source_path));
-    bundle.diagnostics.sort_by(diagnostic_order);
+    bundle.diagnostics.sort_by(Diagnostic::source_order);
     if bundle.title.is_none() {
         bundle.title = Some(bundle.id.clone());
     }
@@ -121,8 +121,7 @@ mod read;
 use read::*;
 mod entry;
 use entry::*;
-mod order;
-use order::*;
+
 mod document;
 use document::*;
 mod state;
