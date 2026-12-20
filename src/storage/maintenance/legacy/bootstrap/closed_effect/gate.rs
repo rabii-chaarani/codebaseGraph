@@ -1,8 +1,10 @@
-use crate::storage::locks::{
-    open_fixed_control, FixedControlError, FixedControlKind as Kind,
-    FixedControlProblem as Problem, FixedControlScratch, FixedLockedFile, LockMode,
+use crate::storage::{
+    locks::{
+        open_fixed_control, FixedControlError, FixedControlKind as Kind,
+        FixedControlProblem as Problem, FixedControlScratch, FixedLockedFile, LockMode,
+    },
+    maintenance::legacy::guard::invalid,
 };
-use crate::storage::maintenance::legacy::guard::invalid;
 use std::path::Path;
 
 pub(super) fn exclusive(

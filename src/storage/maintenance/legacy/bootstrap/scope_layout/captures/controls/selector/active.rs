@@ -1,11 +1,13 @@
 mod pointer;
 
-use crate::storage::layout::managed::paths::generation_root;
-use crate::storage::locks::{
-    open_fixed_control, FixedControlError, FixedControlKind as Kind,
-    FixedControlProblem as Problem, FixedControlScratch, FixedFileStamp,
+use crate::storage::{
+    layout::managed::paths::generation_root,
+    locks::{
+        open_fixed_control, FixedControlError, FixedControlKind as Kind,
+        FixedControlProblem as Problem, FixedControlScratch, FixedFileStamp,
+    },
+    maintenance::legacy::guard::invalid,
 };
-use crate::storage::maintenance::legacy::guard::invalid;
 use std::path::Path;
 
 pub(super) fn verify(

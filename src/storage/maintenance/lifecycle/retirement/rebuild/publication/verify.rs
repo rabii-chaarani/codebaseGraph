@@ -1,10 +1,9 @@
 use super::Publication;
-use {
-    crate::storage::locks::LockMode, crate::storage::locks::WriterLease,
-    crate::storage::maintenance::lifecycle::retirement::invalid,
-    crate::storage::maintenance::lifecycle::retirement::observation::regular_identity,
-    crate::storage::maintenance::lifecycle::retirement::DirectLayout,
-    crate::storage::maintenance::lifecycle::retirement::NativeError,
+use crate::storage::{
+    locks::{LockMode, WriterLease},
+    maintenance::lifecycle::retirement::{
+        invalid, observation::regular_identity, DirectLayout, NativeError,
+    },
 };
 
 impl Publication {

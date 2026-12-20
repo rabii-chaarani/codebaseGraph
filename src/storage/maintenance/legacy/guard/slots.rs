@@ -2,13 +2,8 @@ mod bytes;
 mod decode;
 mod read;
 
-use {
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::IntentFact,
-    crate::storage::maintenance::lifecycle::controls::SlotFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::storage::maintenance::lifecycle::controls::{
+    CommitFact, IntentFact, SlotFact, COMMIT_BYTES, SELECTOR_BYTES, SLOT_BYTES,
 };
 
 pub(super) struct Images {
