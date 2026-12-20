@@ -3,7 +3,7 @@ use crate::storage::{
     inventory::MaintenanceTarget,
     maintenance::{
         collection::budget::CleanupMemory,
-        lifecycle::ownership::{ReferenceDomain, ReferenceEpoch},
+        lifecycle::ownership::{tests::observed, ReferenceDomain, ReferenceEpoch},
     },
 };
 use std::fs::File;
@@ -218,14 +218,7 @@ impl ManagedFixture {
         }
     }
     fn observe(&self) -> ReferenceEpoch {
-        match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(
-            &self.domain,
-        )
-        .unwrap()
-        {
-            crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(e) => e,
-            other => panic!("{other:?}"),
-        }
+        observed(&self.domain)
     }
 }
 #[test]
@@ -307,12 +300,7 @@ fn dc_references_recovery_runs_and_unknown_generations_remain_incomplete() {
         .unwrap();
     std::fs::create_dir(f.layout.runs_root().join("run-recovery")).unwrap();
     drop(mutation);
-    let e = f.observe();
-    assert!(
-        !prepare_artifact_references(&f.target, &f.domain, &e, [0xac; 32], &memory, &|| false)
-            .unwrap()
-            .complete
-    );
+    assert_incomplete(&f.target, &f.domain, &memory);
     let mutation =
         crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_in_domain(
             &f.domain,
@@ -321,12 +309,7 @@ fn dc_references_recovery_runs_and_unknown_generations_remain_incomplete() {
     std::fs::remove_dir(f.layout.runs_root().join("run-recovery")).unwrap();
     std::fs::write(f.layout.generations_root().join("foreign"), b"unknown").unwrap();
     drop(mutation);
-    let e = f.observe();
-    assert!(
-        !prepare_artifact_references(&f.target, &f.domain, &e, [0xac; 32], &memory, &|| false)
-            .unwrap()
-            .complete
-    );
+    assert_incomplete(&f.target, &f.domain, &memory);
 }
 #[test]
 fn dc_references_source_change_during_scan_cannot_prove_absence() {
@@ -362,9 +345,7 @@ fn dc_references_direct_current_and_recovery_manifest_preservation() {
     use {crate::storage::locks::open_locked, crate::storage::locks::LockMode};
     use {
         crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
-        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
         crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease,
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
     };
     let root = TestRoot::new();
     let destination = root.0.join("direct");
@@ -389,11 +370,7 @@ fn dc_references_direct_current_and_recovery_manifest_preservation() {
         config_path: None,
     };
     let memory = CleanupMemory::new(256 * 1024).unwrap();
-    let observe = || match observe_reference_epoch(&domain).unwrap() {
-        EpochObservation::Verified(e) => e,
-        other => panic!("{other:?}"),
-    };
-    let e = observe();
+    let e = observed(&domain);
     assert_eq!(
         prepare_artifact_references(&target, &domain, &e, [0xab; 32], &memory, &|| false).unwrap(),
         ArtifactReferences {
@@ -412,12 +389,7 @@ fn dc_references_direct_current_and_recovery_manifest_preservation() {
     )
     .unwrap();
     drop(mutation);
-    let e = observe();
-    assert!(
-        !prepare_artifact_references(&target, &domain, &e, [0xac; 32], &memory, &|| false)
-            .unwrap()
-            .complete
-    );
+    assert_incomplete(&target, &domain, &memory);
     let mutation =
         crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_in_domain(
             &domain,
@@ -426,12 +398,7 @@ fn dc_references_direct_current_and_recovery_manifest_preservation() {
     std::fs::remove_file(layout.manifest_candidate_path()).unwrap();
     std::fs::write(layout.journal_path(), b"unknown recovery").unwrap();
     drop(mutation);
-    let e = observe();
-    assert!(
-        !prepare_artifact_references(&target, &domain, &e, [0xac; 32], &memory, &|| false)
-            .unwrap()
-            .complete
-    );
+    assert_incomplete(&target, &domain, &memory);
 }
 
 fn manifest(
@@ -441,4 +408,13 @@ fn manifest(
     cancel: &dyn Fn() -> bool,
 ) -> Result<bool, ReferenceIssue> {
     Ok(manifest_reference_context(file, key, memory, cancel)?.is_some())
+}
+
+fn assert_incomplete(target: &MaintenanceTarget, domain: &ReferenceDomain, memory: &CleanupMemory) {
+    let epoch = observed(domain);
+    assert!(
+        !prepare_artifact_references(target, domain, &epoch, [0xac; 32], memory, &|| false)
+            .unwrap()
+            .complete
+    );
 }
