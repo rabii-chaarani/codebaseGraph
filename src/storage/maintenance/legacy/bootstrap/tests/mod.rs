@@ -44,286 +44,238 @@ fn target() -> MaintenanceTarget {
 }
 #[test]
 fn dc_legacy_real_dispatcher_claim_enrolls_and_explicit_rebuild_invalidates_original_owner() {
-    struct Work {
-        scope: MemoryBox<PreparedLegacyScope>,
-        memory: CleanupMemory,
-        pair: DirectPair,
-        owner: Option<LegacySourceOwner>,
-        done: bool,
-    }
-    let target = target();
-    let cleanup = target.repository_root.clone();
-    let seen = Arc::new(AtomicBool::new(false));
-    let output = seen.clone();
-    let request_target = target.clone();
-    // A legacy target challenge belongs to the retained runtime witness;
-    // recapturing it would generate a new challenge on every preparation.
-    let mut retained_binding: Option<MemoryBox<PreparedTargetBinding>> = None;
-    let snapshot =
-        crate::storage::maintenance::collection::scheduler::with_claimed_legacy_confirmation(
-            Some(&request_target),
-            Arc::new(crate::coordinator::ExecutionDispatcher::default()),
-            move |memory, request, parked: Option<MemoryBox<RefCell<Work>>>| {
-                let resuming = parked.is_some();
-                let work = if let Some(work) = parked {
-                    work
-                } else {
-                    let binding = retained_binding.get_or_insert_with(|| {
-                        MemoryBox::new(
-                        crate::storage::maintenance::lifecycle::admission::prepare_target_binding(
-                            &target, memory,
-                        )
-                        .unwrap(),
-                        memory,
-                    )
-                    .unwrap()
-                    });
-                    let pair = default_direct(&target);
-                    let scope = prepare_legacy_scope(
-                        &target,
-                        binding,
-                        LegacyScope::DefaultDirect {
-                            pair: &pair,
-                            artifact_root: &target.state_root.join("artifacts"),
-                        },
-                        true,
-                        memory,
-                    )
-                    .unwrap();
-                    MemoryBox::new(
-                        RefCell::new(Work {
-                            scope,
-                            memory: memory.clone(),
-                            pair,
-                            owner: None,
-                            done: false,
-                        }),
-                        memory,
-                    )
-                    .unwrap()
-                };
-                let binding;
-                {
-                    let mut work = work.borrow_mut();
-                    let Work {
-                        scope,
-                        memory,
-                        pair,
-                        owner,
-                        done,
-                    } = &mut *work;
-                    binding = crate::storage::maintenance::collection::scheduler::TargetBinding(
-                        scope.binding.digest(),
-                    );
-                    if let Some(owner) = owner.as_ref() {
-                        // All codec work and the actual primary rebuild hook run
-                        // after the previous collector permit has been released.
-                        let original = owner.closed_version();
-                        let mut wire = [0; 512];
-                        original.encode_checkpoint(&mut wire);
-                        let restored = LegacyClosedVersion::decode_checkpoint(&wire).unwrap();
-                        assert!(restored.same_job_source(&original));
-                        assert!(
-                            crate::storage::maintenance::legacy::guard::before_native_open(
-                                &pair.database
-                            )
-                            .is_err()
-                        );
-                        let writer = locks::open_locked(
-                            DirectLayout::new(&pair.database, &pair.manifest).writer_lock_path(),
-                            LockMode::Exclusive,
-                        )
-                        .unwrap();
-                        crate::storage::maintenance::legacy::guard::reactivate_legacy_source(
-                            &pair.database,
-                            &pair.manifest,
-                            &writer,
-                        )
-                        .unwrap();
-                        drop(writer);
-                        assert!(!owner.is_current(memory).unwrap());
-                        assert!(
-                            crate::storage::maintenance::legacy::guard::before_native_open(
-                                &pair.database
-                            )
-                            .unwrap()
-                            .is_some()
-                        );
-                        *done = true;
-                        output.store(true, Ordering::Release);
-                    } else if resuming {
-                        scope.refresh_enrollment_preparation(memory).unwrap();
-                    } else if request.is_some() {
-                        scope.prepare_enrollment_metadata(request, memory).unwrap();
-                    }
-                }
-                Ok((binding, work))
-            },
-            move |work, token, grant| {
-                let mut work = work.borrow_mut();
-                let Work {
-                    scope,
-                    memory,
-                    owner,
-                    done,
-                    ..
-                } = &mut *work;
-                if *done {
-                    return Ok(crate::storage::maintenance::collection::scheduler::AttemptOutcome::Complete);
-                }
-                match with_legacy_enrollment(scope, token, grant, memory, &mut |_, _| Ok(())) {
-                    Ok((_, actual)) => {
-                        *owner = Some(actual);
-                        Ok(crate::storage::maintenance::collection::scheduler::AttemptOutcome::Pending)
-                    }
-                    Err(
-                        FixedControlError::Invalid(Problem::Busy) | FixedControlError::Grant(_),
-                    ) if scope.enrollment_pending() => Ok(
-                        crate::storage::maintenance::collection::scheduler::AttemptOutcome::Pending,
-                    ),
-                    Err(error) => panic!("actual source enrollment failed: {error:?}"),
-                }
-            },
-        );
-    assert!(seen.load(Ordering::Acquire), "{snapshot:?}");
-    assert_eq!(
-        snapshot.last_attempt.unwrap().outcome,
-        crate::storage::maintenance::collection::scheduler::AttemptOutcome::Complete
+    exercise_claim(
+        |target, binding, memory| {
+            let pair = default_direct(target);
+            let scope = prepare_legacy_scope(
+                target,
+                binding,
+                LegacyScope::DefaultDirect {
+                    pair: &pair,
+                    artifact_root: &target.state_root.join("artifacts"),
+                },
+                true,
+                memory,
+            )
+            .unwrap();
+            (scope, pair)
+        },
+        |scope, pair, owner, memory, resuming, request| {
+            let binding = TargetBinding(scope.binding.digest());
+            if let Some(owner) = owner {
+                verify_rebuild(pair, owner, memory);
+                return (binding, true);
+            }
+            if resuming {
+                scope.refresh_enrollment_preparation(memory).unwrap();
+            } else if request.is_some() {
+                scope.prepare_enrollment_metadata(request, memory).unwrap();
+            }
+            (binding, false)
+        },
+        |scope, _, token, grant, memory| {
+            let result = with_legacy_enrollment(scope, token, grant, memory, &mut |_, _| Ok(()));
+            enrollment(result, || scope.enrollment_pending())
+        },
     );
-    std::fs::remove_dir_all(cleanup).unwrap();
 }
+
+fn verify_rebuild(pair: &DirectPair, owner: &LegacySourceOwner, memory: &CleanupMemory) {
+    // All codec work and the actual primary rebuild hook run
+    // after the previous collector permit has been released.
+    let original = owner.closed_version();
+    let mut wire = [0; 512];
+    original.encode_checkpoint(&mut wire);
+    let restored = LegacyClosedVersion::decode_checkpoint(&wire).unwrap();
+    assert!(restored.same_job_source(&original));
+    assert!(
+        crate::storage::maintenance::legacy::guard::before_native_open(&pair.database).is_err()
+    );
+    let writer = locks::open_locked(
+        DirectLayout::new(&pair.database, &pair.manifest).writer_lock_path(),
+        LockMode::Exclusive,
+    )
+    .unwrap();
+    crate::storage::maintenance::legacy::guard::reactivate_legacy_source(
+        &pair.database,
+        &pair.manifest,
+        &writer,
+    )
+    .unwrap();
+    drop(writer);
+    assert!(!owner.is_current(memory).unwrap());
+    assert!(
+        crate::storage::maintenance::legacy::guard::before_native_open(&pair.database)
+            .unwrap()
+            .is_some()
+    );
+}
+
 #[test]
 fn dc_legacy_real_dispatcher_claim_closes_and_aborts_only_staging_scope() {
-    struct Work {
-        scope: MemoryBox<PreparedLegacyStagingScope>,
-        memory: CleanupMemory,
-        path: PathBuf,
-        owner: Option<LegacySourceOwner>,
-        done: bool,
+    exercise_claim(
+        |target, binding, memory| {
+            let path = target.state_root.join("native-staging");
+            let scope = prepare_legacy_staging_scope(target, binding, &path, memory).unwrap();
+            (MemoryBox::new(scope, memory).unwrap(), path)
+        },
+        |scope, path, owner, memory, resuming, request| {
+            use crate::storage::maintenance::legacy::guard::before_staging_producer;
+            let binding = TargetBinding(scope.binding.digest());
+            if let Some(owner) = owner {
+                if owner.closed_version().phase() == LegacyPhase::Active {
+                    assert!(before_staging_producer(path).unwrap().is_some());
+                    return (binding, true);
+                }
+                assert!(before_staging_producer(path).is_err());
+                scope
+                    .prepare_transition(owner, LegacyPhase::Active, memory)
+                    .unwrap();
+            } else if resuming {
+                scope.refresh_enrollment_preparation(memory).unwrap();
+            } else if request.is_some() {
+                scope.prepare_enrollment_metadata(request, memory).unwrap();
+            }
+            (binding, false)
+        },
+        |scope, owner, token, grant, memory| {
+            if let Some(owner) = owner {
+                abort_legacy_staging_preparation(scope, owner, grant, memory).unwrap();
+                return None;
+            }
+            let result =
+                with_legacy_staging_enrollment(scope, token, grant, memory, &mut |_, _| Ok(()));
+            enrollment(result, || scope.enrollment_pending())
+        },
+    );
+}
+
+use crate::storage::maintenance::collection::{
+    budget::MutationGrant,
+    scheduler::{
+        with_claimed_legacy_confirmation, AttemptOutcome, LegacyQuiescenceConfirmation,
+        TargetBinding,
+    },
+};
+type Request = Option<(u64, Option<LegacyConfirmationSource>)>;
+struct Work<S, T> {
+    scope: MemoryBox<S>,
+    memory: CleanupMemory,
+    location: T,
+    owner: Option<LegacySourceOwner>,
+    done: bool,
+}
+
+fn enrollment(
+    result: Result<((), LegacySourceOwner), FixedControlError>,
+    pending: impl Fn() -> bool,
+) -> Option<LegacySourceOwner> {
+    match result {
+        Ok((_, owner)) => Some(owner),
+        Err(FixedControlError::Invalid(Problem::Busy) | FixedControlError::Grant(_))
+            if pending() =>
+        {
+            None
+        }
+        Err(error) => panic!("actual enrollment failed: {error:?}"),
     }
+}
+
+fn exercise_claim<S: 'static, T: 'static>(
+    create: impl Fn(&MaintenanceTarget, &PreparedTargetBinding, &CleanupMemory) -> (MemoryBox<S>, T)
+        + Send
+        + 'static,
+    prepare: impl Fn(
+            &mut S,
+            &T,
+            Option<&LegacySourceOwner>,
+            &CleanupMemory,
+            bool,
+            Request,
+        ) -> (TargetBinding, bool)
+        + Send
+        + 'static,
+    claim: impl Fn(
+            &mut S,
+            Option<&mut LegacySourceOwner>,
+            Option<&LegacyQuiescenceConfirmation<'_>>,
+            &mut MutationGrant,
+            &CleanupMemory,
+        ) -> Option<LegacySourceOwner>
+        + Send
+        + 'static,
+) {
     let target = target();
-    let cleanup = target.repository_root.clone();
+    let request_target = target.clone();
     let seen = Arc::new(AtomicBool::new(false));
     let output = seen.clone();
-    let request_target = target.clone();
-    // A legacy target challenge belongs to the retained runtime witness;
-    // recapturing it would generate a new challenge on every preparation.
-    let mut retained_binding: Option<MemoryBox<PreparedTargetBinding>> = None;
-    let snapshot =
-        crate::storage::maintenance::collection::scheduler::with_claimed_legacy_confirmation(
-            Some(&request_target),
-            Arc::new(crate::coordinator::ExecutionDispatcher::default()),
-            move |memory, request, parked: Option<MemoryBox<RefCell<Work>>>| {
-                let resuming = parked.is_some();
-                let work = if let Some(work) = parked {
-                    work
-                } else {
-                    let binding = retained_binding.get_or_insert_with(|| {
-                        MemoryBox::new(
-                        crate::storage::maintenance::lifecycle::admission::prepare_target_binding(
-                            &target, memory,
-                        )
-                        .unwrap(),
-                        memory,
-                    )
-                    .unwrap()
-                    });
-                    let path = target.state_root.join("native-staging");
-                    let scope =
-                        prepare_legacy_staging_scope(&target, binding, &path, memory).unwrap();
-                    MemoryBox::new(
-                        RefCell::new(Work {
-                            scope: MemoryBox::new(scope, memory).unwrap(),
-                            memory: memory.clone(),
-                            path,
-                            owner: None,
-                            done: false,
-                        }),
-                        memory,
-                    )
-                    .unwrap()
-                };
-                let binding;
-                {
-                    let mut work = work.borrow_mut();
-                    let Work {
+    // Retain the original challenge for the whole runtime, including retries.
+    let mut retained = None;
+    let snapshot = with_claimed_legacy_confirmation(
+        Some(&request_target),
+        Arc::new(crate::coordinator::ExecutionDispatcher::default()),
+        move |memory, request, parked: Option<MemoryBox<RefCell<Work<S, T>>>>| {
+            let resuming = parked.is_some();
+            let work = parked.unwrap_or_else(|| {
+                let binding = retained.get_or_insert_with(|| {
+                    use crate::storage::maintenance::lifecycle::admission::prepare_target_binding;
+                    MemoryBox::new(prepare_target_binding(&target, memory).unwrap(), memory)
+                        .unwrap()
+                });
+                let (scope, location) = create(&target, binding, memory);
+                MemoryBox::new(
+                    RefCell::new(Work {
                         scope,
-                        memory,
-                        path,
-                        owner,
-                        done,
-                    } = &mut *work;
-                    binding = crate::storage::maintenance::collection::scheduler::TargetBinding(
-                        scope.binding.digest(),
-                    );
-                    if let Some(owner) = owner.as_ref() {
-                        if owner.closed_version().phase() == LegacyPhase::Active {
-                            assert!(
-                            crate::storage::maintenance::legacy::guard::before_staging_producer(path)
-                                .unwrap()
-                                .is_some()
-                        );
-                            *done = true;
-                            output.store(true, Ordering::Release);
-                        } else {
-                            assert!(
-                            crate::storage::maintenance::legacy::guard::before_staging_producer(path)
-                                .is_err()
-                        );
-                            scope
-                                .prepare_transition(owner, LegacyPhase::Active, memory)
-                                .unwrap();
-                        }
-                    } else if resuming {
-                        scope.refresh_enrollment_preparation(memory).unwrap();
-                    } else if request.is_some() {
-                        scope.prepare_enrollment_metadata(request, memory).unwrap();
-                    }
-                }
-                Ok((binding, work))
-            },
-            move |work, token, grant| {
-                let mut work = work.borrow_mut();
+                        location,
+                        memory: memory.clone(),
+                        owner: None,
+                        done: false,
+                    }),
+                    memory,
+                )
+                .unwrap()
+            });
+            let binding = {
+                let mut current = work.borrow_mut();
                 let Work {
                     scope,
-                    memory,
+                    location,
                     owner,
-                    done,
-                    ..
-                } = &mut *work;
-                if *done {
-                    return Ok(crate::storage::maintenance::collection::scheduler::AttemptOutcome::Complete);
-                }
-                if let Some(owner) = owner.as_mut() {
-                    abort_legacy_staging_preparation(scope, owner, grant, memory).unwrap();
-                    return Ok(
-                        crate::storage::maintenance::collection::scheduler::AttemptOutcome::Pending,
-                    );
-                }
-                match with_legacy_staging_enrollment(
-                    scope,
-                    token,
-                    grant,
                     memory,
-                    &mut |_, _| Ok(()),
-                ) {
-                    Ok((_, actual)) => {
-                        *owner = Some(actual);
-                        Ok(crate::storage::maintenance::collection::scheduler::AttemptOutcome::Pending)
-                    }
-                    Err(
-                        FixedControlError::Invalid(Problem::Busy) | FixedControlError::Grant(_),
-                    ) if scope.enrollment_pending() => Ok(
-                        crate::storage::maintenance::collection::scheduler::AttemptOutcome::Pending,
-                    ),
-                    Err(error) => panic!("actual staging enrollment failed: {error:?}"),
+                    done,
+                } = &mut *current;
+                let (binding, complete) =
+                    prepare(scope, location, owner.as_ref(), memory, resuming, request);
+                if complete {
+                    *done = true;
+                    output.store(true, Ordering::Release);
                 }
-            },
-        );
+                binding
+            };
+            Ok((binding, work))
+        },
+        move |work, token, grant| {
+            let mut current = work.borrow_mut();
+            let Work {
+                scope,
+                memory,
+                owner,
+                done,
+                ..
+            } = &mut *current;
+            if *done {
+                return Ok(AttemptOutcome::Complete);
+            }
+            if let Some(actual) = claim(scope, owner.as_mut(), token, grant, memory) {
+                *owner = Some(actual);
+            }
+            Ok(AttemptOutcome::Pending)
+        },
+    );
     assert!(seen.load(Ordering::Acquire), "{snapshot:?}");
     assert_eq!(
         snapshot.last_attempt.unwrap().outcome,
-        crate::storage::maintenance::collection::scheduler::AttemptOutcome::Complete
+        AttemptOutcome::Complete
     );
-    std::fs::remove_dir_all(cleanup).unwrap();
+    std::fs::remove_dir_all(request_target.repository_root).unwrap();
 }
