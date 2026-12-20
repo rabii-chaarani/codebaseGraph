@@ -20,20 +20,21 @@ pub(crate) fn observe_artifact_origin(
     key: [u8; 32],
     memory: &CleanupMemory,
 ) -> Result<OriginObservation, NativeError> {
-    observe_artifact_origin_checked(root, directory, payload, key, memory, &|| false)
+    observe_artifact_origin_checked(
+        root,
+        directory,
+        payload,
+        key,
+        memory,
+        ArtifactAddress::Named,
+        &|| false,
+    )
 }
 
-/// Observe detached bytes after the caller proves their exact private address
-/// and incarnation from a durable journal.
-pub(crate) fn observe_detached_artifact_origin(
-    root: &RootedDirectory,
-    directory: &RootedDirectory,
-    payload: &File,
-    key: [u8; 32],
-    memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<OriginObservation, NativeError> {
-    observe_origin(root, directory, payload, key, memory, false, cancel)
+pub(crate) enum ArtifactAddress {
+    Named,
+    /// The caller has proved the private address and incarnation from the durable journal.
+    Detached,
 }
 
 pub(crate) fn observe_artifact_origin_checked(
@@ -42,18 +43,7 @@ pub(crate) fn observe_artifact_origin_checked(
     payload: &File,
     key: [u8; 32],
     memory: &CleanupMemory,
-    cancel: &dyn Fn() -> bool,
-) -> Result<OriginObservation, NativeError> {
-    observe_origin(root, directory, payload, key, memory, true, cancel)
-}
-
-fn observe_origin(
-    root: &RootedDirectory,
-    directory: &RootedDirectory,
-    payload: &File,
-    key: [u8; 32],
-    memory: &CleanupMemory,
-    require_named: bool,
+    address: ArtifactAddress,
     cancel: &dyn Fn() -> bool,
 ) -> Result<OriginObservation, NativeError> {
     let _floor = memory
@@ -70,7 +60,8 @@ fn observe_origin(
     let OriginObservation::Observed(facts) = observation else {
         return Ok(observation);
     };
-    verify::current(root, directory, &file, before, facts, require_named)
+    let named = matches!(address, ArtifactAddress::Named);
+    verify::current(root, directory, &file, before, facts, named)
 }
 
 fn observation_floor() -> usize {

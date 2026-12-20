@@ -14,7 +14,7 @@ use {crate::storage::locks::FileIdentity, crate::storage::locks::FixedFileStamp}
 pub(crate) use files::hash::hash_payload;
 #[cfg(test)]
 pub(crate) use observe::observe_artifact_origin;
-pub(crate) use observe::{observe_artifact_origin_checked, observe_detached_artifact_origin};
+pub(crate) use observe::{observe_artifact_origin_checked, ArtifactAddress};
 pub(crate) use phase::OriginPhase;
 pub(crate) use restore::observe_published_origin_without_payload;
 pub(crate) use scope_observation::observe_artifact_root_scope;

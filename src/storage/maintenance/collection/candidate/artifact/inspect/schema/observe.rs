@@ -10,11 +10,20 @@ pub(in crate::storage::maintenance::collection::candidate::artifact::inspect) fn
     memory: &CleanupMemory,
     mode: &OriginValidation<'_>,
 ) -> Result<OriginObservation, CandidateError> {
-    if mode.detached {
-        origin::observe_detached_artifact_origin(root, directory, payload, key, memory, mode.cancel)
+    let address = if mode.detached {
+        origin::ArtifactAddress::Detached
     } else {
-        origin::observe_artifact_origin_checked(root, directory, payload, key, memory, mode.cancel)
-    }
+        origin::ArtifactAddress::Named
+    };
+    origin::observe_artifact_origin_checked(
+        root,
+        directory,
+        payload,
+        key,
+        memory,
+        address,
+        mode.cancel,
+    )
     .map_err(|error| {
         if (mode.cancel)() {
             CandidateError::Cancelled

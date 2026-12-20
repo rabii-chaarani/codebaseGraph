@@ -4,7 +4,7 @@ use crate::storage::maintenance::collection::backup::{
 
 use super::{Bound, Request};
 use crate::storage::maintenance::lifecycle::origin::{
-    observe_detached_artifact_origin, OriginObservation,
+    observe_artifact_origin_checked, OriginObservation,
 };
 
 mod matches;
@@ -16,12 +16,13 @@ pub(super) fn receipt(
     source: &RootedDirectory,
     payload: &File,
 ) -> Result<Option<FixedFileStamp>, FixedControlError> {
-    let observed = observe_detached_artifact_origin(
+    let observed = observe_artifact_origin_checked(
         &bound.root,
         source,
         payload,
         bound.address.key(),
         request.memory,
+        crate::storage::maintenance::lifecycle::origin::ArtifactAddress::Detached,
         request.cancel,
     );
     let Ok(OriginObservation::Observed(facts)) = observed else {

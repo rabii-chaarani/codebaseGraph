@@ -4,8 +4,7 @@ mod receipt;
 
 use super::authorize::Opened;
 use super::Plan;
-use crate::storage::locks::FixedControlError;
-use crate::storage::locks::RootedDirectory;
+use crate::storage::locks::{FixedControlError, RootedDirectory};
 use crate::storage::maintenance::collection::budget::MutationGrant;
 use crate::storage::maintenance::collection::candidate::{CandidateReport, LeafAction};
 
