@@ -63,22 +63,9 @@ fn normalize_request_applies_canonical_defaults() {
     assert_eq!(search.detail, "standard");
 
     let normalized = normalize_request(&OperationRequest::Materialize(MaterializationRequest {
-        repo: RepoSelector::default(),
-        native_request_path: None,
         source_root: Some(" ./repository ".to_string()),
-        mode: String::new(),
-        include_fts: true,
-        use_git: false,
-        git_diff: false,
-        git_base: None,
-        include_patterns: Vec::new(),
-        exclude_patterns: Vec::new(),
-        candidate_paths: Vec::new(),
         parallel: true,
-        spill_chunk_mib: None,
-        max_parallelism: None,
-        progress: false,
-        output_format: OutputFormat::Typed,
+        ..crate::api::test_request::materialization(RepoSelector::default(), "", true, None)
     }));
     let OperationRequest::Materialize(materialization) = normalized else {
         panic!("materialization request should remain a materialization request");

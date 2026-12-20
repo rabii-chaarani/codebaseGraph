@@ -2,8 +2,8 @@
 //! This module is compiled inside the product library to use its actual admission.
 use crate::api::context::RepositoryIdentity;
 use crate::api::{
-    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, OperationRequest,
-    OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
+    CodebaseGraphApi, ContextRequest, HealthRequest, OperationRequest, OutputFormat, QueryRequest,
+    RepoSelector, RepositoryLifecycleRequest, SearchRequest,
 };
 use crate::coordinator::ExecutionDispatcher;
 use crate::protocol::{MaintenanceSummary, NativeManifest, NativeSyntaxMaterializationResponse};
@@ -79,6 +79,7 @@ impl Drop for FixtureRoot {
     }
 }
 
+use crate::api::test_request as request;
 #[path = "operations.rs"]
 mod operations;
 use operations::{
@@ -326,16 +327,7 @@ fn observe_link(path: &Path) -> (PathBuf, u64, u64, SystemTime, u32) {
 fn drain(root: &FixtureRoot) {
     let (storage, active, manifest) = committed(root);
     let expected = referenced_keys(&manifest);
-    let receipts = ["runs", "phases"]
-        .into_iter()
-        .filter_map(|name| fs::read_dir(storage.join(name)).ok())
-        .flatten()
-        .map(|entry| {
-            fs::read_dir(entry.unwrap().path().join(".workspace-origins"))
-                .map(|entries| entries.count())
-                .unwrap_or(0)
-        })
-        .sum::<usize>();
+    let receipts = receipt_count::count(&storage, &["runs", "phases"]);
     // Each real receipt advances through fresh cursor, intent, detach and
     // removal grants. Size the fixture's bound to its actual work, while each
     // individual collector attempt still enforces the production grant limits.
@@ -3019,3 +3011,6 @@ fn bound_target(
     .unwrap();
     (target, binding)
 }
+
+#[path = "receipt_count.rs"]
+mod receipt_count;

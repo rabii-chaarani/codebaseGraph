@@ -1,6 +1,7 @@
 //! Operations and response projections shared by the internal collector and external workload.
+use super::request;
 use super::{
-    CodebaseGraphApi, ContextRequest, FixtureRoot, HealthRequest, MaterializationRequest,
+    CodebaseGraphApi, ContextRequest, FixtureRoot, HealthRequest,
     NativeSyntaxMaterializationResponse, OperationRequest, OutputFormat, QueryRequest,
     RepoSelector, RepositoryLifecycleRequest, SearchRequest,
 };
@@ -48,24 +49,12 @@ pub(super) fn materialize_selected(
     repo: RepoSelector,
     mode: &str,
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
-    let payload = execute(OperationRequest::Materialize(MaterializationRequest {
+    let payload = execute(OperationRequest::Materialize(request::materialization(
         repo,
-        native_request_path: None,
-        source_root: None,
-        mode: mode.into(),
-        include_fts: true,
-        use_git: false,
-        git_diff: false,
-        git_base: None,
-        include_patterns: Vec::new(),
-        exclude_patterns: Vec::new(),
-        candidate_paths: Vec::new(),
-        parallel: false,
-        spill_chunk_mib: None,
-        max_parallelism: Some(1),
-        progress: false,
-        output_format: OutputFormat::Typed,
-    }))?;
+        mode,
+        true,
+        Some(1),
+    )))?;
     serde_json::from_value(payload).map_err(|error| format!("materialization response: {error}"))
 }
 

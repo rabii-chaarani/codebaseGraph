@@ -131,7 +131,9 @@ impl WorkloadPair {
 
 #[path = "operations.rs"]
 mod operations;
-pub(super) use operations::health;
+#[path = "request.rs"]
+mod request;
+pub use operations::health;
 pub use operations::{install, materialize, BehaviorSnapshot};
 
 /// Exercise the public refresh-intent path. Explicit Materialize operations
