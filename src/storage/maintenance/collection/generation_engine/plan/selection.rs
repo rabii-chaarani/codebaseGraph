@@ -13,7 +13,7 @@ mod intent;
 
 impl Planner<'_> {
     #[inline(never)]
-    pub(super) fn select(
+    pub(super) fn select_generation(
         &self,
         state: &mut GenerationPreparationState,
         metadata: MemoryBox<PreparedPrivateMetadata>,
