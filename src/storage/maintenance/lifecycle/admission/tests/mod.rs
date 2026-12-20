@@ -28,11 +28,7 @@ pub(crate) struct Fixture {
 }
 impl Fixture {
     pub(crate) fn new() -> Self {
-        let root = std::env::temp_dir().join(format!("admit-{}", managed_generation_id()));
-        fs::create_dir(&root).unwrap();
-        let root = fs::canonicalize(root).unwrap();
-        let state = root.join(".codebaseGraph");
-        fs::create_dir(&state).unwrap();
+        let (root, state) = state_root("admit");
         fs::write(state.join("config.json"), br#"{"schema_version":3}"#).unwrap();
         let layout = ManagedLayout::new(state.join("storage"));
         let fresh = create_fresh_reference_root(layout.storage_root())
@@ -124,22 +120,7 @@ fn legacy_request_source_replacement_invalidates_confirmation_without_rebinding_
     let replacement = f.target.state_root.join("new-graph");
     fs::write(&replacement, b"new database").unwrap();
     fs::rename(replacement, &pair.database).unwrap();
-    let mut scratch = FixedControlScratch::new(
-        f.memory
-            .reserve(FixedControlScratch::required_bytes())
-            .unwrap(),
-    )
-    .unwrap();
-    assert!(requested
-        .recheck(
-            &mut scratch,
-            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(2))
-        )
-        .is_err());
-    assert_ne!(
-        requested.facts(),
-        capture_legacy_confirmation_source(&f.target, &f.memory).unwrap()
-    );
+    assert_source_changed(&f, &requested);
     // An explicit Direct rebuild need not change the Managed runtime. The
     // independently queued source witness still rejects the new source.
     assert_eq!(
@@ -165,22 +146,7 @@ fn legacy_request_source_missing_cache_is_noncreating_and_cannot_approve_later_b
     assert_eq!(requested.facts().database, None);
     assert_eq!(requested.facts().caches[0], None);
     fs::create_dir(&cache).unwrap();
-    let mut scratch = FixedControlScratch::new(
-        f.memory
-            .reserve(FixedControlScratch::required_bytes())
-            .unwrap(),
-    )
-    .unwrap();
-    assert!(requested
-        .recheck(
-            &mut scratch,
-            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(2))
-        )
-        .is_err());
-    assert_ne!(
-        requested.facts(),
-        capture_legacy_confirmation_source(&f.target, &f.memory).unwrap()
-    );
+    assert_source_changed(&f, &requested);
 }
 #[test]
 fn private_metadata_composes_actual_canonical_root_and_selector_without_reacquisition() {
@@ -698,4 +664,32 @@ fn private_metadata_does_not_overwrite_a_different_partial_prefix() {
         Err(AdmissionError::Invalid(Problem::Changed))
     ));
     assert_eq!(fs::read(path).unwrap(), original);
+}
+
+pub(crate) fn state_root(prefix: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let root = std::env::temp_dir().join(format!("{prefix}-{}", managed_generation_id()));
+    fs::create_dir(&root).unwrap();
+    let root = fs::canonicalize(root).unwrap();
+    let state = root.join(".codebaseGraph");
+    fs::create_dir(&state).unwrap();
+    (root, state)
+}
+
+fn assert_source_changed(f: &Fixture, requested: &PreparedLegacyConfirmationSource) {
+    let mut scratch = FixedControlScratch::new(
+        f.memory
+            .reserve(FixedControlScratch::required_bytes())
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(requested
+        .recheck(
+            &mut scratch,
+            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(2))
+        )
+        .is_err());
+    assert_ne!(
+        requested.facts(),
+        capture_legacy_confirmation_source(&f.target, &f.memory).unwrap()
+    );
 }

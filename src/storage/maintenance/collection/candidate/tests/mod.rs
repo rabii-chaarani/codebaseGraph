@@ -12,7 +12,6 @@ fn candidate_recovers_interrupted_role_control_before_parsing_legacy_payload() {
         crate::storage::maintenance::lifecycle::admission::prepare_target_binding,
         crate::storage::maintenance::lifecycle::admission::tests::Fixture,
         crate::storage::maintenance::lifecycle::admission::with_private_metadata,
-        crate::storage::maintenance::lifecycle::admission::METADATA_WRITE_CUT,
     };
     for cut in 1..=2 {
         let mut f = Fixture::new();
@@ -36,16 +35,7 @@ fn candidate_recovers_interrupted_role_control_before_parsing_legacy_payload() {
         let update =
             prepare_metadata_control(&origin, metadata.committed().unwrap(), intended, &f.memory)
                 .unwrap();
-        METADATA_WRITE_CUT.with(|value| *value.borrow_mut() = Some(cut));
-        let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _ = with_private_metadata(
-                &mut metadata,
-                &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-                update.effects(),
-                &mut |mutation, grant| mutation.publish_control(&update, grant),
-            );
-        }));
-        assert!(interrupted.is_err());
+        crate::storage::maintenance::tests::interrupt_metadata(&mut metadata, &update, cut);
         drop(metadata);
         f.unlocked();
         let binding = prepare_target_binding(&f.target, &f.memory).unwrap();
