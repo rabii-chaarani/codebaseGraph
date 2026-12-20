@@ -74,20 +74,3 @@ impl PageContent<'_> {
         }
     }
 }
-pub(crate) fn metadata_for_record(request: &RecordMemoryRequest) -> AgentMemoryMetadata {
-    AgentMemoryMetadata {
-        version: AGENT_MEMORY_VERSION,
-        kind: request.kind,
-        scope: REPOSITORY_MEMORY_SCOPE.into(),
-        status: MemoryStatus::Candidate,
-        owner: request.owner.clone(),
-        created_at: request.created_at.clone(),
-        last_verified_at: None,
-        verified_by: None,
-        review_after: request.review_after.clone(),
-        supersedes: request.supersedes.clone(),
-        superseded_by: None,
-        sources: request.sources.clone(),
-        history: Vec::new(),
-    }
-}

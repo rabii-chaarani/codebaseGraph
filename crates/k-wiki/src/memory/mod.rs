@@ -168,7 +168,7 @@ use identity::memory_id_from_concept;
 pub(crate) use identity::{memory_page_path, validate_memory_id};
 pub(crate) use metadata::*;
 pub(crate) use record::*;
-pub(crate) use request::validate_record_request;
+pub(crate) use request::{metadata_for_record, validate_record_request};
 pub(crate) use transition::apply_transition;
 fn require_non_empty(field: &str, value: &str) -> Result<(), String> {
     if value.trim().is_empty() {
