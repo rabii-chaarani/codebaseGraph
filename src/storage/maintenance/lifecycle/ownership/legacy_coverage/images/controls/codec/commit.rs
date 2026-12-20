@@ -1,10 +1,7 @@
 use super::super::super::Problem;
 use super::{encode_slot, Error, SLOT_BYTES};
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_commit,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES,
+use crate::storage::maintenance::lifecycle::controls::{
+    encode_commit, CommitFact, COMMIT_BYTES, SELECTOR_BYTES,
 };
 
 pub(in crate::storage::maintenance::lifecycle::ownership::legacy_coverage::images) fn selector(

@@ -2,19 +2,18 @@
 use super::reference_adapter::resources_overlap;
 use super::reference_adapter::{claim_maintenance_with_owned, MaintenanceLease};
 use super::*;
-use crate::storage::atomic::write_json_atomically;
-use crate::storage::inventory::{default_direct, DirectPair, MaintenanceTarget};
-use crate::storage::locks::try_open_existing_locked;
-use crate::storage::locks::{open_locked, path_identity, LockMode, WriterLease};
+use crate::storage::{
+    atomic::write_json_atomically,
+    inventory::{default_direct, DirectPair, MaintenanceTarget},
+    locks::{open_locked, path_identity, try_open_existing_locked, LockMode, WriterLease},
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 mod canonical_epoch;
 mod direct_lock;
 
-use crate::storage::containment::BuildDescriptorV2;
-use crate::storage::direct::DirectStore;
-use crate::storage::managed::ManagedStore;
+use crate::storage::{containment::BuildDescriptorV2, direct::DirectStore, managed::ManagedStore};
 use canonical_epoch::with_canonical_epoch_advance;
 use sha2::{Digest, Sha256};
 use std::fs::OpenOptions;

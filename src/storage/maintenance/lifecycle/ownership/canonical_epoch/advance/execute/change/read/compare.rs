@@ -1,10 +1,12 @@
 use std::fs::File;
 
-use crate::storage::locks::{
-    read_fixed_control, FixedControlError as Error, FixedControlKind as Kind,
-    FixedControlProblem as Problem, FixedFileStamp,
+use crate::storage::{
+    locks::{
+        read_fixed_control, FixedControlError as Error, FixedControlKind as Kind,
+        FixedControlProblem as Problem, FixedFileStamp,
+    },
+    maintenance::collection::budget::ReservedBytes,
 };
-use crate::storage::maintenance::collection::budget::ReservedBytes;
 
 use super::{CanonicalEpochFrame, REFERENCE_EPOCH_SIZE};
 

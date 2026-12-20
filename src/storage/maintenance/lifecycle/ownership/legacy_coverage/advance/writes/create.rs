@@ -1,9 +1,6 @@
 use super::set_created_file_nonce;
 use super::{sync_control, Error, MutationGrant, PreparedLegacyCoverage, RootedDirectory};
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::parent,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::NAMES,
-};
+use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::{parent, NAMES};
 
 impl PreparedLegacyCoverage {
     pub(in crate::storage::maintenance::lifecycle::ownership::legacy_coverage::advance) fn create_control(

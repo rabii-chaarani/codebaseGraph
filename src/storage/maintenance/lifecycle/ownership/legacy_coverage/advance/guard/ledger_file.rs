@@ -1,11 +1,8 @@
 use super::super::Problem;
 use super::{Error, FixedFileStamp, MutationGrant, RootedDirectory};
 use crate::storage::locks::read_fixed_range;
+use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::{BYTES, LEDGER};
 use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::BYTES,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::LEDGER,
-};
 
 pub(in crate::storage::maintenance::lifecycle::ownership::legacy_coverage::advance) fn open_ledger(
     expected: &Option<([u8; BYTES], FixedFileStamp)>,
