@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn unsafe_only_names_have_a_default() {
-    assert_eq!(override_path::safe_name("---"), "repository");
+    assert_eq!(crate::file_names::safe_name("---"), "repository");
 }
 
 #[test]

@@ -7,9 +7,9 @@ mod csv;
 mod paths;
 mod sink;
 mod tracked;
+pub(super) use crate::file_names::stage_file_stem;
 pub(super) use csv::write_csv_field;
 pub(crate) use paths::copy_path;
-pub(super) use paths::stage_file_stem;
 pub(super) use tracked::finish_output;
 /// Tracking is optional producer metadata. Only the factory's genuine new-file
 /// token may produce Origin; ordinary caller-owned or preexisting paths retain
@@ -37,8 +37,8 @@ pub(super) fn create_staging_directory(path: &Path) -> Result<(), NativeError> {
 #[cfg(test)]
 #[test]
 fn stage_names_and_quoted_csv_fields_are_stable() {
-    assert_eq!(paths::stage_file_stem("..A-B."), "a_b");
-    assert_eq!(paths::stage_file_stem("___"), "table");
+    assert_eq!(stage_file_stem("..A-B."), "a_b");
+    assert_eq!(stage_file_stem("___"), "table");
     let mut field = Vec::new();
     csv::write_csv_field(&mut field, "a,\"b").unwrap();
     assert_eq!(field, b"\"a,\"\"b\"");

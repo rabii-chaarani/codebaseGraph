@@ -3,7 +3,7 @@ impl StagedNodeChunks {
     pub(super) fn new(staging_dir: &Path, node_type: &str) -> Self {
         Self {
             staging_dir: staging_dir.to_path_buf(),
-            stem: super::stem::stage_file_stem(node_type),
+            stem: crate::file_names::stage_file_stem(node_type),
             index: 0,
             finished: false,
         }
