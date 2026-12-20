@@ -1,9 +1,11 @@
 use crate::storage::maintenance::{
-    collection::budget::{CleanupMemory, MemoryBox},
+    collection::{
+        budget::{CleanupMemory, MemoryBox},
+        scheduler,
+    },
     lifecycle::admission::PreparedLegacyConfirmationSource,
 };
 
-use super::super::super as scheduler;
 use super::super::{MaintenanceRuntime, StartError};
 use super::LaunchOptions;
 
