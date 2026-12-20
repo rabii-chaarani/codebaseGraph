@@ -2,13 +2,11 @@ mod gate;
 mod identity;
 
 use super::RootProof;
-use crate::storage::locks::{FixedControlError, LockedFile, RootedDirectory};
-use std::fs::File;
-use {
-    crate::storage::maintenance::legacy::guard::ADMIN_GATE,
-    crate::storage::maintenance::legacy::guard::ADMIN_OWNER,
-    crate::storage::maintenance::legacy::guard::ADMIN_STATE,
+use crate::storage::{
+    locks::{FixedControlError, LockedFile, RootedDirectory},
+    maintenance::legacy::guard::{ADMIN_GATE, ADMIN_OWNER, ADMIN_STATE},
 };
+use std::fs::File;
 
 pub(in crate::storage::maintenance::legacy::bootstrap::cohort) struct CurrentRoot {
     _owner: File,

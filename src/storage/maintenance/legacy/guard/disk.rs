@@ -1,9 +1,5 @@
 use super::binding::image::BINDING_BYTES;
-use {
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
-};
+use crate::storage::maintenance::lifecycle::controls::{COMMIT_BYTES, SELECTOR_BYTES, SLOT_BYTES};
 
 pub(in crate::storage) const SLOT0: u64 = BINDING_BYTES as u64;
 pub(in crate::storage) const SLOT1: u64 = SLOT0 + SLOT_BYTES as u64;

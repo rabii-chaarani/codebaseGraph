@@ -1,11 +1,9 @@
 use super::{ProjectionScan, ScalarProjection};
-use std::fs::File;
-use {
-    crate::storage::maintenance::collection::json::JsonToken,
-    crate::storage::maintenance::collection::json::TokenKind,
-    crate::storage::maintenance::inspection::projection::config::project::scan::keys,
-    crate::storage::maintenance::inspection::projection::ProjectionFailure,
+use crate::storage::maintenance::{
+    collection::json::{JsonToken, TokenKind},
+    inspection::projection::{config::project::scan::keys, ProjectionFailure},
 };
+use std::fs::File;
 
 impl ProjectionScan {
     pub(in crate::storage::maintenance::inspection::projection::config::project::scan) fn new(
