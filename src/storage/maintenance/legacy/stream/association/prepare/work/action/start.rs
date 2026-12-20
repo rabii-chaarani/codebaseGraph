@@ -1,9 +1,10 @@
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::candidate::idle_control_cursor;
-use crate::storage::maintenance::MaintenanceCursor;
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::candidate::idle_control_cursor,
+        lifecycle::admission::{PreparedPrivateMetadata, RootOriginBinding},
+        MaintenanceCursor,
+    },
 };
 
 pub(super) fn cursor(

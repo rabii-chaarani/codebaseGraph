@@ -1,8 +1,9 @@
-use crate::storage::locks::{FileIdentity, FixedControlError, FixedControlProblem, FixedFileStamp};
-use crate::storage::maintenance::legacy::stream::source::active::ActiveSourceSnapshot;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::wire::checksum::checked,
-    crate::storage::maintenance::legacy::stream::protocol::wire::integer::num,
+use crate::storage::{
+    locks::{FileIdentity, FixedControlError, FixedControlProblem, FixedFileStamp},
+    maintenance::legacy::stream::{
+        protocol::wire::{checksum::checked, integer::num},
+        source::active::ActiveSourceSnapshot,
+    },
 };
 
 impl ActiveSourceSnapshot {

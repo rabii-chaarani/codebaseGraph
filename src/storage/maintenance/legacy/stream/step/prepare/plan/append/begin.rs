@@ -1,16 +1,15 @@
 mod admissible;
 mod evidence;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::link::FrameLink,
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::payload::FramePayload,
-    crate::storage::maintenance::legacy::stream::protocol::state::StreamState,
-};
-use {
-    crate::storage::maintenance::legacy::stream::step::prepare::plan::Outcome,
-    crate::storage::maintenance::legacy::stream::step::prepare::plan::PlannedEffect,
-    crate::storage::maintenance::legacy::stream::step::prepare::plan::StreamEffect,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::legacy::stream::{
+        protocol::{
+            frame::view::{link::FrameLink, payload::FramePayload},
+            state::StreamState,
+        },
+        step::prepare::plan::{Outcome, PlannedEffect, StreamEffect},
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::stream::step::prepare::plan) fn begin(

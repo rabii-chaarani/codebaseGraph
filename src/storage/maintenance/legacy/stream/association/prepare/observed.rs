@@ -1,19 +1,16 @@
 mod replay;
 mod vacant;
 
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::header::wire::read,
-    crate::storage::maintenance::legacy::stream::protocol::state::StreamState,
-    crate::storage::maintenance::legacy::stream::source::StreamSource,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        legacy::stream::{
+            protocol::{header::wire::read, state::StreamState},
+            source::StreamSource,
+        },
+        lifecycle::admission::{PreparedPrivateMetadata, RootOriginBinding},
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::stream::association) struct Observed {
