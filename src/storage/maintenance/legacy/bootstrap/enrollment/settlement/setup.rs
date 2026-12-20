@@ -1,6 +1,5 @@
-use {
-    crate::storage::maintenance::legacy::bootstrap::enrollment::permission::Permission,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::maintenance::legacy::bootstrap::{
+    enrollment::permission::Permission, PreparedLegacyScope,
 };
 mod birth;
 mod promotion;
@@ -8,10 +7,9 @@ mod promotion;
 use super::controls::SourceControls;
 
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::Binding,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::guard::{invalid, Binding},
 };
 
 pub(super) fn require_existing(
