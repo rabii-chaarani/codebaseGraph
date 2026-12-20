@@ -1,11 +1,13 @@
 use super::apply::advance;
-use crate::storage::locks::{FixedControlError as Error, FixedControlProblem as Problem};
-use crate::storage::maintenance::{
-    collection::budget::{CleanupMemory, MutationGrant},
-    legacy::{
-        bootstrap::{LegacySourceOwner, PreparedLegacyStagingScope},
-        guard::{invalid, LegacyPhase},
-        staging::StagingAssociation,
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlProblem as Problem},
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::{
+            bootstrap::{LegacySourceOwner, PreparedLegacyStagingScope},
+            guard::{invalid, LegacyPhase},
+            staging::StagingAssociation,
+        },
     },
 };
 

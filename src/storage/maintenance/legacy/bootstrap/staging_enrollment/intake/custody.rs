@@ -17,7 +17,7 @@ pub(super) fn acquire(
     grant: &mut MutationGrant,
     memory: &CleanupMemory,
 ) -> Result<Custody, FixedControlError> {
-    let floor = proof::reserve(&prepared.root, memory)?;
+    let floor = crate::storage::maintenance::legacy::budget::owner(&prepared.root, memory)?;
     let roots = roots::open(prepared)?;
     let entries = proof::entries::capture(prepared, permission)?;
     let gate = lease::gate(prepared, entries.gate, &roots.root, grant)?;

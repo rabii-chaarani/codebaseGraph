@@ -4,14 +4,13 @@ use crate::{
     error::NativeError,
     storage::{
         locks::{FileIdentity, RootedDirectory},
-        maintenance::lifecycle::{
-            generation_gate::{error::invalid, receipts::origin::read::read_origin},
-            generations::publication::scope::Publisher,
+        maintenance::lifecycle::generation_gate::{
+            error::invalid, receipts::origin::read::read_origin,
         },
     },
 };
 
-use super::super::successor::Successor;
+use super::super::{scope::Publisher, successor::Successor};
 
 pub(super) fn observe(
     directory: &RootedDirectory,

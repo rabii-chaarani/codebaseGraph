@@ -1,5 +1,5 @@
 use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::{FixedControlError, FixedControlScratch};
+use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance::collection::budget::{
     CleanupMemory, MemoryReservation, ResourceLimit,
 };
@@ -20,10 +20,4 @@ pub(super) fn reserve(
     memory.reserve(charge).map_err(FixedControlError::Resource)
 }
 
-pub(super) fn scratch(memory: &CleanupMemory) -> Result<FixedControlScratch, FixedControlError> {
-    FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(FixedControlError::Resource)?,
-    )
-}
+pub(super) use crate::storage::maintenance::legacy::guard::scratch::reserve as scratch;

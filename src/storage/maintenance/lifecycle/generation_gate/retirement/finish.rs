@@ -1,11 +1,15 @@
 use crate::{
     error::NativeError,
-    storage::{locks::RootedDirectory, maintenance::collection::budget::MutationGrant},
-};
-
-use crate::storage::maintenance::lifecycle::generation_gate::{
-    receipts::evidence::RemovalEvidence, retirement::GenerationRetirementGate,
-    scratch::RemovalScratch,
+    storage::{
+        locks::RootedDirectory,
+        maintenance::{
+            collection::budget::MutationGrant,
+            lifecycle::generation_gate::{
+                receipts::evidence::RemovalEvidence, retirement::GenerationRetirementGate,
+                scratch::RemovalScratch,
+            },
+        },
+    },
 };
 
 mod absence;

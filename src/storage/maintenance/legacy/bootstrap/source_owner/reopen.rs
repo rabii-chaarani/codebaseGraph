@@ -22,13 +22,7 @@ pub(super) fn owner(
     if !binding.is_current()? {
         return Err(invalid(crate::storage::locks::FixedControlProblem::Changed));
     }
-    let floor = memory
-        .reserve(
-            std::mem::size_of::<LegacySourceOwner>()
-                + 24576
-                + root_path.as_os_str().as_encoded_bytes().len() * 4,
-        )
-        .map_err(Error::Resource)?;
+    let floor = crate::storage::maintenance::legacy::budget::owner(root_path, memory)?;
     let opened = open::owner(root_path, paths, expected.root_identity(), memory)?;
     let observed = read::observation(&opened, &paths[2], memory)?;
     build::owner(opened, observed, paths, expected, staging, floor)
