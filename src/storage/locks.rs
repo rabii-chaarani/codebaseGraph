@@ -44,3 +44,25 @@ mod fixed_control_tests;
 #[cfg(test)]
 #[path = "locks/tests/rooted_directory.rs"]
 mod rooted_directory_tests;
+
+// A Send or Sync implementation would make the corresponding inference ambiguous.
+#[cfg(test)]
+macro_rules! assert_thread_bound {
+    ($ty:ty) => {{
+        trait AmbiguousIfSend<A> {
+            fn check() {}
+        }
+        impl<T: ?Sized> AmbiguousIfSend<()> for T {}
+        impl<T: ?Sized + Send> AmbiguousIfSend<u8> for T {}
+        let _ = <$ty as AmbiguousIfSend<_>>::check;
+
+        trait AmbiguousIfSync<A> {
+            fn check() {}
+        }
+        impl<T: ?Sized> AmbiguousIfSync<()> for T {}
+        impl<T: ?Sized + Sync> AmbiguousIfSync<u8> for T {}
+        let _ = <$ty as AmbiguousIfSync<_>>::check;
+    }};
+}
+#[cfg(test)]
+pub(crate) use assert_thread_bound;
