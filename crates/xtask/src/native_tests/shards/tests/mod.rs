@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeSet;
 #[test]
 fn selected_exact_filters_execute_the_expected_real_harness_cases() {
     let cases = [
@@ -98,7 +99,7 @@ fn long_collector_runs_away_from_preflight_and_other_expensive_tests() {
     let mut cases = include_str!("../windows.txt")
         .lines()
         .take(6)
-        .map(|l| l.split_whitespace().last().unwrap())
+        .map(|l| l.split_whitespace().nth(2).unwrap())
         .collect::<Vec<_>>();
     let heavy = cases[0];
     cases.push("unknown");
@@ -125,3 +126,5 @@ fn long_collector_runs_away_from_preflight_and_other_expensive_tests() {
     }
     assert_eq!(seen.len(), cases.len());
 }
+
+mod replay;
