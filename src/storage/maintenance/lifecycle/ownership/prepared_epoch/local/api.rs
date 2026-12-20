@@ -1,7 +1,6 @@
-use crate::storage::locks::{FixedControlError as Error, FixedControlScratch, FixedLockedFile};
-use {
-    crate::storage::maintenance::collection::budget::MutationGrant,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlScratch, FixedLockedFile},
+    maintenance::collection::budget::{MutationGrant, ReservedBytes},
 };
 
 use super::super::super::CanonicalEpochAdvance;

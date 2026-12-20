@@ -1,12 +1,9 @@
 use std::fs::File;
 use std::path::Path;
 
-use crate::storage::locks::{
-    FixedControlError as Error, FixedControlKind as Kind, FixedControlScratch,
-};
-use {
-    crate::storage::maintenance::collection::budget::MutationGrant,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlKind as Kind, FixedControlScratch},
+    maintenance::collection::budget::{MutationGrant, ReservedBytes},
 };
 
 use super::super::canonical_epoch::io::fixed_epoch_open;

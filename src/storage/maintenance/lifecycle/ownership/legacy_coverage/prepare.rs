@@ -4,11 +4,12 @@ mod plan;
 mod snapshot;
 
 use super::{controls::verify_acknowledged, PreparedLegacyCoverage};
-use crate::storage::locks::FixedControlError as Error;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    locks::FixedControlError as Error,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::ownership::ReferenceDomain,
+    },
 };
 
 /// Prepare the next step after genuine administrative enrollment.

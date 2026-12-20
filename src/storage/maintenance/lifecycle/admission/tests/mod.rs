@@ -10,18 +10,15 @@ fn private_metadata_owner_keeps_preparation_images_in_charged_boxes() {
     };
 }
 use super::*;
+use crate::storage::{
+    layout::{create_fresh_reference_root, generation::managed_generation_id},
+    locks::{open_locked, try_open_existing_locked},
+    maintenance::lifecycle::ownership::{
+        initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation,
+        ReferenceMutation,
+    },
+};
 use std::fs;
-use {
-    crate::storage::layout::create_fresh_reference_root,
-    crate::storage::layout::generation::managed_generation_id,
-};
-use {crate::storage::locks::open_locked, crate::storage::locks::try_open_existing_locked};
-use {
-    crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
-    crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
-    crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
-};
 pub(crate) struct Fixture {
     root: PathBuf,
     pub(crate) target: MaintenanceTarget,
