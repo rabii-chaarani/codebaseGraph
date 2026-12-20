@@ -1,13 +1,11 @@
 pub(in crate::storage::maintenance) mod read;
 
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::header::geometry::HEADER_BYTES,
-    crate::storage::maintenance::legacy::stream::protocol::header::record::LegacyStreamHeader,
-};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::wire::checksum::finish,
-    crate::storage::maintenance::legacy::stream::protocol::wire::integer::put,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::legacy::stream::protocol::{
+        header::{geometry::HEADER_BYTES, record::LegacyStreamHeader},
+        wire::{checksum::finish, integer::put},
+    },
 };
 
 impl LegacyStreamHeader {

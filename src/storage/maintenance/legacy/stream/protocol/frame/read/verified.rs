@@ -1,14 +1,15 @@
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::frame::geometry::FRAME_FOOTER,
-    crate::storage::maintenance::legacy::stream::protocol::frame::geometry::FRAME_PREFIX,
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::link::FrameLink,
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::payload,
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::payload::FramePayload,
-};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::wire::checksum::checked,
-    crate::storage::maintenance::legacy::stream::protocol::wire::integer::num,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::legacy::stream::protocol::{
+        frame::{
+            geometry::{FRAME_FOOTER, FRAME_PREFIX},
+            view::{
+                link::FrameLink,
+                payload::{self, FramePayload},
+            },
+        },
+        wire::{checksum::checked, integer::num},
+    },
 };
 
 pub(super) fn facts<'a>(

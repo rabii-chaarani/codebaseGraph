@@ -1,15 +1,14 @@
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::header::extent::StreamExtent,
-    crate::storage::maintenance::legacy::stream::protocol::header::intent::StreamIntent,
-    crate::storage::maintenance::legacy::stream::replay::chain::validate_prefix,
-};
-use {
-    crate::storage::maintenance::legacy::stream::step::prepare::plan::Outcome,
-    crate::storage::maintenance::legacy::stream::step::prepare::plan::PlannedEffect,
-    crate::storage::maintenance::legacy::stream::step::prepare::plan::StreamEffect,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::stream::{
+            protocol::header::{extent::StreamExtent, intent::StreamIntent},
+            replay::chain::validate_prefix,
+            step::prepare::plan::{Outcome, PlannedEffect, StreamEffect},
+        },
+        lifecycle::admission::PreparedPrivateMetadata,
+    },
 };
 
 pub(super) fn begin(

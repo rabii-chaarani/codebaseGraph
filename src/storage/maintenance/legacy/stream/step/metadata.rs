@@ -1,13 +1,12 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::prepare_private_metadata_boxed,
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::admission::{
+            prepare_private_metadata_boxed, PreparedPrivateMetadata, RootOriginBinding,
+        },
+    },
 };
 
 #[inline(never)]
@@ -19,10 +18,9 @@ pub(in crate::storage::maintenance::legacy::stream) fn box_source(
     prepare_private_metadata_boxed(target, scope, memory)
 }
 
-use {
-    crate::storage::maintenance::legacy::stream::step::action::LegacyStreamAction,
-    crate::storage::maintenance::legacy::stream::step::owned::PreparedLegacyStreamStep,
-    crate::storage::maintenance::legacy::stream::step::prepare::prepare_stream_step_from_metadata,
+use crate::storage::maintenance::legacy::stream::step::{
+    action::LegacyStreamAction, owned::PreparedLegacyStreamStep,
+    prepare::prepare_stream_step_from_metadata,
 };
 
 #[inline(never)]

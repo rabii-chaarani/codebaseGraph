@@ -1,8 +1,7 @@
 use super::{events, Visits};
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::link::FrameLink,
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::payload::FramePayload,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::legacy::stream::protocol::frame::view::{link::FrameLink, payload::FramePayload},
 };
 
 impl Visits<'_, '_> {
