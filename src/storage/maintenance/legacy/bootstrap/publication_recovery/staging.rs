@@ -1,14 +1,12 @@
 mod boundary;
 
 use super::{admitted, apply};
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::bootstrap::{LegacySourceOwner, PreparedLegacyStagingScope},
+    },
 };
 
 impl PreparedLegacyStagingScope {

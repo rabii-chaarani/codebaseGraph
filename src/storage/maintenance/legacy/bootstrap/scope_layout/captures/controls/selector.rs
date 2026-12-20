@@ -1,13 +1,11 @@
 mod active;
 
 use crate::storage::locks::{FixedControlError, FixedControlKind as Kind, FixedControlScratch};
-use crate::storage::maintenance::legacy::bootstrap::scope_layout::location::Location;
-use crate::storage::maintenance::legacy::guard::LegacyScopeKind;
-use std::path::PathBuf;
-use {
-    crate::storage::maintenance::legacy::bootstrap::entry,
-    crate::storage::maintenance::legacy::bootstrap::entry::Entry,
+use crate::storage::maintenance::legacy::bootstrap::entry::{self, Entry};
+use crate::storage::maintenance::legacy::{
+    bootstrap::scope_layout::location::Location, guard::LegacyScopeKind,
 };
+use std::path::PathBuf;
 
 pub(super) fn capture(
     location: &Location,

@@ -1,18 +1,16 @@
 mod closed_version_wire;
 
 use super::*;
-use crate::storage::inventory::default_direct;
-use crate::storage::layout::direct::DirectLayout;
-use crate::storage::maintenance::collection::budget::MemoryBox;
-use crate::storage::maintenance::legacy::guard::LegacyPhase;
+use crate::storage::locks::{self, FixedControlProblem as Problem, LockMode};
+use crate::storage::{
+    inventory::default_direct,
+    layout::direct::DirectLayout,
+    maintenance::{collection::budget::MemoryBox, legacy::guard::LegacyPhase},
+};
 use std::cell::RefCell;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
-};
-use {
-    crate::storage::locks, crate::storage::locks::FixedControlProblem as Problem,
-    crate::storage::locks::LockMode,
 };
 fn target() -> MaintenanceTarget {
     let mut nonce = [0; 16];

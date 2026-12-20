@@ -3,8 +3,7 @@ use crate::storage::locks::{
     FixedControlError, FixedControlKind as Kind, FixedControlProblem as Problem, FixedFileStamp,
     LockedFile,
 };
-use crate::storage::maintenance::legacy::bootstrap::raw_coordination;
-use crate::storage::maintenance::legacy::guard::invalid;
+use crate::storage::maintenance::legacy::{bootstrap::raw_coordination, guard::invalid};
 use std::fs::File;
 
 pub(super) fn matches(

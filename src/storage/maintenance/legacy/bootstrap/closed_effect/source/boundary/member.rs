@@ -2,11 +2,9 @@ mod use_guard;
 
 use super::Directories;
 use crate::storage::locks::{FixedControlError, FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::bootstrap::lock_entry,
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::bootstrap::{lock_entry, LegacySourceOwner, PreparedLegacyScope},
 };
 
 pub(super) struct MemberGuards {

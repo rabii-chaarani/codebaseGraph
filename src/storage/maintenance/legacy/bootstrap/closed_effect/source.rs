@@ -4,10 +4,9 @@ mod directories;
 mod payload;
 
 use super::super::{LegacyEnrollmentAuthority, LegacySourceOwner, PreparedLegacyScope};
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MutationGrant},
 };
 
 /// Reacquires the reader-facing exclusions for the duration of the effect.

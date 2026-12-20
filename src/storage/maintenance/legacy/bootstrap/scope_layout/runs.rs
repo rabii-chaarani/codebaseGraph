@@ -2,13 +2,11 @@ mod contents;
 
 use super::charge;
 use crate::storage::locks::{FixedControlError, FixedControlKind as Kind};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::guard::LegacyScopeKind;
-use std::path::{Path, PathBuf};
-use {
-    crate::storage::maintenance::legacy::bootstrap::entry::capture,
-    crate::storage::maintenance::legacy::bootstrap::entry::Entry,
+use crate::storage::maintenance::legacy::bootstrap::entry::{capture, Entry};
+use crate::storage::maintenance::{
+    collection::budget::CleanupMemory, legacy::guard::LegacyScopeKind,
 };
+use std::path::{Path, PathBuf};
 
 pub(super) fn inspect_managed_runs(
     kind: LegacyScopeKind,

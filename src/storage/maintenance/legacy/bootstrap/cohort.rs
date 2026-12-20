@@ -5,13 +5,9 @@ mod recheck;
 
 pub(crate) use observe::observe_accepted_root_cohort_boxed;
 
-use {
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::LegacyConfirmationSource,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
+use crate::storage::maintenance::{
+    collection::budget::{MemoryBox, MemoryReservation},
+    lifecycle::admission::{LegacyConfirmationSource, PreparedTargetBinding},
 };
 
 /// Only replay of genuine root-administration controls plus verified future-use
