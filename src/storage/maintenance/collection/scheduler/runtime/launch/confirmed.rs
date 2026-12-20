@@ -1,7 +1,6 @@
-use crate::storage::maintenance::lifecycle::admission::PreparedLegacyConfirmationSource;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    lifecycle::admission::PreparedLegacyConfirmationSource,
 };
 
 use super::super::super::{DriverError, MaintenanceAdmission, MaintenanceDriver, TargetBinding};

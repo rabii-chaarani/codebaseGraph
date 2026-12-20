@@ -1,13 +1,10 @@
 use super::*;
-use crate::storage::inventory::{measurement, MaintenanceTarget};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::collection::scheduler::MaintenanceAdmission,
-    crate::storage::maintenance::collection::scheduler::RequestDisposition,
-    crate::storage::maintenance::collection::scheduler::Trigger,
+use crate::storage::{
+    inventory::{measurement, MaintenanceTarget},
+    maintenance::collection::{
+        budget::{CleanupMemory, MutationGrant},
+        scheduler::{MaintenanceAdmission, RequestDisposition, Trigger},
+    },
 };
 #[test]
 fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {

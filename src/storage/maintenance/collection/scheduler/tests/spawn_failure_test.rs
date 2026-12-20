@@ -1,10 +1,7 @@
 use super::runtime::StartError;
 use super::worker::INJECT_SPAWN_FAILURE;
 use super::*;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MutationGrant};
 struct Admission;
 impl MaintenanceAdmission for Admission {
     type Permit = ();

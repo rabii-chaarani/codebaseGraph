@@ -1,13 +1,10 @@
 use super::*;
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MutationGrant};
 use std::sync::mpsc;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     thread,
     time::{Duration, Instant},
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
 };
 struct Admission;
 impl MaintenanceAdmission for Admission {

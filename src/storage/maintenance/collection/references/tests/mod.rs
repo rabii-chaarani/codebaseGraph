@@ -1,11 +1,12 @@
 use super::*;
-use std::fs::File;
-use {
-    crate::storage::inventory::MaintenanceTarget,
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        lifecycle::ownership::{ReferenceDomain, ReferenceEpoch},
+    },
 };
+use std::fs::File;
 
 use crate::protocol::{ManifestEntry, NativeManifest};
 use std::collections::BTreeMap;
