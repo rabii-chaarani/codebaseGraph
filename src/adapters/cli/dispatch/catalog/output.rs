@@ -18,7 +18,7 @@ pub(super) fn run(
     write_api_response(
         stdout,
         &response.payload,
-        &options.format.eq("json"),
+        options.format == "json",
         options.pretty,
     )
 }

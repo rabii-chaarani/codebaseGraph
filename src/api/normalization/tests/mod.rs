@@ -141,21 +141,24 @@ fn prepare_operation_request_applies_canonical_registered_input_defaults() {
 
 #[test]
 fn validate_request_rejects_invalid_operation_rules_before_execution() {
-    let error = validate_request(&OperationRequest::Context(ContextRequest {
-        repo: RepoSelector::default(),
-        query: None,
-        layer: "semantic".to_string(),
-        profile: "brief".to_string(),
-        limit: 3,
-        budget: 600,
-        context_limit: 3,
-        max_depth: None,
-        detail: "standard".to_string(),
-        node_id: Some("Function:1".to_string()),
-        node_type: None,
-        output_format: OutputFormat::Typed,
-    }))
-    .expect_err("partial node reference should be rejected");
+    let context = |layer: &str, id: &str, node_type| {
+        OperationRequest::Context(ContextRequest {
+            repo: RepoSelector::default(),
+            query: None,
+            layer: layer.to_string(),
+            profile: "brief".to_string(),
+            limit: 3,
+            budget: 600,
+            context_limit: 3,
+            max_depth: None,
+            detail: "standard".to_string(),
+            node_id: Some(id.to_string()),
+            node_type,
+            output_format: OutputFormat::Typed,
+        })
+    };
+    let error = validate_request(&context("semantic", "Function:1", None))
+        .expect_err("partial node reference should be rejected");
 
     assert_eq!(error.code, "invalid_node_reference");
 
@@ -174,37 +177,19 @@ fn validate_request_rejects_invalid_operation_rules_before_execution() {
     .expect_err("unsupported graph layers should be rejected");
     assert_eq!(invalid_layer.code, "invalid_graph_layer");
 
-    let invalid_target = validate_request(&OperationRequest::Context(ContextRequest {
-        repo: RepoSelector::default(),
-        query: None,
-        layer: "semantic".to_string(),
-        profile: "brief".to_string(),
-        limit: 3,
-        budget: 600,
-        context_limit: 3,
-        max_depth: None,
-        detail: "standard".to_string(),
-        node_id: Some("SyntaxCapture:1".to_string()),
-        node_type: Some("SyntaxCapture".to_string()),
-        output_format: OutputFormat::Typed,
-    }))
+    let invalid_target = validate_request(&context(
+        "semantic",
+        "SyntaxCapture:1",
+        Some("SyntaxCapture".to_string()),
+    ))
     .expect_err("semantic context should reject syntax targets");
     assert_eq!(invalid_target.code, "invalid_graph_layer_target");
 
-    let invalid_syntax_target = validate_request(&OperationRequest::Context(ContextRequest {
-        repo: RepoSelector::default(),
-        query: None,
-        layer: "syntax".to_string(),
-        profile: "brief".to_string(),
-        limit: 3,
-        budget: 600,
-        context_limit: 3,
-        max_depth: None,
-        detail: "standard".to_string(),
-        node_id: Some("Function:1".to_string()),
-        node_type: Some("Function".to_string()),
-        output_format: OutputFormat::Typed,
-    }))
+    let invalid_syntax_target = validate_request(&context(
+        "syntax",
+        "Function:1",
+        Some("Function".to_string()),
+    ))
     .expect_err("syntax context should reject semantic targets");
     assert_eq!(invalid_syntax_target.code, "invalid_graph_layer_target");
 

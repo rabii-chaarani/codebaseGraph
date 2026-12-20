@@ -447,12 +447,7 @@ fn dc_native_actual_producer187_catalog_metadata_checkpoint() {
     for case in oracle["cases"].as_array().unwrap() {
         let name = case["fixture"].as_str().unwrap();
         assert!(name.starts_with("synthetic_native_"));
-        let path = root
-            .join(name)
-            .join(".codebaseGraph")
-            .join(format!("{name}_graph.ldb"));
-        let mut file = std::fs::File::open(path).unwrap();
-        let memory = CleanupMemory::new(1024 * 1024).unwrap();
+        let (mut file, memory) = oracle_input(&root, name);
         let source = BorrowedFileSource::new(&mut file, &memory).unwrap();
         let mut tables = BTreeMap::new();
         let table_name = |span: crate::storage::maintenance::inspection::validation::Span| {
@@ -519,4 +514,14 @@ fn dc_native_actual_producer187_catalog_metadata_checkpoint() {
             response["node_rows"].as_u64().unwrap() + response["edge_rows"].as_u64().unwrap()
         );
     }
+}
+
+pub(super) fn oracle_input(root: &std::path::Path, name: &str) -> (std::fs::File, CleanupMemory) {
+    let path = root
+        .join(name)
+        .join(".codebaseGraph")
+        .join(format!("{name}_graph.ldb"));
+    let file = std::fs::File::open(path).unwrap();
+    let memory = CleanupMemory::new(1024 * 1024).unwrap();
+    (file, memory)
 }

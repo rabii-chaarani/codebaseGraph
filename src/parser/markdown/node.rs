@@ -16,10 +16,12 @@ pub(super) fn markdown_node<const N: usize>(
     SyntaxNode {
         node_type: node_type.to_string(),
         text: text.to_string(),
-        line_start: Some(line_start),
-        line_end: Some(line_end),
-        byte_start: (byte_end != 0).then_some(byte_start),
-        byte_end: (byte_end != 0).then_some(byte_end),
+        span: crate::normalize::SourceSpan {
+            line_start: Some(line_start),
+            line_end: Some(line_end),
+            byte_start: (byte_end != 0).then_some(byte_start),
+            byte_end: (byte_end != 0).then_some(byte_end),
+        },
         capture_name: String::new(),
         field_name: None,
         children: Vec::new(),

@@ -1,5 +1,6 @@
+use super::super::super::NativeHeader43Facts;
 use super::super::super::{CatalogCursor, PAGE_BYTES};
-use super::{ByteSource, NativeHeader43Facts, NativeUnknown};
+use super::{ByteSource, NativeUnknown};
 
 pub(super) fn open<S: ByteSource + ?Sized>(
     source: &S,

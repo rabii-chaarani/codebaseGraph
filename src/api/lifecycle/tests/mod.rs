@@ -467,13 +467,7 @@ fn json_reject_different_leaves_existing_file_byte_identical() {
     .unwrap()
         + "\n";
     fs::write(&config_path, &original).unwrap();
-    let mut options = install_options("generic", "user", config_path.clone());
-    options.existing_entry_policy = McpExistingEntryPolicy::RejectDifferent;
-
-    let error = install_mcp_server(&descriptor, &options).unwrap_err();
-
-    assert!(error.contains("refusing to overwrite existing MCP server"));
-    assert_eq!(fs::read(&config_path).unwrap(), original.into_bytes());
+    assert_conflict_preserves("generic", &descriptor, &config_path, original.as_bytes());
 }
 
 #[test]
@@ -580,13 +574,7 @@ fn codex_toml_reject_different_leaves_existing_file_byte_identical() {
         "startup_timeout_sec = 60\n",
     );
     fs::write(&config_path, original).unwrap();
-    let mut options = install_options("codex", "user", config_path.clone());
-    options.existing_entry_policy = McpExistingEntryPolicy::RejectDifferent;
-
-    let error = install_mcp_server(&descriptor, &options).unwrap_err();
-
-    assert!(error.contains("refusing to overwrite existing MCP server"));
-    assert_eq!(fs::read(&config_path).unwrap(), original.as_bytes());
+    assert_conflict_preserves("codex", &descriptor, &config_path, original.as_bytes());
 }
 
 #[test]
@@ -596,13 +584,7 @@ fn hermes_reject_different_leaves_existing_file_byte_identical() {
     let config_path = repo.join("config.yaml");
     let original = hermes_block("codebase_graph_repo", "other-binary", &["serve"]);
     fs::write(&config_path, &original).unwrap();
-    let mut options = install_options("hermes", "user", config_path.clone());
-    options.existing_entry_policy = McpExistingEntryPolicy::RejectDifferent;
-
-    let error = install_mcp_server(&descriptor, &options).unwrap_err();
-
-    assert!(error.contains("refusing to overwrite existing MCP server"));
-    assert_eq!(fs::read(&config_path).unwrap(), original.into_bytes());
+    assert_conflict_preserves("hermes", &descriptor, &config_path, original.as_bytes());
 }
 
 #[test]
@@ -802,27 +784,20 @@ fn remove_mcp_server_dry_run_reports_previous_without_writing_and_write_removes_
 #[test]
 fn reinstall_activation_boundary_restores_backup_on_activation_failure() {
     let repo = TestDir::new("reinstall-restore-on-activation-failure");
-    let repo_root = repo.path().to_path_buf();
-    let state_dir = repo_root.join(".codebaseGraph");
-    fs::create_dir_all(&state_dir).unwrap();
-    fs::write(state_dir.join("legacy.txt"), "legacy").unwrap();
-    let paths = GraphStatePaths::derive(&repo_root);
-    let state = reinstall_state(&repo_root, &paths, false).unwrap();
-    let backup_path = state.backup_path.clone().unwrap();
-
+    let (paths, backup_path) = prepare_reinstall(repo.path());
     let error = run_reinstall_activation_boundary(
-        &repo_root,
+        repo.path(),
         &paths,
-        state.backup_path.as_deref(),
+        Some(&backup_path),
         || Err("activation failed".to_string()),
         Ok,
     )
     .unwrap_err();
 
     assert_eq!(error, "activation failed");
-    assert!(state_dir.exists());
+    assert!(paths.state_dir.exists());
     assert_eq!(
-        fs::read_to_string(state_dir.join("legacy.txt")).unwrap(),
+        fs::read_to_string(paths.state_dir.join("legacy.txt")).unwrap(),
         "legacy"
     );
     assert!(!backup_path.exists());
@@ -831,27 +806,20 @@ fn reinstall_activation_boundary_restores_backup_on_activation_failure() {
 #[test]
 fn reinstall_activation_boundary_keeps_new_state_on_post_activation_failure() {
     let repo = TestDir::new("reinstall-post-activation-failure");
-    let repo_root = repo.path().to_path_buf();
-    let state_dir = repo_root.join(".codebaseGraph");
-    fs::create_dir_all(&state_dir).unwrap();
-    fs::write(state_dir.join("legacy.txt"), "legacy").unwrap();
-    let paths = GraphStatePaths::derive(&repo_root);
-    let state = reinstall_state(&repo_root, &paths, false).unwrap();
-    let backup_path = state.backup_path.clone().unwrap();
-
+    let (paths, backup_path) = prepare_reinstall(repo.path());
     let error = run_reinstall_activation_boundary(
-        &repo_root,
+        repo.path(),
         &paths,
-        state.backup_path.as_deref(),
+        Some(&backup_path),
         || {
-            fs::create_dir_all(&state_dir).unwrap();
-            fs::write(state_dir.join("new.txt"), "new").unwrap();
+            fs::create_dir_all(&paths.state_dir).unwrap();
+            fs::write(paths.state_dir.join("new.txt"), "new").unwrap();
             Ok(json!({"ok": true}))
         },
         |payload| {
             assert!(!backup_path.exists());
             assert_eq!(
-                fs::read_to_string(state_dir.join("new.txt")).unwrap(),
+                fs::read_to_string(paths.state_dir.join("new.txt")).unwrap(),
                 "new"
             );
             Err(format!("post activation failed: {payload}"))
@@ -860,12 +828,12 @@ fn reinstall_activation_boundary_keeps_new_state_on_post_activation_failure() {
     .unwrap_err();
 
     assert!(error.starts_with("post activation failed:"));
-    assert!(state_dir.exists());
+    assert!(paths.state_dir.exists());
     assert_eq!(
-        fs::read_to_string(state_dir.join("new.txt")).unwrap(),
+        fs::read_to_string(paths.state_dir.join("new.txt")).unwrap(),
         "new"
     );
-    assert!(!state_dir.join("legacy.txt").exists());
+    assert!(!paths.state_dir.join("legacy.txt").exists());
     assert!(!backup_path.exists());
 }
 
@@ -885,4 +853,25 @@ fn remove_partial_state_tree_rejects_symlinks() {
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
         assert!(state_dir.exists());
     }
+}
+
+fn assert_conflict_preserves(
+    client: &str,
+    descriptor: &McpServerDescriptor,
+    path: &Path,
+    original: &[u8],
+) {
+    let mut options = install_options(client, "user", path.to_owned());
+    options.existing_entry_policy = McpExistingEntryPolicy::RejectDifferent;
+    let error = install_mcp_server(descriptor, &options).unwrap_err();
+    assert!(error.contains("refusing to overwrite existing MCP server"));
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+fn prepare_reinstall(root: &Path) -> (GraphStatePaths, PathBuf) {
+    let paths = GraphStatePaths::derive(root);
+    fs::create_dir_all(&paths.state_dir).unwrap();
+    fs::write(paths.state_dir.join("legacy.txt"), "legacy").unwrap();
+    let state = reinstall_state(root, &paths, false).unwrap();
+    (paths, state.backup_path.unwrap())
 }

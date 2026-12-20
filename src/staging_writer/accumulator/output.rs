@@ -8,6 +8,8 @@ use serde::Serialize;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+type SinkResult = Result<(Vec<String>, usize), NativeError>;
+
 pub(super) struct JsonTableSink {
     staging_dir: PathBuf,
     chunk_limit: usize,

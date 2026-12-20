@@ -80,16 +80,9 @@ fn wait_for_exit(mut child: Child, timeout: Duration) -> Output {
     }
 }
 
-struct ChildGuard(Child);
-
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
-        if self.0.try_wait().ok().flatten().is_none() {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-}
+#[path = "support/child_guard.rs"]
+mod child_guard;
+use child_guard::ChildGuard;
 
 fn cli_args(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|part| (*part).to_string()).collect()
@@ -262,8 +255,7 @@ fn continuous_watch_does_not_retarget_maintenance_after_config_change() {
     });
 
     let source = repo.join("service.py");
-    let first_deadline = Instant::now() + Duration::from_secs(90);
-    let first_event = loop {
+    let next_event = || {
         fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -271,7 +263,11 @@ fn continuous_watch_does_not_retarget_maintenance_after_config_change() {
             .unwrap()
             .set_modified(SystemTime::now() + Duration::from_secs(3))
             .unwrap();
-        match receiver.recv_timeout(Duration::from_millis(250)) {
+        receiver.recv_timeout(Duration::from_millis(250))
+    };
+    let first_deadline = Instant::now() + Duration::from_secs(90);
+    let first_event = loop {
+        match next_event() {
             Ok(line) => break line,
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 panic!("watch exited before its initial refresh")
@@ -291,14 +287,7 @@ fn continuous_watch_does_not_retarget_maintenance_after_config_change() {
     .unwrap();
     let error_deadline = Instant::now() + Duration::from_secs(90);
     let retarget_error = loop {
-        fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&source)
-            .unwrap()
-            .set_modified(SystemTime::now() + Duration::from_secs(3))
-            .unwrap();
-        match receiver.recv_timeout(Duration::from_millis(250)) {
+        match next_event() {
             Ok(line) if line.contains("event=error") => break line,
             Ok(_) => continue,
             Err(mpsc::RecvTimeoutError::Disconnected) => {

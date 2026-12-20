@@ -1,6 +1,6 @@
 use super::super::super::CatalogCursor;
 use super::row_context::RowContext;
-use super::{group, ByteSource, NativeSelectedRow, NativeUnknown, SelectedMap};
+use super::{group, ByteSource, NativeUnknown, SelectedMap};
 
 mod trailer;
 
@@ -9,13 +9,11 @@ pub(super) fn trace<S: ByteSource + ?Sized>(
     groups: u64,
     selected: Option<SelectedMap>,
     context: &RowContext<'_, S>,
-    check: &mut impl FnMut() -> Result<(), NativeUnknown>,
-    emit: &mut impl FnMut(NativeSelectedRow) -> Result<(), NativeUnknown>,
-    emitted: &mut u64,
+    output: &mut super::output::Output<'_>,
 ) -> Result<(), NativeUnknown> {
     for _ in 0..groups {
-        check()?;
-        group::trace(reader, selected, context, check, emit, emitted)?;
+        (output.check)()?;
+        group::trace(reader, selected, context, output)?;
     }
     reader.skip_table_statistics()?;
     trailer::skip_indexes(reader, context.memory)

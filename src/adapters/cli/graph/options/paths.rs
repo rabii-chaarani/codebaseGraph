@@ -1,17 +1,21 @@
 use super::*;
-impl Paths {
-    pub(super) fn consume(&mut self, args: &[String], index: usize) -> Result<bool, String> {
-        let (field, name) = match args[index].as_str() {
-            "--repo-root" | "--source-root" => (&mut self.root, "--repo-root"),
-            "--config" => (&mut self.config, "--config"),
-            "--db" => (&mut self.db, "--db"),
-            "--manifest" => (&mut self.manifest, "--manifest"),
-            _ => return Ok(false),
-        };
-        let value = args
-            .get(index + 1)
-            .ok_or_else(|| format!("{name} requires a path"))?;
-        *field = Some(PathBuf::from(value));
-        Ok(true)
-    }
+
+pub(super) fn consume(
+    repo: &mut RepoSelector,
+    args: &[String],
+    index: usize,
+    expected: &str,
+) -> Result<bool, String> {
+    let (field, name) = match args[index].as_str() {
+        "--repo-root" | "--source-root" => (&mut repo.repo_root, "--repo-root"),
+        "--config" => (&mut repo.config_path, "--config"),
+        "--db" => (&mut repo.db_path, "--db"),
+        "--manifest" => (&mut repo.manifest_path, "--manifest"),
+        _ => return Ok(false),
+    };
+    let value = args
+        .get(index + 1)
+        .ok_or_else(|| format!("{name} requires a {expected}"))?;
+    *field = Some(value.into());
+    Ok(true)
 }
