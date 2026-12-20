@@ -12,16 +12,15 @@ use crate::storage::{
     },
 };
 
+type Apply<'a, R> = dyn FnMut(&LegacyStagingEnrollmentAuthority<'_>, &mut MutationGrant) -> Result<R, FixedControlError>
+    + 'a;
 pub(super) fn enroll<R>(
     prepared: &mut PreparedLegacyStagingScope,
     confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
     cohort: Option<&AcceptedLegacyRootCohort>,
     grant: &mut MutationGrant,
     memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyStagingEnrollmentAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
+    apply: &mut Apply<'_, R>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
     let ready = intake::prepare(prepared, confirmation, cohort, grant, memory)?;
     let enrolled = finish::prepare(prepared, ready, grant)?;

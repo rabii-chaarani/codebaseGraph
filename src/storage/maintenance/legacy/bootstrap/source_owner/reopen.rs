@@ -3,25 +3,32 @@ mod open;
 mod read;
 
 use super::super::{LegacyClosedVersion, LegacySourceOwner};
-use crate::storage::locks::FixedControlError;
 use crate::storage::maintenance::collection::budget::CleanupMemory;
-use std::path::{Path, PathBuf};
+use crate::storage::{
+    locks,
+    maintenance::{legacy::guard::invalid, lifecycle::admission},
+};
+use std::path;
 
 /// Reacquires the dedicated lease before reconstructing an owner from a closed version.
 pub(super) fn owner(
-    root_path: &Path,
-    paths: &[PathBuf; 3],
+    binding: &mut admission::PreparedTargetBinding,
+    root_path: &path::Path,
+    paths: &[path::PathBuf; 3],
     expected: &LegacyClosedVersion,
     staging: bool,
     memory: &CleanupMemory,
-) -> Result<LegacySourceOwner, FixedControlError> {
+) -> Result<LegacySourceOwner, locks::FixedControlError> {
+    if !binding.is_current()? {
+        return Err(invalid(locks::FixedControlProblem::Changed));
+    }
     let floor = memory
         .reserve(
             std::mem::size_of::<LegacySourceOwner>()
                 + 24576
                 + root_path.as_os_str().as_encoded_bytes().len() * 4,
         )
-        .map_err(FixedControlError::Resource)?;
+        .map_err(locks::FixedControlError::Resource)?;
     let opened = open::owner(root_path, paths, expected.root_identity(), memory)?;
     let observed = read::observation(&opened, &paths[2], memory)?;
     build::owner(opened, observed, paths, expected, staging, floor)
