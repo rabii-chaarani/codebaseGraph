@@ -1,7 +1,7 @@
 mod closed_version_wire;
 
 use super::*;
-use crate::storage::locks::{self, FixedControlProblem as Problem, LockMode};
+use crate::storage::locks::{open_locked, FixedControlProblem as Problem, LockMode};
 use crate::storage::{
     inventory::default_direct,
     layout::direct::DirectLayout,
@@ -97,7 +97,7 @@ fn verify_rebuild(pair: &DirectPair, owner: &LegacySourceOwner, memory: &Cleanup
     assert!(
         crate::storage::maintenance::legacy::guard::before_native_open(&pair.database).is_err()
     );
-    let writer = locks::open_locked(
+    let writer = open_locked(
         DirectLayout::new(&pair.database, &pair.manifest).writer_lock_path(),
         LockMode::Exclusive,
     )

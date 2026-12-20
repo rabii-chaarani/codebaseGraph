@@ -1,6 +1,12 @@
 use std::fs::File;
 
-use crate::storage::{locks, maintenance::collection::budget};
+use crate::storage::{
+    locks::{
+        read_fixed_control, FixedControlError as Error, FixedControlKind as Kind,
+        FixedControlProblem as Problem, FixedFileStamp,
+    },
+    maintenance::collection::budget::ReservedBytes,
+};
 
 use super::super::super::super::super::REFERENCE_EPOCH_SIZE;
 use super::CanonicalEpochFrame;
@@ -8,14 +14,12 @@ use super::CanonicalEpochFrame;
 pub(super) fn read_current(
     frame: &CanonicalEpochFrame<'_>,
     file: &mut File,
-    read: &mut budget::ReservedBytes,
-) -> Result<(), locks::FixedControlError> {
-    let stamp = locks::FixedFileStamp::capture(file, locks::FixedControlKind::File)?;
+    read: &mut ReservedBytes,
+) -> Result<(), Error> {
+    let stamp = FixedFileStamp::capture(file, Kind::File)?;
     if stamp.identity() != frame.expected.file || stamp.len() != REFERENCE_EPOCH_SIZE as u64 {
-        return Err(locks::FixedControlError::Invalid(
-            locks::FixedControlProblem::Changed,
-        ));
+        return Err(Error::Invalid(Problem::Changed));
     }
-    locks::read_fixed_control(file, &stamp, read)?;
+    read_fixed_control(file, &stamp, read)?;
     Ok(())
 }
