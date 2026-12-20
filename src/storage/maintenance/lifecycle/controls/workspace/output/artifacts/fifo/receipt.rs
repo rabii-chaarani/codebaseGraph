@@ -1,9 +1,9 @@
 use super::{workspace_fifo_pin_name, WorkspaceCreatedFifo, WorkspaceOutputBinding};
-use crate::error::NativeError;
-use {
-    crate::storage::maintenance::lifecycle::controls::create_workspace_origin,
-    crate::storage::maintenance::lifecycle::controls::invalid_control_io,
-    crate::storage::maintenance::lifecycle::controls::WorkspaceOriginFile,
+use crate::{
+    error::NativeError,
+    storage::maintenance::lifecycle::controls::{
+        create_workspace_origin, invalid_control_io, WorkspaceOriginFile,
+    },
 };
 
 impl WorkspaceCreatedFifo {
