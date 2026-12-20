@@ -1,6 +1,6 @@
 use super::*;
 impl NativeBuilder {
-    pub(in crate::syntax_materializer) fn link_declaration(
+    pub(super) fn link_declaration(
         &mut self,
         owner: &Owner,
         id: &str,
