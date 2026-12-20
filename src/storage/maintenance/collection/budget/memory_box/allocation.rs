@@ -1,11 +1,9 @@
 use super::MemoryBox;
+use crate::storage::maintenance::collection::budget::{
+    CleanupMemory, MemoryReservation, ResourceLimit,
+};
 use std::alloc::{alloc, Layout};
 use std::ptr::NonNull;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
-};
 
 impl<T> MemoryBox<T> {
     /// Allocate charged storage without constructing a large value on stack.
