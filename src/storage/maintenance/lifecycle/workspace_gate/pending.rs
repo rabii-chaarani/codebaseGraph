@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox, ResourceLimit},
+        lifecycle::ownership::ReferenceDomain,
+    },
 };
 
 use super::prepare::prepare_workspace_root_removal_boxed;

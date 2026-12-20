@@ -1,7 +1,9 @@
 use std::fs::File;
 
-use crate::storage::locks::{FileIdentity, FixedControlError, RootedDirectory};
-use crate::storage::maintenance::lifecycle::controls::PublisherBinding;
+use crate::storage::{
+    locks::{FileIdentity, FixedControlError, RootedDirectory},
+    maintenance::lifecycle::controls::PublisherBinding,
+};
 
 use super::super::super::super::errors::fixed_invalid;
 use super::super::super::binding;

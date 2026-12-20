@@ -1,7 +1,6 @@
 use std::io::ErrorKind;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
 
 use super::super::super::errors::fixed_invalid;
 use super::Subject;
