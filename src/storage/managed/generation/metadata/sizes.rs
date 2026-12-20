@@ -11,7 +11,11 @@ pub(super) fn generation_sizes(paths: &GenerationPaths) -> Result<FileSizeSummar
         if path.exists() {
             let metadata = fs::metadata(path)?;
             result.logical_size_bytes += metadata.len();
-            result.physical_size_bytes += allocated_size(&metadata);
+            #[cfg(unix)]
+            let allocated = crate::storage::inventory::allocation(&metadata).unwrap_or(u64::MAX);
+            #[cfg(not(unix))]
+            let allocated = metadata.len();
+            result.physical_size_bytes += allocated;
         }
     }
     Ok(result)
@@ -21,15 +25,4 @@ pub(super) fn generation_sizes(paths: &GenerationPaths) -> Result<FileSizeSummar
 pub(super) struct FileSizeSummary {
     pub(super) logical_size_bytes: u64,
     pub(super) physical_size_bytes: u64,
-}
-
-#[cfg(unix)]
-fn allocated_size(metadata: &fs::Metadata) -> u64 {
-    use std::os::unix::fs::MetadataExt;
-    metadata.blocks().saturating_mul(512)
-}
-
-#[cfg(not(unix))]
-fn allocated_size(metadata: &fs::Metadata) -> u64 {
-    metadata.len()
 }

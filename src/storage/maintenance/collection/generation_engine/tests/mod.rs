@@ -1,27 +1,18 @@
 use super::control::{Control, LEAF_INTENT};
 use super::*;
+use crate::storage::maintenance::lifecycle::ownership::tests::observed as observed_epoch;
 use crate::storage::{
-    inventory::MaintenanceTarget,
     locks::{self, FixedControlError, FixedControlProblem},
+    maintenance::lifecycle::generations::tests::{configured_target, generation_options},
     maintenance::{
         collection::budget::{CleanupMemory, MutationGrant},
         lifecycle::{
             admission::{self, RootOriginBinding},
-            ownership::{ReferenceDomain, ReferenceEpoch},
+            ownership::ReferenceDomain,
         },
         MaintenanceCursor,
     },
 };
-fn observed_epoch(domain: &ReferenceDomain) -> ReferenceEpoch {
-    match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(domain)
-        .unwrap()
-    {
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(epoch) => {
-            epoch
-        }
-        other => panic!("actual epoch unavailable: {other:?}"),
-    }
-}
 #[test]
 fn generation_role_control_rejects_foreign_or_noncanonical_fields() {
     let scope = RootOriginBinding {
@@ -61,7 +52,7 @@ fn generation_role_control_rejects_foreign_or_noncanonical_fields() {
 
 #[test]
 fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations() {
-    use crate::api::{execute_materialization, MaterializeOptions};
+    use crate::api::execute_materialization;
     let mut nonce = [0; 16];
     getrandom::fill(&mut nonce).unwrap();
     let base = std::env::temp_dir().join(format!(
@@ -72,14 +63,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
     let base = std::fs::canonicalize(base).unwrap();
     let storage = base.join(".codebaseGraph/storage");
     std::fs::write(base.join("src/lib.rs"), "pub fn original_generation() {}\n").unwrap();
-    let options = MaterializeOptions {
-        source_root: Some(base.clone()),
-        storage_root: Some(storage.clone()),
-        mode: "full".into(),
-        parallel: false,
-        use_git: false,
-        ..MaterializeOptions::default()
-    };
+    let options = generation_options(&base, &storage);
     let (_, first) = execute_materialization(&options).unwrap();
     let first = first.active_generation.unwrap();
     let layout = crate::storage::layout::managed::ManagedLayout::new(&storage);
@@ -93,19 +77,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
     let (_, second) = execute_materialization(&options).unwrap();
     let second = second.active_generation.unwrap();
     assert_ne!(first, second);
-    std::fs::write(
-        base.join(".codebaseGraph/config.json"),
-        serde_json::to_vec(&serde_json::json!({"schema_version":3,"storage_root":storage}))
-            .unwrap(),
-    )
-    .unwrap();
-    let target = MaintenanceTarget {
-        repository_root: base.clone(),
-        state_root: base.join(".codebaseGraph"),
-        storage_root: Some(storage.clone()),
-        direct_pair: None,
-        config_path: None,
-    };
+    let target = configured_target(&base, &storage);
     let domain = ReferenceDomain::managed(&layout).unwrap();
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let mut blocked = false;
