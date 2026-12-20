@@ -140,16 +140,8 @@ impl ManagedStore {
             {
                 continue;
             }
-            let retired = match fs::symlink_metadata(entry.path().join("retired.json")) {
-                Ok(_) => true,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-                Err(e) => return Err(e.into()),
-            };
-            let ready = match fs::symlink_metadata(entry.path().join("READY")) {
-                Ok(_) => true,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-                Err(e) => return Err(e.into()),
-            };
+            let retired = marker_present(&entry.path().join("retired.json"))?;
+            let ready = marker_present(&entry.path().join("READY"))?;
             if retired || !ready {
                 return Ok(true);
             }
@@ -230,15 +222,11 @@ impl ManagedStore {
         if let Some(resolution) = resolution {
             self.finish_run_janitor_locked(path, resolution, active_id, report);
         } else if report.first_issue.is_none() {
-            match ensure_persisted_cleanup_allowed(path)
-                .and_then(|()| remove_run_root_confined(path, &self.layout.runs_root()))
-            {
-                Ok(()) => report.legacy.run_recovery.deleted += 1,
-                Err(error) => {
-                    report.issue(ManagedJanitorStage::TerminalRunRemoval, error, true);
-                    report.legacy.run_recovery.skipped_locked += 1;
-                }
-            }
+            record_run_removal(
+                report,
+                ensure_persisted_cleanup_allowed(path)
+                    .and_then(|()| remove_run_root_confined(path, &self.layout.runs_root())),
+            );
         } else {
             report.legacy.run_recovery.skipped_locked += 1;
             report.pending = true;
@@ -286,13 +274,10 @@ impl ManagedStore {
             report.legacy.run_recovery.skipped_locked += 1;
             return;
         }
-        match remove_run_root_confined(run_root, &self.layout.runs_root()) {
-            Ok(()) => report.legacy.run_recovery.deleted += 1,
-            Err(error) => {
-                report.issue(ManagedJanitorStage::TerminalRunRemoval, error, true);
-                report.legacy.run_recovery.skipped_locked += 1;
-            }
-        }
+        record_run_removal(
+            report,
+            remove_run_root_confined(run_root, &self.layout.runs_root()),
+        );
     }
 
     pub(super) fn finalize_previous_retirement(
@@ -420,6 +405,23 @@ fn append_janitor_secondary(
         None => primary,
         Some(issue) => {
             NativeError::InvalidInput(format!("{primary}; cleanup failed: {}", issue.source))
+        }
+    }
+}
+
+fn marker_present(path: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+fn record_run_removal(report: &mut ManagedJanitorReport, result: Result<(), NativeError>) {
+    match result {
+        Ok(()) => report.legacy.run_recovery.deleted += 1,
+        Err(error) => {
+            report.issue(ManagedJanitorStage::TerminalRunRemoval, error, true);
+            report.legacy.run_recovery.skipped_locked += 1;
         }
     }
 }

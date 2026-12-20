@@ -102,9 +102,7 @@ fn dc_workspace_root_removal_restarts_after_partial_effects_and_failed_done() {
     // This unit isolates root-final transport after receipt collection. All
     // these files were produced by this fixture; production drains them via
     // the origin candidate/journal path, exercised by controller tests.
-    for entry in fs::read_dir(root.join(".workspace-origins")).unwrap() {
-        fs::remove_file(entry.unwrap().path()).unwrap();
-    }
+    clear_fixture_receipts(&root);
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let mut terminal = control::prepare_terminal_workspace(&root, &domain, &memory).unwrap();
     let mut initial =
@@ -2926,4 +2924,10 @@ pub(crate) fn retained_generation(
     let active = publish_tracked_generation(store, b"current committed graph");
     let old_path = layout.generation(&old).unwrap().db_path();
     (retained, active, old_path)
+}
+
+pub(crate) fn clear_fixture_receipts(root: &std::path::Path) {
+    for entry in fs::read_dir(root.join(".workspace-origins")).unwrap() {
+        fs::remove_file(entry.unwrap().path()).unwrap();
+    }
 }

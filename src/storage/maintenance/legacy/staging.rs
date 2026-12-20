@@ -56,3 +56,6 @@ mod tests;
 pub(crate) use tests::fixtures::{
     copy_public_orphan_staging_fixture, observe_accepted_staging_job, CopiedOrphanStagingFixture,
 };
+
+#[cfg(test)]
+type EmitRow<'a> = dyn FnMut(&StagingRowWitness) -> Result<(), StagingIssue> + 'a;
