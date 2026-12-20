@@ -44,6 +44,13 @@ fn dc_legacy_staging_custom_root_is_not_enrolled_or_created() {
 }
 #[test]
 fn dc_legacy_staging_closed_record_refuses_new_actual_producer() {
+    let (repo, _, _) = closed_staging_fixture();
+    assert!(before_staging_producer(&repo.join(".codebaseGraph/native-staging")).is_err());
+    std::fs::remove_dir_all(repo).unwrap();
+}
+
+pub(in crate::storage::maintenance::legacy) fn closed_staging_fixture() -> (PathBuf, Binding, Record)
+{
     let repo = fixture();
     let state_path = repo.join(".codebaseGraph");
     let staging = state_path.join("native-staging");
@@ -119,8 +126,7 @@ fn dc_legacy_staging_closed_record_refuses_new_actual_producer() {
     file.write_all(&selector).unwrap();
     file.sync_all().unwrap();
     drop((gate, owner));
-    assert!(before_staging_producer(&staging).is_err());
-    std::fs::remove_dir_all(repo).unwrap();
+    (repo, binding, record)
 }
 
 #[test]

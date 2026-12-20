@@ -40,7 +40,7 @@ pub(in crate::storage) fn invalid(p: Problem) -> FixedControlError {
     FixedControlError::Invalid(p)
 }
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "guard/tests/source_observation_layout_tests.rs"]
