@@ -1,6 +1,6 @@
-pub(super) fn compress(state: &mut [u32; 5], chunk: &[u8]) {
+pub(crate) fn compress(state: &mut [u32; 5], chunk: &[u8; 64]) {
     let mut working = *state;
-    for (index, word) in schedule(chunk).into_iter().enumerate() {
+    for (index, &word) in schedule(chunk).iter().enumerate() {
         working = round(working, index, word);
     }
     for (value, addend) in state.iter_mut().zip(working) {
@@ -8,7 +8,7 @@ pub(super) fn compress(state: &mut [u32; 5], chunk: &[u8]) {
     }
 }
 
-fn schedule(chunk: &[u8]) -> [u32; 80] {
+fn schedule(chunk: &[u8; 64]) -> [u32; 80] {
     let mut words = [0u32; 80];
     for (word, bytes) in words.iter_mut().zip(chunk.as_chunks::<4>().0.iter()) {
         *word = u32::from_be_bytes(*bytes);
