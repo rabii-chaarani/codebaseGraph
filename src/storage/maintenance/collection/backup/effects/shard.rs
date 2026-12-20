@@ -26,7 +26,7 @@ pub(super) fn source(
     Ok(source)
 }
 
-pub(super) fn destination(
+pub(in super::super) fn destination(
     shard: &RootedDirectory,
     canonical: &[u8; 64],
     record: BackupRestoreRecord,
