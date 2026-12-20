@@ -6,10 +6,9 @@ pub(super) mod publish;
 use authority::LegacyCompletionAuthority;
 
 use super::{LegacySourceOwner, PreparedLegacyScope};
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MutationGrant},
 };
 
 pub(crate) fn with_legacy_root_completion<R>(

@@ -1,12 +1,10 @@
 use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
 use crate::storage::maintenance::legacy::guard::invalid;
-use std::path::Path;
-use {
-    crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
-    crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+use crate::storage::maintenance::lifecycle::ownership::{
+    observe_reference_epoch, EpochObservation, ReferenceDomain,
 };
+use std::path::Path;
 
 pub(super) fn verified(path: &Path) -> Result<bool, FixedControlError> {
     let layout = ManagedLayout::new(path);

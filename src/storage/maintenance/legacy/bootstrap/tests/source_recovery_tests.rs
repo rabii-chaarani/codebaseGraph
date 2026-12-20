@@ -1,20 +1,16 @@
 //! Real mailbox/dispatcher regression for a durable source intent cut.
 use super::*;
+use crate::storage::locks::{self, FixedControlProblem as Problem};
 use crate::storage::maintenance::collection::budget::MemoryBox;
 use crate::storage::maintenance::lifecycle::controls as codec;
+use crate::storage::maintenance::{
+    collection::scheduler::{AttemptOutcome, TargetBinding},
+    legacy::guard::{LegacyPhase, SELECTOR},
+};
 use std::cell::RefCell;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
-};
-use {crate::storage::locks, crate::storage::locks::FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::collection::scheduler::AttemptOutcome,
-    crate::storage::maintenance::collection::scheduler::TargetBinding,
-};
-use {
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::SELECTOR,
 };
 
 #[test]

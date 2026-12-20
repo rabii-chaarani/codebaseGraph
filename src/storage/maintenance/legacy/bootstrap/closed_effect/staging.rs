@@ -4,10 +4,9 @@ mod enter;
 use super::super::{
     LegacySourceOwner, LegacyStagingEnrollmentAuthority, PreparedLegacyStagingScope,
 };
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MutationGrant},
 };
 
 pub(crate) fn with_closed_staging_source<R>(

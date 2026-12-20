@@ -1,9 +1,7 @@
 use crate::storage::inventory::MaintenanceTarget;
 use crate::storage::locks::{FixedControlError, FixedControlScratch};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
+use crate::storage::maintenance::collection::budget::{
+    CleanupMemory, MemoryReservation, ResourceLimit,
 };
 
 use super::super::PreparedLegacyScope;
