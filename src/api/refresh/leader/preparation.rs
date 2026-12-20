@@ -27,17 +27,12 @@ fn leader_materialization_options(
     config: RefreshServiceConfig,
 ) -> MaterializeOptions {
     MaterializeOptions {
-        source_root: Some(runtime.repo_root.clone()),
-        config: runtime.config_path.clone(),
-        db: Some(runtime.db_path.clone()),
-        manifest: Some(runtime.manifest_path.clone()),
-        storage_root: runtime.storage_root.clone(),
         mode: "changed".to_string(),
         include_fts: config.include_fts,
         use_git: false,
         spill_chunk_mib: Some(config.spill_chunk_mib),
         max_parallelism: Some(config.max_parallelism),
         intent: MaterializationIntent::Refresh,
-        ..MaterializeOptions::default()
+        ..MaterializeOptions::for_runtime(runtime)
     }
 }

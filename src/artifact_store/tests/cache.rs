@@ -58,23 +58,13 @@ fn transient_fallback_selects_only_explicit_canonical_payload_conflict() {
 fn artifact_store_roundtrips_raw_partition_and_reuses_existing_payload() {
     let root = unique_temp_dir("codebase-graph-artifacts");
     let store = ArtifactStore::new(&root);
-    let request = sample_request();
-    let snapshot = sample_snapshot();
-    let key =
-        ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap();
+    let key = sample_key();
     let partition = sample_partition_for_key(&key);
 
     let first = store.store_partition(&key, &partition).unwrap();
     let second = store.store_partition(&key, &partition).unwrap();
     let loaded = store
-        .load_partition(
-            &key,
-            &ArtifactExpectations {
-                path: "src/lib.rs",
-                content_hash: "content-hash",
-                language: "rust",
-            },
-        )
+        .load_partition(&key, &sample_expectations())
         .unwrap()
         .unwrap();
 
@@ -90,24 +80,12 @@ fn artifact_store_roundtrips_raw_partition_and_reuses_existing_payload() {
 fn artifact_store_treats_corrupt_or_mismatched_payloads_as_cache_miss() {
     let root = unique_temp_dir("codebase-graph-artifacts-corrupt");
     let store = ArtifactStore::new(&root);
-    let request = sample_request();
-    let snapshot = sample_snapshot();
-    let key =
-        ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap();
+    let key = sample_key();
     let payload_dir = root.join(&key[..2]).join(&key);
     fs::create_dir_all(&payload_dir).unwrap();
     fs::write(payload_dir.join(ENVELOPE_FILE_NAME), "{not-json").unwrap();
 
-    let loaded = store
-        .load_partition(
-            &key,
-            &ArtifactExpectations {
-                path: "src/lib.rs",
-                content_hash: "content-hash",
-                language: "rust",
-            },
-        )
-        .unwrap();
+    let loaded = store.load_partition(&key, &sample_expectations()).unwrap();
     assert!(loaded.is_none());
 
     let _ = fs::remove_dir_all(root);
@@ -117,10 +95,7 @@ fn artifact_store_treats_corrupt_or_mismatched_payloads_as_cache_miss() {
 fn artifact_store_rejects_prior_format_envelopes() {
     let root = unique_temp_dir("codebase-graph-artifacts-format");
     let store = ArtifactStore::new(&root);
-    let request = sample_request();
-    let snapshot = sample_snapshot();
-    let key =
-        ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap();
+    let key = sample_key();
     let partition = sample_partition_for_key(&key);
     store.store_partition(&key, &partition).unwrap();
 
@@ -130,16 +105,7 @@ fn artifact_store_rejects_prior_format_envelopes() {
     envelope["format_version"] = serde_json::Value::from(ARTIFACT_FORMAT_VERSION - 1);
     fs::write(&payload_path, serde_json::to_vec(&envelope).unwrap()).unwrap();
 
-    let loaded = store
-        .load_partition(
-            &key,
-            &ArtifactExpectations {
-                path: "src/lib.rs",
-                content_hash: "content-hash",
-                language: "rust",
-            },
-        )
-        .unwrap();
+    let loaded = store.load_partition(&key, &sample_expectations()).unwrap();
     assert!(loaded.is_none());
 
     let _ = fs::remove_dir_all(root);
@@ -149,10 +115,7 @@ fn artifact_store_rejects_prior_format_envelopes() {
 fn artifact_store_rejects_wrong_expected_content() {
     let root = unique_temp_dir("codebase-graph-artifacts-expected");
     let store = ArtifactStore::new(&root);
-    let request = sample_request();
-    let snapshot = sample_snapshot();
-    let key =
-        ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap();
+    let key = sample_key();
     let partition = sample_partition_for_key(&key);
     store.store_partition(&key, &partition).unwrap();
 
@@ -177,14 +140,7 @@ fn malformed_artifact_keys_are_treated_as_cache_miss_and_safe_delete_noops() {
     let store = ArtifactStore::new(&root);
 
     assert!(store
-        .load_partition(
-            "no",
-            &ArtifactExpectations {
-                path: "src/lib.rs",
-                content_hash: "content-hash",
-                language: "rust",
-            }
-        )
+        .load_partition("no", &sample_expectations())
         .unwrap()
         .is_none());
     assert!(!store.delete_key("not-hex").unwrap());
@@ -196,10 +152,7 @@ fn malformed_artifact_keys_are_treated_as_cache_miss_and_safe_delete_noops() {
 fn artifact_store_commits_only_durable_artifact_directories() {
     let root = unique_temp_dir("codebase-graph-artifacts-durable");
     let store = ArtifactStore::new(&root);
-    let request = sample_request();
-    let snapshot = sample_snapshot();
-    let key =
-        ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap();
+    let key = sample_key();
 
     let partition = sample_partition_for_key(&key);
     store.store_partition(&key, &partition).unwrap();
@@ -233,10 +186,7 @@ fn artifact_store_commits_only_durable_artifact_directories() {
 fn corrupt_existing_artifact_is_preserved_on_prepublication_failure() {
     let root = unique_temp_dir("codebase-graph-artifacts-replace");
     let store = ArtifactStore::new(&root);
-    let request = sample_request();
-    let snapshot = sample_snapshot();
-    let key =
-        ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap();
+    let key = sample_key();
 
     assert_eq!(
         store
@@ -310,24 +260,14 @@ fn artifact_cleanup_rejects_symlinked_entries() {
 
 #[test]
 fn dc_s3_artifact_producing_guard_covers_write_reuse_replace_and_failure() {
-    use crate::storage::layout::{create_fresh_reference_root, managed::ManagedLayout};
-    use crate::storage::locks::{open_locked, LockMode};
-    use {
-        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
-        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    use crate::storage::layout::managed::ManagedLayout;
+    use crate::storage::maintenance::lifecycle::ownership::{
+        observe_reference_epoch, EpochObservation,
     };
     let root = unique_temp_dir("cleanup-s3-real-artifact-epoch");
     fs::create_dir_all(&root).unwrap();
     let layout = ManagedLayout::new(root.join("storage"));
-    let fresh = create_fresh_reference_root(layout.storage_root())
-        .unwrap()
-        .unwrap();
-    layout.ensure_roots().unwrap();
-    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
+    let (domain, writer) = super::initialize_domain(&layout);
     let observe = || match observe_reference_epoch(&domain).unwrap() {
         EpochObservation::Verified(epoch) => epoch,
         other => panic!("producer did not release reference activity: {other:?}"),
@@ -390,4 +330,19 @@ fn dc_s3_artifact_producing_guard_covers_write_reuse_replace_and_failure() {
     assert_eq!(observe(), failed);
     drop(writer);
     fs::remove_dir_all(root).unwrap();
+}
+
+fn sample_key() -> String {
+    let request = sample_request();
+    let snapshot = sample_snapshot();
+
+    ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap()
+}
+
+fn sample_expectations() -> ArtifactExpectations<'static> {
+    ArtifactExpectations {
+        path: "src/lib.rs",
+        content_hash: "content-hash",
+        language: "rust",
+    }
 }

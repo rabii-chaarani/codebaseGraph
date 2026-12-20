@@ -1,9 +1,8 @@
 use std::io::ErrorKind;
 
-use crate::storage::locks::{FixedControlError, RootedDirectory};
-use {
-    crate::storage::maintenance::collection::budget::MutationGrant,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::{FixedControlError, RootedDirectory},
+    maintenance::collection::budget::{MutationGrant, ReservedBytes},
 };
 
 use super::super::super::super::errors::fixed_invalid;

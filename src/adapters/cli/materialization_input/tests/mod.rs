@@ -56,6 +56,6 @@ fn git_base_implies_diff_selection() {
     options
         .apply_selection(&["--git-base".into(), "HEAD".into()], 0)
         .unwrap();
-    assert!(options.git_diff);
-    assert_eq!(options.git_base.as_deref(), Some("HEAD"));
+    assert!(options.input.git_diff);
+    assert_eq!(options.input.git_base.as_deref(), Some("HEAD"));
 }

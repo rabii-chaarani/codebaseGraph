@@ -8,11 +8,9 @@ use std::time::{Duration, Instant};
 
 static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-fn binary() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_codebase-graph")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")))
-}
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+use cli_binary::binary;
 
 #[test]
 fn twenty_mcp_clients_share_one_coordinator_worker_and_take_over() {

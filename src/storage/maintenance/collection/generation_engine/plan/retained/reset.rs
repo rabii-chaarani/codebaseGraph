@@ -1,7 +1,6 @@
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    lifecycle::admission::PreparedPrivateMetadata,
 };
 
 use super::super::super::proof::read_proof;

@@ -1,22 +1,21 @@
+use super::super::super::creation::{acquire, binding};
 use super::{RootedDirectory, WorkspaceCreatedDirectory, WorkspaceOutputLease};
 use crate::error::NativeError;
 use crate::storage::locks::set_created_file_nonce;
 use std::path::Path;
-use {
-    crate::storage::maintenance::lifecycle::controls::workspace::output::creation::binding,
-    crate::storage::maintenance::lifecycle::controls::workspace::output::creation::path,
-};
 
 impl WorkspaceCreatedDirectory {
     pub(crate) fn create_new(path: &Path) -> Result<Option<Self>, NativeError> {
-        let Some(scope) = WorkspaceOutputLease::acquire(path)? else {
+        let Some(destination) = acquire(path)? else {
             return Ok(None);
         };
-        let Some((parent, name)) = path::resolve(path, &scope.binding)? else {
-            return Ok(None);
-        };
-        let directory = parent.create_directory(name)?;
-        Self::record(scope, parent, directory, name)
+        let directory = destination.parent.create_directory(destination.name)?;
+        Self::record(
+            destination.scope,
+            destination.parent,
+            directory,
+            destination.name,
+        )
     }
 
     pub(super) fn record(

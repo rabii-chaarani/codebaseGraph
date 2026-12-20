@@ -134,21 +134,21 @@ fn retired_semantic_options_are_absent_from_all_materialization_help() {
 fn materialize_defaults_to_parallel_builds() {
     let options = MaterializeOptions::parse(&[]).unwrap();
 
-    assert!(options.parallel);
+    assert!(options.input.parallel);
 }
 
 #[test]
 fn materialize_single_thread_disables_parallel_builds() {
     let options = MaterializeOptions::parse(&["--single-thread".to_string()]).unwrap();
 
-    assert!(!options.parallel);
+    assert!(!options.input.parallel);
 }
 
 #[test]
 fn materialize_parallel_flag_is_accepted_as_no_op() {
     let options = MaterializeOptions::parse(&["--parallel".to_string()]).unwrap();
 
-    assert!(options.parallel);
+    assert!(options.input.parallel);
 }
 
 #[test]
@@ -217,21 +217,13 @@ fn materialize_empty_project_from_native_request() {
     )
     .unwrap();
 
-    let mut output = Vec::new();
-    run(
-        [
-            "build",
-            "--native-request",
-            request_path.to_str().unwrap(),
-            "--manifest",
-            manifest_path.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "build",
+        "--native-request",
+        request_path.to_str().unwrap(),
+        "--manifest",
+        manifest_path.to_str().unwrap(),
+    ]);
     assert_eq!(value["skipped"], false);
     assert_eq!(value["database_written"], true);
     assert!(manifest_path.exists());
@@ -240,32 +232,8 @@ fn materialize_empty_project_from_native_request() {
 
 #[test]
 fn materialize_python_source_root_without_python_request() {
-    let root = unique_temp_dir("codebase-graph-rust-source-root");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    let db_path = root.join(".codebaseGraph").join("graph.ldb");
-    let manifest_path = root.join(".codebaseGraph").join("manifest.json");
-
-    let mut output = Vec::new();
-    run(
-        [
-            "build",
-            "--source-root",
-            root.to_str().unwrap(),
-            "--db",
-            db_path.to_str().unwrap(),
-            "--manifest",
-            manifest_path.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let root = python_service("codebase-graph-rust-source-root");
+    let (value, db_path, manifest_path) = build_source(&root);
     assert_eq!(value["database_written"], true);
     assert_eq!(value["skipped"], false);
     assert!(db_path.exists());
@@ -353,29 +321,27 @@ fn assert_materializes_language(root: &Path, path: &str, language: &str) {
     assert_materializes_languages(root, &[(path, language)]);
 }
 
-fn assert_materializes_languages(root: &Path, expected: &[(&str, &str)]) {
+fn build_source(root: &Path) -> (serde_json::Value, PathBuf, PathBuf) {
     let db_path = root.join(".codebaseGraph").join("graph.ldb");
     let manifest_path = root.join(".codebaseGraph").join("manifest.json");
-    let mut output = Vec::new();
-    run(
-        [
-            "build",
-            "--source-root",
-            root.to_str().unwrap(),
-            "--db",
-            db_path.to_str().unwrap(),
-            "--manifest",
-            manifest_path.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
 
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "build",
+        "--source-root",
+        root.to_str().unwrap(),
+        "--db",
+        db_path.to_str().unwrap(),
+        "--manifest",
+        manifest_path.to_str().unwrap(),
+        "--mode",
+        "full",
+        "--no-fts",
+    ]);
+    (value, db_path, manifest_path)
+}
+
+fn assert_materializes_languages(root: &Path, expected: &[(&str, &str)]) {
+    let (value, _, manifest_path) = build_source(root);
     assert_eq!(value["database_written"], true);
     let manifest: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
@@ -386,9 +352,7 @@ fn assert_materializes_languages(root: &Path, expected: &[(&str, &str)]) {
 
 #[test]
 fn plan_lists_rebuild_delete_skip_and_ignore_paths() {
-    let root = unique_temp_dir("codebase-graph-rust-plan");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-plan");
     fs::write(root.join("old.py"), "def old():\n    return 1\n").unwrap();
     fs::write(root.join("notes.txt"), "not source\n").unwrap();
     fs::write(root.join("ignored.py"), "def ignored():\n    return 1\n").unwrap();
@@ -399,19 +363,7 @@ fn plan_lists_rebuild_delete_skip_and_ignore_paths() {
     fs::write(root.join("new.py"), "def new():\n    return 3\n").unwrap();
     fs::remove_file(root.join("old.py")).unwrap();
 
-    let mut output = Vec::new();
-    run(
-        [
-            "plan",
-            "--source-root",
-            root.to_str().unwrap(),
-            "--no-git",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&["plan", "--source-root", root.to_str().unwrap(), "--no-git"]);
     assert_json_array_contains(&value["would_rebuild"], "new.py");
     assert_json_array_contains(&value["would_rebuild"], "service.py");
     assert_json_array_contains(&value["would_delete"], "old.py");
@@ -433,19 +385,7 @@ fn materialize_honors_config_excludes() {
     )
     .unwrap();
 
-    let mut output = Vec::new();
-    run(
-        [
-            "plan",
-            "--source-root",
-            root.to_str().unwrap(),
-            "--no-git",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&["plan", "--source-root", root.to_str().unwrap(), "--no-git"]);
     assert_json_array_contains(&value["would_rebuild"], "keep.py");
     assert_json_array_contains(&value["ignored_paths"], "skip.py");
     assert!(!json_array_contains(&value["would_rebuild"], "skip.py"));
@@ -459,19 +399,7 @@ fn plan_includes_source_directories_named_build() {
     fs::create_dir_all(&build_dir).unwrap();
     fs::write(build_dir.join("mod.rs"), "fn helper() {}\n").unwrap();
 
-    let mut output = Vec::new();
-    run(
-        [
-            "plan",
-            "--source-root",
-            root.to_str().unwrap(),
-            "--no-git",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&["plan", "--source-root", root.to_str().unwrap(), "--no-git"]);
 
     assert_json_array_contains(&value["would_rebuild"], "src/cli/build/mod.rs");
     assert!(!json_array_contains(
@@ -487,9 +415,7 @@ fn git_diff_plan_scopes_to_changed_paths() {
         return;
     }
     let root = unique_temp_dir("codebase-graph-rust-git-diff");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("a.py"), "def a():\n    return 1\n").unwrap();
-    fs::write(root.join("b.py"), "def b():\n    return 1\n").unwrap();
+    write_python_pair(&root);
     Command::new("git")
         .args(["init"])
         .current_dir(&root)
@@ -529,19 +455,12 @@ fn git_diff_plan_scopes_to_changed_paths() {
     .unwrap();
 
     fs::write(root.join("a.py"), "def a():\n    return 2\n").unwrap();
-    let mut output = Vec::new();
-    run(
-        [
-            "plan",
-            "--source-root",
-            root.to_str().unwrap(),
-            "--git-diff",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "plan",
+        "--source-root",
+        root.to_str().unwrap(),
+        "--git-diff",
+    ]);
     assert_json_array_contains(&value["would_rebuild"], "a.py");
     assert!(!json_array_contains(&value["would_rebuild"], "b.py"));
     assert!(!json_array_contains(&value["would_delete"], "b.py"));
@@ -551,26 +470,17 @@ fn git_diff_plan_scopes_to_changed_paths() {
 #[test]
 fn parallel_materialize_reports_progress_events() {
     let root = unique_temp_dir("codebase-graph-rust-progress");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("a.py"), "def a():\n    return 1\n").unwrap();
-    fs::write(root.join("b.py"), "def b():\n    return 1\n").unwrap();
+    write_python_pair(&root);
 
-    let mut output = Vec::new();
-    run(
-        [
-            "build",
-            "--source-root",
-            root.to_str().unwrap(),
-            "--no-git",
-            "--parallel",
-            "--progress",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "build",
+        "--source-root",
+        root.to_str().unwrap(),
+        "--no-git",
+        "--parallel",
+        "--progress",
+        "--no-fts",
+    ]);
     assert_eq!(value["database_written"], true);
     let progress = value["progress_events"].as_array().unwrap();
     assert_eq!(
@@ -589,28 +499,18 @@ fn parallel_materialize_reports_progress_events() {
 
 #[test]
 fn setup_materializes_graph_and_writes_config() {
-    let root = unique_temp_dir("codebase-graph-rust-setup");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-setup");
 
-    let mut output = Vec::new();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "install",
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--mode",
+        "full",
+        "--mcp-client",
+        "none",
+        "--no-fts",
+    ]);
     assert_eq!(value["ok"], true);
     assert_eq!(value["database_written"], true);
     assert!(root.join(".codebaseGraph").join("config.json").exists());
@@ -652,4 +552,10 @@ fn setup_materializes_graph_and_writes_config() {
         assert!(instructions.contains(expected), "missing {expected}");
     }
     let _ = fs::remove_dir_all(root);
+}
+
+fn write_python_pair(root: &Path) {
+    fs::create_dir_all(root).unwrap();
+    fs::write(root.join("a.py"), "def a():\n    return 1\n").unwrap();
+    fs::write(root.join("b.py"), "def b():\n    return 1\n").unwrap();
 }

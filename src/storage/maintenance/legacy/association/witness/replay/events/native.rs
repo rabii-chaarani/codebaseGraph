@@ -3,7 +3,7 @@ use crate::storage::maintenance::inspection::native_projection::{
     scan_native_selected43, NativeUnknown,
 };
 use crate::storage::maintenance::legacy::association::{
-    CleanupMemory, FileSource, ValidationIssue, WitnessEvent, WitnessKey,
+    CleanupMemory, FileSource, ValidationIssue,
 };
 
 mod row;
@@ -11,7 +11,7 @@ mod row;
 pub(super) fn replay(
     held: &Witnesses<'_>,
     memory: &CleanupMemory,
-    emit: &mut dyn FnMut(WitnessEvent<WitnessKey>) -> Result<(), ValidationIssue>,
+    emit: &mut super::Emit<'_>,
 ) -> Result<(), ValidationIssue> {
     let source = FileSource {
         file: held.database,

@@ -20,13 +20,7 @@ impl Entry {
 }
 impl Entry {
     pub(super) fn disconnected(&self) -> bool {
-        match self.job.stream.peek(&mut [0]) {
-            Ok(n) => n == 0,
-            Err(e) => !matches!(
-                e.kind(),
-                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
-            ),
-        }
+        crate::api::peer_disconnected(&self.job.stream)
     }
 }
 impl Entry {

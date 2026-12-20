@@ -107,15 +107,9 @@ impl MaintenanceLease<'_> {
         }
         let expected = self.cohort_record()?;
         let path = self.cohort_record_path();
-        if !real_path(&path) {
+        let Some((file, identity)) = super::artifact_use_tests::open_cohort(&path)? else {
             return Ok(false);
-        }
-        reject_file_alias(&path)?;
-        let identity = path_identity(&path)?;
-        let file = fs::File::open(&path)?;
-        if crate::storage::locks::file_identity(&file)? != identity {
-            return Ok(false);
-        }
+        };
         let observed: DestinationCohortRecord = match serde_json::from_reader(&file) {
             Ok(record) => record,
             Err(_) => return Ok(false),

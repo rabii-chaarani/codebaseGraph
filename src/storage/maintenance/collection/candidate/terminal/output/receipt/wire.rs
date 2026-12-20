@@ -8,7 +8,7 @@ pub(in crate::storage::maintenance::collection::candidate::terminal::output) fn 
 ) -> [u8; 32] {
     let binding = fact.binding;
     workspace_receipt_nonce(
-        binding.incarnation,
+        binding.scope.incarnation,
         binding.parent,
         binding.output,
         binding.operation,

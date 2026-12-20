@@ -1,22 +1,12 @@
+use super::tests::OpenAdmission as Admission;
 use super::*;
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MutationGrant};
 use std::sync::mpsc;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     thread,
     time::{Duration, Instant},
 };
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-struct Admission;
-impl MaintenanceAdmission for Admission {
-    type Permit = ();
-    fn try_acquire(&self) -> Option<()> {
-        Some(())
-    }
-    fn stop_admission(&self) {}
-}
 struct PreparePanic {
     attempts: usize,
     second: mpsc::Sender<()>,
@@ -74,11 +64,7 @@ fn independent_outer_panic_preserves_prior_success() {
     );
     handle.rebind(TargetBinding([2; 32]));
     release.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while handle.snapshot().liveness != DriverLiveness::Failed {
-        assert!(Instant::now() < deadline);
-        thread::yield_now();
-    }
+    wait_for_failure(&handle);
     let after = handle.snapshot();
     runtime.stop_and_join();
     println!("prior_success_before={before:?}\nafter_different_generation_prepare_panic={after:?}");
@@ -95,27 +81,11 @@ struct SlowDriverDrop {
     drop_enter: mpsc::Sender<()>,
     drop_release: mpsc::Receiver<()>,
 }
-impl MaintenanceDriver for SlowDriverDrop {
-    type Work = ();
-    fn prepare(
-        &mut self,
-        _: TargetBinding,
-        _: &Cancellation<'_>,
-        _: &CleanupMemory,
-    ) -> Result<Option<()>, DriverError> {
-        self.prepared.send(()).unwrap();
-        self.prepare_release.recv().unwrap();
-        Ok(None)
-    }
-    fn mutate(
-        &mut self,
-        _: &(),
-        _: &mut MutationGrant,
-        _: Option<&LegacyQuiescenceConfirmation<'_>>,
-    ) -> Result<AttemptOutcome, DriverError> {
-        unreachable!()
-    }
-}
+super::tests::prepare_only!(SlowDriverDrop, |self, _| {
+    self.prepared.send(()).unwrap();
+    self.prepare_release.recv().unwrap();
+    Ok(None)
+});
 impl Drop for SlowDriverDrop {
     fn drop(&mut self) {
         self.drop_enter.send(()).unwrap();
@@ -162,25 +132,7 @@ fn independent_stopping_lasts_until_driver_disposal_finishes() {
 }
 
 struct DropPanic;
-impl MaintenanceDriver for DropPanic {
-    type Work = ();
-    fn prepare(
-        &mut self,
-        _: TargetBinding,
-        _: &Cancellation<'_>,
-        _: &CleanupMemory,
-    ) -> Result<Option<()>, DriverError> {
-        Ok(None)
-    }
-    fn mutate(
-        &mut self,
-        _: &(),
-        _: &mut MutationGrant,
-        _: Option<&LegacyQuiescenceConfirmation<'_>>,
-    ) -> Result<AttemptOutcome, DriverError> {
-        unreachable!()
-    }
-}
+super::tests::prepare_only!(DropPanic, |self, _| { Ok(None) });
 impl Drop for DropPanic {
     fn drop(&mut self) {
         panic!("fixture driver destructor");
@@ -224,12 +176,16 @@ fn dc_driver_factory_panic_records_failure_without_inventing_attempt() {
     )
     .unwrap();
     let handle = runtime.handle();
+    wait_for_failure(&handle);
+    runtime.stop_and_join();
+    assert_eq!(handle.snapshot().last_attempt, None);
+    assert_eq!(handle.snapshot().failure, Some(DriverError::Panicked));
+}
+
+fn wait_for_failure(handle: &MaintenanceHandle<Admission>) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while handle.snapshot().liveness != DriverLiveness::Failed {
         assert!(Instant::now() < deadline);
         thread::yield_now();
     }
-    runtime.stop_and_join();
-    assert_eq!(handle.snapshot().last_attempt, None);
-    assert_eq!(handle.snapshot().failure, Some(DriverError::Panicked));
 }

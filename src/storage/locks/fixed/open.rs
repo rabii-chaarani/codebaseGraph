@@ -3,10 +3,14 @@ mod read;
 mod unix;
 #[cfg(windows)]
 mod windows;
+#[cfg(unix)]
+use unix as platform;
+#[cfg(windows)]
+use windows as platform;
 
 pub(crate) use self::read::read_fixed_control;
 
-use super::{FixedControlError, FixedControlKind, FixedControlProblem};
+use super::*;
 use crate::storage::locks::FixedControlScratch;
 use std::{fs::File, path::Path};
 
@@ -21,10 +25,11 @@ pub(crate) fn open_fixed_control(
     if !path.is_absolute() {
         return Err(FixedControlProblem::InvalidPath.into());
     }
-    #[cfg(unix)]
-    return unix::open(path, kind, write, scratch);
-    #[cfg(windows)]
-    return windows::open(path, kind, write, scratch);
+    #[cfg(any(unix, windows))]
+    {
+        let encoded = platform::encode_path(path, scratch)?;
+        platform::open(encoded, kind, write)
+    }
     #[cfg(not(any(unix, windows)))]
     Err(FixedControlProblem::WrongKind.into())
 }

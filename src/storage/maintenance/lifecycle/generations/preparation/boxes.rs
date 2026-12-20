@@ -1,13 +1,13 @@
 use super::failure::PreparationError;
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            admission::{PreparedScopedInvalidation, PreparedTargetBinding},
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 #[inline(never)]

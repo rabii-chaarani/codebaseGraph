@@ -1,4 +1,5 @@
 mod sha1;
+pub(crate) use sha1::compress_block;
 
 #[cfg(test)]
 use sha2::{Digest, Sha256};
@@ -20,7 +21,7 @@ pub(crate) fn sha1_prefix_hex(bytes: &[u8]) -> String {
     hex_lower(&digest[..10])
 }
 
-fn hex_lower(bytes: &[u8]) -> String {
+pub(crate) fn hex_lower(bytes: &[u8]) -> String {
     let mut output = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
         write!(&mut output, "{byte:02x}").expect("writing to a String cannot fail");
@@ -36,3 +37,6 @@ fn sha256_hex(input: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests;
+
+mod search;
+pub(crate) use search::search_checksum;

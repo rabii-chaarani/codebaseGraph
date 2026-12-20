@@ -1,11 +1,12 @@
 use super::super::{LegacyScope, PreparedLegacyScope};
 use super::{assemble::boxed, captures::read, plan::build};
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::admission::PreparedTargetBinding,
+    },
 };
 
 // Layout construction and source observation use distinct stack frames.

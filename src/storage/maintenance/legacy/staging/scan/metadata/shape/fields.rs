@@ -1,5 +1,5 @@
 use super::super::super::super::validation;
-use super::super::{JsonToken, Scanner, StagingIssue};
+use super::super::{json::JsonToken, Scanner, StagingIssue};
 use super::{Shape, Span};
 use std::cmp::Ordering;
 

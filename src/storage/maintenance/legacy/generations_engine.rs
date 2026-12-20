@@ -5,34 +5,20 @@ use crate::storage::maintenance::collection::candidate::CandidateReport;
 use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
 #[cfg(test)]
 use crate::storage::maintenance::legacy::stream::LegacyStreamHeader;
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem, FixedFileStamp, FixedLockedFile},
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        legacy::{
+            association::{LegacyAssociation, SelectedBackupAssociationState},
+            bootstrap::{AcceptedLegacyRootCohort, LegacySourceOwner, PreparedLegacyScope},
+            stream::{CommittedLegacyStreamStep, PreparedLegacyStreamStep},
+        },
+        lifecycle::admission::{self, PreparedControlUpdate, PreparedPrivateMetadata},
+    },
+};
 use std::fs::File;
 use std::path::PathBuf;
-use {
-    crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::FixedLockedFile,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::association::LegacyAssociation,
-    crate::storage::maintenance::legacy::association::SelectedBackupAssociationState,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::AcceptedLegacyRootCohort,
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope,
-};
-use {
-    crate::storage::maintenance::legacy::stream::CommittedLegacyStreamStep,
-    crate::storage::maintenance::legacy::stream::PreparedLegacyStreamStep,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission,
-    crate::storage::maintenance::lifecycle::admission::PreparedControlUpdate,
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-};
 
 mod actions;
 mod advisory;

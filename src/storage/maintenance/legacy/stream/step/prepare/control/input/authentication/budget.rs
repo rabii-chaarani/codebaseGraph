@@ -1,11 +1,11 @@
-use crate::storage::locks::FixedControlError;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::header::geometry::HEADER_BYTES,
-    crate::storage::maintenance::legacy::stream::step::PreparedLegacyStreamStep,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryReservation},
+        legacy::stream::{
+            protocol::header::geometry::HEADER_BYTES, step::PreparedLegacyStreamStep,
+        },
+    },
 };
 
 pub(super) fn reserve(memory: &CleanupMemory) -> Result<MemoryReservation, FixedControlError> {

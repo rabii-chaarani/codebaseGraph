@@ -1,11 +1,8 @@
 mod decode;
 
+use crate::storage::maintenance::legacy::stream::protocol::wire::{checksum::finish, integer::put};
 use crate::storage::maintenance::legacy::stream::source::active::ActiveSourceSnapshot;
 use sha2::{Digest, Sha256};
-use {
-    crate::storage::maintenance::legacy::stream::protocol::wire::checksum::finish,
-    crate::storage::maintenance::legacy::stream::protocol::wire::integer::put,
-};
 
 impl ActiveSourceSnapshot {
     pub(in crate::storage::maintenance::legacy::stream::source) fn encode(

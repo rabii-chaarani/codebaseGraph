@@ -1,14 +1,11 @@
 mod authentication;
 
-use crate::storage::maintenance::lifecycle::controls::CommitFact;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox, MemoryReservation},
+    lifecycle::{
+        admission::{PreparedPrivateMetadata, RootOriginBinding},
+        controls::CommitFact,
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::stream::step::prepare) struct Input<'a> {

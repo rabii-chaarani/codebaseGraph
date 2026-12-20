@@ -1,13 +1,9 @@
 use super::selection::Selection;
+use crate::storage::maintenance::{
+    collection::budget::{MemoryBox, MemoryReservation},
+    lifecycle::admission::{PreparedScopedInvalidation, PreparedTargetBinding},
+};
 use std::path::PathBuf;
-use {
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
 
 mod allocate;
 

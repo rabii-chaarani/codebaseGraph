@@ -16,11 +16,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MANAGED_ID: &str = "codebase-graph-v1";
 
-fn binary() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_codebase-graph")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")))
-}
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+use cli_binary::binary;
 
 struct TempRepo {
     path: PathBuf,

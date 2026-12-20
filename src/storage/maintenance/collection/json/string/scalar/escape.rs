@@ -1,11 +1,8 @@
 mod ascii;
 mod unicode;
 
+use crate::storage::maintenance::collection::json::{JsonFailure, MaintenanceJsonReader};
 use std::io::Read;
-use {
-    crate::storage::maintenance::collection::json::JsonFailure,
-    crate::storage::maintenance::collection::json::MaintenanceJsonReader,
-};
 
 impl<R: Read> MaintenanceJsonReader<R> {
     pub(super) fn escaped_scalar(

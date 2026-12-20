@@ -2,11 +2,8 @@ mod nonce;
 
 use super::super::super::{files::stable::stamp, PAYLOAD_NAME};
 use crate::error::NativeError;
+use crate::storage::locks::{file_identity, FileIdentity, RootedDirectory};
 use std::fs::File;
-use {
-    crate::storage::locks::file_identity, crate::storage::locks::FileIdentity,
-    crate::storage::locks::RootedDirectory,
-};
 
 pub(super) struct PayloadBirth {
     pub(super) identity: FileIdentity,

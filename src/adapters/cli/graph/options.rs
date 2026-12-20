@@ -6,17 +6,9 @@ use crate::adapters::{
     },
     required_arg,
 };
-use std::path::PathBuf;
-mod paths;
-#[derive(Default)]
-struct Paths {
-    root: Option<PathBuf>,
-    config: Option<PathBuf>,
-    db: Option<PathBuf>,
-    manifest: Option<PathBuf>,
-}
-
+use crate::api::RepoSelector;
 mod health;
+mod paths;
 mod query;
 mod query_args;
 mod query_output;
@@ -25,10 +17,7 @@ mod query_values;
 #[derive(Debug, Default)]
 pub(crate) struct HealthOptions {
     pub(crate) confirm_legacy_quiescence: bool,
-    pub(crate) repo_root: Option<PathBuf>,
-    pub(crate) config: Option<PathBuf>,
-    pub(crate) db: Option<PathBuf>,
-    pub(crate) manifest: Option<PathBuf>,
+    pub(crate) repo: RepoSelector,
     pub(crate) help: bool,
     pub(crate) json: bool,
 }
@@ -38,10 +27,7 @@ pub(crate) struct GraphQueryOptions {
     pub(crate) statement: String,
     pub(crate) parameters: serde_json::Map<String, serde_json::Value>,
     pub(crate) limit: usize,
-    pub(crate) repo_root: Option<PathBuf>,
-    pub(crate) config: Option<PathBuf>,
-    pub(crate) db: Option<PathBuf>,
-    pub(crate) manifest: Option<PathBuf>,
+    pub(crate) repo: RepoSelector,
     pub(crate) help: bool,
     pub(crate) json: bool,
 }
@@ -71,18 +57,7 @@ pub(crate) struct SyntaxCatalogOptions {
 
 #[derive(Debug)]
 pub(crate) struct GraphSearchOptions {
-    pub(crate) query: String,
-    pub(crate) layer: String,
-    pub(crate) limit: usize,
-    pub(crate) profile: String,
-    pub(crate) budget: usize,
-    pub(crate) context_limit: usize,
-    pub(crate) max_depth: Option<usize>,
-    pub(crate) detail: String,
-    pub(crate) repo_root: Option<PathBuf>,
-    pub(crate) config: Option<PathBuf>,
-    pub(crate) db: Option<PathBuf>,
-    pub(crate) manifest: Option<PathBuf>,
+    pub(crate) request: crate::api::SearchRequest,
     pub(crate) output: MetadataOutputOptions,
 }
 
@@ -91,7 +66,6 @@ mod context;
 mod search;
 mod search_limits;
 mod search_output;
-mod search_paths;
 mod search_values;
 #[derive(Debug)]
 pub(crate) struct GraphContextOptions {
@@ -121,9 +95,9 @@ mod maintenance_tests {
 #[test]
 fn source_alias_uses_root_error() {
     let args = vec!["--source-root".to_owned()];
-    let mut paths = Paths::default();
+    let mut repo = RepoSelector::default();
     assert_eq!(
-        paths.consume(&args, 0).unwrap_err(),
+        paths::consume(&mut repo, &args, 0, "path").unwrap_err(),
         "--repo-root requires a path"
     );
 }
@@ -143,4 +117,27 @@ fn search_output_flags_retain_their_immediate_values() {
     let args = vec!["--format".to_owned(), "--json".to_owned()];
     assert_eq!(search_output::collect(&args, 0, &mut flags), Some(2));
     assert_eq!(flags, args);
+}
+
+#[cfg(test)]
+#[test]
+fn search_source_alias_preserves_value_diagnostic() {
+    let args = vec!["--source-root".to_owned()];
+    assert_eq!(
+        GraphSearchOptions::parse(&args).unwrap_err(),
+        "--repo-root requires a value"
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn search_request_preserves_json_and_limit() {
+    let args = ["needle", "--limit", "7", "--json"].map(str::to_string);
+    let options = GraphSearchOptions::parse(&args).unwrap();
+    assert_eq!(options.request.query, "needle");
+    assert_eq!(options.request.limit, 7);
+    assert!(matches!(
+        options.request.output_format,
+        crate::api::OutputFormat::Typed
+    ));
 }

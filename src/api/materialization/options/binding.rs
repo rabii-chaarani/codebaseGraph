@@ -1,5 +1,16 @@
 use super::*;
 impl MaterializeOptions {
+    pub(crate) fn for_runtime(runtime: &RepoRuntime) -> Self {
+        Self {
+            source_root: Some(runtime.repo_root.clone()),
+            config: runtime.config_path.clone(),
+            db: Some(runtime.db_path.clone()),
+            manifest: Some(runtime.manifest_path.clone()),
+            storage_root: runtime.storage_root.clone(),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn from_request(
         request: &MaterializationRequest,
         runtime: &RepoRuntime,
@@ -8,11 +19,6 @@ impl MaterializeOptions {
         Self {
             native_request: request.native_request_path.clone(),
             native_request_unbound: standalone(request, runtime),
-            source_root: Some(runtime.repo_root.clone()),
-            config: runtime.config_path.clone(),
-            db: Some(runtime.db_path.clone()),
-            manifest: Some(runtime.manifest_path.clone()),
-            storage_root: runtime.storage_root.clone(),
             mode: request.mode.clone(),
             include_fts: request.include_fts,
             use_git: request.use_git,
@@ -26,7 +32,7 @@ impl MaterializeOptions {
             max_parallelism: request.max_parallelism,
             progress: request.progress,
             plan_only,
-            ..Self::default()
+            ..Self::for_runtime(runtime)
         }
     }
 }

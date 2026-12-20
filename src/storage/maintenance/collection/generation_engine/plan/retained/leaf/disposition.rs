@@ -1,8 +1,6 @@
-use crate::storage::maintenance::lifecycle::admission::PreparedPrivateMetadata;
-use crate::storage::maintenance::lifecycle::generations::leaf::PreparedGeneration;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    lifecycle::{admission::PreparedPrivateMetadata, generations::leaf::PreparedGeneration},
 };
 
 use super::super::super::super::control::Control;

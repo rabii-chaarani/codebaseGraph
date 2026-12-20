@@ -186,42 +186,20 @@ fn symlink_privilege_unavailable(error: &std::io::Error) -> bool {
     }
 }
 
-fn symlink_file(target: &Path, link: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, link)
-    }
-    #[cfg(windows)]
-    {
-        std::os::windows::fs::symlink_file(target, link)
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = (target, link);
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "symlinks are unsupported on this host",
-        ))
-    }
-}
-
-fn symlink_dir(target: &Path, link: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, link)
-    }
-    #[cfg(windows)]
-    {
-        std::os::windows::fs::symlink_dir(target, link)
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = (target, link);
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "symlinks are unsupported on this host",
-        ))
-    }
+#[cfg(unix)]
+use std::os::unix::fs::{symlink as symlink_file, symlink as symlink_dir};
+#[cfg(windows)]
+use std::os::windows::fs::{symlink_dir, symlink_file};
+#[cfg(not(any(unix, windows)))]
+use unsupported_link as symlink_dir;
+#[cfg(not(any(unix, windows)))]
+use unsupported_link as symlink_file;
+#[cfg(not(any(unix, windows)))]
+fn unsupported_link(_: impl AsRef<Path>, _: impl AsRef<Path>) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "symlinks are unsupported on this host",
+    ))
 }
 
 fn mcp_smoke_output(exit_code: i32, stdout: &str) -> Output {
@@ -403,38 +381,7 @@ fn release_gate_source_sha_fixture() -> (PathBuf, String) {
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
         fs::copy(source, destination).unwrap();
     }
-    for args in [
-        vec!["init", "--quiet", "-b", "main"],
-        vec!["add", "--all"],
-        vec![
-            "-c",
-            "user.name=COD-110 tests",
-            "-c",
-            "user.email=cod110@example.invalid",
-            "commit",
-            "--quiet",
-            "-m",
-            "release gate source fixture",
-        ],
-    ] {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "git command failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    let head = Command::new("git")
-        .args(["-C", root.to_str().unwrap(), "rev-parse", "HEAD"])
-        .output()
-        .unwrap();
-    assert!(head.status.success());
-    let sha = String::from_utf8(head.stdout).unwrap().trim().to_string();
+    let sha = commit_fixture(&root, "release gate source fixture");
     (root, sha)
 }
 
@@ -644,14 +591,15 @@ fn write_test_artifact(root: &Path, target: NativeTarget, version: &str, commit_
         format!("{archive_sha256}  {archive_name}\n"),
     )
     .unwrap();
-    let provenance = NativeProvenance {
-        schema_version: 1,
-        commit_sha: commit_sha.to_string(),
-        version: version.to_string(),
-        target: target.as_str().to_string(),
-        archive: archive_name,
-        archive_sha256,
-    };
+    // Specify the expected wire keys independently of the production serializer.
+    let provenance = json!({
+        "schema_version": 1,
+        "commit_sha": commit_sha,
+        "version": version,
+        "target": target.as_str(),
+        "archive": archive_name,
+        "archive_sha256": archive_sha256,
+    });
     fs::write(
         artifact_dir.join("provenance.json"),
         serde_json::to_vec_pretty(&provenance).unwrap(),
@@ -1104,75 +1052,47 @@ fn repository_policy_executes_actual_purpose_and_tested_source_bodies() {
     );
     assert!(mixed.calls.contains(CI_REQUIRED_SHA), "{}", mixed.calls);
 
+    let assert_non_candidate = |ordinary: &Value, ordinary_live: &Value| {
+        let result = run_repository_policy_body(
+            &ci,
+            RepositoryPolicyCase {
+                event_name: "pull_request",
+                github_ref: "refs/pull/124/merge",
+                repository: "owner/repo",
+                repository_id: "12345",
+                tested_sha: CI_REQUIRED_SHA,
+                event: ordinary,
+                live_pr: Some(ordinary_live),
+                gh_exit: 0,
+                purpose_override: None,
+            },
+        );
+        assert!(
+            result.purpose.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.purpose.stderr)
+        );
+        assert!(
+            result.output.contains("release-candidate=false\n"),
+            "{}",
+            result.output
+        );
+        assert!(result.policy.as_ref().unwrap().status.success());
+        assert!(
+            !result.calls.contains("--release-candidate"),
+            "{}",
+            result.calls
+        );
+    };
     let mut ordinary = event.clone();
     ordinary["pull_request"]["head"]["ref"] = json!("ordinary-feature");
     let ordinary_live = ordinary["pull_request"].clone();
-    let result = run_repository_policy_body(
-        &ci,
-        RepositoryPolicyCase {
-            event_name: "pull_request",
-            github_ref: "refs/pull/124/merge",
-            repository: "owner/repo",
-            repository_id: "12345",
-            tested_sha: CI_REQUIRED_SHA,
-            event: &ordinary,
-            live_pr: Some(&ordinary_live),
-            gh_exit: 0,
-            purpose_override: None,
-        },
-    );
-    assert!(
-        result.purpose.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.purpose.stderr)
-    );
-    assert!(
-        result.output.contains("release-candidate=false\n"),
-        "{}",
-        result.output
-    );
-    assert!(result.policy.as_ref().unwrap().status.success());
-    assert!(
-        !result.calls.contains("--release-candidate"),
-        "{}",
-        result.calls
-    );
-
+    assert_non_candidate(&ordinary, &ordinary_live);
     let mut fork = event.clone();
     fork["pull_request"]["head"]["repo"]["full_name"] = json!("fork/repo");
     fork["pull_request"]["head"]["repo"]["id"] = json!(67890);
     let fork_live = fork["pull_request"].clone();
-    let result = run_repository_policy_body(
-        &ci,
-        RepositoryPolicyCase {
-            event_name: "pull_request",
-            github_ref: "refs/pull/124/merge",
-            repository: "owner/repo",
-            repository_id: "12345",
-            tested_sha: CI_REQUIRED_SHA,
-            event: &fork,
-            live_pr: Some(&fork_live),
-            gh_exit: 0,
-            purpose_override: None,
-        },
-    );
-    assert!(
-        result.purpose.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.purpose.stderr)
-    );
-    assert!(
-        result.output.contains("release-candidate=false\n"),
-        "{}",
-        result.output
-    );
-    assert!(result.policy.as_ref().unwrap().status.success());
-    assert!(
-        !result.calls.contains("--release-candidate"),
-        "{}",
-        result.calls
-    );
-
+    assert_non_candidate(&fork, &fork_live);
     let mut mismatch_live = event["pull_request"].clone();
     mismatch_live["base"]["sha"] = json!(CI_REQUIRED_SHA);
     let failed = run_repository_policy_body(
@@ -1487,72 +1407,28 @@ fn workflow_policy_retention_wiring_is_closed() {
         ),
         (
             "upload-guard",
-            Box::new(|native| {
-                native["jobs"]["native"]["steps"]
-                    .as_sequence_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|step| {
-                        step.get("name").and_then(YamlValue::as_str)
-                            == Some("Upload internal artifact")
-                    })
-                    .unwrap()["if"] = YamlValue::String("always()".into())
-            }),
+            Box::new(|native| upload_step(native)["if"] = YamlValue::String("always()".into())),
         ),
         (
             "upload-path",
-            Box::new(|native| {
-                native["jobs"]["native"]["steps"]
-                    .as_sequence_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|step| {
-                        step.get("name").and_then(YamlValue::as_str)
-                            == Some("Upload internal artifact")
-                    })
-                    .unwrap()["with"]["path"] = YamlValue::String(".".into())
-            }),
+            Box::new(|native| upload_step(native)["with"]["path"] = YamlValue::String(".".into())),
         ),
         (
             "upload-target-name",
             Box::new(|native| {
-                native["jobs"]["native"]["steps"]
-                    .as_sequence_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|step| {
-                        step.get("name").and_then(YamlValue::as_str)
-                            == Some("Upload internal artifact")
-                    })
-                    .unwrap()["with"]["name"] = YamlValue::String("shared".into())
+                upload_step(native)["with"]["name"] = YamlValue::String("shared".into())
             }),
         ),
         (
             "missing-files-policy",
             Box::new(|native| {
-                native["jobs"]["native"]["steps"]
-                    .as_sequence_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|step| {
-                        step.get("name").and_then(YamlValue::as_str)
-                            == Some("Upload internal artifact")
-                    })
-                    .unwrap()["with"]["if-no-files-found"] = YamlValue::String("warn".into())
+                upload_step(native)["with"]["if-no-files-found"] = YamlValue::String("warn".into())
             }),
         ),
         (
             "retention-input-binding",
             Box::new(|native| {
-                native["jobs"]["native"]["steps"]
-                    .as_sequence_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|step| {
-                        step.get("name").and_then(YamlValue::as_str)
-                            == Some("Upload internal artifact")
-                    })
-                    .unwrap()["with"]["retention-days"] = YamlValue::String("3".into())
+                upload_step(native)["with"]["retention-days"] = YamlValue::String("3".into())
             }),
         ),
     ];
@@ -1836,21 +1712,7 @@ fn native_retention_actual_body_is_cod107_only() {
         (b"null", "null event"),
         (b"{} {}", "multiple JSON values"),
     ] {
-        let (output, result) = run_native_retention_script(
-            script,
-            NativeRetentionInput {
-                event_name: Some("push"),
-                git_ref: Some("refs/heads/main"),
-                repository: Some(repository),
-                event_json: Some(payload),
-                missing_event_file: false,
-                missing_event_path: false,
-                missing_output: false,
-                output_path_is_directory: false,
-            },
-        );
-        assert!(!output.status.success(), "accepted {name}");
-        assert!(result.is_empty(), "wrote output for {name}: {result:?}");
+        reject_push_payload(script, repository, payload, name);
     }
     for (
         event_name,
@@ -1970,21 +1832,7 @@ fn native_retention_invalid_input_cannot_succeed() {
         (b"null", "null event"),
         (b"{} {}", "multiple JSON values"),
     ] {
-        let (output, result) = run_native_retention_script(
-            &script,
-            NativeRetentionInput {
-                event_name: Some("push"),
-                git_ref: Some("refs/heads/main"),
-                repository: Some(repository),
-                event_json: Some(payload),
-                missing_event_file: false,
-                missing_event_path: false,
-                missing_output: false,
-                output_path_is_directory: false,
-            },
-        );
-        assert!(!output.status.success(), "accepted {label}");
-        assert!(result.is_empty(), "wrote output for {label}: {result:?}");
+        reject_push_payload(&script, repository, payload, label);
     }
 }
 
@@ -2163,24 +2011,27 @@ fn ci_decision_body_executes_protected_classifier_and_falls_back_full() {
     let core = json!({"schema_version":1,"mode":"lightweight","reason_code":"metadata-only-version-bump","base_sha":base,"head_sha":head}).to_string();
     let git_fetch = "protocol.file.allow=never";
     let workspace_ci = "ci-mode";
-    let success = run_ci_step(
-        script,
-        &[
-            ("CANDIDATE", "true"),
-            ("TRUSTED_BASE_OUTCOME", "success"),
-            ("OBJECT_STORE_OUTCOME", "success"),
-        ],
-        &[
-            ("cod108/decision.json", initial.as_bytes()),
-            (
-                "workspace/trusted-base/crates/xtask/src/ci.rs",
-                b"trusted code",
-            ),
-        ],
-        &[],
-        &[(git_fetch, "", 0)],
-        Some((workspace_ci, &core, 0)),
-    );
+    let run_with_decision = |decision: &str| {
+        run_ci_step(
+            script,
+            &[
+                ("CANDIDATE", "true"),
+                ("TRUSTED_BASE_OUTCOME", "success"),
+                ("OBJECT_STORE_OUTCOME", "success"),
+            ],
+            &[
+                ("cod108/decision.json", initial.as_bytes()),
+                (
+                    "workspace/trusted-base/crates/xtask/src/ci.rs",
+                    b"trusted code",
+                ),
+            ],
+            &[],
+            &[(git_fetch, "", 0)],
+            Some((workspace_ci, decision, 0)),
+        )
+    };
+    let success = run_with_decision(&core);
     assert!(
         success.output.status.success(),
         "{}{}",
@@ -2315,24 +2166,7 @@ fn ci_decision_body_executes_protected_classifier_and_falls_back_full() {
     }
 
     let invalid_core = json!({"schema_version":1,"mode":"lightweight","reason_code":"lightweight","base_sha":base,"head_sha":head}).to_string();
-    let invalid = run_ci_step(
-        script,
-        &[
-            ("CANDIDATE", "true"),
-            ("TRUSTED_BASE_OUTCOME", "success"),
-            ("OBJECT_STORE_OUTCOME", "success"),
-        ],
-        &[
-            ("cod108/decision.json", initial.as_bytes()),
-            (
-                "workspace/trusted-base/crates/xtask/src/ci.rs",
-                b"trusted code",
-            ),
-        ],
-        &[],
-        &[(git_fetch, "", 0)],
-        Some((workspace_ci, &invalid_core, 0)),
-    );
+    let invalid = run_with_decision(&invalid_core);
     assert!(
         invalid.output.status.success(),
         "invalid helper output must fall back: {}",
@@ -2433,18 +2267,7 @@ fn required_executes_current_full_and_lightweight_bodies_with_eight_exact_result
     let head = CI_REQUIRED_SHA;
     let (pr, main) = required_pr_api(base, head, "open", "labeled");
     let event = required_pr_event(base, head, "labeled");
-    let replies = [
-        ApiReply {
-            request: "api repos/owner/repo/pulls/124",
-            body: serde_json::to_vec(&pr).unwrap(),
-            exit: 0,
-        },
-        ApiReply {
-            request: "api repos/owner/repo/git/ref/heads/main",
-            body: serde_json::to_vec(&main).unwrap(),
-            exit: 0,
-        },
-    ];
+    let replies = pr_replies(&pr, &main);
     let full_decision = required_decision("full", base, head, false);
     let full = run_required_result(
         run,
@@ -2674,18 +2497,7 @@ fn required_rejects_missing_malformed_or_wrong_mode_results_and_stale_identity()
     let head = CI_REQUIRED_SHA;
     let event = required_pr_event(base, head, "synchronize");
     let (pr, main) = required_pr_api(base, head, "open", "synchronize");
-    let replies = [
-        ApiReply {
-            request: "api repos/owner/repo/pulls/124",
-            body: serde_json::to_vec(&pr).unwrap(),
-            exit: 0,
-        },
-        ApiReply {
-            request: "api repos/owner/repo/git/ref/heads/main",
-            body: serde_json::to_vec(&main).unwrap(),
-            exit: 0,
-        },
-    ];
+    let replies = pr_replies(&pr, &main);
     let full_decision = required_decision("full", base, head, false);
     let valid = required_results("full");
     let pass = run_required_result(
@@ -2851,13 +2663,7 @@ fn workflows_reject_removed_platform_targets() {
             .as_sequence_mut()
             .unwrap()
             .push(yaml_serde::from_str(&format!("target: {removed}\nrun-tests: true")).unwrap());
-        let mut issues = Vec::new();
-        check_workflow_policy(
-            &ci,
-            &valid_native_workflow(),
-            &yaml_serde::from_str(&valid_release_workflow_text()).unwrap(),
-            &mut issues,
-        );
+        let issues = workflow_policy_issues_for_ci(&ci);
         assert!(
             issues.iter().any(|s| s.contains("native-target-support")),
             "{issues:?}"
@@ -3423,13 +3229,7 @@ fn workflow_policy_rejects_missing_repository_release_gate() {
         original_steps,
         "repository policy gate mutation did not apply"
     );
-    let mut issues = Vec::new();
-    check_workflow_policy(
-        &ci,
-        &valid_native_workflow(),
-        &yaml_serde::from_str(&valid_release_workflow_text()).unwrap(),
-        &mut issues,
-    );
+    let issues = workflow_policy_issues_for_ci(&ci);
     assert!(
         issues.iter().any(|issue| {
             issue.contains(
@@ -3650,7 +3450,7 @@ fn docs_python_exception_rejects_component_aliases_and_symlinks() {
     let root = release_gate_fixture();
     let outside = unique_temp_dir("cod107_docs_link_target").unwrap();
     write_gate_fixture_file(&outside, "helper.py", "");
-    if let Err(error) = symlink_file(&outside.join("helper.py"), &root.join("docs/linked.py")) {
+    if let Err(error) = symlink_file(outside.join("helper.py"), root.join("docs/linked.py")) {
         if symlink_privilege_unavailable(&error) {
             eprintln!(
                 "Windows symlink privilege unavailable; symlink gate cases not executed: {error}"
@@ -3661,16 +3461,7 @@ fn docs_python_exception_rejects_component_aliases_and_symlinks() {
         }
         panic!("could not create docs-to-outside symlink: {error}");
     }
-    for production in [false, true] {
-        run_gate_fixture_route(
-            test_name,
-            &root,
-            production,
-            false,
-            &["docs Python exception rejects symlink path"],
-            &[],
-        );
-    }
+    reject_docs_link(test_name, &root);
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&outside).unwrap();
 
@@ -3678,7 +3469,7 @@ fn docs_python_exception_rejects_component_aliases_and_symlinks() {
     write_gate_fixture_file(&root, "docs/inside.py", "");
     let outside_link = root.join("outside/linked.py");
     fs::create_dir_all(outside_link.parent().unwrap()).unwrap();
-    if let Err(error) = symlink_file(&root.join("docs/inside.py"), &outside_link) {
+    if let Err(error) = symlink_file(root.join("docs/inside.py"), &outside_link) {
         if symlink_privilege_unavailable(&error) {
             eprintln!("Windows symlink privilege unavailable; remaining symlink gate cases not executed: {error}");
             fs::remove_dir_all(&root).unwrap();
@@ -3706,7 +3497,7 @@ fn docs_python_exception_rejects_component_aliases_and_symlinks() {
     let outside = unique_temp_dir("cod107_docs_directory_target").unwrap();
     write_gate_fixture_file(&outside, "helper.py", "");
     fs::remove_dir_all(root.join("docs")).unwrap();
-    if let Err(error) = symlink_dir(&outside, &root.join("docs")) {
+    if let Err(error) = symlink_dir(&outside, root.join("docs")) {
         if symlink_privilege_unavailable(&error) {
             eprintln!("Windows symlink privilege unavailable; docs-directory symlink case not executed: {error}");
             fs::remove_dir_all(&root).unwrap();
@@ -3715,16 +3506,7 @@ fn docs_python_exception_rejects_component_aliases_and_symlinks() {
         }
         panic!("could not create symlinked docs directory: {error}");
     }
-    for production in [false, true] {
-        run_gate_fixture_route(
-            test_name,
-            &root,
-            production,
-            false,
-            &["docs Python exception rejects symlink path"],
-            &[],
-        );
-    }
+    reject_docs_link(test_name, &root);
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&outside).unwrap();
 }
@@ -3751,4 +3533,100 @@ fn missing_and_unknown_subcommands_keep_distinct_diagnostics() {
             error
         );
     }
+}
+
+fn upload_step(native: &mut YamlValue) -> &mut YamlValue {
+    native["jobs"]["native"]["steps"]
+        .as_sequence_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|step| {
+            step.get("name").and_then(YamlValue::as_str) == Some("Upload internal artifact")
+        })
+        .unwrap()
+}
+
+#[cfg(unix)]
+fn reject_push_payload(script: &str, repository: &str, payload: &[u8], name: &str) {
+    let (output, result) = run_native_retention_script(
+        script,
+        NativeRetentionInput {
+            event_name: Some("push"),
+            git_ref: Some("refs/heads/main"),
+            repository: Some(repository),
+            event_json: Some(payload),
+            missing_event_file: false,
+            missing_event_path: false,
+            missing_output: false,
+            output_path_is_directory: false,
+        },
+    );
+    assert!(!output.status.success(), "accepted {name}");
+    assert!(result.is_empty(), "wrote output for {name}: {result:?}");
+}
+
+#[cfg(unix)]
+fn pr_replies(pr: &Value, main: &Value) -> [ApiReply; 2] {
+    [
+        ApiReply {
+            request: "api repos/owner/repo/pulls/124",
+            body: serde_json::to_vec(pr).unwrap(),
+            exit: 0,
+        },
+        ApiReply {
+            request: "api repos/owner/repo/git/ref/heads/main",
+            body: serde_json::to_vec(main).unwrap(),
+            exit: 0,
+        },
+    ]
+}
+
+fn reject_docs_link(test_name: &str, root: &Path) {
+    for production in [false, true] {
+        run_gate_fixture_route(
+            test_name,
+            root,
+            production,
+            false,
+            &["docs Python exception rejects symlink path"],
+            &[],
+        );
+    }
+}
+
+pub(crate) fn commit_fixture(root: &std::path::Path, message: &str) -> String {
+    for args in [
+        vec!["init", "--quiet", "-b", "main"],
+        vec!["add", "--all"],
+        vec![
+            "-c",
+            "user.name=COD-110 tests",
+            "-c",
+            "user.email=cod110@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            message,
+        ],
+    ] {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git command failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let head = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(head.status.success());
+    String::from_utf8(head.stdout).unwrap().trim().to_string()
 }

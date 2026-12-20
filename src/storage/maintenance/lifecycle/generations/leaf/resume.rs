@@ -1,11 +1,14 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::lifecycle::generations::error::GenerationError;
-use crate::storage::maintenance::lifecycle::generations::leaf::model::PreparedGeneration;
-use crate::storage::maintenance::lifecycle::generations::GENERATION_PROOF_BYTES;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            generations::{
+                error::GenerationError, leaf::model::PreparedGeneration, GENERATION_PROOF_BYTES,
+            },
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 mod inner;

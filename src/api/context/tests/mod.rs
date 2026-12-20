@@ -8,23 +8,20 @@ use crate::storage::atomic::write_json_atomically;
 use crate::storage::direct::{DirectPublishJournal, DirectPublishPhase};
 use crate::storage::layout::direct::DirectLayout;
 use crate::storage::locks::{try_open_locked, LockMode};
+use crate::storage::maintenance::lifecycle::ownership::{
+    tests::{
+        break_epoch_control, committed_direct, faulted_epoch, retained_generation,
+        EpochControlFault,
+    },
+    ReferenceDomain,
+};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-fn unique_temp_dir(prefix: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
 #[test]
 fn dc_direct_runtime_run_presence_defers_collection_without_touching_outputs() {
@@ -210,13 +207,7 @@ fn repository_identity_rejects_storage_root_rebind() {
         .unwrap();
     };
     write_config(&storage_one);
-    let identity = RepositoryIdentity::capture(&RepoSelector {
-        repo_root: Some(root.clone()),
-        config_path: Some(config_path.clone()),
-        db_path: None,
-        manifest_path: None,
-    })
-    .unwrap();
+    let identity = configured_identity(&root, &config_path);
     write_config(&storage_two);
     let error = identity.validate().unwrap_err();
     assert!(error.contains("storage root changed"));
@@ -274,13 +265,7 @@ fn repository_identity_rejects_config_direct_path_rebind() {
         .unwrap();
     };
     write_config("database-a.ldb");
-    let identity = RepositoryIdentity::capture(&RepoSelector {
-        repo_root: Some(root.clone()),
-        config_path: Some(config_path.clone()),
-        db_path: None,
-        manifest_path: None,
-    })
-    .unwrap();
+    let identity = configured_identity(&root, &config_path);
     write_config("database-b.ldb");
     let error = identity.validate().unwrap_err();
     assert!(error.contains("repository identity changed"));
@@ -360,11 +345,6 @@ fn dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending() {
     use crate::storage::layout::managed::ManagedLayout;
     use crate::storage::locks::path_identity;
     use crate::storage::managed::ManagedStore;
-    use {
-        crate::storage::maintenance::lifecycle::ownership::tests::break_epoch_control,
-        crate::storage::maintenance::lifecycle::ownership::tests::EpochControlFault,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    };
     for fault in [
         EpochControlFault::Corrupt,
         EpochControlFault::Unwritable,
@@ -375,23 +355,7 @@ fn dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending() {
         let root = fs::canonicalize(root).unwrap();
         let layout = ManagedLayout::new(root.join("storage"));
         let store = ManagedStore::new(layout.clone());
-        let publish = |bytes: &[u8]| {
-            let mut session = store.begin_write().unwrap();
-            fs::write(session.candidate_db_path(), bytes).unwrap();
-            fs::write(session.candidate_manifest_path(), b"{}").unwrap();
-            let id = session
-                .publish_with_stats(&crate::protocol::GraphSummary {
-                    node_count: 0,
-                    edge_count: 0,
-                })
-                .unwrap();
-            session.finish();
-            id
-        };
-        let old = publish(b"old committed graph");
-        let retained = store.open_read().unwrap();
-        let active = publish(b"current committed graph");
-        let old_path = layout.generation(&old).unwrap().db_path();
+        let (retained, active, old_path) = retained_generation(&store, &layout);
         let old_identity = path_identity(&old_path).unwrap();
         write_json_atomically(
             &root.join(".codebaseGraph/config.json"),
@@ -401,10 +365,8 @@ fn dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending() {
         )
         .unwrap();
         let domain = ReferenceDomain::managed(&layout).unwrap();
-        let epoch = domain.artifact_root().join(".reference-epoch");
-        let permissions = fs::metadata(&epoch).unwrap().permissions();
-        break_epoch_control(&domain, fault);
-        let epoch_before = fs::read(&epoch).unwrap();
+        let (epoch, permissions, epoch_before) = faulted_epoch(&domain, fault);
+
         let runtime = resolve_runtime(&RepoSelector {
             repo_root: Some(root.clone()),
             ..Default::default()
@@ -437,13 +399,7 @@ fn dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending() {
 
 #[test]
 fn dc_epoch_optional_direct_cleanup_keeps_both_runtime_selectors_readable_and_pending() {
-    use crate::storage::direct::DirectStore;
     use crate::storage::locks::path_identity;
-    use {
-        crate::storage::maintenance::lifecycle::ownership::tests::break_epoch_control,
-        crate::storage::maintenance::lifecycle::ownership::tests::EpochControlFault,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    };
     for configured in [false, true] {
         for fault in [
             EpochControlFault::Corrupt,
@@ -457,12 +413,7 @@ fn dc_epoch_optional_direct_cleanup_keeps_both_runtime_selectors_readable_and_pe
                 root.join("direct/graph.ldb"),
                 root.join("direct/manifest.json"),
             );
-            let store = DirectStore::new(layout.clone()).unwrap();
-            let mut writer = store.begin_write().unwrap();
-            fs::write(writer.db_candidate_path(), b"committed graph").unwrap();
-            fs::write(writer.manifest_candidate_path(), b"{}").unwrap();
-            writer.publish().unwrap();
-            writer.finish();
+            let _store = committed_direct(&layout);
             fs::write(layout.db_candidate_path(), b"unpublished residue").unwrap();
             let residue = path_identity(&layout.db_candidate_path()).unwrap();
             let selector =
@@ -716,16 +667,7 @@ fn resolve_runtime_reads_managed_v2_active_generation() {
         .unwrap(),
     )
     .unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "repo_root": root,
-            "storage_root": storage,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    crate::test_config::write_managed_config(&root, &state, &storage);
     fs::write(
         state.join("storage").join("active.json"),
         serde_json::to_vec(&serde_json::json!({
@@ -850,4 +792,14 @@ fn direct_coordinated_reads_exclude_publication() {
             .is_some()
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+fn configured_identity(root: &Path, config_path: &Path) -> RepositoryIdentity {
+    RepositoryIdentity::capture(&RepoSelector {
+        repo_root: Some(root.to_owned()),
+        config_path: Some(config_path.to_owned()),
+        db_path: None,
+        manifest_path: None,
+    })
+    .unwrap()
 }

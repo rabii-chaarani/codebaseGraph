@@ -1,9 +1,11 @@
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::{
+    error::NativeError,
+    storage::{locks::RootedDirectory, maintenance::collection::budget::MutationGrant},
+};
 
-use crate::storage::maintenance::lifecycle::generation_gate::retirement::removal::names::ControlledNames;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    retirement::removal::names::ControlledNames, scratch::RemovalScratch,
+};
 
 mod entry;
 

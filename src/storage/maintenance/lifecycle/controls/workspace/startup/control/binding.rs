@@ -1,12 +1,9 @@
 use super::{NativeError, RootedDirectory, WorkspaceStartupBinding};
 use crate::storage::locks::file_identity;
-use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::controls::invalid_control_io,
-    crate::storage::maintenance::lifecycle::controls::read_exact_image,
-    crate::storage::maintenance::lifecycle::controls::PublisherBinding,
-    crate::storage::maintenance::lifecycle::controls::BINDING_NAME,
+use crate::storage::maintenance::lifecycle::controls::{
+    invalid_control_io, read_exact_image, PublisherBinding, BINDING_NAME,
 };
+use std::fs::File;
 
 pub(super) struct Verified {
     pub(super) record: PublisherBinding,

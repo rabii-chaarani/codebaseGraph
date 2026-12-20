@@ -1,7 +1,6 @@
 use super::{Accepted, Custody, Permission, PreparedLegacyStagingScope};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::legacy::guard::invalid;
+use crate::storage::maintenance::{collection::budget::MutationGrant, legacy::guard::invalid};
 
 pub(super) fn promote(
     prepared: &mut PreparedLegacyStagingScope,

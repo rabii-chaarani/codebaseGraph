@@ -3,12 +3,9 @@ mod gate;
 mod state;
 
 use crate::error::NativeError;
+use crate::storage::locks::{path_identity, LockedFile, RootedDirectory};
 use std::fs::File;
 use std::path::Path;
-use {
-    crate::storage::locks::path_identity, crate::storage::locks::LockedFile,
-    crate::storage::locks::RootedDirectory,
-};
 
 /// The ordinary staging producer retains this Shared kernel lease through the
 /// last native COPY reader and disposal of its staged result.

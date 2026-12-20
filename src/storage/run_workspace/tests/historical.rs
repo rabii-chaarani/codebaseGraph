@@ -103,14 +103,7 @@ impl RunWorkspace {
 fn read_orphan_journal(path: &Path, name: &str) -> Result<RunJournal, NativeError> {
     let journal_path = path.join("journal.json");
     if !journal_path.exists() {
-        return Ok(RunJournal {
-            run_id: name.trim_start_matches("run-").to_string(),
-            phase: RunPhase::CleanupPending,
-            base_generation_id: None,
-            candidate_generation_id: None,
-            active_generation_id: None,
-            last_error: Some("missing journal".to_string()),
-        });
+        return Ok(RunJournal::missing(name));
     }
     let text = fs::read_to_string(journal_path)?;
     Ok(serde_json::from_str(&text)?)

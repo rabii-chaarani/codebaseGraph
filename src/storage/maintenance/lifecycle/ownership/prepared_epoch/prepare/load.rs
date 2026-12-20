@@ -1,7 +1,6 @@
-use crate::storage::locks::{FixedControlError as Error, FixedControlScratch};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlScratch},
+    maintenance::collection::budget::{CleanupMemory, ReservedBytes},
 };
 
 use super::super::super::canonical_epoch::prepare::prepare_canonical_epoch_frame;

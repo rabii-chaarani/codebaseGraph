@@ -1,17 +1,7 @@
-use crate::storage::locks::FileIdentity;
+pub(super) use crate::storage::locks::identity_wire::{
+    decode as read_identity, encode as identity,
+};
 use sha2::{Digest, Sha256};
-
-pub(super) fn identity(bytes: &mut [u8], id: FileIdentity) {
-    let (a, b) = id.fixed_words();
-    bytes[..8].copy_from_slice(&a.to_le_bytes());
-    bytes[8..16].copy_from_slice(&b.to_le_bytes());
-}
-pub(super) fn read_identity(bytes: &[u8]) -> FileIdentity {
-    FileIdentity::from_fixed_words(
-        u64::from_le_bytes(bytes[..8].try_into().unwrap()),
-        u64::from_le_bytes(bytes[8..16].try_into().unwrap()),
-    )
-}
 
 // Callers select constant-width fields from a typed frame.
 pub(super) fn field<const N: usize>(bytes: &[u8], start: usize) -> [u8; N] {

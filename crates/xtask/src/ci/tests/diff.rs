@@ -1,12 +1,19 @@
 use super::*;
 
+fn release_files() -> BTreeMap<String, Vec<u8>> {
+    bumped(&base_files(), "4.0.5", "4.0.6")
+}
+
+fn release_checkout() -> (Fixture, String, String) {
+    let fixture = Fixture::new();
+    let base_sha = fixture.commit(&base_files(), "base");
+    let head_sha = fixture.commit(&release_files(), "metadata release");
+    (fixture, base_sha, head_sha)
+}
+
 #[test]
 fn immutable_git_diff_requires_ancestor_and_exact_metadata_paths() {
-    let fixture = Fixture::new();
-    let base = base_files();
-    let base_sha = fixture.commit(&base, "base");
-    let head = bumped(&base, "4.0.5", "4.0.6");
-    let head_sha = fixture.commit(&head, "metadata release");
+    let (fixture, base_sha, head_sha) = release_checkout();
     assert_eq!(
         acquire_and_classify(&fixture.root, &base_sha, &head_sha),
         MetadataDecision::Eligible {
@@ -20,7 +27,7 @@ fn immutable_git_diff_requires_ancestor_and_exact_metadata_paths() {
             reason_code: "base-not-ancestor"
         }
     );
-    let mut unrelated = head.clone();
+    let mut unrelated = release_files();
     unrelated.insert("src/lib.rs".into(), b"code change\n".to_vec());
     let unrelated_sha = fixture.commit(&unrelated, "unrelated code");
     assert_eq!(
@@ -32,11 +39,7 @@ fn immutable_git_diff_requires_ancestor_and_exact_metadata_paths() {
 }
 #[test]
 fn git_path_names_are_nul_delimited_and_extra_paths_force_full() {
-    let fixture = Fixture::new();
-    let base = base_files();
-    let base_sha = fixture.commit(&base, "base");
-    let head = bumped(&base, "4.0.5", "4.0.6");
-    let head_sha = fixture.commit(&head, "release");
+    let (fixture, base_sha, head_sha) = release_checkout();
     let extra = fixture.root.join("unrelated-extra.txt");
     fs::write(&extra, "not metadata\n").unwrap();
     git(&fixture.root, ["add", "--all"]);
@@ -69,11 +72,7 @@ fn git_path_names_are_nul_delimited_and_extra_paths_force_full() {
 #[cfg(unix)]
 #[test]
 fn git_newline_path_names_remain_nul_delimited() {
-    let fixture = Fixture::new();
-    let base = base_files();
-    fixture.commit(&base, "base");
-    let head = bumped(&base, "4.0.5", "4.0.6");
-    let head_sha = fixture.commit(&head, "release");
+    let (fixture, _, head_sha) = release_checkout();
     let newline_path = fixture.root.join("unrelated name\nwith newline.txt");
     fs::write(&newline_path, "not metadata\n").unwrap();
     git(&fixture.root, ["add", "--all"]);
@@ -145,11 +144,7 @@ fn raw_diff_parser_accepts_newline_names_and_rejects_unknown_or_truncated_record
 fn immutable_git_diff_rejects_executable_metadata_modes() {
     use std::os::unix::fs::PermissionsExt;
 
-    let fixture = Fixture::new();
-    let base = base_files();
-    let base_sha = fixture.commit(&base, "base");
-    let head = bumped(&base, "4.0.5", "4.0.6");
-    let _head_sha = fixture.commit(&head, "metadata version update");
+    let (fixture, base_sha, head_sha) = release_checkout();
     let changelog = fixture.root.join("CHANGELOG.md");
     let mut permissions = fs::metadata(&changelog).unwrap().permissions();
     permissions.set_mode(0o755);
@@ -182,16 +177,12 @@ fn immutable_git_diff_rejects_executable_metadata_modes() {
             reason_code: "unsafe-file-mode"
         }
     );
-    assert_ne!(base_sha, _head_sha);
+    assert_ne!(base_sha, head_sha);
 }
 
 #[test]
 fn immutable_git_diff_rejects_submodule_mode() {
-    let fixture = Fixture::new();
-    let base = base_files();
-    let base_sha = fixture.commit(&base, "base");
-    let head = bumped(&base, "4.0.5", "4.0.6");
-    let _head_sha = fixture.commit(&head, "metadata version update");
+    let (fixture, base_sha, _) = release_checkout();
     git(
         &fixture.root,
         [

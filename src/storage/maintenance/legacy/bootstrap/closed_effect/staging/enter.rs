@@ -17,21 +17,10 @@ pub(super) fn open(
     owner: &LegacySourceOwner,
     grant: &mut MutationGrant,
 ) -> Result<Custody, FixedControlError> {
-    let scratch = &mut prepared.scratch;
-    let root = RootedDirectory::open_fixed(
-        &prepared.root,
-        prepared.root_stamp.identity(),
-        true,
-        scratch,
-    )?;
-    let staging = RootedDirectory::open_fixed(
-        &prepared.staging,
-        prepared.staging_stamp.identity(),
-        true,
-        scratch,
-    )?;
+    let crate::storage::maintenance::legacy::bootstrap::staging_roots::Roots { root, staging } =
+        crate::storage::maintenance::legacy::bootstrap::staging_roots::open(prepared)?;
     grant.take_entry()?;
-    let gate = gate::exclusive(&prepared.paths[0], scratch)?;
+    let gate = gate::exclusive(&prepared.paths[0], &mut prepared.scratch)?;
     let state = root.open_existing(STAGING_STATE)?;
     owner.matches_current_files(&root, gate.file(), &state)?;
     Ok(Custody {

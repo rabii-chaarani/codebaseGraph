@@ -1,8 +1,7 @@
 use super::*;
 use crate::artifact_store::ArtifactStore;
 use crate::protocol::{
-    NativeManifest, NativeSyntaxMaterializationRequest, OntologySchema,
-    MATERIALIZATION_MANIFEST_SCHEMA_VERSION,
+    NativeManifest, NativeSyntaxMaterializationRequest, MATERIALIZATION_MANIFEST_SCHEMA_VERSION,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,42 +14,16 @@ fn execution_plan_uses_scanned_source_after_repository_is_removed() {
         .expect("clock should be after epoch")
         .as_nanos();
     let root = std::env::temp_dir().join(format!("codebase-graph-scanned-source-{nonce}"));
-    let source_root = root.join("repository");
-    let state_root = root.join("state");
-    fs::create_dir_all(source_root.join("src")).expect("source directory should be created");
-    fs::create_dir_all(&state_root).expect("state directory should be created");
-    fs::write(
-        source_root.join("src/lib.rs"),
+    let (source_root, state_root) = crate::execution::fixtures::scanned_source(
+        &root,
         "pub fn scanned_source() -> bool { true }\n",
-    )
-    .expect("source file should be written");
-
+    );
     let request = NativeSyntaxMaterializationRequest {
-        source_root: source_root.to_string_lossy().into_owned(),
-        repository_label: "scanned-source".to_string(),
-        mode: "full".to_string(),
-        parser_version: "test".to_string(),
-        manifest_schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        ontology_schema: OntologySchema::default(),
-        previous_manifest: None,
-        profiles: Vec::new(),
-        excluded_parts: Vec::new(),
-        include_patterns: Vec::new(),
-        exclude_patterns: Vec::new(),
-        ignore_patterns: Vec::new(),
-        candidate_paths: Vec::new(),
+        repository_label: "scanned-source".into(),
+        mode: "full".into(),
         artifact_root: state_root.join("artifacts").to_string_lossy().into_owned(),
         db_path: state_root.join("graph").to_string_lossy().into_owned(),
-        include_fts: false,
-        schema_statements: Vec::new(),
-        staging_dir: state_root.join("staging").to_string_lossy().into_owned(),
-        atomic_rebuild: false,
-        strict: true,
-        parallel: false,
-        spill_chunk_mib: 32,
-        max_parallelism: 2,
-        progress: false,
+        ..crate::execution::fixtures::request(&source_root, &state_root, None, Vec::new())
     };
     let scan = crate::scan::scan_sources(&request).expect("scan should succeed");
     let rebuild_paths = scan.diff.rebuild_paths();

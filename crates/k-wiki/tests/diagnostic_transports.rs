@@ -168,15 +168,7 @@ fn cli_validate_rejected_profiles_exit_nonzero_in_text_and_json() {
     .unwrap();
     for profile in ["conformant", "recommended"] {
         for json_output in [false, true] {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_k-wiki"));
-            command
-                .arg("validate")
-                .arg(fixture.bundle())
-                .args(["--profile", profile]);
-            if json_output {
-                command.arg("--json");
-            }
-            let output = command.output().unwrap();
+            let output = validate_output(&fixture, profile, json_output);
             assert_eq!(
                 output.status.code(),
                 Some(1),
@@ -217,15 +209,7 @@ fn cli_validate_accepted_profiles_exit_zero_in_text_and_json() {
     .unwrap();
     for profile in ["consume", "conformant", "recommended"] {
         for json_output in [false, true] {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_k-wiki"));
-            command
-                .arg("validate")
-                .arg(fixture.bundle())
-                .args(["--profile", profile]);
-            if json_output {
-                command.arg("--json");
-            }
-            let output = command.output().unwrap();
+            let output = validate_output(&fixture, profile, json_output);
             assert_eq!(
                 output.status.code(),
                 Some(0),
@@ -233,11 +217,7 @@ fn cli_validate_accepted_profiles_exit_zero_in_text_and_json() {
                 String::from_utf8_lossy(&output.stderr)
             );
             if json_output {
-                let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
-                assert_eq!(payload["result"]["accepted"], true);
-                assert!(payload["result"]["diagnostics"]
-                    .as_array()
-                    .unwrap()
+                assert!(accepted_diagnostics(&output)
                     .iter()
                     .all(|item| item["severity"] != "error"));
             } else {
@@ -262,11 +242,7 @@ fn cli_validate_consume_accepts_error_diagnostics() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(payload["result"]["accepted"], true);
-    assert!(payload["result"]["diagnostics"]
-        .as_array()
-        .unwrap()
+    assert!(accepted_diagnostics(&output)
         .iter()
         .any(|item| item["severity"] == "error"));
 }
@@ -295,4 +271,22 @@ fn cli_validate_warning_acceptance_depends_on_profile() {
             .iter()
             .any(|item| item["severity"] == "warning"));
     }
+}
+
+fn validate_output(fixture: &TestBundle, profile: &str, json_output: bool) -> std::process::Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_k-wiki"));
+    command
+        .arg("validate")
+        .arg(fixture.bundle())
+        .args(["--profile", profile]);
+    if json_output {
+        command.arg("--json");
+    }
+    command.output().unwrap()
+}
+
+fn accepted_diagnostics(output: &std::process::Output) -> Vec<Value> {
+    let mut payload: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(payload["result"]["accepted"], true);
+    serde_json::from_value(payload["result"]["diagnostics"].take()).unwrap()
 }

@@ -1,10 +1,7 @@
 use super::runtime::StartError;
 use super::worker::INJECT_SPAWN_FAILURE;
 use super::*;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
+use crate::storage::maintenance::collection::budget::CleanupMemory;
 struct Admission;
 impl MaintenanceAdmission for Admission {
     type Permit = ();
@@ -13,26 +10,7 @@ impl MaintenanceAdmission for Admission {
     }
     fn stop_admission(&self) {}
 }
-struct NeverCreated;
-impl MaintenanceDriver for NeverCreated {
-    type Work = ();
-    fn prepare(
-        &mut self,
-        _: TargetBinding,
-        _: &Cancellation<'_>,
-        _: &CleanupMemory,
-    ) -> Result<Option<()>, DriverError> {
-        unreachable!()
-    }
-    fn mutate(
-        &mut self,
-        _: &(),
-        _: &mut MutationGrant,
-        _: Option<&LegacyQuiescenceConfirmation<'_>>,
-    ) -> Result<AttemptOutcome, DriverError> {
-        unreachable!()
-    }
-}
+use super::tests::NeverCreated;
 #[test]
 fn dc_driver_spawn_failure_releases_all_startup_reservations_without_factory() {
     let memory = CleanupMemory::new(1024 * 1024).unwrap();

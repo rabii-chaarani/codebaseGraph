@@ -1,8 +1,9 @@
 use super::super::closed_version::{phase::is_closed, LegacyClosedVersion};
 use super::read::accepted;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyScope;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{collection::budget::CleanupMemory, legacy::bootstrap::PreparedLegacyScope},
+};
 
 pub(crate) fn observe_legacy_source_version(
     prepared: &mut PreparedLegacyScope,

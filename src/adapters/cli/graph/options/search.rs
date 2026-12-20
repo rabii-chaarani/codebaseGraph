@@ -18,24 +18,27 @@ impl GraphSearchOptions {
         }
         options.output = MetadataOutputOptions::parse(&output_args, "codebase-search")?;
         if !options.output.help {
-            options.query = query.unwrap_or_default();
+            options.request.query = query.unwrap_or_default();
+        }
+        if options.output.format == "json" {
+            options.request.output_format = crate::api::OutputFormat::Typed;
         }
         Ok(options)
     }
     fn defaults() -> Self {
         Self {
-            query: String::new(),
-            layer: "semantic".into(),
-            limit: 3,
-            profile: "brief".into(),
-            budget: 600,
-            context_limit: 3,
-            max_depth: None,
-            detail: "standard".into(),
-            repo_root: None,
-            config: None,
-            db: None,
-            manifest: None,
+            request: crate::api::SearchRequest {
+                query: String::new(),
+                layer: "semantic".into(),
+                limit: 3,
+                profile: "brief".into(),
+                budget: 600,
+                context_limit: 3,
+                max_depth: None,
+                detail: "standard".into(),
+                repo: RepoSelector::default(),
+                output_format: crate::api::OutputFormat::Block,
+            },
             output: MetadataOutputOptions::block(),
         }
     }

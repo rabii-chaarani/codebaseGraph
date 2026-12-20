@@ -1,10 +1,10 @@
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::stream::association::state::result::AssociationComplete;
-use {
-    crate::storage::maintenance::lifecycle::ownership::expected_reference_current,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::stream::association::state::result::AssociationComplete,
+        lifecycle::ownership::{expected_reference_current, ReferenceDomain, ReferenceEpoch},
+    },
 };
 
 pub(in crate::storage::maintenance::legacy::stream::association::source::parked) fn require_complete(

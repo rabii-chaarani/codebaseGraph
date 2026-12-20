@@ -1,17 +1,17 @@
 mod batch;
 mod read;
 
-use super::{io, RootedDirectory};
+use std::{fs::File, io};
 
 pub(super) fn visit_entries(
-    root: &RootedDirectory,
+    directory: &File,
     bytes: &mut [u8; 4096],
     directories_only: bool,
     visit: &mut impl FnMut(&[u8]) -> io::Result<()>,
 ) -> io::Result<()> {
-    read::rewind(&root.directory)?;
+    read::rewind(directory)?;
     loop {
-        let filled = read::read_batch(&root.directory, bytes)?;
+        let filled = read::read_batch(directory, bytes)?;
         if filled.is_empty() {
             return Ok(());
         }

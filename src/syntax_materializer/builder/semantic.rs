@@ -5,18 +5,23 @@ mod calls;
 mod declare;
 mod dependency;
 mod details;
+mod emit;
 mod imports;
 mod metadata;
 mod parameters;
 mod reference;
 mod resolve;
 mod returns;
-mod simple;
 mod target;
 mod type_link;
 mod value;
 use crate::syntax_materializer::*;
 use serde_json::Value;
+
+pub(super) enum SemanticLink {
+    Declaration,
+    Attachment,
+}
 
 #[cfg(test)]
 #[test]

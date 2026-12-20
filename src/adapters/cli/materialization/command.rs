@@ -1,3 +1,4 @@
+use crate::adapters::cli::output::write_api_response;
 use crate::adapters::cli::{
     format::materialize_help,
     materialization_input::{materialize_request, MaterializeOptions},
@@ -19,8 +20,8 @@ pub(in crate::adapters::cli) fn run_materialize<W: Write>(
     let response = api
         .execute_operation(&OperationRequest::Materialize(request))
         .map_err(|error| error.message)?;
-    output::write(stdout, &response.payload, true)
+    write_api_response(stdout, &response.payload, true, true)
 }
-mod output;
+
 mod plan;
 pub(in crate::adapters::cli) use plan::run_plan;

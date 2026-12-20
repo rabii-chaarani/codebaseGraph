@@ -1,12 +1,12 @@
-use crate::api::lifecycle::mcp::formats::hermes_syntax::{
+use super::super::types::{McpExistingEntryPolicy, McpServerDescriptor};
+use super::hermes_syntax::{
     parse_hermes_endpoint_entries, parse_hermes_managed_entries, remove_marked_block,
     upsert_marked_block,
 };
-use crate::api::lifecycle::mcp::formats::model::{
+use super::model::{
     descriptor_signature, ManagedStdioEntry, RemovedNativeConfig, RenamedNativeConfig,
     RenderedNativeConfig,
 };
-use crate::api::lifecycle::mcp::types::{McpExistingEntryPolicy, McpServerDescriptor};
 use serde_json::json;
 use std::collections::BTreeMap;
 

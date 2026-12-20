@@ -1,10 +1,15 @@
 use std::fs::File;
 
-use crate::storage::locks::{FileIdentity, FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::lifecycle::admission::AdmissionError;
-use crate::storage::maintenance::lifecycle::generation_gate::files::generation::open_generation;
-use crate::storage::maintenance::lifecycle::generations::admission_fault::admission_invalid;
+use crate::storage::{
+    locks::{FileIdentity, FixedFileStamp, RootedDirectory},
+    maintenance::{
+        collection::budget::MutationGrant,
+        lifecycle::{
+            admission::AdmissionError, generation_gate::files::generation::open_generation,
+            generations::admission_fault::admission_invalid,
+        },
+    },
+};
 
 pub(super) fn verify(
     root: &RootedDirectory,

@@ -1,11 +1,8 @@
 mod image;
 
 use super::{Error, Plan, ReferenceDomain, Roots, Step};
+use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::{parent, NAMES};
 use std::io;
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::parent,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::NAMES,
-};
 
 pub(super) fn next(
     domain: &ReferenceDomain,

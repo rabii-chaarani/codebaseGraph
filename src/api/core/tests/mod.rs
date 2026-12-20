@@ -1,7 +1,7 @@
 use super::health::refresh_health_payload;
 use crate::api::contracts::{
-    MaterializationRequest, McpInstallRequest, OperationInvocation, OperationRequest, OutputFormat,
-    RepoSelector, RepositoryLifecycleRequest,
+    McpInstallRequest, OperationInvocation, OperationRequest, OutputFormat, RepoSelector,
+    RepositoryLifecycleRequest,
 };
 use crate::api::core::ApiCore;
 use crate::api::{
@@ -11,33 +11,9 @@ use crate::api::{
 use serde_json::json;
 use std::{fs, path::PathBuf};
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
-fn write_legacy_install_config(root: &PathBuf) {
-    let state = root.join(".codebaseGraph");
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_string_pretty(&json!({
-            "schema_version": 1,
-            "repo_root": root,
-            "database_path": state.join("legacy.ldb"),
-            "manifest_path": state.join("legacy-manifest.json"),
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-}
-
+use crate::test_config::write_legacy_install_config;
 #[test]
 fn operation_registry_is_unique_and_sorted() {
     let core = ApiCore::new();
@@ -183,47 +159,14 @@ fn legacy_materialize_rejects_but_plan_is_still_allowed() {
         manifest_path: None,
     };
 
+    let request = crate::api::test_request::materialization(repo, "full", false, None);
     let materialize_error = ApiCore::new()
-        .execute(&OperationRequest::Materialize(MaterializationRequest {
-            repo: repo.clone(),
-            native_request_path: None,
-            source_root: None,
-            mode: "full".to_string(),
-            include_fts: false,
-            use_git: false,
-            git_diff: false,
-            git_base: None,
-            include_patterns: Vec::new(),
-            exclude_patterns: Vec::new(),
-            candidate_paths: Vec::new(),
-            parallel: false,
-            spill_chunk_mib: None,
-            max_parallelism: None,
-            progress: false,
-            output_format: OutputFormat::Typed,
-        }))
+        .execute(&OperationRequest::Materialize(request.clone()))
         .expect_err("legacy materialize should require reinstall");
     assert_eq!(materialize_error.code, "legacy_storage_requires_reinstall");
 
     let plan = ApiCore::new()
-        .execute(&OperationRequest::Plan(MaterializationRequest {
-            repo,
-            native_request_path: None,
-            source_root: None,
-            mode: "full".to_string(),
-            include_fts: false,
-            use_git: false,
-            git_diff: false,
-            git_base: None,
-            include_patterns: Vec::new(),
-            exclude_patterns: Vec::new(),
-            candidate_paths: Vec::new(),
-            parallel: false,
-            spill_chunk_mib: None,
-            max_parallelism: None,
-            progress: false,
-            output_format: OutputFormat::Typed,
-        }))
+        .execute(&OperationRequest::Plan(request))
         .expect("legacy plan should remain readable");
     assert_eq!(plan.operation, "plan");
     let _ = fs::remove_dir_all(root);
@@ -261,18 +204,7 @@ fn resolve_mcp_operation_uses_registered_operation_metadata() {
 #[test]
 fn mcp_install_operation_preserves_unrelated_client_configuration() {
     let root = unique_temp_dir("codebase-graph-api-mcp-install");
-    let client_config = root.join("client").join("mcp.json");
-    fs::create_dir_all(client_config.parent().unwrap()).unwrap();
-    fs::write(
-        &client_config,
-        serde_json::to_string_pretty(&json!({
-            "mcpServers": {
-                "unrelated": {"command": "keep", "args": []}
-            }
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let client_config = unrelated_client(&root);
 
     let response = ApiCore::new()
         .execute(&OperationRequest::InstallMcp(McpInstallRequest {
@@ -307,18 +239,7 @@ fn mcp_install_operation_preserves_unrelated_client_configuration() {
 #[test]
 fn generic_mcp_server_registration_preserves_configuration_with_short_arguments() {
     let root = unique_temp_dir("codebase-graph-generic-mcp-server");
-    let client_config = root.join("client").join("mcp.json");
-    fs::create_dir_all(client_config.parent().unwrap()).unwrap();
-    fs::write(
-        &client_config,
-        serde_json::to_string_pretty(&json!({
-            "mcpServers": {
-                "unrelated": {"command": "keep", "args": []}
-            }
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let client_config = unrelated_client(&root);
     let knowledge = root.join("knowledge");
     let descriptor = McpServerDescriptor {
         name: "k_wiki_test".to_string(),
@@ -447,4 +368,20 @@ fn maintenance_projection_keeps_publication_errors_and_replaces_the_deferred_rea
         response.payload["maintenance"]["reasons"],
         json!(["publication pending", "maintenance pending"])
     );
+}
+
+fn unrelated_client(root: &std::path::Path) -> PathBuf {
+    let client_config = root.join("client").join("mcp.json");
+    fs::create_dir_all(client_config.parent().unwrap()).unwrap();
+    fs::write(
+        &client_config,
+        serde_json::to_string_pretty(&json!({
+            "mcpServers": {
+                "unrelated": {"command": "keep", "args": []}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    client_config
 }

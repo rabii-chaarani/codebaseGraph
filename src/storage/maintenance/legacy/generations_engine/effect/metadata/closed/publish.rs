@@ -16,10 +16,7 @@ pub(super) fn owned(
         grant,
         action.update.effects(),
         &mut |mutation, grant| {
-            if let Some(len) = action.reset {
-                mutation.reset_stream(len, grant)?;
-            }
-            mutation.publish_control(&action.update, grant)
+            super::super::update::publish(mutation, grant, action.reset, &action.update)
         },
     )?;
     Ok(())

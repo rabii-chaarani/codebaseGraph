@@ -3,7 +3,6 @@ use super::selector::{bind_repo_selector, RepoPaths};
 use crate::api::contracts::RepoSelector;
 pub(crate) use execution::QueryExecution;
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const INSTALL_CONFIG_SCHEMA_VERSION: u64 = 3;

@@ -11,22 +11,12 @@ pub(super) fn enroll(
     ) -> Result<(), FixedControlError>,
 ) -> Result<LegacySourceOwner, FixedControlError> {
     let job = &mut app.job;
-    let (_, owner) = if let Some(cohort) = job.cohort.as_ref() {
-        source::with_legacy_enrollment_in_cohort(
-            &mut job.scope,
-            cohort,
-            app.grant,
-            app.memory,
-            apply,
-        )?
+    let request = if let Some(cohort) = job.cohort.as_ref() {
+        source::enrollment_request::cohort(cohort)
     } else {
-        source::with_legacy_enrollment_automatic(
-            &mut job.scope,
-            job.automatic.as_mut().ok_or_else(invalid)?,
-            app.grant,
-            app.memory,
-            apply,
-        )?
+        source::enrollment_request::automatic(job.automatic.as_mut().ok_or_else(invalid)?)
     };
+    let (_, owner) =
+        source::with_legacy_enrollment(&mut job.scope, request, app.grant, app.memory, apply)?;
     Ok(owner)
 }

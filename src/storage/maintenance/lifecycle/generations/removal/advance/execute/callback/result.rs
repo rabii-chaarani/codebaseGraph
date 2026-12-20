@@ -1,5 +1,3 @@
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::GenerationCohortDone;
 use crate::storage::maintenance::lifecycle::admission::AdmissionError;
 use crate::storage::maintenance::lifecycle::generations::admission_fault::admission_invalid;
 use {
@@ -9,13 +7,7 @@ use {
 
 use super::{Completion, GenerationRootOutcome, Site};
 
-impl<'a, F> Completion<'a, F>
-where
-    F: FnMut(
-        &GenerationRootOutcome,
-        &mut MutationGrant,
-    ) -> Result<GenerationCohortDone, AdmissionError>,
-{
+impl<'a, F> Completion<'a, F> {
     pub(in crate::storage::maintenance::lifecycle::generations::removal::advance) fn new(
         site: &'a Site,
         records: &'a ClosedReceipts,

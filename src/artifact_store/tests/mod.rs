@@ -1,48 +1,22 @@
+use crate::storage::maintenance::lifecycle::ownership::tests::initialize_domain;
 mod cache;
 mod origin;
 
 use super::envelope::partition_payload_sha256;
 use super::keys::hex_lower;
 use super::ArtifactStore;
-use crate::hash;
+use crate::partition_builder::sample_partition;
 use crate::partition_builder::GraphPartition;
 use crate::protocol::{
-    CaptureMapping, LanguageProfile, ManifestEntry, NativeSyntaxMaterializationRequest,
-    OntologyRelationType, OntologySchema, SourceSnapshot,
+    CaptureMapping, LanguageProfile, NativeSyntaxMaterializationRequest, OntologyRelationType,
+    OntologySchema, SourceSnapshot,
 };
-use crate::syntax_materializer::{GraphEdgeRow, GraphNodeRow};
-use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
 fn sample_profile() -> LanguageProfile {
-    LanguageProfile {
-        language: "rust".to_string(),
-        suffixes: vec![".rs".to_string()],
-        grammar_package: "tree_sitter_rust".to_string(),
-        grammar_version: "tree_sitter_rust@0.24.2".to_string(),
-        root_node_types: vec!["source_file".to_string()],
-        capture_mappings: vec![CaptureMapping {
-            capture_name: "definition.function".to_string(),
-            parser_node_types: vec!["function_item".to_string()],
-            target_node_type: "Function".to_string(),
-            relation_types: vec!["Contains".to_string()],
-            context_rule: String::new(),
-            construct: String::new(),
-        }],
-    }
+    crate::profiles::test_rust_profile(vec!["Contains".into()])
 }
 
 fn sample_request() -> NativeSyntaxMaterializationRequest {
@@ -89,67 +63,6 @@ fn sample_snapshot() -> SourceSnapshot {
         language: Some("rust".to_string()),
         byte_len: 0,
         source: None,
-    }
-}
-
-fn sample_partition() -> GraphPartition {
-    let nodes = vec![GraphNodeRow {
-        id: "node:1".to_string(),
-        table: "Function".to_string(),
-        label: "main".to_string(),
-        kind: "definition.function".to_string(),
-        language: "rust".to_string(),
-        grammar_version: None,
-        path: "src/lib.rs".to_string(),
-        qualified_name: "crate::main".to_string(),
-        scope_id: "scope:root".to_string(),
-        line_start: Some(1),
-        line_end: Some(3),
-        byte_start: Some(0),
-        byte_end: Some(42),
-        tree_sitter_node_type: "function_item".to_string(),
-        capture_name: "definition.function".to_string(),
-        summary: "fn main()".to_string(),
-        metadata: json!({"kind":"function"}),
-    }];
-    let edges = vec![GraphEdgeRow {
-        id: "edge:1".to_string(),
-        edge_type: "Calls".to_string(),
-        source_id: "node:1".to_string(),
-        target_id: "node:2".to_string(),
-        kind: "reference.call".to_string(),
-        confidence: 0.95,
-        field_name: None,
-        child_index: None,
-        line_start: Some(2),
-        line_end: Some(2),
-        byte_start: Some(10),
-        byte_end: Some(18),
-        metadata: json!({"kind":"call"}),
-    }];
-    GraphPartition {
-        entry: ManifestEntry {
-            path: "src/lib.rs".to_string(),
-            content_hash: "content-hash".to_string(),
-            language: "rust".to_string(),
-            partition_id: hash::partition_id("src/lib.rs"),
-            artifact_key: None,
-            node_ids: nodes.iter().map(|node| node.id.clone()).collect(),
-            edge_ids: edges.iter().map(|edge| edge.id.clone()).collect(),
-            node_types: nodes
-                .iter()
-                .map(|node| (node.id.clone(), node.table.clone()))
-                .collect(),
-            edge_types: edges
-                .iter()
-                .map(|edge| (edge.id.clone(), edge.edge_type.clone()))
-                .collect(),
-            node_count: nodes.len(),
-            edge_count: edges.len(),
-            materialized_at: "unix:0".to_string(),
-        },
-        nodes,
-        edges,
     }
 }
 

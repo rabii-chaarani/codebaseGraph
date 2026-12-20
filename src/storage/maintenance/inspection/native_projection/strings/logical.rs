@@ -1,10 +1,6 @@
 use super::super::page_io::read_exact_at;
 use super::super::{ByteSource, CleanupMemory, NativeUnknown};
-use {
-    crate::storage::maintenance::inspection::validation::key_stream_hash,
-    crate::storage::maintenance::inspection::validation::KeyEncoding,
-    crate::storage::maintenance::inspection::validation::Span,
-};
+use crate::storage::maintenance::inspection::validation::{key_stream_hash, KeyEncoding, Span};
 
 pub(in super::super) fn validate_logical_utf8(
     source: &impl ByteSource,

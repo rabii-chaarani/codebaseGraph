@@ -21,7 +21,7 @@ pub(super) fn trace<S: ByteSource + ?Sized>(
     reader: &mut CatalogCursor<'_, S>,
     table: &mut CatalogTableCell,
     memory: &CleanupMemory,
-    emit: &mut impl FnMut(NativeCatalogEvent) -> Result<(), NativeUnknown>,
+    emit: &mut impl super::super::super::CatalogSink,
 ) -> Result<(), NativeUnknown> {
     let limits = limits::read(reader, memory)?;
     let mut cells = [PropertyCell::default(); PROFILE_PROPERTIES];

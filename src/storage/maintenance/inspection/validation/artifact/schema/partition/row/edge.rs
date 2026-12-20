@@ -3,12 +3,11 @@ use crate::storage::maintenance::inspection::validation::{
     ByteSource, NumberKind, TokenKind, ValidationIssue,
 };
 
-use super::project;
-
 mod fields;
+pub(super) use fields::scan as field;
 mod indices;
 
-const FIELDS: &[&str] = &[
+pub(super) const FIELDS: &[&str] = &[
     "id",
     "edge_type",
     "source_id",
@@ -23,10 +22,4 @@ const FIELDS: &[&str] = &[
     "byte_end",
     "metadata",
 ];
-pub(super) fn read<S: ByteSource + ?Sized>(
-    scanner: &mut Scanner<'_, S>,
-    ordinal: u64,
-) -> Result<(), ValidationIssue> {
-    let required = ((1 << FIELDS.len()) - 1) & !((1 << 6) | (1 << 7));
-    project::read(scanner, FIELDS, required, 1, ordinal, fields::scan)
-}
+pub(super) const OPTIONAL: u64 = (1 << 6) | (1 << 7);

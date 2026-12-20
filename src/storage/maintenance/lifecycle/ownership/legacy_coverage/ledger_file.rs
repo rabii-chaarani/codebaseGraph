@@ -3,7 +3,7 @@ mod read;
 
 use super::ledger::Ledger;
 use crate::storage::locks::{FixedControlError as Error, FixedFileStamp, RootedDirectory};
-use std::{fs::File, io};
+use std::fs::File;
 use {
     crate::storage::maintenance::lifecycle::ownership::legacy_coverage::BYTES,
     crate::storage::maintenance::lifecycle::ownership::legacy_coverage::LEDGER,
@@ -21,10 +21,9 @@ pub(in crate::storage::maintenance::lifecycle::ownership::legacy_coverage) fn lo
     root: &RootedDirectory,
     read: &mut [u8; 4096],
 ) -> Result<Option<LedgerState>, Error> {
-    let file = match root.open_readonly_file(LEDGER) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.into()),
+    let Some(file) = crate::storage::maintenance::missing_as_none(root.open_readonly_file(LEDGER))?
+    else {
+        return Ok(None);
     };
     read::state(file, read).map(Some)
 }

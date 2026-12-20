@@ -1,15 +1,14 @@
 mod complete;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::stream::association::producer::association_error;
-use crate::storage::maintenance::legacy::stream::association::state::AssociationTransportState;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::association::LegacyAssociationPreparation,
-    crate::storage::maintenance::legacy::association::LegacyProgress,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        legacy::{
+            association::{LegacyAssociationPreparation, LegacyProgress},
+            stream::association::{producer::association_error, state::AssociationTransportState},
+        },
+    },
 };
 
 pub(super) fn retain(

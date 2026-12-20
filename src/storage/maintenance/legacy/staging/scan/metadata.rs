@@ -3,14 +3,14 @@ mod shape;
 
 use super::super::{Span, StagingIssue};
 use super::Scanner;
-use crate::storage::maintenance::collection::json::{JsonToken, TokenKind};
+use crate::storage::maintenance::collection::json;
 
 impl Scanner<'_> {
     pub(in crate::storage::maintenance::legacy::staging::scan) fn metadata(
         &mut self,
-        first: JsonToken,
+        first: json::JsonToken,
     ) -> Result<Span, StagingIssue> {
-        if first.kind != TokenKind::ObjectStart {
+        if first.kind != json::TokenKind::ObjectStart {
             return Err(StagingIssue::Unknown);
         }
         let mut shape = shape::Shape::new();

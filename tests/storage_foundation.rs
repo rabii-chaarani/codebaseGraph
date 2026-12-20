@@ -1,12 +1,16 @@
 #[path = "../src/error.rs"]
 #[allow(dead_code)]
 mod error;
+#[path = "../src/hash/search.rs"]
+mod hash;
 #[path = "../src/process_lifecycle/mod.rs"]
 #[allow(dead_code)]
 mod process_lifecycle;
 #[path = "../src/db_writer/rss.rs"]
 #[allow(dead_code)]
 mod process_rss;
+#[path = "../src/test_paths.rs"]
+mod test_paths;
 mod db_writer {
     pub(crate) use crate::process_rss::sample_process_rss;
 }
@@ -22,6 +26,9 @@ mod storage {
     pub(crate) mod layout;
     pub(crate) mod locks;
     pub(crate) mod maintenance {
+        mod file_reads;
+        mod optional;
+        use optional::missing_as_none;
         pub(crate) mod collection {
             pub(crate) mod budget;
             pub(crate) mod json;
@@ -359,116 +366,25 @@ fn managed_writer_is_serialized_across_sessions() {
 #[test]
 fn managed_cleanup_recovers_publishing_crash_before_generation_rename() {
     let root = temp_dir("managed_cleanup_recovers_publishing_crash_before_generation_rename");
-    let store = open_managed_store(root.join("storage"));
-    let first = publish_managed_generation(&store, b"db-one", json!({"files": ["one"]}));
-
-    let (run_root, candidate_id) = orphan_publishing_run(
-        &store,
-        Some(first.clone()),
-        b"db-two",
-        json!({"files": ["two"]}),
-        OrphanPublishStage::BeforeRename,
-    );
-
-    let report = store.cleanup().unwrap();
-    assert_eq!(report.run_recovery.publishing_recovered, 1);
-    let snapshot = store.open_read().unwrap();
-    assert_eq!(snapshot.generation_id, candidate_id);
-    assert_eq!(fs::read(snapshot.db_path).unwrap(), b"db-two");
-    assert!(!run_root.exists());
+    assert_publish_recovery(root, OrphanPublishStage::BeforeRename);
 }
 
 #[test]
 fn managed_cleanup_recovers_publishing_crash_after_generation_rename() {
     let root = temp_dir("managed_cleanup_recovers_publishing_crash_after_generation_rename");
-    let store = open_managed_store(root.join("storage"));
-    let first = publish_managed_generation(&store, b"db-one", json!({"files": ["one"]}));
-
-    let (run_root, candidate_id) = orphan_publishing_run(
-        &store,
-        Some(first.clone()),
-        b"db-two",
-        json!({"files": ["two"]}),
-        OrphanPublishStage::AfterRename,
-    );
-
-    let report = store.cleanup().unwrap();
-    assert_eq!(report.run_recovery.publishing_recovered, 1);
-    let snapshot = store.open_read().unwrap();
-    assert_eq!(snapshot.generation_id, candidate_id);
-    assert_eq!(fs::read(snapshot.db_path).unwrap(), b"db-two");
-    assert!(
-        fs::read_to_string(
-            store
-                .layout()
-                .generation(&candidate_id)
-                .unwrap()
-                .ready_path()
-        )
-        .unwrap()
-        .trim()
-        .parse::<u64>()
-        .unwrap_or_default()
-            > 0
-    );
-    assert!(!run_root.exists());
+    assert_publish_recovery(root, OrphanPublishStage::AfterRename);
 }
 
 #[test]
 fn managed_cleanup_recovers_publishing_crash_after_active_pointer_write() {
     let root = temp_dir("managed_cleanup_recovers_publishing_crash_after_active_pointer_write");
-    let store = open_managed_store(root.join("storage"));
-    let first = publish_managed_generation(&store, b"db-one", json!({"files": ["one"]}));
-
-    let (run_root, candidate_id) = orphan_publishing_run(
-        &store,
-        Some(first.clone()),
-        b"db-two",
-        json!({"files": ["two"]}),
-        OrphanPublishStage::AfterActivePointer,
-    );
-
-    let report = store.cleanup().unwrap();
-    assert_eq!(report.run_recovery.publishing_recovered, 1);
-    let snapshot = store.open_read().unwrap();
-    assert_eq!(snapshot.generation_id, candidate_id);
-    assert!(!store
-        .layout()
-        .generation(&candidate_id)
-        .unwrap()
-        .retired_path()
-        .exists());
-    assert!(!store.layout().generation(&first).unwrap().root().exists());
-    assert_eq!(report.retired_generations_pending, 0);
-    assert!(!run_root.exists());
+    assert_publish_recovery(root, OrphanPublishStage::AfterActivePointer);
 }
 
 #[test]
 fn managed_cleanup_recovers_published_crash_after_active_pointer_write() {
     let root = temp_dir("managed_cleanup_recovers_published_crash_after_active_pointer_write");
-    let store = open_managed_store(root.join("storage"));
-    let first = publish_managed_generation(&store, b"db-one", json!({"files": ["one"]}));
-
-    let (run_root, candidate_id) = orphan_publishing_run(
-        &store,
-        Some(first.clone()),
-        b"db-two",
-        json!({"files": ["two"]}),
-        OrphanPublishStage::AfterPublished,
-    );
-
-    let report = store.cleanup().unwrap();
-    assert_eq!(report.run_recovery.publishing_recovered, 1);
-    let snapshot = store.open_read().unwrap();
-    assert_eq!(snapshot.generation_id, candidate_id);
-    assert!(!run_root.exists());
-    assert!(!store.layout().generation(&first).unwrap().root().exists());
-    assert!(!store
-        .layout()
-        .generation(&candidate_id)
-        .unwrap()
-        .retired_path()
-        .exists());
+    assert_publish_recovery(root, OrphanPublishStage::AfterPublished);
 }
 
 #[test]
@@ -791,23 +707,16 @@ fn direct_store_recovers_interrupted_publication_with_sidecars_and_split_parents
         b"lexicon-v2",
     )
     .unwrap();
-    write_json_atomically(
-        &layout.journal_path(),
-        &DirectPublishJournal {
-            phase: DirectPublishPhase::Prepared,
-            db_path: layout.db_path().to_path_buf(),
-            manifest_path: layout.manifest_path().to_path_buf(),
-            db_candidate_path: layout.db_candidate_path(),
-            manifest_candidate_path: layout.manifest_candidate_path(),
-            db_sha256: sha256_hex(b"db-v2"),
-            manifest_sha256: sha256_hex(b"{\"version\":2}\n"),
-            sidecar_sha256: BTreeMap::from([
-                ("wal".to_string(), sha256_hex(b"wal-v2")),
-                ("search.lexicon.bin".to_string(), sha256_hex(b"lexicon-v2")),
-            ]),
-        },
-    )
-    .unwrap();
+    write_prepared_journal(
+        &layout,
+        layout.db_candidate_path(),
+        b"db-v2",
+        b"{\"version\":2}\n",
+        BTreeMap::from([
+            ("wal".to_string(), sha256_hex(b"wal-v2")),
+            ("search.lexicon.bin".to_string(), sha256_hex(b"lexicon-v2")),
+        ]),
+    );
 
     let _read_lease = store.begin_read().unwrap();
     assert_eq!(fs::read(layout.db_path()).unwrap(), b"db-v2");
@@ -1102,20 +1011,13 @@ fn direct_store_rejects_forged_journal_candidate_paths() {
     let forged_db = root.join("forged.ldb");
     fs::write(&forged_db, b"forged").unwrap();
     fs::write(layout.manifest_candidate_path(), b"{}\n").unwrap();
-    write_json_atomically(
-        &layout.journal_path(),
-        &DirectPublishJournal {
-            phase: DirectPublishPhase::Prepared,
-            db_path: layout.db_path().to_path_buf(),
-            manifest_path: layout.manifest_path().to_path_buf(),
-            db_candidate_path: forged_db.clone(),
-            manifest_candidate_path: layout.manifest_candidate_path(),
-            db_sha256: sha256_hex(b"forged"),
-            manifest_sha256: sha256_hex(b"{}\n"),
-            sidecar_sha256: BTreeMap::new(),
-        },
-    )
-    .unwrap();
+    write_prepared_journal(
+        &layout,
+        forged_db.clone(),
+        b"forged",
+        b"{}\n",
+        BTreeMap::new(),
+    );
 
     let error = store.begin_read().unwrap_err();
     assert!(error.to_string().contains("unexpected candidate paths"));
@@ -1211,12 +1113,7 @@ fn managed_publish_reconciles_an_error_after_active_pointer_commit() {
     );
 
     session.finish();
-    let cleanup = store.cleanup().unwrap();
-    assert_eq!(cleanup.run_recovery.skipped_locked, 0);
-    assert!(fs::read_dir(store.layout().runs_root())
-        .unwrap()
-        .next()
-        .is_none());
+    assert_runs_cleaned(&store);
 }
 
 #[test]
@@ -1230,12 +1127,7 @@ fn managed_cleanup_reports_and_later_removes_locked_runs() {
     assert!(workspace.root().exists());
 
     workspace.finish().unwrap();
-    let cleanup = store.cleanup().unwrap();
-    assert_eq!(cleanup.run_recovery.skipped_locked, 0);
-    assert!(fs::read_dir(store.layout().runs_root())
-        .unwrap()
-        .next()
-        .is_none());
+    assert_runs_cleaned(&store);
 }
 
 #[test]
@@ -1272,6 +1164,7 @@ fn publish_managed_generation(
         .unwrap()
 }
 
+#[derive(Clone, Copy)]
 enum OrphanPublishStage {
     BeforeRename,
     AfterRename,
@@ -1910,4 +1803,90 @@ fn final_containment_verification_requires_prior_retirement_without_writing() {
     lease.try_lock_exclusive().unwrap();
     assert!(storage::containment::ensure_retired_registry_empty(&root).is_err());
     assert_eq!(fs::read(&marker).unwrap(), bytes);
+}
+
+fn assert_publish_recovery(root: PathBuf, stage: OrphanPublishStage) {
+    let store = open_managed_store(root.join("storage"));
+    let first = publish_managed_generation(&store, b"db-one", json!({"files": ["one"]}));
+
+    let (run_root, candidate_id) = orphan_publishing_run(
+        &store,
+        Some(first.clone()),
+        b"db-two",
+        json!({"files": ["two"]}),
+        stage,
+    );
+
+    let report = store.cleanup().unwrap();
+    assert_eq!(report.run_recovery.publishing_recovered, 1);
+    let snapshot = store.open_read().unwrap();
+    assert_eq!(snapshot.generation_id, candidate_id);
+
+    match stage {
+        OrphanPublishStage::BeforeRename | OrphanPublishStage::AfterRename => {
+            assert_eq!(fs::read(snapshot.db_path).unwrap(), b"db-two");
+            if matches!(stage, OrphanPublishStage::AfterRename) {
+                assert!(
+                    fs::read_to_string(
+                        store
+                            .layout()
+                            .generation(&candidate_id)
+                            .unwrap()
+                            .ready_path()
+                    )
+                    .unwrap()
+                    .trim()
+                    .parse::<u64>()
+                    .unwrap_or_default()
+                        > 0
+                );
+            }
+        }
+        OrphanPublishStage::AfterActivePointer | OrphanPublishStage::AfterPublished => {
+            assert!(!store
+                .layout()
+                .generation(&candidate_id)
+                .unwrap()
+                .retired_path()
+                .exists());
+            assert!(!store.layout().generation(&first).unwrap().root().exists());
+
+            if matches!(stage, OrphanPublishStage::AfterActivePointer) {
+                assert_eq!(report.retired_generations_pending, 0);
+            }
+        }
+    }
+    assert!(!run_root.exists());
+}
+
+fn assert_runs_cleaned(store: &ManagedStore) {
+    let cleanup = store.cleanup().unwrap();
+    assert_eq!(cleanup.run_recovery.skipped_locked, 0);
+    assert!(fs::read_dir(store.layout().runs_root())
+        .unwrap()
+        .next()
+        .is_none());
+}
+
+fn write_prepared_journal(
+    layout: &DirectLayout,
+    db_candidate_path: PathBuf,
+    db: &[u8],
+    manifest: &[u8],
+    sidecar_sha256: BTreeMap<String, String>,
+) {
+    write_json_atomically(
+        &layout.journal_path(),
+        &DirectPublishJournal {
+            phase: DirectPublishPhase::Prepared,
+            db_path: layout.db_path().to_path_buf(),
+            manifest_path: layout.manifest_path().to_path_buf(),
+            db_candidate_path,
+            manifest_candidate_path: layout.manifest_candidate_path(),
+            db_sha256: sha256_hex(db),
+            manifest_sha256: sha256_hex(manifest),
+            sidecar_sha256,
+        },
+    )
+    .unwrap();
 }

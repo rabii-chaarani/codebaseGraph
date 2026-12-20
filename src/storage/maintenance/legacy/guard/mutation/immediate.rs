@@ -1,12 +1,7 @@
 use super::{durable, transition, SourceTransition};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::maintenance::lifecycle::controls::{CommitFact, INTENT_BYTES, SLOT_BYTES};
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
 use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::INTENT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
-};
 
 pub(in crate::storage) fn publish_record(
     state: &File,

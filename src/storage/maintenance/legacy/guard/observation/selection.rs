@@ -2,13 +2,11 @@ mod committed;
 mod pending;
 
 use super::super::{record::Record, slots::Images};
-use std::fs::File;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem};
-use {
-    crate::storage::maintenance::lifecycle::controls::recovery_step,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::RecoveryStep,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::lifecycle::controls::{recovery_step, CommitFact, RecoveryStep},
 };
+use std::fs::File;
 
 pub(super) fn read_current(
     state: &File,

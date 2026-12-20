@@ -71,12 +71,7 @@ fn dc_native_actual_producer187_selected_strings_and_support_rows() {
                 assert!(expected.insert(id, fields).is_none());
             }
         }
-        let path = root
-            .join(name)
-            .join(".codebaseGraph")
-            .join(format!("{name}_graph.ldb"));
-        let mut file = std::fs::File::open(path).unwrap();
-        let memory = CleanupMemory::new(1024 * 1024).unwrap();
+        let (mut file, memory) = super::tests::oracle_input(&root, name);
         let source = BorrowedFileSource::new(&mut file, &memory).unwrap();
         let mut actual = 0;
         scan_native_selected43(&source, &memory, &mut || Ok(()), &mut |row| {

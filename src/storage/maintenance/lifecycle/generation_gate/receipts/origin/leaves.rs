@@ -1,6 +1,5 @@
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::count::PAYLOADS,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaf::BoundLeaf,
+use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::{
+    count::PAYLOADS, leaf::BoundLeaf,
 };
 
 mod decode;

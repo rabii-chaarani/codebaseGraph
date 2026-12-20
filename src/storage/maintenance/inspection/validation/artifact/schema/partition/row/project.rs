@@ -6,11 +6,12 @@ use crate::storage::maintenance::inspection::validation::{
 pub(super) fn read<S: ByteSource + ?Sized>(
     scanner: &mut Scanner<'_, S>,
     names: &[&str],
-    required: u64,
+    optional: u64,
     domain: u64,
     ordinal: u64,
     field: impl Fn(&mut Scanner<'_, S>, usize) -> Result<(), ValidationIssue>,
 ) -> Result<(), ValidationIssue> {
+    let required = ((1u64 << names.len()) - 1) & !optional;
     let mut id = None;
     let mut kind = None;
     scanner.object(names, required, |scanner, index| {

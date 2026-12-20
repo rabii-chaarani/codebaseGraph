@@ -10,11 +10,6 @@ pub(crate) fn workspace_receipt_nonce(
     let mut hash = Sha256::new();
     hash.update(b"CGW-RECEIPT-01");
     hash.update(root);
-    for id in [parent, output] {
-        let (a, b) = id.fixed_words();
-        hash.update(a.to_le_bytes());
-        hash.update(b.to_le_bytes());
-    }
-    hash.update(operation);
+    super::super::name::append_output(&mut hash, parent, output, &operation);
     hash.finalize().into()
 }

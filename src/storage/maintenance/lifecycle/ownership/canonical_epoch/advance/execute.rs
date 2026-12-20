@@ -1,5 +1,5 @@
-use crate::storage::locks::{FixedControlError as Error, FixedControlScratch};
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::locks::FixedControlError as Error;
+use crate::storage::maintenance::lifecycle::ownership::callbacks;
 
 use super::{CanonicalEpochAdvance, CanonicalEpochFrame, EpochLock};
 
@@ -7,7 +7,7 @@ mod change;
 mod grant_io;
 mod validate;
 
-pub(super) use grant_io::EpochIo;
+pub(super) use super::super::io::grant::EpochIo;
 
 pub(super) fn transition(
     frame: &CanonicalEpochFrame<'_>,
@@ -15,8 +15,8 @@ pub(super) fn transition(
     root_use: EpochLock<'_>,
     mut io: EpochIo<'_>,
     effect_entries: usize,
-    validate: &mut impl FnMut(&mut FixedControlScratch, &mut MutationGrant) -> Result<(), Error>,
-    apply: &mut impl FnMut(CanonicalEpochAdvance, &mut MutationGrant) -> Result<(), Error>,
+    validate: &mut callbacks::Validate<'_>,
+    apply: &mut callbacks::Apply<'_>,
 ) -> Result<CanonicalEpochAdvance, Error> {
     let mut pins = validate::before(frame, writer, root_use, &mut io)?;
     validate(io.scratch, io.grant)?;

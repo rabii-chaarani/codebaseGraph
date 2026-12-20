@@ -1,17 +1,14 @@
 use super::apply::advance;
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::legacy::staging::StagingAssociation;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::legacy::bootstrap::LegacySourceOwner,
-    crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlProblem as Problem},
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::{
+            bootstrap::{LegacySourceOwner, PreparedLegacyStagingScope},
+            guard::{invalid, LegacyPhase},
+            staging::StagingAssociation,
+        },
+    },
 };
 
 pub(crate) fn begin_legacy_staging_retirement(
@@ -20,7 +17,7 @@ pub(crate) fn begin_legacy_staging_retirement(
     facts: &StagingAssociation,
     grant: &mut MutationGrant,
     memory: &CleanupMemory,
-) -> Result<(), FixedControlError> {
+) -> Result<(), Error> {
     if owner.record.phase != LegacyPhase::Preparing
         || facts.root_identity() != owner.record.member
         || facts.repository_identity() != owner.binding.repository

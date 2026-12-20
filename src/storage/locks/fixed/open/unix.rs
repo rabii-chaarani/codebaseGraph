@@ -1,17 +1,16 @@
 mod descriptor;
 mod path;
+pub(super) use path::encode_path;
 mod snapshot;
 
 use super::{FixedControlError, FixedControlKind, FixedControlProblem, FixedControlScratch};
-use std::{ffi::CStr, fs::File, path::Path};
+use std::{ffi::CStr, fs::File};
 
 pub(super) fn open(
-    path: &Path,
+    path: &CStr,
     kind: FixedControlKind,
     write: bool,
-    scratch: &mut FixedControlScratch,
 ) -> Result<File, FixedControlError> {
-    let path = path::encode_path(path, scratch)?;
     let before = snapshot::path_stat(path)?;
     let expected_type = match kind {
         FixedControlKind::File => libc::S_IFREG,

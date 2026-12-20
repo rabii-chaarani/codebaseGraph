@@ -1,12 +1,14 @@
 use std::io::ErrorKind;
 
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::{
+    error::NativeError,
+    storage::{locks::RootedDirectory, maintenance::collection::budget::CleanupMemory},
+};
 
-use crate::storage::maintenance::lifecycle::generation_gate::gate::parent::current_parent_scope;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::disposition::GenerationDisposition;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::read_legacy_final;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    gate::parent::current_parent_scope,
+    receipts::{disposition::GenerationDisposition, legacy::read_legacy_final},
+};
 
 pub(super) fn observe(
     root: &RootedDirectory,

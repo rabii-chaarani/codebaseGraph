@@ -41,21 +41,14 @@ use crate::storage::locks;
 use crate::storage::locks::FileIdentity;
 use crate::storage::locks::RootedDirectory;
 use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::storage::maintenance::{
+    collection::json::{MaintenanceJsonReader, TokenKind},
+    inspection::validation::{self, ByteSource, KeyEncoding, Span, ValidationIssue},
+};
 #[cfg(test)]
 use std::fs::File;
 #[cfg(test)]
 use std::io;
-use {
-    crate::storage::maintenance::collection::json::MaintenanceJsonReader,
-    crate::storage::maintenance::collection::json::TokenKind,
-};
-use {
-    crate::storage::maintenance::inspection::validation,
-    crate::storage::maintenance::inspection::validation::ByteSource,
-    crate::storage::maintenance::inspection::validation::KeyEncoding,
-    crate::storage::maintenance::inspection::validation::Span,
-    crate::storage::maintenance::inspection::validation::ValidationIssue,
-};
 
 #[cfg(test)]
 mod tests;
@@ -63,3 +56,6 @@ mod tests;
 pub(crate) use tests::fixtures::{
     copy_public_orphan_staging_fixture, observe_accepted_staging_job, CopiedOrphanStagingFixture,
 };
+
+#[cfg(test)]
+type EmitRow<'a> = dyn FnMut(&StagingRowWitness) -> Result<(), StagingIssue> + 'a;

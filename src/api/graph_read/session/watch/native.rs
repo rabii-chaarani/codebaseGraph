@@ -38,12 +38,6 @@ pub(in crate::api::graph_read) fn run<T>(
 impl Budget {
     fn stopped(&self) -> bool {
         self.deadline.is_some_and(|end| Instant::now() >= end)
-            || match self.peer.peek(&mut [0]) {
-                Ok(n) => n == 0,
-                Err(e) => !matches!(
-                    e.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
-                ),
-            }
+            || crate::api::peer_disconnected(&self.peer)
     }
 }

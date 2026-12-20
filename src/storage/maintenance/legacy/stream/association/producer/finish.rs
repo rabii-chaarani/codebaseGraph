@@ -1,11 +1,14 @@
 mod checkpoint;
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::legacy::association::SelectedBackupAssociationState;
-use crate::storage::maintenance::legacy::stream::association::state::AssociationTransportState;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::header::identity::StreamIdentity,
-    crate::storage::maintenance::legacy::stream::step::CommittedLegacyStreamStep,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::legacy::{
+        association::SelectedBackupAssociationState,
+        stream::{
+            association::state::AssociationTransportState,
+            protocol::header::identity::StreamIdentity, step::CommittedLegacyStreamStep,
+        },
+    },
 };
 
 /// Acknowledge a warm producer cursor only after the exact mutation returns.

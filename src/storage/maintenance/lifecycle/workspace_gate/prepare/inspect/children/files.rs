@@ -1,5 +1,3 @@
-use std::io::ErrorKind;
-
 use crate::storage::locks::{FixedControlError, FixedFileStamp, RootedDirectory};
 
 use super::super::super::super::errors::fixed_invalid;
@@ -12,10 +10,9 @@ pub(super) fn observe(
     index: usize,
     name: &[u8],
 ) -> Result<Option<FixedFileStamp>, FixedControlError> {
-    let file = match root.open_readonly_file(name) {
-        Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.into()),
+    let Some(file) = crate::storage::maintenance::missing_as_none(root.open_readonly_file(name))?
+    else {
+        return Ok(None);
     };
     let (digest, stamp) = file_digest(&file)?;
     let spec = &mut intent.spec;

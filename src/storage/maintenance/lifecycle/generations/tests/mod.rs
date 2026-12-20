@@ -1,31 +1,21 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::layout::managed::ManagedLayout;
-use crate::storage::locks::{self, FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::names::component::fixed_id,
-    crate::storage::maintenance::lifecycle::generation_gate::names::directory::gen_name,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::disposition::observe_generation_disposition,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::disposition::GenerationDisposition,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::count::PAYLOADS,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaf::BoundLeaf,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::model::Origin,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    layout::managed::ManagedLayout,
+    locks::{path_identity, FileIdentity, FixedControlProblem as Problem, RootedDirectory},
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        lifecycle::{
+            admission::{PreparedScopedInvalidation, PreparedTargetBinding, RootOriginBinding},
+            generation_gate::{
+                names::{component::fixed_id, directory::gen_name},
+                receipts::{
+                    disposition::{observe_generation_disposition, GenerationDisposition},
+                    origin::{count::PAYLOADS, leaf::BoundLeaf, model::Origin},
+                },
+            },
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 use super::admission_fault::admission_invalid;
@@ -38,18 +28,11 @@ use super::names::NAMES;
 use super::removal::{
     prepare::prepare_generation_root_removal, GenerationRootOutcome, PreparedGenerationRootRemoval,
 };
-use crate::api::{execute_materialization, MaterializeOptions};
-use crate::storage::maintenance::lifecycle::admission::AdmissionError;
-fn epoch(domain: &ReferenceDomain) -> ReferenceEpoch {
-    match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(domain)
-        .unwrap()
-    {
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(epoch) => {
-            epoch
-        }
-        other => panic!("actual reference epoch unavailable: {other:?}"),
-    }
-}
+use crate::storage::maintenance::lifecycle::ownership::tests::observed as epoch;
+use crate::{
+    api::{execute_materialization, MaterializeOptions},
+    storage::maintenance::lifecycle::admission::AdmissionError,
+};
 #[test]
 fn generation_preparation_keeps_admission_images_out_of_fixed_owner_layout() {
     // The worker remains 256 KiB on every platform. These fixed owner
@@ -68,26 +51,12 @@ fn generation_preparation_keeps_admission_images_out_of_fixed_owner_layout() {
 
 #[test]
 fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_detach() {
-    let base = std::env::temp_dir().join(format!(
-        "dc-gen-public-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let base = crate::test_paths::unique_temp_dir("dc-gen-public");
     std::fs::create_dir_all(base.join("src")).unwrap();
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn first_version() {}\n").unwrap();
     let storage = base.join(".codebaseGraph/storage");
-    let options = MaterializeOptions {
-        source_root: Some(base.clone()),
-        storage_root: Some(storage.clone()),
-        mode: "full".into(),
-        parallel: false,
-        use_git: false,
-        ..MaterializeOptions::default()
-    };
+    let options = generation_options(&base, &storage);
     let (_, first) =
         execute_materialization(&options).expect("actual first managed public producer");
     let first_id = first.active_generation.unwrap();
@@ -114,19 +83,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         observe_generation_disposition(layout.storage_root(), &first_paths, &memory).unwrap(),
         GenerationDisposition::Final
     );
-    std::fs::write(
-        base.join(".codebaseGraph/config.json"),
-        serde_json::to_vec(&serde_json::json!({"schema_version":3,"storage_root":storage}))
-            .unwrap(),
-    )
-    .unwrap();
-    let target = MaintenanceTarget {
-        repository_root: base.clone(),
-        state_root: base.join(".codebaseGraph"),
-        storage_root: Some(storage),
-        direct_pair: None,
-        config_path: None,
-    };
+    let target = configured_target(&base, &storage);
     let domain = ReferenceDomain::managed(&layout).unwrap();
     let original = epoch(&domain);
     let mut discovered = Vec::new();
@@ -165,7 +122,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
             ran = true;
             Ok(())
         }),
-        Err(AdmissionError::Invalid(locks::FixedControlProblem::Busy))
+        Err(AdmissionError::Invalid(Problem::Busy))
     ));
     assert!(!ran);
     assert_eq!(epoch(&domain), original);
@@ -176,7 +133,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         b"foreign remains at its public address",
     )
     .unwrap();
-    let neighbor = locks::path_identity(&first_paths.root().join("foreign-neighbor")).unwrap();
+    let neighbor = path_identity(&first_paths.root().join("foreign-neighbor")).unwrap();
     let pointer = std::fs::read(layout.active_pointer_path()).unwrap();
     let mut stale = prepare_exact_generation(
         &target,
@@ -232,11 +189,12 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     let advance = prepared
         .with_admitted(&mut grant, 3, &mut |mutation, grant| {
             grant.check_time()?;
-            mutation.source_parent().rename_file_no_replace(
+            mutation.source_parent().rename_no_replace(
                 mutation.leaf().name(),
                 mutation.source_parent(),
                 b".test-detached-database",
                 mutation.leaf().payload,
+                crate::storage::locks::FixedControlKind::File,
             )?;
             grant.check_time()?;
             mutation.source_parent().sync_namespace()?;
@@ -247,7 +205,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     assert_eq!(prepared.source_epoch_counter(), original.counter());
     assert!(!first_paths.db_path().exists());
     assert_eq!(
-        locks::path_identity(&first_paths.root().join(".test-detached-database")).unwrap(),
+        path_identity(&first_paths.root().join(".test-detached-database")).unwrap(),
         selected.payload
     );
     drop(prepared);
@@ -259,7 +217,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     assert_eq!(resumed.leaf().name(), b"manifest.json");
     drop(resumed);
     assert_eq!(
-        locks::path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
+        path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
         neighbor
     );
     assert_eq!(
@@ -278,7 +236,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     // role. The independent foreign names are kept at their public address.
     let old_dir = RootedDirectory::open(
         first_paths.root(),
-        locks::path_identity(first_paths.root()).unwrap(),
+        path_identity(first_paths.root()).unwrap(),
     )
     .unwrap();
     old_dir
@@ -310,7 +268,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         .is_err());
     assert!(first_paths.root().join(".generation-origin").exists());
     assert_eq!(
-        locks::path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
+        path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
         neighbor
     );
     drop(close);
@@ -442,4 +400,31 @@ fn dc_generation_preparation_cancellation_has_no_creating_effects() {
         )),
         Err(GenerationError::Cancelled)
     ));
+}
+
+use std::path::Path;
+pub(crate) fn generation_options(base: &Path, storage: &Path) -> MaterializeOptions {
+    MaterializeOptions {
+        source_root: Some(base.to_owned()),
+        storage_root: Some(storage.to_owned()),
+        mode: "full".into(),
+        parallel: false,
+        use_git: false,
+        ..MaterializeOptions::default()
+    }
+}
+pub(crate) fn configured_target(base: &Path, storage: &Path) -> MaintenanceTarget {
+    std::fs::write(
+        base.join(".codebaseGraph/config.json"),
+        serde_json::to_vec(&serde_json::json!({"schema_version":3,"storage_root":storage}))
+            .unwrap(),
+    )
+    .unwrap();
+    MaintenanceTarget {
+        repository_root: base.to_owned(),
+        state_root: base.join(".codebaseGraph"),
+        storage_root: Some(storage.to_owned()),
+        direct_pair: None,
+        config_path: None,
+    }
 }

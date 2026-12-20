@@ -1,20 +1,16 @@
 //! Real mailbox/dispatcher regression for a durable source intent cut.
 use super::*;
+use crate::storage::locks::{self, FixedControlProblem as Problem};
 use crate::storage::maintenance::collection::budget::MemoryBox;
 use crate::storage::maintenance::lifecycle::controls as codec;
+use crate::storage::maintenance::{
+    collection::scheduler::{AttemptOutcome, TargetBinding},
+    legacy::guard::{LegacyPhase, SELECTOR},
+};
 use std::cell::RefCell;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
-};
-use {crate::storage::locks, crate::storage::locks::FixedControlProblem as Problem};
-use {
-    crate::storage::maintenance::collection::scheduler::AttemptOutcome,
-    crate::storage::maintenance::collection::scheduler::TargetBinding,
-};
-use {
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::SELECTOR,
 };
 
 #[test]
@@ -30,14 +26,7 @@ fn dc_legacy_staging_owned_commit_recovers_without_another_confirmation() {
     recover_after_cut(4);
 }
 fn recover_after_cut(allowance: usize) {
-    let root = std::env::temp_dir().join(format!(
-        "legacy-source-intent-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("legacy-source-intent");
     let state = root.join(".codebaseGraph");
     std::fs::create_dir_all(state.join("storage/artifacts")).unwrap();
     std::fs::create_dir(state.join("native-staging")).unwrap();

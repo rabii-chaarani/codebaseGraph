@@ -16,6 +16,7 @@ mod prepared;
 mod reactivate;
 mod record;
 mod scope_kind;
+pub(super) mod scratch;
 mod slots;
 mod source_file;
 mod usage;

@@ -1,4 +1,3 @@
-use super::super::options::materialization_request;
 use super::super::request::request_manifest_path;
 use super::super::{build_request, execute_materialization_request, MaterializeOptions};
 use super::unique_temp_dir;
@@ -34,27 +33,24 @@ fn public_materialization_request_preserves_transport_fields_without_preparation
     fs::create_dir_all(&root).expect("temp root should exist");
     let request_path = root.join("request.json");
 
-    let request = materialization_request(
-        &MaterializeOptions {
-            native_request: Some(request_path.clone()),
-            source_root: Some(root.clone()),
-            db: Some(root.join("graph.ldb")),
-            manifest: Some(root.join("manifest.json")),
-            mode: "changed".to_string(),
-            include_fts: true,
-            use_git: true,
-            git_diff: true,
-            git_base: Some("origin/main".to_string()),
-            include_patterns: vec!["src/**/*.rs".to_string()],
-            exclude_patterns: vec!["target/**".to_string()],
-            candidate_paths: vec!["src/lib.rs".to_string()],
-            parallel: false,
-            progress: true,
-            ..MaterializeOptions::default()
-        },
-        OutputFormat::Typed,
-    )
-    .expect("request should be built");
+    let request = MaterializeOptions {
+        native_request: Some(request_path.clone()),
+        source_root: Some(root.clone()),
+        db: Some(root.join("graph.ldb")),
+        manifest: Some(root.join("manifest.json")),
+        mode: "changed".to_string(),
+        include_fts: true,
+        use_git: true,
+        git_diff: true,
+        git_base: Some("origin/main".to_string()),
+        include_patterns: vec!["src/**/*.rs".to_string()],
+        exclude_patterns: vec!["target/**".to_string()],
+        candidate_paths: vec!["src/lib.rs".to_string()],
+        parallel: false,
+        progress: true,
+        ..MaterializeOptions::default()
+    }
+    .to_request(OutputFormat::Typed);
 
     assert_eq!(request.native_request_path, Some(request_path));
     assert_eq!(request.repo.repo_root, Some(root.clone()));

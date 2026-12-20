@@ -35,25 +35,9 @@ fn dc_backup_restore_control_preserves_sealed_prefix_and_legacy_zero_fields() {
         .open(&path)
         .unwrap();
     let stamp = FixedFileStamp::capture(&file, FixedControlKind::File).unwrap();
-    let id = stamp.identity();
-    let address = format!(".replaced-{}-1", "a".repeat(64));
-    let mut name = [0; 128];
-    name[..address.len()].copy_from_slice(address.as_bytes());
     let mut control = RestoreControl {
         cursor: [0; SAVED_CURSOR_BYTES],
-        record: BackupRestoreRecord {
-            stage: 1,
-            source_epoch: 7,
-            root: id,
-            shard: id,
-            source: id,
-            payload: stamp,
-            digest: [3; 32],
-            destination: id,
-            operation: [4; 32],
-            name,
-            name_len: address.len() as u8,
-        },
+        record: BackupRestoreRecord::fixture(stamp),
         database: stamp,
         manifest: stamp,
         association: [5; 32],

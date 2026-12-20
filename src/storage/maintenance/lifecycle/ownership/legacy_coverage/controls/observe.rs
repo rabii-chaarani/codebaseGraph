@@ -1,13 +1,12 @@
 use super::Problem;
 pub(super) mod birth;
 
-use crate::storage::locks::{
-    file_identity, FileIdentity, FixedControlError as Error, RootedDirectory,
-};
-use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::errors::native;
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::parent,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::NAMES,
+use crate::storage::{
+    locks::{file_identity, FileIdentity, FixedControlError as Error, RootedDirectory},
+    maintenance::lifecycle::ownership::legacy_coverage::{
+        errors::native,
+        names::{parent, NAMES},
+    },
 };
 
 pub(in crate::storage::maintenance::lifecycle::ownership::legacy_coverage) fn verify_acknowledged(

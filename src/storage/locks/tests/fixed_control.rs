@@ -41,15 +41,17 @@ struct Fixture {
     memory: CleanupMemory,
 }
 impl Fixture {
+    fn stamped_control(&self) -> (PathBuf, fs::File, FixedFileStamp) {
+        let path = self.root.join("control");
+        fs::write(&path, b"before").unwrap();
+        let mut scratch = self.scratch();
+        let file = open_fixed_control(&path, FixedControlKind::File, false, &mut scratch).unwrap();
+        let stamp = FixedFileStamp::capture(&file, FixedControlKind::File).unwrap();
+        (path, file, stamp)
+    }
+
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "fixed-control-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let root = crate::test_paths::unique_temp_dir("fixed-control");
         fs::create_dir(&root).unwrap();
         Self {
             root,
@@ -149,11 +151,8 @@ fn dc_fixed_stamp_open_read_and_recheck_are_noncreating_and_bounded() {
 #[test]
 fn dc_fixed_stamp_rejects_in_place_change_and_new_public_incarnation() {
     let f = Fixture::new();
-    let path = f.root.join("control");
-    fs::write(&path, b"before").unwrap();
+    let (path, file, stamp) = f.stamped_control();
     let mut scratch = f.scratch();
-    let file = open_fixed_control(&path, FixedControlKind::File, false, &mut scratch).unwrap();
-    let stamp = FixedFileStamp::capture(&file, FixedControlKind::File).unwrap();
     let mut writer = OpenOptions::new().write(true).open(&path).unwrap();
     writer.write_all(b"longer-after").unwrap();
     writer.sync_all().unwrap();
@@ -198,11 +197,7 @@ fn dc_fixed_stamp_rejects_symlinks_hardlinks_and_nonregular_controls() {
 #[test]
 fn dc_fixed_stamp_same_length_write_with_restored_mtime_stays_changed() {
     let f = Fixture::new();
-    let path = f.root.join("control");
-    fs::write(&path, b"before").unwrap();
-    let mut scratch = f.scratch();
-    let file = open_fixed_control(&path, FixedControlKind::File, false, &mut scratch).unwrap();
-    let stamp = FixedFileStamp::capture(&file, FixedControlKind::File).unwrap();
+    let (path, file, stamp) = f.stamped_control();
     let modified = file.metadata().unwrap().modified().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(2));
     let mut writer = OpenOptions::new().write(true).open(&path).unwrap();
@@ -248,18 +243,7 @@ fn dc_fixed_stamp_facts_cross_threads_but_actual_authority_cannot() {
     fn send_sync<T: Send + Sync>() {}
     send_sync::<FixedFileStamp>();
     send_sync::<FixedControlScratch>();
-    trait AmbiguousIfSend<A> {
-        fn check() {}
-    }
-    impl<T: ?Sized> AmbiguousIfSend<()> for T {}
-    impl<T: ?Sized + Send> AmbiguousIfSend<u8> for T {}
-    let _ = <FixedLockedFile as AmbiguousIfSend<_>>::check;
-    trait AmbiguousIfSync<A> {
-        fn check() {}
-    }
-    impl<T: ?Sized> AmbiguousIfSync<()> for T {}
-    impl<T: ?Sized + Sync> AmbiguousIfSync<u8> for T {}
-    let _ = <FixedLockedFile as AmbiguousIfSync<_>>::check;
+    crate::storage::locks::assert_thread_bound!(FixedLockedFile);
 }
 
 #[test]

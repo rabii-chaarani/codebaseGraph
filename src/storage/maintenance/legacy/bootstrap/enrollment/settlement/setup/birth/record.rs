@@ -1,10 +1,10 @@
 use super::{Permission, PreparedLegacyScope};
-use crate::storage::locks::FileIdentity;
-use crate::storage::maintenance::legacy::bootstrap::enrollment::settlement::request;
-use {
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::{
+    locks::FileIdentity,
+    maintenance::legacy::{
+        bootstrap::enrollment::settlement::request,
+        guard::{LegacyPhase, LegacyScopeKind, Record},
+    },
 };
 
 pub(super) fn initial(

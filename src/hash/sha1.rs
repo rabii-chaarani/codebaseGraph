@@ -1,4 +1,5 @@
 mod block;
+pub(crate) use block::compress as compress_block;
 
 const INITIAL: [u32; 5] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
 

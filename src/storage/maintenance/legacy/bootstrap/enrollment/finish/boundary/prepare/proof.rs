@@ -1,15 +1,11 @@
 use super::PreparedLegacyScope;
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::bootstrap::enrollment::permission::claim::Claim,
-    crate::storage::maintenance::legacy::bootstrap::enrollment::settlement::confirmation::before_close,
-};
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::{
+        bootstrap::enrollment::{permission::claim::Claim, settlement::confirmation::before_close},
+        guard::{invalid, LegacyPhase, LegacyScopeKind, Record},
+    },
 };
 
 pub(super) fn verify(

@@ -1,6 +1,6 @@
 use super::{directory, BoundJob, WorkResult};
-use crate::storage::maintenance::legacy::generations_engine::control::update::after_cache_unlink;
 use crate::storage::maintenance::legacy::generations_engine::{
+    control::update::{after_unlink, Unlinked},
     optional_file, LeafAction, LegacyNativeWork,
 };
 
@@ -11,7 +11,12 @@ pub(super) fn prepare(bound: BoundJob<'_, '_>) -> WorkResult {
         None => None,
     };
     super::super::leaf::unlink::proof::recheck(bound.preparation, &control, file.as_mut())?;
-    let update = after_cache_unlink(&bound.metadata, &control, bound.preparation.memory)?;
+    let update = after_unlink(
+        &bound.metadata,
+        &control,
+        bound.preparation.memory,
+        Unlinked::Cache,
+    )?;
     let action = LeafAction {
         metadata: bound.metadata,
         update,

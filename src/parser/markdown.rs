@@ -12,10 +12,7 @@ pub(super) fn parse_markdown_source(source: &str, profile: &LanguageProfile) -> 
     let mut root = SyntaxNode {
         node_type: "Module".to_string(),
         text: String::new(),
-        line_start: None,
-        line_end: None,
-        byte_start: None,
-        byte_end: None,
+        span: Default::default(),
         capture_name: String::new(),
         field_name: None,
         children: Vec::new(),

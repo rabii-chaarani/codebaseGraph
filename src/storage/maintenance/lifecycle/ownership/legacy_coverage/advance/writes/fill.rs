@@ -1,10 +1,11 @@
 use super::write_fixed_range;
 use super::{sync_control, Error, MutationGrant, PreparedLegacyCoverage, RootedDirectory};
-use crate::storage::locks::FixedFileStamp;
-use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::controls::verify_birth;
-use {
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::parent,
-    crate::storage::maintenance::lifecycle::ownership::legacy_coverage::names::NAMES,
+use crate::storage::{
+    locks::FixedFileStamp,
+    maintenance::lifecycle::ownership::legacy_coverage::{
+        controls::verify_birth,
+        names::{parent, NAMES},
+    },
 };
 
 impl PreparedLegacyCoverage {

@@ -9,18 +9,18 @@ impl TreeNodeRef<'_> {
     }
 
     pub(in crate::syntax_materializer) fn line_start(&self) -> Option<i64> {
-        self.node.line_start
+        self.node.span.line_start
     }
 
     pub(in crate::syntax_materializer) fn line_end(&self) -> Option<i64> {
-        self.node.line_end
+        self.node.span.line_end
     }
 
     pub(in crate::syntax_materializer) fn byte_start(&self) -> Option<i64> {
-        self.node.byte_start
+        self.node.span.byte_start
     }
 
     pub(in crate::syntax_materializer) fn byte_end(&self) -> Option<i64> {
-        self.node.byte_end
+        self.node.span.byte_end
     }
 }

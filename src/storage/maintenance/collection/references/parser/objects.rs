@@ -5,7 +5,4 @@ mod manifest;
 mod search;
 
 use super::{state::Parser, ReferenceIssue};
-use {
-    crate::storage::maintenance::collection::json::JsonToken,
-    crate::storage::maintenance::collection::json::TokenKind,
-};
+use crate::storage::maintenance::collection::json::{JsonToken, TokenKind};

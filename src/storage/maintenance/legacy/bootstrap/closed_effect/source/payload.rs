@@ -1,16 +1,15 @@
 use super::super::super::{checked_entry, LegacySourceOwner, PreparedLegacyScope};
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
+use crate::storage::locks::{FixedControlError as Error, FixedControlProblem as Problem};
+use crate::storage::maintenance::{
+    collection::budget::MutationGrant,
+    legacy::guard::{invalid, LegacyPhase},
 };
 
 pub(super) fn require_current(
     prepared: &mut PreparedLegacyScope,
     owner: &LegacySourceOwner,
     grant: &mut MutationGrant,
-) -> Result<(), FixedControlError> {
+) -> Result<(), Error> {
     if owner.record.phase != LegacyPhase::Preparing {
         return Ok(());
     }

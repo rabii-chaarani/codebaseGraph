@@ -1,8 +1,8 @@
-use crate::storage::maintenance::lifecycle::generation_gate::gate::binding::GateBinding;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::scope_codec::from_image;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::field::field;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::decode::id_get;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::seal::verify::matches as seal_matches;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    gate::binding::GateBinding,
+    receipts::origin::scope_codec::from_image,
+    wire::{field::field, identity::decode::id_get, seal::verify::matches as seal_matches},
+};
 
 impl GateBinding {
     pub(in crate::storage::maintenance::lifecycle::generation_gate) fn decode(

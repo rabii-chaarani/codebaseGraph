@@ -1,12 +1,7 @@
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use {
-    crate::storage::maintenance::collection::candidate::CandidateError,
-    crate::storage::maintenance::collection::candidate::PreparedCandidate,
-};
-use {
-    crate::storage::maintenance::collection::scheduler::Cancellation,
-    crate::storage::maintenance::collection::scheduler::DriverError,
-    crate::storage::maintenance::collection::scheduler::TargetBinding,
+use crate::storage::maintenance::collection::{
+    budget::CleanupMemory,
+    candidate::{CandidateError, PreparedCandidate},
+    scheduler::{Cancellation, DriverError, TargetBinding},
 };
 
 use super::super::time::controller_unix_ms;

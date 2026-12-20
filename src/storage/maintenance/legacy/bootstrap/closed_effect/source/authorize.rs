@@ -1,17 +1,17 @@
 use super::super::super::{LegacySourceOwner, PreparedLegacyScope};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryReservation, MutationGrant},
+    legacy::guard::{invalid, LegacyPhase, LegacyScopeKind},
 };
 
 pub(super) fn current(
     prepared: &mut PreparedLegacyScope,
     owner: &LegacySourceOwner,
     memory: &CleanupMemory,
-) -> Result<(), FixedControlError> {
+    grant: &mut MutationGrant,
+) -> Result<MemoryReservation, FixedControlError> {
+    let floor = super::super::reserve(grant, memory)?;
     if prepared.location.kind == LegacyScopeKind::ManagedAdministration
         || !prepared.binding.is_current()?
         || !owner.is_current(memory)?
@@ -21,5 +21,5 @@ pub(super) fn current(
     {
         return Err(invalid(Problem::Changed));
     }
-    Ok(())
+    Ok(floor)
 }

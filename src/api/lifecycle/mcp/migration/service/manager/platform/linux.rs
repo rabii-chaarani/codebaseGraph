@@ -1,16 +1,6 @@
 use super::*;
 
-pub(in crate::api::lifecycle::mcp::migration::service) fn path(
-    _: &Path,
-    id: &str,
-) -> Result<PathBuf, String> {
-    Ok(home()?.join(format!(".config/systemd/user/{id}.service")))
-}
-
-pub(in crate::api::lifecycle::mcp::migration::service) fn unregister(
-    id: &str,
-    path: &Path,
-) -> Result<(), String> {
+pub(super) fn unregister(id: &str, path: &Path) -> Result<(), String> {
     let unit = format!("{id}.service");
     let active = run(
         "/usr/bin/systemctl",

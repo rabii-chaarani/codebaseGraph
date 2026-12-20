@@ -34,6 +34,7 @@ impl PreparedGeneration {
         };
         with_scoped_reference_invalidation(
             &mut self.scoped,
+            None,
             grant,
             effect_entries,
             &mut |_, grant| checks.verify(binding, grant),

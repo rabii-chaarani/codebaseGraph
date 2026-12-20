@@ -1,37 +1,25 @@
 use super::control::{Control, LEAF_INTENT};
 use super::*;
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::{self, FixedControlError, FixedControlProblem};
-use crate::storage::maintenance::MaintenanceCursor;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
+use crate::storage::maintenance::lifecycle::ownership::tests::observed as observed_epoch;
+use crate::storage::{
+    locks::{path_identity, FileIdentity, FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        lifecycle::{
+            admission::{self, RootOriginBinding},
+            generations::tests::{configured_target, generation_options},
+            ownership::ReferenceDomain,
+        },
+        MaintenanceCursor,
+    },
 };
-use {
-    crate::storage::maintenance::lifecycle::admission,
-    crate::storage::maintenance::lifecycle::admission::RootOriginBinding,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
-};
-fn observed_epoch(domain: &ReferenceDomain) -> ReferenceEpoch {
-    match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(domain)
-        .unwrap()
-    {
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation::Verified(epoch) => {
-            epoch
-        }
-        other => panic!("actual epoch unavailable: {other:?}"),
-    }
-}
 #[test]
 fn generation_role_control_rejects_foreign_or_noncanonical_fields() {
     let scope = RootOriginBinding {
-        root: locks::FileIdentity::from_fixed_words(1, 2),
-        coordination: locks::FileIdentity::from_fixed_words(3, 4),
-        cohort: locks::FileIdentity::from_fixed_words(5, 6),
-        publication_binding: locks::FileIdentity::from_fixed_words(7, 8),
+        root: FileIdentity::from_fixed_words(1, 2),
+        coordination: FileIdentity::from_fixed_words(3, 4),
+        cohort: FileIdentity::from_fixed_words(5, 6),
+        publication_binding: FileIdentity::from_fixed_words(7, 8),
         incarnation: [9; 32],
     };
     let mut generation = [0; 128];
@@ -64,7 +52,7 @@ fn generation_role_control_rejects_foreign_or_noncanonical_fields() {
 
 #[test]
 fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations() {
-    use crate::api::{execute_materialization, MaterializeOptions};
+    use crate::api::execute_materialization;
     let mut nonce = [0; 16];
     getrandom::fill(&mut nonce).unwrap();
     let base = std::env::temp_dir().join(format!(
@@ -75,14 +63,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
     let base = std::fs::canonicalize(base).unwrap();
     let storage = base.join(".codebaseGraph/storage");
     std::fs::write(base.join("src/lib.rs"), "pub fn original_generation() {}\n").unwrap();
-    let options = MaterializeOptions {
-        source_root: Some(base.clone()),
-        storage_root: Some(storage.clone()),
-        mode: "full".into(),
-        parallel: false,
-        use_git: false,
-        ..MaterializeOptions::default()
-    };
+    let options = generation_options(&base, &storage);
     let (_, first) = execute_materialization(&options).unwrap();
     let first = first.active_generation.unwrap();
     let layout = crate::storage::layout::managed::ManagedLayout::new(&storage);
@@ -96,19 +77,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
     let (_, second) = execute_materialization(&options).unwrap();
     let second = second.active_generation.unwrap();
     assert_ne!(first, second);
-    std::fs::write(
-        base.join(".codebaseGraph/config.json"),
-        serde_json::to_vec(&serde_json::json!({"schema_version":3,"storage_root":storage}))
-            .unwrap(),
-    )
-    .unwrap();
-    let target = MaintenanceTarget {
-        repository_root: base.clone(),
-        state_root: base.join(".codebaseGraph"),
-        storage_root: Some(storage.clone()),
-        direct_pair: None,
-        config_path: None,
-    };
+    let target = configured_target(&base, &storage);
     let domain = ReferenceDomain::managed(&layout).unwrap();
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let mut blocked = false;
@@ -152,7 +121,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
         fault::Cut::AfterRootRemoval,
         fault::Cut::AfterDurableDone,
     ];
-    let fault_root = locks::path_identity(domain.artifact_root()).unwrap();
+    let fault_root = path_identity(domain.artifact_root()).unwrap();
     let mut cut_index = 0;
     for _ in 0..128 {
         let binding = admission::prepare_target_binding(&target, &memory).unwrap();

@@ -1,9 +1,7 @@
 use super::SourceAddress;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlScratch};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::budget::{CleanupMemory, MemoryReservation, ResourceLimit},
 };
 
 pub(super) fn memory() -> Result<CleanupMemory, FixedControlError> {
@@ -30,10 +28,4 @@ pub(super) fn charge_paths(
         .map_err(FixedControlError::Resource)
 }
 
-pub(super) fn scratch(memory: &CleanupMemory) -> Result<FixedControlScratch, FixedControlError> {
-    FixedControlScratch::new(
-        memory
-            .reserve(FixedControlScratch::required_bytes())
-            .map_err(FixedControlError::Resource)?,
-    )
-}
+pub(super) use crate::storage::maintenance::legacy::guard::scratch::reserve as scratch;

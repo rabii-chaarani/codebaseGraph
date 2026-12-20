@@ -2,11 +2,9 @@ pub(super) mod binding;
 
 use super::{Custody, PreparedLegacyStagingScope};
 use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::lifecycle::controls::CommitFact;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::Binding,
-    crate::storage::maintenance::legacy::guard::Record,
+use crate::storage::maintenance::{
+    legacy::guard::{invalid, Binding, Record},
+    lifecycle::controls::CommitFact,
 };
 
 pub(in crate::storage::maintenance::legacy::bootstrap::staging_enrollment) struct Accepted {

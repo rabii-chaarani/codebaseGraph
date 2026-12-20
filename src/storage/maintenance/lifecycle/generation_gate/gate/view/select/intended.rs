@@ -1,16 +1,12 @@
-use crate::error::NativeError;
-use {
-    crate::storage::maintenance::lifecycle::controls::decode_slot,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::IntentFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::{
+    error::NativeError,
+    storage::maintenance::lifecycle::controls::{
+        decode_slot, CommitFact, IntentFact, COMMIT_BYTES, SELECTOR_BYTES, SLOT_BYTES,
+    },
 };
 
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::gate::view::select::payload,
-    crate::storage::maintenance::lifecycle::generation_gate::gate::view::select::GateState,
+use crate::storage::maintenance::lifecycle::generation_gate::gate::view::select::{
+    payload, GateState,
 };
 
 /// A complete intent closes its named generation even if the target slot or

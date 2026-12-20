@@ -1,4 +1,4 @@
-use super::rows::{EdgeStagedRow, NodeStagedRow};
+use super::rows::{EdgeStagedRow, NodeStagedRow, SourceSpan};
 use serde_json::Value;
 
 mod fields;
@@ -14,10 +14,7 @@ pub(super) fn merge_node_value(existing: &mut NodeStagedRow, incoming: NodeStage
     merge_string(&mut existing.path, incoming.path);
     merge_string(&mut existing.qualified_name, incoming.qualified_name);
     merge_string(&mut existing.scope_id, incoming.scope_id);
-    merge_optional_i64(&mut existing.line_start, incoming.line_start);
-    merge_optional_i64(&mut existing.line_end, incoming.line_end);
-    merge_optional_i64(&mut existing.byte_start, incoming.byte_start);
-    merge_optional_i64(&mut existing.byte_end, incoming.byte_end);
+    merge_span(&mut existing.span, incoming.span);
     merge_string(
         &mut existing.tree_sitter_node_type,
         incoming.tree_sitter_node_type,
@@ -40,10 +37,7 @@ pub(super) fn merge_edge_value(existing: &mut EdgeStagedRow, incoming: EdgeStage
     }
     merge_optional_string(&mut existing.field_name, incoming.field_name);
     merge_optional_i64(&mut existing.child_index, incoming.child_index);
-    merge_optional_i64(&mut existing.line_start, incoming.line_start);
-    merge_optional_i64(&mut existing.line_end, incoming.line_end);
-    merge_optional_i64(&mut existing.byte_start, incoming.byte_start);
-    merge_optional_i64(&mut existing.byte_end, incoming.byte_end);
+    merge_span(&mut existing.span, incoming.span);
     merge_value(&mut existing.metadata, incoming.metadata);
 }
 
@@ -58,4 +52,11 @@ fn merge_preserves_false_and_zero_but_replaces_empty_metadata() {
     let mut empty = serde_json::json!({});
     metadata::merge_value(&mut empty, Value::from(1));
     assert_eq!(empty, 1);
+}
+
+fn merge_span(existing: &mut SourceSpan, incoming: SourceSpan) {
+    merge_optional_i64(&mut existing.line_start, incoming.line_start);
+    merge_optional_i64(&mut existing.line_end, incoming.line_end);
+    merge_optional_i64(&mut existing.byte_start, incoming.byte_start);
+    merge_optional_i64(&mut existing.byte_end, incoming.byte_end);
 }

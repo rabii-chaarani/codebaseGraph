@@ -22,14 +22,9 @@ fn native_writer_loads_json_staging_through_ladybug_copy() {
     .unwrap();
     fs::write(&relationship_path, "from_id,to_id\none,two\n").unwrap();
 
-    let result = write_database(LadybugWriteRequest {
-        db_path: db_path.to_string_lossy().to_string(),
-        max_num_threads: 1,
-        defer_hash_indexes: true,
-        include_fts: false,
-        schema_statements: vec![
-            "INSTALL json".to_string(),
-            "LOAD json".to_string(),
+    let result = write_database(json_request(
+        &db_path,
+        vec![
             "CREATE NODE TABLE IF NOT EXISTS `Thing`(
   `id` STRING PRIMARY KEY,
   `label` STRING,
@@ -38,14 +33,14 @@ fn native_writer_loads_json_staging_through_ladybug_copy() {
             .to_string(),
             "CREATE REL TABLE IF NOT EXISTS `FROM_Links`(FROM `Thing` TO `Thing`)".to_string(),
         ],
-        copy_statements: vec![
+        vec![
             format!("COPY `Thing` FROM \"{}\";", copy_path(&json_path)),
             format!(
                 "COPY `FROM_Links` FROM \"{}\" (header=true, from=\"from_id\", to=\"to_id\");",
                 copy_path(&relationship_path)
             ),
         ],
-    });
+    ));
     result.expect("native writer should execute JSON COPY through Ladybug");
     assert_eq!(count_graph_nodes(&db_path).unwrap(), 2);
     let _ = fs::remove_dir_all(&root);
@@ -61,22 +56,12 @@ fn native_writer_loads_multiple_chunks_into_one_primary_key_table() {
     fs::write(&first_json_path, r#"[{"id":"one","label":"One"}]"#).unwrap();
     fs::write(&second_json_path, r#"[{"id":"two","label":"Two"}]"#).unwrap();
 
-    let result = write_database(LadybugWriteRequest {
-        db_path: db_path.to_string_lossy().to_string(),
-        max_num_threads: 1,
-        defer_hash_indexes: true,
-        include_fts: false,
-        schema_statements: vec![
-            "INSTALL json".to_string(),
-            "LOAD json".to_string(),
-            "CREATE NODE TABLE IF NOT EXISTS `Thing`(\n  `id` STRING PRIMARY KEY,\n  `label` STRING\n)"
+    let result=write_database(json_request(&db_path,vec![            "CREATE NODE TABLE IF NOT EXISTS `Thing`(\n  `id` STRING PRIMARY KEY,\n  `label` STRING\n)"
                 .to_string(),
-        ],
-        copy_statements: vec![
+],vec![
             format!("COPY `Thing` FROM \"{}\";", copy_path(&first_json_path)),
             format!("COPY `Thing` FROM \"{}\";", copy_path(&second_json_path)),
-        ],
-    });
+]));
     result.expect("native writer should load sequential chunks into one indexed table");
     assert_eq!(count_graph_nodes(&db_path).unwrap(), 2);
     let _ = fs::remove_dir_all(&root);
@@ -112,16 +97,7 @@ fn transient_database_retry_replays_operation_until_success() {
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
 }
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
 fn copy_path(path: &Path) -> String {
     path.to_string_lossy()
@@ -150,12 +126,7 @@ fn guarded_database_move_and_connection_retain_physical_family() {
     let exclusive = DatabaseUseLease::try_exclusive(&path).unwrap().unwrap();
     // A native reopen succeeds once the wrapper released its exclusion. This
     // would fail if the native handle were still alive after guard release.
-    let native = lbug::Database::new(
-        &path,
-        lbug::SystemConfig::default().buffer_pool_size(128 * 1024 * 1024),
-    )
-    .unwrap();
-    drop(native);
+    assert_native_reopen(&path);
     drop(exclusive);
     fs::remove_dir_all(root).unwrap();
 }
@@ -184,12 +155,7 @@ fn guarded_database_unwind_closes_native_handle_and_releases_exclusion() {
     })
     .is_err());
     let exclusive = DatabaseUseLease::try_exclusive(&path).unwrap().unwrap();
-    let native = lbug::Database::new(
-        &path,
-        lbug::SystemConfig::default().buffer_pool_size(128 * 1024 * 1024),
-    )
-    .unwrap();
-    drop(native);
+    assert_native_reopen(&path);
     drop(exclusive);
     fs::remove_dir_all(root).unwrap();
 }
@@ -312,7 +278,7 @@ fn guarded_database_native_path_rejects_full_non_utf8_before_effects() {
         super::open_ladybug_database(&invalid, false),
         Err(NativeError::InvalidInput(_))
     ));
-    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    assert_empty(&root);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -440,7 +406,6 @@ fn guarded_database_windows_preserves_disk_unc_and_canonical_namespace_spelling(
 #[cfg(windows)]
 #[test]
 fn guarded_database_windows_canonicalized_parent_native_use_retains_exclusion() {
-    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     use std::path::{Component, Prefix};
     let root = unique_temp_dir("guarded-native-windows-canonical");
     fs::create_dir_all(&root).unwrap();
@@ -450,33 +415,13 @@ fn guarded_database_windows_canonicalized_parent_native_use_retains_exclusion() 
         if matches!(prefix.kind(), Prefix::VerbatimDisk(_) | Prefix::VerbatimUNC(_, _)))
     );
     let path = canonical.join("graph.lbug");
-    if !super::access::windows_native_encoding_matches(
-        path.to_str().unwrap(),
-        super::access::windows_effective_file_api_code_page(),
-    ) {
-        assert!(matches!(
-            super::open_ladybug_database(&path, false),
-            Err(NativeError::InvalidInput(_))
-        ));
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
-        fs::remove_dir_all(root).unwrap();
-        return;
-    }
-    assert_eq!(super::access::guarded_native_path(&path).unwrap(), path);
-    let database = super::open_ladybug_database(&path, false).unwrap();
-    let connection = super::connect_ladybug_database(&database).unwrap();
-    connection.query("RETURN 1").unwrap();
-    assert!(DatabaseUseLease::try_exclusive(&path).unwrap().is_none());
-    drop(connection);
-    drop(database);
-    assert!(DatabaseUseLease::try_exclusive(&path).unwrap().is_some());
+    assert_windows_native_path(&path, Some(&root));
     fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(windows)]
 #[test]
 fn guarded_database_windows_extended_long_native_path_retains_prefix_and_exclusion() {
-    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-native-windows-long");
     fs::create_dir_all(&root).unwrap();
     let mut parent = fs::canonicalize(&root).unwrap();
@@ -486,32 +431,13 @@ fn guarded_database_windows_extended_long_native_path_retains_prefix_and_exclusi
     fs::create_dir_all(&parent).unwrap();
     let path = parent.join("graph.lbug");
     assert!(path.to_str().unwrap().len() > 260);
-    if !super::access::windows_native_encoding_matches(
-        path.to_str().unwrap(),
-        super::access::windows_effective_file_api_code_page(),
-    ) {
-        assert!(matches!(
-            super::open_ladybug_database(&path, false),
-            Err(NativeError::InvalidInput(_))
-        ));
-        fs::remove_dir_all(root).unwrap();
-        return;
-    }
-    assert_eq!(super::access::guarded_native_path(&path).unwrap(), path);
-    let database = super::open_ladybug_database(&path, false).unwrap();
-    let connection = super::connect_ladybug_database(&database).unwrap();
-    connection.query("RETURN 1").unwrap();
-    assert!(DatabaseUseLease::try_exclusive(&path).unwrap().is_none());
-    drop(connection);
-    drop(database);
-    assert!(DatabaseUseLease::try_exclusive(&path).unwrap().is_some());
+    assert_windows_native_path(&path, None);
     fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(windows)]
 #[test]
 fn guarded_database_windows_non_ascii_parent_follows_effective_file_api_codepage() {
-    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
     let root = unique_temp_dir("guarded-native-windows-encoding");
     fs::create_dir_all(&root).unwrap();
     let path = fs::canonicalize(&root)
@@ -521,15 +447,72 @@ fn guarded_database_windows_non_ascii_parent_follows_effective_file_api_codepage
     let result = super::open_ladybug_database(&path, false);
     if super::access::windows_effective_file_api_code_page() == 65001 {
         let database = result.unwrap();
-        let connection = super::connect_ladybug_database(&database).unwrap();
-        connection.query("RETURN 1").unwrap();
-        assert!(DatabaseUseLease::try_exclusive(&path).unwrap().is_none());
-        drop(connection);
-        drop(database);
-        assert!(DatabaseUseLease::try_exclusive(&path).unwrap().is_some());
+        assert_exclusion(&path, database);
     } else {
         assert!(matches!(result, Err(NativeError::InvalidInput(_))));
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        assert_empty(&root);
     }
     fs::remove_dir_all(root).unwrap();
+}
+
+fn assert_native_reopen(path: &Path) {
+    let native = lbug::Database::new(
+        path,
+        lbug::SystemConfig::default().buffer_pool_size(128 * 1024 * 1024),
+    )
+    .unwrap();
+    drop(native);
+}
+
+fn json_request(
+    path: &Path,
+    ddl: Vec<String>,
+    copy_statements: Vec<String>,
+) -> LadybugWriteRequest {
+    let mut schema_statements = vec!["INSTALL json".into(), "LOAD json".into()];
+    schema_statements.extend(ddl);
+    LadybugWriteRequest {
+        db_path: path.to_string_lossy().into_owned(),
+        max_num_threads: 1,
+        defer_hash_indexes: true,
+        include_fts: false,
+        schema_statements,
+        copy_statements,
+    }
+}
+
+#[cfg(windows)]
+fn assert_exclusion(path: &Path, database: super::GuardedDatabase) {
+    use crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease;
+    let connection = super::connect_ladybug_database(&database).unwrap();
+    connection.query("RETURN 1").unwrap();
+    assert!(DatabaseUseLease::try_exclusive(path).unwrap().is_none());
+    drop(connection);
+    drop(database);
+    assert!(DatabaseUseLease::try_exclusive(path).unwrap().is_some());
+}
+
+#[cfg(windows)]
+fn assert_windows_native_path(path: &Path, empty_root: Option<&Path>) {
+    if !super::access::windows_native_encoding_matches(
+        path.to_str().unwrap(),
+        super::access::windows_effective_file_api_code_page(),
+    ) {
+        assert!(matches!(
+            super::open_ladybug_database(path, false),
+            Err(NativeError::InvalidInput(_))
+        ));
+        if let Some(root) = empty_root {
+            assert_empty(root);
+        }
+
+        return;
+    }
+    assert_eq!(super::access::guarded_native_path(path).unwrap(), path);
+    let database = super::open_ladybug_database(path, false).unwrap();
+    assert_exclusion(path, database);
+}
+
+fn assert_empty(root: &Path) {
+    assert_eq!(fs::read_dir(root).unwrap().count(), 0);
 }

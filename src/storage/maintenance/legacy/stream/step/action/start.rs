@@ -1,11 +1,16 @@
 use super::{LegacyStreamAction, MemoryBox};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::bootstrap::LegacyClosedVersion;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::header::geometry::CURSOR_BYTES,
-    crate::storage::maintenance::legacy::stream::protocol::header::identity,
-    crate::storage::maintenance::legacy::stream::protocol::header::identity::StreamIdentity,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::{
+            bootstrap::LegacyClosedVersion,
+            stream::protocol::header::{
+                geometry::CURSOR_BYTES,
+                identity::{self, StreamIdentity},
+            },
+        },
+    },
 };
 
 pub(crate) struct InitialStream {

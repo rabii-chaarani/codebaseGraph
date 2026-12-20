@@ -1,20 +1,14 @@
 use super::*;
-use crate::protocol::{NativeManifest, NativeSyntaxMaterializationRequest};
-use crate::storage::maintenance::inspection::native_projection as native;
-use {
-    crate::storage::layout::create_fresh_reference_root,
-    crate::storage::layout::generation::managed_generation_id,
-    crate::storage::layout::managed::ManagedLayout,
-};
-use {
-    crate::storage::locks::open_locked, crate::storage::locks::path_identity,
-    crate::storage::locks::LockMode,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
-    crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
-    crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
+use crate::{
+    protocol::{NativeManifest, NativeSyntaxMaterializationRequest},
+    storage::{
+        layout::{generation::managed_generation_id, managed::ManagedLayout},
+        locks::path_identity,
+        maintenance::{
+            inspection::native_projection as native,
+            lifecycle::ownership::{observe_reference_epoch, EpochObservation, ReferenceMutation},
+        },
+    },
 };
 #[derive(Default)]
 struct Certificates(std::cell::RefCell<Vec<[u8; LEGACY_CERTIFICATE_BYTES]>>);
@@ -62,14 +56,8 @@ impl Fixture {
         std::fs::write(root.join("src/a.rs"), b"pub fn alpha(v:i64)->i64{v+1}\n").unwrap();
         std::fs::write(root.join("src/b.rs"), b"pub struct Beta{pub value:i64}\n").unwrap();
         let layout = ManagedLayout::new(root.join("storage"));
-        let fresh = create_fresh_reference_root(layout.storage_root())
-            .unwrap()
-            .unwrap();
-        layout.ensure_roots().unwrap();
-        let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-        let domain = ReferenceDomain::managed(&layout).unwrap();
-        assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-        drop(writer);
+        let domain =
+            crate::storage::maintenance::lifecycle::ownership::tests::initialize_domain(&layout).0;
         let database = root.join("graph.ldb");
         let manifest = root.join("manifest.json");
         let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
@@ -438,17 +426,8 @@ fn dc_legacy_catalog_refuses_a_renamed_native_property() {
     let source = Slice(&bytes);
     recognize_catalog(&source, &memory, &|| false).unwrap();
 
-    let mut property = None;
-    native::trace_native_catalog43(&source, &memory, &mut |event| {
-        if let NativeCatalogEvent::Property { name, .. } = event {
-            if raw_equal(&source, name, b"content_hash").unwrap() {
-                property = Some(name.start);
-            }
-        }
-        Ok(())
-    })
-    .unwrap();
-    bytes[property.unwrap() as usize] = b'X';
+    let offset = content_hash_offset(&source, &memory);
+    bytes[offset] = b'X';
     assert!(
         matches!(
             recognize_catalog(&Slice(&bytes), &memory, &|| false),
@@ -467,28 +446,13 @@ fn dc_legacy_database_catalog_and_source_root_substitution_are_unknown() {
         file: &file,
         len: file.metadata().unwrap().len(),
     };
-    let mut property = None;
-    native::trace_native_catalog43(&source, &memory, &mut |event| {
-        if let NativeCatalogEvent::Property { name, .. } = event {
-            if raw_equal(&source, name, b"content_hash").unwrap() {
-                property = Some(name.start);
-            }
-        }
-        Ok(())
-    })
-    .unwrap();
+    let offset = content_hash_offset(&source, &memory);
     let mut bytes = std::fs::read(&f.database).unwrap();
-    bytes[property.unwrap() as usize] = b'X';
-    let mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
-    std::fs::write(&f.database, bytes).unwrap();
-    drop(mutation);
-    assert!(f.complete(&memory).is_err());
+    bytes[offset] = b'X';
+    reject_database(&f, bytes, &memory);
     let foreign = Fixture::new();
     let bytes = std::fs::read(&foreign.database).unwrap();
-    let mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
-    std::fs::write(&f.database, bytes).unwrap();
-    drop(mutation);
-    assert!(f.complete(&memory).is_err());
+    reject_database(&f, bytes, &memory);
 }
 #[test]
 fn dc_legacy_original_epoch_cancellation_and_cap_fail_closed() {
@@ -515,18 +479,7 @@ fn dc_legacy_cache_change_after_certification_invalidates_final_join() {
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let mut job = f.job(&memory).unwrap();
     let certificates = Certificates::default();
-    assert!(matches!(
-        job.advance_with_certificates(&f.domain, &memory, &|| false, &certificates)
-            .unwrap(),
-        LegacyProgress::Pending
-    ));
-    let certificate = match job
-        .advance_with_certificates(&f.domain, &memory, &|| false, &certificates)
-        .unwrap()
-    {
-        LegacyProgress::CacheValidated(c) => c,
-        _ => panic!("expected one validated cache"),
-    };
+    let certificate = first_certificate(&mut job, &f, &memory, &certificates);
     persist_certificate(&mut job, &certificates, certificate).unwrap();
     let mut bytes = std::fs::read(f.first_cache()).unwrap();
     bytes.push(b' ');
@@ -553,18 +506,7 @@ fn dc_legacy_durable_checkpoint_resumes_after_one_payload_without_relabeling_epo
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let certificates = Certificates::default();
     let mut job = f.job(&memory).unwrap();
-    assert!(matches!(
-        job.advance_with_certificates(&f.domain, &memory, &|| false, &certificates)
-            .unwrap(),
-        LegacyProgress::Pending
-    ));
-    let certificate = match job
-        .advance_with_certificates(&f.domain, &memory, &|| false, &certificates)
-        .unwrap()
-    {
-        LegacyProgress::CacheValidated(c) => c,
-        _ => panic!("expected one cache"),
-    };
+    let certificate = first_certificate(&mut job, &f, &memory, &certificates);
     let checkpoint = job.checkpoint_after_cache().unwrap();
     let context = checkpoint.context_digest();
     let original_epoch = checkpoint.source_epoch().clone();
@@ -661,4 +603,45 @@ fn dc_legacy_manifest_cursor_checks_saved_key_order_after_restart() {
         resumed.next(&file, &memory, &|| false),
         Err(LegacyIssue::Unknown)
     ));
+}
+
+fn content_hash_offset(source: &impl ByteSource, memory: &CleanupMemory) -> usize {
+    let mut property = None;
+    native::trace_native_catalog43(source, memory, &mut |event| {
+        if let NativeCatalogEvent::Property { name, .. } = event {
+            if raw_equal(source, name, b"content_hash").unwrap() {
+                property = Some(name.start);
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    property.unwrap() as usize
+}
+
+fn reject_database(f: &Fixture, bytes: Vec<u8>, memory: &CleanupMemory) {
+    let mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
+    std::fs::write(&f.database, bytes).unwrap();
+    drop(mutation);
+    assert!(f.complete(memory).is_err());
+}
+
+fn first_certificate(
+    job: &mut LegacyAssociationPreparation,
+    f: &Fixture,
+    memory: &CleanupMemory,
+    certificates: &Certificates,
+) -> LegacyCacheCertificate {
+    assert!(matches!(
+        job.advance_with_certificates(&f.domain, memory, &|| false, certificates)
+            .unwrap(),
+        LegacyProgress::Pending
+    ));
+    match job
+        .advance_with_certificates(&f.domain, memory, &|| false, certificates)
+        .unwrap()
+    {
+        LegacyProgress::CacheValidated(c) => c,
+        _ => panic!("expected one validated cache"),
+    }
 }

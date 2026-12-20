@@ -2,10 +2,9 @@ use super::*;
 impl HealthOptions {
     pub(crate) fn parse(args: &[String]) -> Result<Self, String> {
         let mut options = Self::default();
-        let mut paths = Paths::default();
         let mut index = 0;
         while index < args.len() {
-            if paths.consume(args, index)? {
+            if paths::consume(&mut options.repo, args, index, "path")? {
                 index += 2;
                 continue;
             }
@@ -22,10 +21,6 @@ impl HealthOptions {
             }
             index += 1;
         }
-        options.repo_root = paths.root;
-        options.config = paths.config;
-        options.db = paths.db;
-        options.manifest = paths.manifest;
         Ok(options)
     }
 }

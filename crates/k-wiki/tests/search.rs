@@ -1,9 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::collections::BTreeMap;
 
 use k_wiki::{
     model::{Bundle, Citation, Concept, Heading, WikiProjection},
@@ -169,26 +164,4 @@ fn sample_projection() -> WikiProjection {
     });
     projection.normalize();
     projection
-}
-
-#[allow(dead_code)]
-struct TestDir {
-    path: PathBuf,
-}
-
-#[allow(dead_code)]
-impl TestDir {
-    fn new() -> Self {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("k-wiki-search-{unique:x}"));
-        fs::create_dir_all(&path).expect("create temp directory");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
 }

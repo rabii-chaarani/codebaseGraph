@@ -2,20 +2,28 @@
 use super::reference_adapter::resources_overlap;
 use super::reference_adapter::{claim_maintenance_with_owned, MaintenanceLease};
 use super::*;
-use crate::storage::atomic::write_json_atomically;
-use crate::storage::inventory::{default_direct, DirectPair, MaintenanceTarget};
-use crate::storage::locks::try_open_existing_locked;
-use crate::storage::locks::{open_locked, path_identity, LockMode, WriterLease};
+use crate::storage::{
+    atomic::write_json_atomically,
+    containment::BuildDescriptorV2,
+    direct::{DirectPublishJournal, DirectPublishPhase, DirectStore},
+    inventory::{default_direct, DirectPair, MaintenanceTarget},
+    locks::{
+        open_locked, path_identity, try_open_existing_locked, FixedControlError,
+        FixedControlProblem, LockMode, WriterLease,
+    },
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        lifecycle::{controls as control, workspace_gate as removal},
+    },
+    managed::ManagedStore,
+    run_workspace::RunWorkspace,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 mod canonical_epoch;
 mod direct_lock;
 
-use crate::storage::containment::BuildDescriptorV2;
-use crate::storage::direct::DirectStore;
-use crate::storage::managed::ManagedStore;
-use canonical_epoch::with_canonical_epoch_advance;
 use sha2::{Digest, Sha256};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -29,14 +37,8 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "cleanup-s2-{}",
-            crate::storage::layout::generation::managed_generation_id()
-        ));
-        fs::create_dir(&root).unwrap();
-        let root = fs::canonicalize(root).unwrap();
-        let state = root.join(".codebaseGraph");
-        fs::create_dir(&state).unwrap();
+        let (root, state) =
+            crate::storage::maintenance::lifecycle::admission::tests::state_root("cleanup-s2");
         let layout = ManagedLayout::new(state.join("storage"));
         layout.ensure_roots().unwrap();
         fs::write(state.join("config.json"), br#"{"schema_version":2}"#).unwrap();
@@ -81,17 +83,10 @@ fn acquired(admission: MaintenanceAdmission<'_>) -> MaintenanceLease<'_> {
 
 fn tracked_domain(fixture: &Fixture, name: &str) -> (ManagedLayout, ReferenceDomain) {
     let layout = ManagedLayout::new(fixture.root.join(name));
-    let fresh = crate::storage::layout::create_fresh_reference_root(layout.storage_root())
-        .unwrap()
-        .unwrap();
-    layout.ensure_roots().unwrap();
-    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-    drop(writer);
+    let domain = initialize_domain(&layout).0;
     (layout, domain)
 }
-fn observed(domain: &ReferenceDomain) -> ReferenceEpoch {
+pub(crate) fn observed(domain: &ReferenceDomain) -> ReferenceEpoch {
     match observe_reference_epoch(domain).unwrap() {
         EpochObservation::Verified(epoch) => epoch,
         other => panic!("expected verified epoch: {other:?}"),
@@ -100,15 +95,6 @@ fn observed(domain: &ReferenceDomain) -> ReferenceEpoch {
 
 #[test]
 fn dc_workspace_root_removal_restarts_after_partial_effects_and_failed_done() {
-    use crate::storage::run_workspace::RunWorkspace;
-    use {
-        crate::storage::maintenance::collection::budget::CleanupMemory,
-        crate::storage::maintenance::collection::budget::MutationGrant,
-    };
-    use {
-        crate::storage::maintenance::lifecycle::controls as control,
-        crate::storage::maintenance::lifecycle::workspace_gate as removal,
-    };
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "root-removal-restart");
     let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
@@ -116,9 +102,7 @@ fn dc_workspace_root_removal_restarts_after_partial_effects_and_failed_done() {
     // This unit isolates root-final transport after receipt collection. All
     // these files were produced by this fixture; production drains them via
     // the origin candidate/journal path, exercised by controller tests.
-    for entry in fs::read_dir(root.join(".workspace-origins")).unwrap() {
-        fs::remove_file(entry.unwrap().path()).unwrap();
-    }
+    clear_fixture_receipts(&root);
     let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
     let mut terminal = control::prepare_terminal_workspace(&root, &domain, &memory).unwrap();
     let mut initial =
@@ -198,12 +182,6 @@ fn dc_workspace_root_removal_restarts_after_partial_effects_and_failed_done() {
 
 #[test]
 fn dc_workspace_root_removal_unknown_sibling_never_starts_intent() {
-    use crate::storage::maintenance::collection::budget::CleanupMemory;
-    use crate::storage::run_workspace::RunWorkspace;
-    use {
-        crate::storage::maintenance::lifecycle::controls as control,
-        crate::storage::maintenance::lifecycle::workspace_gate as removal,
-    };
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "root-removal-unknown");
     let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
@@ -227,12 +205,6 @@ fn dc_workspace_root_removal_unknown_sibling_never_starts_intent() {
 
 #[test]
 fn dc_s2_workspace_terminal_admission_preserves_local_source_with_unrelated_producer() {
-    use crate::storage::maintenance::lifecycle::controls as control;
-    use crate::storage::run_workspace::RunWorkspace;
-    use {
-        crate::storage::maintenance::collection::budget::CleanupMemory,
-        crate::storage::maintenance::collection::budget::MutationGrant,
-    };
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "terminal-source");
     let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
@@ -273,13 +245,6 @@ fn dc_s2_workspace_terminal_admission_preserves_local_source_with_unrelated_prod
 
 #[test]
 fn dc_workspace_terminal_apply_refuses_reappeared_barrier() {
-    use crate::storage::maintenance::lifecycle::controls as control;
-    use crate::storage::run_workspace::RunWorkspace;
-    use {
-        crate::storage::maintenance::collection::budget::CleanupMemory,
-        crate::storage::maintenance::collection::budget::MutationGrant,
-    };
-
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "terminal-barrier");
     let barrier = fixture.root.join("retired-registry");
@@ -309,7 +274,6 @@ fn dc_workspace_terminal_apply_refuses_reappeared_barrier() {
 #[test]
 fn dc_s2_workspace_live_output_prevents_terminal_and_preserves_root() {
     use crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile;
-    use crate::storage::run_workspace::RunWorkspace;
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "terminal-live-output");
     let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
@@ -326,7 +290,6 @@ fn dc_s2_workspace_live_output_prevents_terminal_and_preserves_root() {
 #[test]
 fn dc_s2_workspace_child_owns_startup_gate_and_late_start_refuses_closed() {
     use crate::storage::maintenance::lifecycle::controls::WorkspaceStartupBinding;
-    use crate::storage::run_workspace::RunWorkspace;
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "terminal-child-startup");
     let run = RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap();
@@ -374,18 +337,7 @@ fn dc_s2_producer_capability_borrows_live_tracked_root_and_activity() {
         observe_reference_epoch(&domain).unwrap(),
         EpochObservation::Pending(_)
     ));
-    trait AmbiguousIfSend<A> {
-        fn check() {}
-    }
-    impl<T: ?Sized> AmbiguousIfSend<()> for T {}
-    impl<T: ?Sized + Send> AmbiguousIfSend<u8> for T {}
-    let _ = <ArtifactRootProducerCapability<'_> as AmbiguousIfSend<_>>::check;
-    trait AmbiguousIfSync<A> {
-        fn check() {}
-    }
-    impl<T: ?Sized> AmbiguousIfSync<()> for T {}
-    impl<T: ?Sized + Sync> AmbiguousIfSync<u8> for T {}
-    let _ = <ArtifactRootProducerCapability<'_> as AmbiguousIfSync<_>>::check;
+    crate::storage::locks::assert_thread_bound!(ArtifactRootProducerCapability<'_>);
     trait AmbiguousIfClone<A> {
         fn check() {}
     }
@@ -812,7 +764,6 @@ fn dc_epoch_automatic_direct_requires_fresh_idle_coverage() {
 
 #[test]
 fn dc_epoch_direct_recovery_invalidates_and_idle_read_does_not() {
-    use crate::storage::direct::{DirectPublishJournal, DirectPublishPhase};
     let fixture = Fixture::new();
     let parent = fixture.root.join("fresh-direct-domain");
     let layout = DirectLayout::new(parent.join("graph.ldb"), parent.join("manifest.json"));
@@ -823,17 +774,7 @@ fn dc_epoch_direct_recovery_invalidates_and_idle_read_does_not() {
     let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
     fs::write(layout.db_candidate_path(), b"recovered database").unwrap();
     fs::write(layout.manifest_candidate_path(), b"{}").unwrap();
-    let journal = DirectPublishJournal {
-        phase: DirectPublishPhase::Prepared,
-        db_path: layout.db_path().to_owned(),
-        db_candidate_path: layout.db_candidate_path(),
-        manifest_path: layout.manifest_path().to_owned(),
-        manifest_candidate_path: layout.manifest_candidate_path(),
-        db_sha256: format!("{:x}", Sha256::digest(b"recovered database")),
-        manifest_sha256: format!("{:x}", Sha256::digest(b"{}")),
-        sidecar_sha256: std::collections::BTreeMap::new(),
-    };
-    write_json_atomically(&layout.journal_path(), &journal).unwrap();
+    write_prepared_journal(&layout, b"recovered database");
     drop(mutation);
     let before_recovery = observed(&domain);
     direct_lock::assert_admission(&store, &layout);
@@ -1151,7 +1092,6 @@ fn dc_epoch_scope_writer_replacement_stays_unknown() {
 
 #[test]
 fn dc_epoch_scoped_run_lifetime_and_orphan_removal_invalidate() {
-    use crate::storage::run_workspace::RunWorkspace;
     const CHILD_ROOT: &str = "CODEBASE_GRAPH_EPOCH_ORPHAN_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let layout = ManagedLayout::new(PathBuf::from(root));
@@ -1250,15 +1190,9 @@ fn dc_epoch_optional_managed_cleanup_preserves_committed_read_and_residue() {
         let fixture = Fixture::new();
         let (layout, domain) = tracked_domain(&fixture, "optional-managed-domain");
         let store = ManagedStore::new(layout.clone());
-        let old = publish_tracked_generation(&store, b"old committed graph");
-        let retained = store.open_read().unwrap();
-        let active = publish_tracked_generation(&store, b"current committed graph");
-        let old_path = layout.generation(&old).unwrap().db_path();
+        let (retained, active, old_path) = retained_generation(&store, &layout);
         let old_identity = path_identity(&old_path).unwrap();
-        let epoch_path = domain.artifact_root().join(REFERENCE_EPOCH_FILE);
-        let permissions = fs::metadata(&epoch_path).unwrap().permissions();
-        break_epoch_control(&domain, fault);
-        let epoch_bytes = fs::read(&epoch_path).unwrap();
+        let (epoch_path, permissions, epoch_bytes) = faulted_epoch(&domain, fault);
         let report = store.cleanup().unwrap();
         assert_eq!(report.retired_generations_pending, 1, "{fault:?}");
         assert_eq!(report.retired_generations_deleted, 0, "{fault:?}");
@@ -1282,7 +1216,6 @@ fn dc_epoch_optional_managed_cleanup_preserves_committed_read_and_residue() {
 
 #[test]
 fn dc_epoch_optional_direct_cleanup_preserves_committed_read_but_not_journal_replay() {
-    use crate::storage::direct::{DirectPublishJournal, DirectPublishPhase};
     for fault in [
         EpochControlFault::Corrupt,
         EpochControlFault::Unwritable,
@@ -1291,12 +1224,7 @@ fn dc_epoch_optional_direct_cleanup_preserves_committed_read_but_not_journal_rep
         let fixture = Fixture::new();
         let parent = fixture.root.join("optional-direct-domain");
         let layout = DirectLayout::new(parent.join("graph.ldb"), parent.join("manifest.json"));
-        let store = DirectStore::new(layout.clone()).unwrap();
-        let mut writer = store.begin_write().unwrap();
-        fs::write(writer.db_candidate_path(), b"committed graph").unwrap();
-        fs::write(writer.manifest_candidate_path(), b"{}").unwrap();
-        writer.publish().unwrap();
-        writer.finish();
+        let store = committed_direct(&layout);
         let domain = ReferenceDomain::direct(&layout).unwrap();
         let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
         fs::write(layout.db_candidate_path(), b"unpublished residue").unwrap();
@@ -1304,10 +1232,7 @@ fn dc_epoch_optional_direct_cleanup_preserves_committed_read_but_not_journal_rep
         drop(mutation);
         let candidate_identity = path_identity(&layout.db_candidate_path()).unwrap();
         let database_identity = path_identity(layout.db_path()).unwrap();
-        let epoch_path = domain.artifact_root().join(REFERENCE_EPOCH_FILE);
-        let permissions = fs::metadata(&epoch_path).unwrap().permissions();
-        break_epoch_control(&domain, fault);
-        let epoch_bytes = fs::read(&epoch_path).unwrap();
+        let (epoch_path, permissions, epoch_bytes) = faulted_epoch(&domain, fault);
         assert!(!layout.journal_path().exists());
         drop(store.begin_read().unwrap());
         assert!(store.candidate_cleanup_pending(), "{fault:?}");
@@ -1325,17 +1250,7 @@ fn dc_epoch_optional_direct_cleanup_preserves_committed_read_but_not_journal_rep
             store.begin_write().is_err(),
             "producer must reject {fault:?}"
         );
-        let journal = DirectPublishJournal {
-            phase: DirectPublishPhase::Prepared,
-            db_path: layout.db_path().to_owned(),
-            db_candidate_path: layout.db_candidate_path(),
-            manifest_path: layout.manifest_path().to_owned(),
-            manifest_candidate_path: layout.manifest_candidate_path(),
-            db_sha256: format!("{:x}", Sha256::digest(b"unpublished residue")),
-            manifest_sha256: format!("{:x}", Sha256::digest(b"{}")),
-            sidecar_sha256: std::collections::BTreeMap::new(),
-        };
-        write_json_atomically(&layout.journal_path(), &journal).unwrap();
+        write_prepared_journal(&layout, b"unpublished residue");
         let journal_identity = path_identity(&layout.journal_path()).unwrap();
         assert!(
             store.begin_read().is_err(),
@@ -1517,10 +1432,7 @@ fn dc_s2_family_recreated_coordination_invalidates_destination_proof() {
 fn dc_s2_family_shared_existing_readable_coordination_requires_no_write_permission() {
     use std::os::unix::fs::PermissionsExt;
     let fixture = Fixture::new();
-    let database = fixture.root.join("owned.ldb");
-    let unrelated = fixture.root.join("other-user.ldb");
-    drop(DatabaseUseLease::acquire_shared(&database).unwrap());
-    let family = fixture.root.join(".database-use-family.lock");
+    let (family, unrelated) = family_fixture(&fixture);
     fs::set_permissions(&family, fs::Permissions::from_mode(0o444)).unwrap();
     let shared = DatabaseUseLease::acquire_shared(&unrelated).unwrap();
     assert_eq!(shared.family.mode(), LockMode::Shared);
@@ -1532,10 +1444,7 @@ fn dc_s2_family_shared_existing_readable_coordination_requires_no_write_permissi
 #[test]
 fn dc_s2_family_windows_shared_readonly_coordination_requires_no_write_permission() {
     let fixture = Fixture::new();
-    let database = fixture.root.join("owned.ldb");
-    let unrelated = fixture.root.join("other-user.ldb");
-    drop(DatabaseUseLease::acquire_shared(&database).unwrap());
-    let family = fixture.root.join(".database-use-family.lock");
+    let (family, unrelated) = family_fixture(&fixture);
     let mut permissions = fs::metadata(&family).unwrap().permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&family, permissions).unwrap();
@@ -1570,10 +1479,7 @@ fn dc_s2_family_macos_unicode_nfc_nfd_existing_and_creation_aliases_exclude() {
         .unwrap()
         .is_none());
     drop(shared);
-    let shared = DatabaseUseLease::acquire_shared(&database).unwrap();
-    assert!(DatabaseUseLease::try_exclusive(&alias).unwrap().is_none());
-    drop(shared);
-    assert!(DatabaseUseLease::try_exclusive(&alias).unwrap().is_some());
+    assert_alias_exclusion(&database, &alias);
 }
 
 #[cfg(target_os = "macos")]
@@ -1916,10 +1822,7 @@ fn dc_s2_review_windows_case_alias_shares_resource_coordination() {
         path_identity(&database).unwrap(),
         path_identity(&alias).unwrap()
     );
-    let shared = DatabaseUseLease::acquire_shared(&database).unwrap();
-    assert!(DatabaseUseLease::try_exclusive(&alias).unwrap().is_none());
-    drop(shared);
-    assert!(DatabaseUseLease::try_exclusive(&alias).unwrap().is_some());
+    assert_alias_exclusion(&database, &alias);
 }
 
 #[cfg(windows)]
@@ -2589,32 +2492,41 @@ fn fixed_epoch_controls_released(paths: &FixedEpochPaths) {
     }
 }
 
+fn epoch_inputs(domain: &ReferenceDomain) -> (ReferenceEpoch, FixedEpochPaths, FixedEpochBuffers) {
+    (
+        observed(domain),
+        FixedEpochPaths::new(domain),
+        FixedEpochBuffers::new(),
+    )
+}
+
+fn assert_guards_retained(
+    paths: &FixedEpochPaths,
+    layout: &ManagedLayout,
+    writer: &WriterLease,
+    root: &ArtifactUseLease,
+) {
+    fixed_epoch_controls_released(paths);
+    assert!(writer
+        .verifies(&layout.writer_lock_path(), LockMode::Exclusive)
+        .unwrap());
+    root.revalidate().unwrap();
+}
+
+fn epoch_grant() -> MutationGrant {
+    MutationGrant::for_test(100, Duration::from_secs(10))
+}
+
 #[test]
 fn dc_fixed_epoch_exact_compare_precedes_increment_and_retains_real_controls() {
-    use crate::storage::maintenance::collection::budget::MutationGrant;
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-advance");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
     let (writer, root) = fixed_epoch_guards(&layout);
     let mut called = false;
-    let advance = with_canonical_epoch_advance(
-        &frame,
-        &writer,
-        &root,
-        &mut buffers.read,
-        &mut buffers.scratch,
-        &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-        &mut |advance| {
+    let advance = frame
+        .advance(&writer, &root, &mut epoch_grant(), &mut |advance| {
             called = true;
             assert_eq!(advance.before, expected.counter());
             assert_eq!(advance.after, expected.counter() + 1);
@@ -2628,15 +2540,10 @@ fn dc_fixed_epoch_exact_compare_precedes_increment_and_retains_real_controls() {
                 EpochObservation::Pending(_)
             ));
             Ok(())
-        },
-    )
-    .unwrap();
+        })
+        .unwrap();
     assert!(called);
-    fixed_epoch_controls_released(&paths);
-    assert!(writer
-        .verifies(&layout.writer_lock_path(), LockMode::Exclusive)
-        .unwrap());
-    root.revalidate().unwrap();
+    assert_guards_retained(&paths, &layout, &writer, &root);
     drop(root);
     assert_eq!(observed(&domain).counter(), advance.after);
     assert!(buffers.memory.used() <= buffers.memory.limit());
@@ -2644,40 +2551,18 @@ fn dc_fixed_epoch_exact_compare_precedes_increment_and_retains_real_controls() {
 
 #[test]
 fn dc_fixed_epoch_stale_preparation_never_adopts_an_unrelated_increment() {
-    use {
-        crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem,
-        crate::storage::maintenance::collection::budget::MutationGrant,
-    };
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-stale");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
     drop(ReferenceMutation::begin_in_domain(&domain).unwrap());
-    let before = fs::read(&paths.epoch).unwrap();
-    let (writer, root) = fixed_epoch_guards(&layout);
+    let (before, writer, root) = snapshot_and_lock(&paths, &layout);
     let mut called = false;
     assert!(matches!(
-        with_canonical_epoch_advance(
-            &frame,
-            &writer,
-            &root,
-            &mut buffers.read,
-            &mut buffers.scratch,
-            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-            &mut |_| {
-                called = true;
-                Ok(())
-            }
-        ),
+        frame.advance(&writer, &root, &mut epoch_grant(), &mut |_| {
+            called = true;
+            Ok(())
+        }),
         Err(FixedControlError::Invalid(
             FixedControlProblem::EpochMismatch
         ))
@@ -2689,38 +2574,17 @@ fn dc_fixed_epoch_stale_preparation_never_adopts_an_unrelated_increment() {
 
 #[test]
 fn dc_fixed_epoch_rejects_shared_writer_and_shared_root_without_reacquiring_them() {
-    use {
-        crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem,
-        crate::storage::maintenance::collection::budget::MutationGrant,
-    };
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-wrong-guards");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
     let shared_writer = open_locked(layout.writer_lock_path(), LockMode::Shared).unwrap();
     let root = ArtifactUseLease::try_exclusive(&layout.artifacts_root())
         .unwrap()
         .unwrap();
     let before = fs::read(&paths.epoch).unwrap();
     assert!(matches!(
-        with_canonical_epoch_advance(
-            &frame,
-            &shared_writer,
-            &root,
-            &mut buffers.read,
-            &mut buffers.scratch,
-            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-            &mut |_| panic!("not admitted")
-        ),
+        frame.try_rejected(&shared_writer, &root),
         Err(FixedControlError::Invalid(
             FixedControlProblem::GuardMismatch
         ))
@@ -2732,15 +2596,7 @@ fn dc_fixed_epoch_rejects_shared_writer_and_shared_root_without_reacquiring_them
     let shared_root = ArtifactUseLease::acquire_in_domain(&domain).unwrap();
     let before = fs::read(&paths.epoch).unwrap();
     assert!(matches!(
-        with_canonical_epoch_advance(
-            &frame,
-            &writer,
-            &shared_root,
-            &mut buffers.read,
-            &mut buffers.scratch,
-            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-            &mut |_| panic!("not admitted")
-        ),
+        frame.try_rejected(&writer, &shared_root),
         Err(FixedControlError::Invalid(
             FixedControlProblem::GuardMismatch
         ))
@@ -2750,38 +2606,17 @@ fn dc_fixed_epoch_rejects_shared_writer_and_shared_root_without_reacquiring_them
 
 #[test]
 fn dc_fixed_epoch_activity_contention_returns_and_preserves_caller_ownership() {
-    use {
-        crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem,
-        crate::storage::maintenance::collection::budget::MutationGrant,
-    };
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-contention");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
     let (writer, root) = fixed_epoch_guards(&layout);
     let activity = try_open_existing_locked(&paths.activity, LockMode::Shared)
         .unwrap()
         .unwrap();
     let before = fs::read(&paths.epoch).unwrap();
     assert!(matches!(
-        with_canonical_epoch_advance(
-            &frame,
-            &writer,
-            &root,
-            &mut buffers.read,
-            &mut buffers.scratch,
-            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-            &mut |_| panic!("not admitted")
-        ),
+        frame.try_rejected(&writer, &root),
         Err(FixedControlError::Invalid(FixedControlProblem::Busy))
     ));
     assert_eq!(fs::read(&paths.epoch).unwrap(), before);
@@ -2795,21 +2630,11 @@ fn dc_fixed_epoch_activity_contention_returns_and_preserves_caller_ownership() {
 
 #[test]
 fn dc_fixed_epoch_cohort_or_control_replacement_rejects_before_effect() {
-    use crate::storage::maintenance::collection::budget::MutationGrant;
     for replace_cohort in [false, true] {
         let fixture = Fixture::new();
         let (layout, domain) = tracked_domain(&fixture, "fixed-control-replaced");
-        let expected = observed(&domain);
-        let paths = FixedEpochPaths::new(&domain);
-        let mut buffers = FixedEpochBuffers::new();
-        let frame = prepare_canonical_epoch_frame(
-            paths.borrow(),
-            &expected,
-            &mut buffers.prepared,
-            &mut buffers.read,
-            &mut buffers.scratch,
-        )
-        .unwrap();
+        let (expected, paths, mut buffers) = epoch_inputs(&domain);
+        let mut frame = buffers.prepare(&paths, &expected);
         let target = if replace_cohort {
             &paths.cohort
         } else {
@@ -2818,18 +2643,8 @@ fn dc_fixed_epoch_cohort_or_control_replacement_rejects_before_effect() {
         let bytes = fs::read(target).unwrap();
         fs::rename(target, target.with_extension("old")).unwrap();
         fs::write(target, bytes).unwrap();
-        let before = fs::read(&paths.epoch).unwrap();
-        let (writer, root) = fixed_epoch_guards(&layout);
-        assert!(with_canonical_epoch_advance(
-            &frame,
-            &writer,
-            &root,
-            &mut buffers.read,
-            &mut buffers.scratch,
-            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-            &mut |_| panic!("not admitted")
-        )
-        .is_err());
+        let (before, writer, root) = snapshot_and_lock(&paths, &layout);
+        assert!(frame.try_rejected(&writer, &root).is_err());
         assert_eq!(fs::read(&paths.epoch).unwrap(), before);
         fixed_epoch_controls_released(&paths);
     }
@@ -2837,20 +2652,10 @@ fn dc_fixed_epoch_cohort_or_control_replacement_rejects_before_effect() {
 
 #[test]
 fn dc_fixed_epoch_replaced_root_with_same_control_inodes_is_not_the_same_domain() {
-    use crate::storage::maintenance::collection::budget::MutationGrant;
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-root-replaced");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
     let (writer, root) = fixed_epoch_guards(&layout);
     let old = paths.root.with_extension("old");
     #[cfg(windows)]
@@ -2870,42 +2675,20 @@ fn dc_fixed_epoch_replaced_root_with_same_control_inodes_is_not_the_same_domain(
     #[cfg(windows)]
     let (writer, root) = fixed_epoch_guards(&layout);
     let before = fs::read(&paths.epoch).unwrap();
-    assert!(with_canonical_epoch_advance(
-        &frame,
-        &writer,
-        &root,
-        &mut buffers.read,
-        &mut buffers.scratch,
-        &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-        &mut |_| panic!("not admitted")
-    )
-    .is_err());
+    assert!(frame.try_rejected(&writer, &root).is_err());
     assert_eq!(fs::read(&paths.epoch).unwrap(), before);
     fixed_epoch_controls_released(&paths);
 }
 
 #[test]
 fn dc_fixed_epoch_callback_error_and_unwind_release_owned_controls_only() {
-    use {
-        crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem,
-        crate::storage::maintenance::collection::budget::MutationGrant,
-    };
     for panic_in_callback in [false, true] {
         let fixture = Fixture::new();
         let (layout, domain) = tracked_domain(&fixture, "fixed-callback-exit");
-        let expected = observed(&domain);
-        let paths = FixedEpochPaths::new(&domain);
-        let mut buffers = FixedEpochBuffers::new();
-        let frame = prepare_canonical_epoch_frame(
-            paths.borrow(),
-            &expected,
-            &mut buffers.prepared,
-            &mut buffers.read,
-            &mut buffers.scratch,
-        )
-        .unwrap();
+        let (expected, paths, mut buffers) = epoch_inputs(&domain);
+        let mut frame = buffers.prepare(&paths, &expected);
         let (writer, root) = fixed_epoch_guards(&layout);
-        let memory_before = buffers.memory.used();
+        let memory_before = frame.memory.used();
         let mut callback = |_| -> Result<(), FixedControlError> {
             if panic_in_callback {
                 panic!("fixture callback unwind");
@@ -2915,26 +2698,14 @@ fn dc_fixed_epoch_callback_error_and_unwind_release_owned_controls_only() {
             ))
         };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            with_canonical_epoch_advance(
-                &frame,
-                &writer,
-                &root,
-                &mut buffers.read,
-                &mut buffers.scratch,
-                &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-                &mut callback,
-            )
+            frame.advance(&writer, &root, &mut epoch_grant(), &mut callback)
         }));
         if panic_in_callback {
             assert!(result.is_err());
         } else {
             assert!(result.unwrap().is_err());
         }
-        fixed_epoch_controls_released(&paths);
-        assert!(writer
-            .verifies(&layout.writer_lock_path(), LockMode::Exclusive)
-            .unwrap());
-        root.revalidate().unwrap();
+        assert_guards_retained(&paths, &layout, &writer, &root);
         drop(root);
         assert_eq!(observed(&domain).counter(), expected.counter() + 1);
         assert_eq!(buffers.memory.used(), memory_before);
@@ -2943,35 +2714,17 @@ fn dc_fixed_epoch_callback_error_and_unwind_release_owned_controls_only() {
 
 #[test]
 fn dc_fixed_epoch_zero_and_short_grants_have_no_epoch_effect() {
-    use crate::storage::maintenance::collection::budget::MutationGrant;
     for remaining in [0, 1, 16] {
         let fixture = Fixture::new();
         let (layout, domain) = tracked_domain(&fixture, "fixed-budget");
-        let expected = observed(&domain);
-        let paths = FixedEpochPaths::new(&domain);
-        let mut buffers = FixedEpochBuffers::new();
-        let frame = prepare_canonical_epoch_frame(
-            paths.borrow(),
-            &expected,
-            &mut buffers.prepared,
-            &mut buffers.read,
-            &mut buffers.scratch,
-        )
-        .unwrap();
-        let before = fs::read(&paths.epoch).unwrap();
-        let (writer, root) = fixed_epoch_guards(&layout);
-        let mut grant = MutationGrant::for_test(100, std::time::Duration::from_secs(10));
+        let (expected, paths, mut buffers) = epoch_inputs(&domain);
+        let mut frame = buffers.prepare(&paths, &expected);
+        let (before, writer, root) = snapshot_and_lock(&paths, &layout);
+        let mut grant = epoch_grant();
         grant.take_entries(100 - remaining).unwrap();
-        assert!(with_canonical_epoch_advance(
-            &frame,
-            &writer,
-            &root,
-            &mut buffers.read,
-            &mut buffers.scratch,
-            &mut grant,
-            &mut |_| panic!("not admitted")
-        )
-        .is_err());
+        assert!(frame
+            .advance(&writer, &root, &mut grant, &mut |_| panic!("not admitted"))
+            .is_err());
         assert_eq!(fs::read(&paths.epoch).unwrap(), before);
         fixed_epoch_controls_released(&paths);
     }
@@ -2979,36 +2732,19 @@ fn dc_fixed_epoch_zero_and_short_grants_have_no_epoch_effect() {
 
 #[test]
 fn dc_fixed_epoch_complete_effect_reservation_allows_its_last_reserved_entry() {
-    use crate::storage::maintenance::collection::budget::MutationGrant;
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-exact-grant");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
     let (writer, root) = fixed_epoch_guards(&layout);
     let mut grant = MutationGrant::for_test(17, std::time::Duration::from_secs(10));
     let mut called = false;
-    with_canonical_epoch_advance(
-        &frame,
-        &writer,
-        &root,
-        &mut buffers.read,
-        &mut buffers.scratch,
-        &mut grant,
-        &mut |_| {
+    frame
+        .advance(&writer, &root, &mut grant, &mut |_| {
             called = true;
             Ok(())
-        },
-    )
-    .unwrap();
+        })
+        .unwrap();
     assert!(called);
     assert_eq!(grant.remaining_entries(), 0);
     root.revalidate().unwrap();
@@ -3018,29 +2754,15 @@ fn dc_fixed_epoch_complete_effect_reservation_allows_its_last_reserved_entry() {
 
 #[test]
 fn dc_fixed_epoch_expired_grant_does_not_open_or_change_epoch_controls() {
-    use crate::storage::maintenance::collection::budget::MutationGrant;
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-expired");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
-    let before = fs::read(&paths.epoch).unwrap();
-    let (writer, root) = fixed_epoch_guards(&layout);
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
+    let (before, writer, root) = snapshot_and_lock(&paths, &layout);
     assert!(matches!(
-        with_canonical_epoch_advance(
-            &frame,
+        frame.advance(
             &writer,
             &root,
-            &mut buffers.read,
-            &mut buffers.scratch,
             &mut MutationGrant::for_test(100, std::time::Duration::ZERO),
             &mut |_| panic!("not admitted")
         ),
@@ -3054,20 +2776,10 @@ fn dc_fixed_epoch_expired_grant_does_not_open_or_change_epoch_controls() {
 
 #[test]
 fn dc_fixed_epoch_preparation_delay_does_not_consume_fresh_mutation_grant() {
-    use crate::storage::maintenance::collection::budget::MutationGrant;
     let fixture = Fixture::new();
     let (layout, domain) = tracked_domain(&fixture, "fixed-slow-preparation");
-    let expected = observed(&domain);
-    let paths = FixedEpochPaths::new(&domain);
-    let mut buffers = FixedEpochBuffers::new();
-    let frame = prepare_canonical_epoch_frame(
-        paths.borrow(),
-        &expected,
-        &mut buffers.prepared,
-        &mut buffers.read,
-        &mut buffers.scratch,
-    )
-    .unwrap();
+    let (expected, paths, mut buffers) = epoch_inputs(&domain);
+    let mut frame = buffers.prepare(&paths, &expected);
     std::thread::sleep(std::time::Duration::from_millis(110));
     // Real writer ownership is available during the advisory pause.
     drop(
@@ -3076,16 +2788,9 @@ fn dc_fixed_epoch_preparation_delay_does_not_consume_fresh_mutation_grant() {
             .unwrap(),
     );
     let (writer, root) = fixed_epoch_guards(&layout);
-    with_canonical_epoch_advance(
-        &frame,
-        &writer,
-        &root,
-        &mut buffers.read,
-        &mut buffers.scratch,
-        &mut MutationGrant::start(),
-        &mut |_| Ok(()),
-    )
-    .unwrap();
+    frame
+        .advance(&writer, &root, &mut MutationGrant::start(), &mut |_| Ok(()))
+        .unwrap();
     root.revalidate().unwrap();
     drop(root);
     assert_eq!(observed(&domain).counter(), expected.counter() + 1);
@@ -3130,4 +2835,99 @@ fn dc_fixed_epoch_preparation_is_noncreating_and_rejects_exhausted_or_oversized_
     .is_err());
     assert!(!paths.cohort.exists());
     assert_eq!(fs::read(&paths.epoch).unwrap(), before);
+}
+
+fn write_prepared_journal(layout: &DirectLayout, database: &[u8]) {
+    let journal = DirectPublishJournal {
+        phase: DirectPublishPhase::Prepared,
+        db_path: layout.db_path().to_owned(),
+        db_candidate_path: layout.db_candidate_path(),
+        manifest_path: layout.manifest_path().to_owned(),
+        manifest_candidate_path: layout.manifest_candidate_path(),
+        db_sha256: format!("{:x}", Sha256::digest(database)),
+        manifest_sha256: format!("{:x}", Sha256::digest(b"{}")),
+        sidecar_sha256: std::collections::BTreeMap::new(),
+    };
+    write_json_atomically(&layout.journal_path(), &journal).unwrap();
+}
+
+pub(crate) fn faulted_epoch(
+    domain: &ReferenceDomain,
+    fault: EpochControlFault,
+) -> (PathBuf, fs::Permissions, Vec<u8>) {
+    let epoch_path = domain.artifact_root().join(REFERENCE_EPOCH_FILE);
+    let permissions = fs::metadata(&epoch_path).unwrap().permissions();
+    break_epoch_control(domain, fault);
+    let epoch_bytes = fs::read(&epoch_path).unwrap();
+    (epoch_path, permissions, epoch_bytes)
+}
+
+#[cfg(any(unix, windows))]
+fn family_fixture(fixture: &Fixture) -> (PathBuf, PathBuf) {
+    let database = fixture.root.join("owned.ldb");
+    let unrelated = fixture.root.join("other-user.ldb");
+    drop(DatabaseUseLease::acquire_shared(&database).unwrap());
+    let family = fixture.root.join(".database-use-family.lock");
+    (family, unrelated)
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn assert_alias_exclusion(database: &Path, alias: &Path) {
+    let shared = DatabaseUseLease::acquire_shared(database).unwrap();
+    assert!(DatabaseUseLease::try_exclusive(alias).unwrap().is_none());
+    drop(shared);
+    assert!(DatabaseUseLease::try_exclusive(alias).unwrap().is_some());
+}
+
+fn snapshot_and_lock(
+    paths: &FixedEpochPaths,
+    layout: &ManagedLayout,
+) -> (Vec<u8>, WriterLease, ArtifactUseLease) {
+    let before = fs::read(&paths.epoch).unwrap();
+    let (writer, root) = fixed_epoch_guards(layout);
+    (before, writer, root)
+}
+
+pub(crate) fn initialize_domain(
+    layout: &ManagedLayout,
+) -> (ReferenceDomain, crate::storage::locks::LockedFile) {
+    let fresh = crate::storage::layout::create_fresh_reference_root(layout.storage_root())
+        .unwrap()
+        .unwrap();
+    layout.ensure_roots().unwrap();
+    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
+    let domain = ReferenceDomain::managed(layout).unwrap();
+    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
+    (domain, writer)
+}
+
+pub(crate) fn committed_direct(layout: &DirectLayout) -> DirectStore {
+    let store = DirectStore::new(layout.clone()).unwrap();
+    let mut writer = store.begin_write().unwrap();
+    fs::write(writer.db_candidate_path(), b"committed graph").unwrap();
+    fs::write(writer.manifest_candidate_path(), b"{}").unwrap();
+    writer.publish().unwrap();
+    writer.finish();
+    store
+}
+
+pub(crate) fn retained_generation(
+    store: &ManagedStore,
+    layout: &ManagedLayout,
+) -> (
+    crate::storage::managed::ManagedReadSnapshot,
+    String,
+    PathBuf,
+) {
+    let old = publish_tracked_generation(store, b"old committed graph");
+    let retained = store.open_read().unwrap();
+    let active = publish_tracked_generation(store, b"current committed graph");
+    let old_path = layout.generation(&old).unwrap().db_path();
+    (retained, active, old_path)
+}
+
+pub(crate) fn clear_fixture_receipts(root: &std::path::Path) {
+    for entry in fs::read_dir(root.join(".workspace-origins")).unwrap() {
+        fs::remove_file(entry.unwrap().path()).unwrap();
+    }
 }

@@ -2,26 +2,23 @@ use crate::storage::maintenance::inspection::validation::{
     RawRowsMatch, ReplayWitnesses, ValidationIssue,
 };
 
-use super::super::partition::{Prefix, Visit};
+use super::super::partition;
+use super::super::{route, Route};
 use super::{collision, source::Input, table::WitnessTable};
 
 mod fill;
 
 pub(super) fn inspect<S: ReplayWitnesses + ?Sized>(
     input: &Input<'_, S>,
-    prefix: &Prefix,
+    prefix: &partition::Prefix,
     table: &mut WitnessTable<S::Key>,
     stats: &mut RawRowsMatch,
-) -> Result<Visit, ValidationIssue> {
+) -> Result<partition::Visit, ValidationIssue> {
     let bucket = fill::replay(input, prefix, table, stats)?;
-    if bucket.needs_split() && prefix.can_split() {
-        return Ok(Visit::Split);
+    match route(bucket, prefix, ValidationIssue::Schema)? {
+        Route::Split => return Ok(partition::Visit::Split),
+        Route::Collision(hash) => collision::verify(input, table, &hash, stats)?,
+        Route::Verify => table.verify(input)?,
     }
-    if bucket.overflow {
-        let hash = bucket.first.ok_or(ValidationIssue::Schema)?;
-        collision::verify(input, table, &hash, stats)?;
-    } else {
-        table.verify(input)?;
-    }
-    Ok(Visit::Complete)
+    Ok(partition::Visit::Complete)
 }

@@ -1,9 +1,8 @@
 use std::path::Path;
 
-use crate::storage::locks::{FileIdentity, FixedControlError};
-use {
-    crate::storage::maintenance::lifecycle::controls::PreparedTerminalWorkspace,
-    crate::storage::maintenance::lifecycle::controls::WorkspaceRemovalScope,
+use crate::storage::{
+    locks::{FileIdentity, FixedControlError},
+    maintenance::lifecycle::controls::{PreparedTerminalWorkspace, WorkspaceRemovalScope},
 };
 
 use super::super::super::super::errors::fixed_invalid;

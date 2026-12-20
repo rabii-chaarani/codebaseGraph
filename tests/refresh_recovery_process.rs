@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,11 +14,9 @@ static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 #[path = "support/lifecycle_faults.rs"]
 mod lifecycle_faults;
 
-fn binary() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_codebase-graph")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")))
-}
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+use cli_binary::binary;
 
 fn temp_repo() -> PathBuf {
     let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
@@ -31,16 +29,9 @@ fn temp_repo() -> PathBuf {
     path
 }
 
-struct ChildGuard(Child);
-
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
-        if self.0.try_wait().ok().flatten().is_none() {
-            let _ = self.0.kill();
-        }
-        let _ = self.0.wait();
-    }
-}
+#[path = "support/child_guard.rs"]
+mod child_guard;
+use child_guard::ChildGuard;
 
 struct ManualBuild {
     child: ChildGuard,
@@ -415,9 +406,7 @@ fn manual_publication_does_not_prevent_later_legacy_pid_recovery() {
     legacy_worker_pid_recovery(true);
 }
 
-fn legacy_worker_pid_recovery(manual_publication: bool) {
-    use fs2::FileExt;
-
+fn leader_repo(interval_ms: u64) -> (PathBuf, PathBuf) {
     let root = temp_repo();
     fs::write(
         root.join("initial.py"),
@@ -430,12 +419,19 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
         ConfigSettings {
             policy: "leader",
             backend: "poll",
-            interval_ms: 100,
+            interval_ms,
             spill_chunk_mib: 32,
             max_parallelism: 1,
             exclude: &[],
         },
     );
+    (root, config)
+}
+
+fn legacy_worker_pid_recovery(manual_publication: bool) {
+    use fs2::FileExt;
+
+    let (root, config) = leader_repo(100);
     let ready = root.join("unrelated.ready");
     let mut unrelated = ChildGuard(
         Command::new(std::env::current_exe().unwrap())

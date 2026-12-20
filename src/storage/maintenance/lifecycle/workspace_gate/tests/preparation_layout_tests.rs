@@ -33,8 +33,14 @@ fn selector_replacement_does_not_write_through_the_detached_owner() {
     let owner = locks::FixedLockedFile::try_lock(selector, LockMode::Exclusive)
         .unwrap()
         .unwrap();
-    root.rename_file_no_replace(SELECTOR, &root, b"detached", stamp.identity())
-        .unwrap();
+    root.rename_no_replace(
+        SELECTOR,
+        &root,
+        b"detached",
+        stamp.identity(),
+        crate::storage::locks::FixedControlKind::File,
+    )
+    .unwrap();
     root.create_new(SELECTOR)
         .unwrap()
         .write_all(b"new")

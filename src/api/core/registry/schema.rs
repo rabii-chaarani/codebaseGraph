@@ -32,18 +32,10 @@ pub(super) fn search_request_schema() -> serde_json::Value {
 }
 
 pub(super) fn context_request_schema() -> serde_json::Value {
-    json!({
-        "query": {"type": "string"},
-        "node_id": {"type": "string"},
-        "node_type": {"type": "string"},
-        "layer": {"type": "string", "enum": ["semantic", "syntax", "hybrid"], "default": DEFAULT_LAYER},
-        "limit": {"type": "integer", "minimum": 1, "default": DEFAULT_SEARCH_LIMIT},
-        "profile": {"type": "string", "default": DEFAULT_PROFILE},
-        "budget": {"type": "integer", "minimum": 0, "default": DEFAULT_SEARCH_BUDGET},
-        "context_limit": {"type": "integer", "minimum": 0, "default": DEFAULT_CONTEXT_LIMIT},
-        "max_depth": {"type": "integer", "minimum": 0},
-        "detail": {"type": "string", "enum": ["standard", "slim"], "default": DEFAULT_DETAIL},
-    })
+    let mut schema = search_request_schema();
+    schema["node_id"] = json!({"type":"string"});
+    schema["node_type"] = json!({"type":"string"});
+    schema
 }
 
 pub(super) fn query_request_schema() -> serde_json::Value {
@@ -65,4 +57,16 @@ pub(super) fn syntax_request_schema() -> serde_json::Value {
     json!({
         "language": {"type": "string", "enum": supported_syntax_languages()},
     })
+}
+
+#[test]
+fn context_extends_search_with_node_selectors() {
+    let mut context = context_request_schema();
+    for key in ["node_id", "node_type"] {
+        assert_eq!(
+            context.as_object_mut().unwrap().remove(key),
+            Some(json!({"type":"string"}))
+        );
+    }
+    assert_eq!(context, search_request_schema());
 }

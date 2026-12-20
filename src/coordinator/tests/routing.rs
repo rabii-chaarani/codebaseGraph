@@ -2,10 +2,8 @@ use super::*;
 
 #[test]
 fn managed_coordinator_acquisition_preserves_real_fresh_root_enrollment() {
-    use {
-        crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
-        crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+    use crate::storage::maintenance::lifecycle::ownership::{
+        observe_reference_epoch, EpochObservation, ReferenceDomain,
     };
     let root = fs::canonicalize(temp_dir("managed-first-acquisition")).unwrap();
     let state = root.join(".codebaseGraph");

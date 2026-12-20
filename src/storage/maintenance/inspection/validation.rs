@@ -31,24 +31,16 @@ pub(crate) use key::{
 pub(crate) use number::number_facts;
 use span_reader::SpanReader;
 
+use crate::storage::maintenance::collection::{
+    budget::{CleanupMemory, MemoryReservation, ReservedBytes, ResourceLimit},
+    json::{JsonFailure, JsonToken, MaintenanceJsonReader, TokenKind},
+};
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 #[cfg(test)]
 use std::fs::File;
 use std::io;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
-};
-use {
-    crate::storage::maintenance::collection::json::JsonFailure,
-    crate::storage::maintenance::collection::json::JsonToken,
-    crate::storage::maintenance::collection::json::MaintenanceJsonReader,
-    crate::storage::maintenance::collection::json::TokenKind,
-};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ValidationIssue {

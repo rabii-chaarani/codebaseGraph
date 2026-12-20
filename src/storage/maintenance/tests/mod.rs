@@ -1,13 +1,10 @@
 use super::*;
-use crate::storage::inventory::{measurement, MaintenanceTarget};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::collection::scheduler::MaintenanceAdmission,
-    crate::storage::maintenance::collection::scheduler::RequestDisposition,
-    crate::storage::maintenance::collection::scheduler::Trigger,
+use crate::storage::{
+    inventory::{measurement, MaintenanceTarget},
+    maintenance::collection::{
+        budget::{CleanupMemory, MutationGrant},
+        scheduler::{MaintenanceAdmission, RequestDisposition, Trigger},
+    },
 };
 #[test]
 fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {
@@ -18,8 +15,6 @@ fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {
         crate::storage::maintenance::lifecycle::admission::prepare_metadata_control,
         crate::storage::maintenance::lifecycle::admission::prepare_private_metadata,
         crate::storage::maintenance::lifecycle::admission::tests::Fixture,
-        crate::storage::maintenance::lifecycle::admission::with_private_metadata,
-        crate::storage::maintenance::lifecycle::admission::METADATA_WRITE_CUT,
     };
     use {
         crate::storage::maintenance::lifecycle::ownership::EpochObservation,
@@ -66,16 +61,7 @@ fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {
         let update =
             prepare_metadata_control(&origin, metadata.committed().unwrap(), &control, &f.memory)
                 .unwrap();
-        METADATA_WRITE_CUT.with(|value| *value.borrow_mut() = Some(1));
-        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _ = with_private_metadata(
-                &mut metadata,
-                &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
-                update.effects(),
-                &mut |mutation, grant| mutation.publish_control(&update, grant),
-            );
-        }))
-        .is_err());
+        interrupt_metadata(&mut metadata, &update, 1);
         update.next()
     };
     let initial_commit = interrupt();
@@ -113,25 +99,12 @@ fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {
 
 #[test]
 fn dc_measurement_foreign_json_is_unknown_not_retained_coordination() {
-    let root = std::env::temp_dir().join(format!(
-        "maintenance-unknown-json-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("maintenance-unknown-json");
     std::fs::create_dir(&root).unwrap();
     let path = root.join("caller-owned.json");
     let bytes = b"unregistered caller bytes";
     std::fs::write(&path, bytes).unwrap();
-    let target = MaintenanceTarget {
-        repository_root: root.clone(),
-        state_root: root.clone(),
-        storage_root: None,
-        direct_pair: None,
-        config_path: None,
-    };
+    let target = measurement_target(&root);
     let memory = CleanupMemory::new(1024 * 1024).unwrap();
     let (_, _, complete, _, unknown, deferred) =
         observe_bytes_for_test(&target, &memory, &|| false).unwrap();
@@ -144,24 +117,11 @@ fn dc_measurement_foreign_json_is_unknown_not_retained_coordination() {
 
 #[test]
 fn dc_measurement_untraversed_subtree_has_unknown_sizes() {
-    let root = std::env::temp_dir().join(format!(
-        "maintenance-unknown-subtree-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("maintenance-unknown-subtree");
     std::fs::create_dir_all(root.join("foreign-directory")).unwrap();
     let payload = root.join("foreign-directory/untouched.bin");
     std::fs::write(&payload, b"unregistered subtree bytes").unwrap();
-    let target = MaintenanceTarget {
-        repository_root: root.clone(),
-        state_root: root.clone(),
-        storage_root: None,
-        direct_pair: None,
-        config_path: None,
-    };
+    let target = measurement_target(&root);
     let memory = CleanupMemory::new(1024 * 1024).unwrap();
     let observation = measurement::observe(&target, &memory, &|| false).unwrap();
     assert!(!observation.complete);
@@ -173,4 +133,32 @@ fn dc_measurement_untraversed_subtree_has_unknown_sizes() {
         b"unregistered subtree bytes"
     );
     std::fs::remove_dir_all(root).unwrap();
+}
+
+pub(super) fn interrupt_metadata(
+    metadata: &mut lifecycle::admission::PreparedPrivateMetadata,
+    update: &lifecycle::admission::PreparedControlUpdate,
+    cut: usize,
+) {
+    use lifecycle::admission::{with_private_metadata, METADATA_WRITE_CUT};
+    METADATA_WRITE_CUT.with(|value| *value.borrow_mut() = Some(cut));
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = with_private_metadata(
+            metadata,
+            &mut MutationGrant::for_test(100, std::time::Duration::from_secs(10)),
+            update.effects(),
+            &mut |mutation, grant| mutation.publish_control(update, grant),
+        );
+    }))
+    .is_err());
+}
+
+fn measurement_target(root: &std::path::Path) -> MaintenanceTarget {
+    MaintenanceTarget {
+        repository_root: root.to_owned(),
+        state_root: root.to_owned(),
+        storage_root: None,
+        direct_pair: None,
+        config_path: None,
+    }
 }

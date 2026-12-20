@@ -23,16 +23,9 @@ pub(super) fn reserve_preparation(
     memory
         .reserve(
             crate::storage::maintenance::inspection::projection::path_charge(
-                [
-                    Some(target.repository_root.as_path()),
-                    Some(target.state_root.as_path()),
-                    target.storage_root.as_deref(),
-                    target.config_path.as_deref(),
-                    target.direct_pair.as_ref().map(|p| p.database.as_path()),
-                    target.direct_pair.as_ref().map(|p| p.manifest.as_path()),
-                ]
-                .into_iter()
-                .flatten(),
+                crate::storage::inventory::target_paths(target)
+                    .into_iter()
+                    .flatten(),
                 24,
                 std::mem::size_of::<PreparedCandidate>() + 3 * 4096 + CONTROL_BYTES,
             )

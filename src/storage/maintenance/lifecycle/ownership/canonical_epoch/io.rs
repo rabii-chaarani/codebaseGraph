@@ -20,3 +20,6 @@ pub(in crate::storage::maintenance::lifecycle::ownership) fn fixed_epoch_open(
     grant.check_time()?;
     Ok(file)
 }
+
+pub(in crate::storage::maintenance::lifecycle::ownership) mod current;
+pub(in crate::storage::maintenance::lifecycle::ownership) mod grant;

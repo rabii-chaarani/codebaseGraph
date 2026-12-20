@@ -1,18 +1,14 @@
 mod new;
+use super::super::super::super::{
+    context::scope::AssociationScope, producer::association_error, source::files::SourceFiles,
+};
 
-use crate::storage::locks::{FixedControlError, FixedControlProblem};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::legacy::association::LegacyAssociationPreparation,
-    crate::storage::maintenance::legacy::association::LegacyCheckpoint,
-};
-use {
-    crate::storage::maintenance::legacy::stream::association::context::scope::AssociationScope,
-    crate::storage::maintenance::legacy::stream::association::producer::association_error,
-    crate::storage::maintenance::legacy::stream::association::source::files::SourceFiles,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        legacy::association::{LegacyAssociationPreparation, LegacyCheckpoint},
+    },
 };
 
 #[inline(never)]
