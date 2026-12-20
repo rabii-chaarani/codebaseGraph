@@ -8,19 +8,8 @@ pub(in crate::search_index) fn read_lexicon_entry(
         return Ok(None);
     };
     let length = length as usize;
-    if length > max_term_bytes {
-        return Err(NativeError::InvalidInput(format!(
-            "search lexicon term exceeds limit: {length} > {max_term_bytes}"
-        )));
-    }
-    let mut bytes = Vec::new();
-    bytes.try_reserve_exact(length).map_err(|error| {
-        NativeError::Io(io::Error::other(format!(
-            "search lexicon allocation failed: {error}"
-        )))
-    })?;
-    bytes.resize(length, 0);
-    reader.read_exact(&mut bytes)?;
+    let bytes =
+        crate::search_index::io::read_term_bytes(reader, length, max_term_bytes, "lexicon")?;
     let term = String::from_utf8(bytes).map_err(|error| {
         NativeError::InvalidInput(format!("invalid UTF-8 search term: {error}"))
     })?;
