@@ -38,10 +38,11 @@ mod candidate;
 mod direct;
 mod queries;
 mod targets;
+use super::statements::{copy_target, run_schema_query};
 use candidate::prepare_candidate;
 use direct::write_database_once;
-use queries::{create_hash_index, execute_copy, run_schema_query};
-use targets::{copy_target, node_table_name};
+use queries::execute_copy;
+use targets::node_table_name;
 
 enum Step<'a> {
     Node(usize, &'a str),

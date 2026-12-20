@@ -174,50 +174,21 @@ fn create_page_rejects_reserved_escape_and_absolute_targets() {
     let service = service_with_existing_bundle(&root, "docs");
 
     let reserved = service
-        .create_page(CreatePageRequest {
-            bundle_id: "docs".into(),
-            page_path: "notes/index.md".into(),
-            concept_type: "note".into(),
-            title: None,
-            description: None,
-            resource: None,
-            tags: Vec::new(),
-            timestamp: None,
-            extensions: Default::default(),
-            body_markdown: Some("ignored".into()),
-        })
+        .create_page(page_request("notes/index.md".into(), "note", "ignored"))
         .expect_err("reserved target must fail");
     assert_eq!(reserved.code(), "invalid_request");
 
     let traversal = service
-        .create_page(CreatePageRequest {
-            bundle_id: "docs".into(),
-            page_path: "../escape".into(),
-            concept_type: "note".into(),
-            title: None,
-            description: None,
-            resource: None,
-            tags: Vec::new(),
-            timestamp: None,
-            extensions: Default::default(),
-            body_markdown: Some("ignored".into()),
-        })
+        .create_page(page_request("../escape".into(), "note", "ignored"))
         .expect_err("traversal target must fail");
     assert_eq!(traversal.code(), "path_outside_repository");
 
     let absolute = service
-        .create_page(CreatePageRequest {
-            bundle_id: "docs".into(),
-            page_path: root.join("bundle/outside.md").to_string_lossy().to_string(),
-            concept_type: "note".into(),
-            title: None,
-            description: None,
-            resource: None,
-            tags: Vec::new(),
-            timestamp: None,
-            extensions: Default::default(),
-            body_markdown: Some("ignored".into()),
-        })
+        .create_page(page_request(
+            root.join("bundle/outside.md").to_string_lossy().to_string(),
+            "note",
+            "ignored",
+        ))
         .expect_err("absolute target must fail");
     assert_eq!(absolute.code(), "path_outside_repository");
 }
@@ -234,18 +205,7 @@ fn create_page_rejects_symlink_paths_that_escape_the_bundle_root() {
     let service = service_with_existing_bundle(&root, "docs");
 
     let error = service
-        .create_page(CreatePageRequest {
-            bundle_id: "docs".into(),
-            page_path: "link/escape".into(),
-            concept_type: "note".into(),
-            title: None,
-            description: None,
-            resource: None,
-            tags: Vec::new(),
-            timestamp: None,
-            extensions: Default::default(),
-            body_markdown: Some("ignored".into()),
-        })
+        .create_page(page_request("link/escape".into(), "note", "ignored"))
         .expect_err("escaping symlink must fail");
 
     assert_eq!(error.code(), "path_outside_repository");
@@ -317,18 +277,11 @@ fn populate_page_rejects_stale_writes_without_changing_source_content() {
     let service = service_with_existing_bundle(&root, "docs");
 
     let created = service
-        .create_page(CreatePageRequest {
-            bundle_id: "docs".into(),
-            page_path: "notes/adr-2".into(),
-            concept_type: "decision".into(),
-            title: None,
-            description: None,
-            resource: None,
-            tags: Vec::new(),
-            timestamp: None,
-            extensions: Default::default(),
-            body_markdown: Some("Original.\n".into()),
-        })
+        .create_page(page_request(
+            "notes/adr-2".into(),
+            "decision",
+            "Original.\n",
+        ))
         .expect("seed page");
 
     let page_path = root.join("bundle/notes/adr-2.md");
@@ -411,18 +364,11 @@ fn populate_page_validates_before_replacing_the_destination() {
     );
 
     let created = service
-        .create_page(CreatePageRequest {
-            bundle_id: "docs".into(),
-            page_path: "notes/adr-4".into(),
-            concept_type: "decision".into(),
-            title: None,
-            description: None,
-            resource: None,
-            tags: Vec::new(),
-            timestamp: None,
-            extensions: Default::default(),
-            body_markdown: Some("Original body.\n".into()),
-        })
+        .create_page(page_request(
+            "notes/adr-4".into(),
+            "decision",
+            "Original body.\n",
+        ))
         .expect("seed page");
 
     let error = service
@@ -655,4 +601,19 @@ fn unsupported_yaml_serialization_does_not_echo_tags_or_values() {
     assert!(!error.message().contains("PRIVATE_"), "{error}");
     assert!(!root.join("bundle/page.md").exists());
     fs::remove_dir_all(root).expect("remove fixture");
+}
+
+fn page_request(page_path: String, kind: &str, body: &str) -> CreatePageRequest {
+    CreatePageRequest {
+        bundle_id: "docs".into(),
+        page_path,
+        concept_type: kind.into(),
+        title: None,
+        description: None,
+        resource: None,
+        tags: Vec::new(),
+        timestamp: None,
+        extensions: Default::default(),
+        body_markdown: Some(body.into()),
+    }
 }

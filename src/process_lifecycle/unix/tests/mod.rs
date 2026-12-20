@@ -138,20 +138,7 @@ fn recovery_rejects_regular_files_symlinks_and_replaced_fifo_identity() {
     let path = dir.join("proof");
     fs::write(&path, b"").unwrap();
     let metadata = fs::metadata(&path).unwrap();
-    let mut d = BuildDescriptorV2 {
-        version: 2,
-        build_id: "test".into(),
-        lifecycle_dir: dir.clone(),
-        endpoint: String::new(),
-        nonce: String::new(),
-        worker_pid: 1,
-        guardian_pid: 1,
-        proof: ContainmentProof::UnixFifo {
-            path: path.clone(),
-            device: metadata.dev(),
-            inode: metadata.ino(),
-        },
-    };
+    let mut d = fifo_descriptor("test", &dir, &path, &metadata);
     assert!(!recover_empty(&d).unwrap());
     fs::remove_file(&path).unwrap();
     let fifo = dir.join("fifo");
@@ -179,29 +166,9 @@ fn proof_without_ready_retains_live_writers_then_allows_empty_recovery() {
     let lifecycle = dir.join(".lifecycle-test");
     fs::create_dir_all(&lifecycle).unwrap();
     let path = lifecycle.join("writers.fifo");
-    let c = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-    let reader = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(&path)
-        .unwrap();
-    let writer = OpenOptions::new().write(true).open(&path).unwrap();
+    let (reader, writer) = open_test_fifo(&path);
     let metadata = reader.metadata().unwrap();
-    let d = BuildDescriptorV2 {
-        version: 2,
-        build_id: "startup".into(),
-        lifecycle_dir: lifecycle.clone(),
-        endpoint: String::new(),
-        nonce: String::new(),
-        worker_pid: 1,
-        guardian_pid: 1,
-        proof: ContainmentProof::UnixFifo {
-            path: path.clone(),
-            device: metadata.dev(),
-            inode: metadata.ino(),
-        },
-    };
+    let d = fifo_descriptor("startup", &lifecycle, &path, &metadata);
     OpenOptions::new()
         .create_new(true)
         .read(true)
@@ -220,14 +187,7 @@ fn fifo_writer_controls_empty_proof() {
     let dir = std::env::temp_dir().join(format!("graph-fifo-{}", random_id().unwrap()));
     fs::create_dir(&dir).unwrap();
     let path = dir.join("proof");
-    let c = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-    let mut reader = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(&path)
-        .unwrap();
-    let writer = OpenOptions::new().write(true).open(&path).unwrap();
+    let (mut reader, writer) = open_test_fifo(&path);
     assert!(!fifo_empty(&mut reader).unwrap());
     drop(writer);
     assert!(fifo_empty(&mut reader).unwrap());
@@ -256,4 +216,38 @@ fn read_descriptor_is_not_a_writer() {
     assert!(writer::verify(reader.as_raw_fd(), 0, 0)
         .unwrap_err()
         .contains("not a writer"));
+}
+
+fn open_test_fifo(path: &std::path::Path) -> (File, File) {
+    let c = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    let reader = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .unwrap();
+    let writer = OpenOptions::new().write(true).open(path).unwrap();
+    (reader, writer)
+}
+
+fn fifo_descriptor(
+    id: &str,
+    dir: &std::path::Path,
+    path: &std::path::Path,
+    metadata: &fs::Metadata,
+) -> BuildDescriptorV2 {
+    BuildDescriptorV2 {
+        version: 2,
+        build_id: id.into(),
+        lifecycle_dir: dir.to_owned(),
+        endpoint: String::new(),
+        nonce: String::new(),
+        worker_pid: 1,
+        guardian_pid: 1,
+        proof: ContainmentProof::UnixFifo {
+            path: path.to_owned(),
+            device: metadata.dev(),
+            inode: metadata.ino(),
+        },
+    }
 }

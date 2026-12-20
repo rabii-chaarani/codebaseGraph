@@ -278,18 +278,15 @@ fn http_security_headers_and_safe_errors_follow_phase8_contract() {
 #[test]
 fn mcp_initialize_uses_exact_server_display_name() {
     let mut session = McpSession::default();
-    let response = mcp::handle_message(
+    let response = unused_tool_session(
+        &mut session,
         json!({
             "jsonrpc": "2.0",
             "id": 1,
             "method": "initialize",
             "params": {"protocolVersion": "2025-11-25"}
         }),
-        &mut session,
-        &mut |_tool| json!({"type": "object", "additionalProperties": false}),
-        &mut |_tool, _arguments| Ok(TransportPayload::text("unused")),
-    )
-    .unwrap();
+    );
 
     assert_eq!(response["result"]["serverInfo"]["name"], "Knowledge Wiki");
     assert_eq!(response["result"]["protocolVersion"], "2025-11-25");
@@ -405,7 +402,8 @@ fn mcp_tool_calls_dispatch_exactly_once_and_preserve_error_codes() {
         "guides/overview"
     );
 
-    let unknown = mcp::handle_message(
+    let unknown = unused_tool_session(
+        &mut session,
         json!({
             "jsonrpc": "2.0",
             "id": 4,
@@ -415,11 +413,7 @@ fn mcp_tool_calls_dispatch_exactly_once_and_preserve_error_codes() {
                 "arguments": {}
             }
         }),
-        &mut session,
-        &mut |_tool| json!({"type": "object", "additionalProperties": false}),
-        &mut |_tool, _arguments| Ok(TransportPayload::text("unused")),
-    )
-    .unwrap();
+    );
     assert_eq!(unknown["error"]["code"], -32602);
     assert!(unknown["error"]["message"]
         .as_str()
@@ -503,4 +497,14 @@ fn mcp_protocol_errors_and_success_envelopes_remain_compatible() {
         response["error"]["message"],
         "Unsupported MCP method: unsupported"
     );
+}
+
+fn unused_tool_session(session: &mut McpSession, message: serde_json::Value) -> serde_json::Value {
+    mcp::handle_message(
+        message,
+        session,
+        &mut |_tool| json!({"type": "object", "additionalProperties": false}),
+        &mut |_tool, _arguments| Ok(TransportPayload::text("unused")),
+    )
+    .unwrap()
 }

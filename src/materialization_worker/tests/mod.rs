@@ -34,16 +34,13 @@ fn empty_worker_cancellation_and_setup_failure_publish_terminal_owner() {
             workspaces[0].join(".workspace.binding").is_file(),
             "test must exercise an actual registered workspace"
         );
+        use crate::storage::maintenance::{
+            collection::budget::CleanupMemory,
+            lifecycle::controls::prepare_terminal_workspace_boxed,
+        };
         let domain = ReferenceDomain::managed(&ManagedLayout::new(&storage)).unwrap();
-        let memory =
-            crate::storage::maintenance::collection::budget::CleanupMemory::new(8 * 1024 * 1024)
-                .unwrap();
-        crate::storage::maintenance::lifecycle::controls::prepare_terminal_workspace_boxed(
-            &workspaces[0],
-            &domain,
-            &memory,
-        )
-        .unwrap();
+        let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
+        prepare_terminal_workspace_boxed(&workspaces[0], &domain, &memory).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
 }
@@ -94,36 +91,19 @@ fn explicit_worker_request_has_no_refresh_candidate_override() {
 
 #[test]
 fn worker_lock_allows_only_one_active_owner() {
-    let root = std::env::temp_dir().join(format!(
-        "codebase-graph-worker-lock-{}-{}",
-        std::process::id(),
-        WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&root).unwrap();
-    let options = MaterializeOptions {
-        db: Some(root.join("graph.ldb")),
-        manifest: Some(root.join("manifest.json")),
-        ..MaterializeOptions::default()
-    };
+    let root = worker_path("worker-lock");
+    let options = lock_options(&root);
     let first = acquire_worker_lease(&options).unwrap();
     assert!(acquire_worker_lease(&options).is_err());
     drop(first);
     assert!(acquire_worker_lease(&options).is_ok());
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn cancellable_worker_lock_wait_stops_when_cancelled() {
-    let root = std::env::temp_dir().join(format!(
-        "codebase-graph-worker-lock-cancel-{}-{}",
-        std::process::id(),
-        WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&root).unwrap();
-    let options = MaterializeOptions {
-        db: Some(root.join("graph.ldb")),
-        manifest: Some(root.join("manifest.json")),
-        ..MaterializeOptions::default()
-    };
+    let root = worker_path("worker-lock-cancel");
+    let options = lock_options(&root);
     let held = acquire_worker_lease(&options).unwrap();
     let polls = AtomicU64::new(0);
     let should_cancel = || polls.fetch_add(1, Ordering::SeqCst) >= 1;
@@ -164,18 +144,8 @@ fn progress_drain_discards_oversized_frames_and_continues_bounded() {
 
 #[test]
 fn legacy_pid_state_is_retired_without_waiting_for_process() {
-    let root = std::env::temp_dir().join(format!(
-        "codebase-graph-legacy-{}-{}",
-        std::process::id(),
-        WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&root).unwrap();
-    let options = MaterializeOptions {
-        storage_root: Some(root.clone()),
-        ..MaterializeOptions::default()
-    };
-    let state_path = worker_state_path(&options).unwrap();
-    fs::create_dir_all(state_path.parent().unwrap()).unwrap();
+    let root = worker_path("legacy");
+    let (options, state_path) = state_options(&root);
     write_json_atomically(
         &state_path,
         &WorkerState {
@@ -193,11 +163,7 @@ fn legacy_pid_state_is_retired_without_waiting_for_process() {
 #[test]
 fn unrelated_workspace_without_global_state_is_preserved_without_blocking_current_request() {
     use fs2::FileExt;
-    let root = std::env::temp_dir().join(format!(
-        "codebase-graph-held-lifecycle-{}-{}",
-        std::process::id(),
-        WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
+    let root = worker_path("held-lifecycle");
     let options = MaterializeOptions {
         storage_root: Some(root.clone()),
         ..MaterializeOptions::default()
@@ -207,23 +173,19 @@ fn unrelated_workspace_without_global_state_is_preserved_without_blocking_curren
         .join("worker-pre-ready");
     let lifecycle = workspace.join(".lifecycle-pre-ready");
     fs::create_dir_all(&lifecycle).unwrap();
-    let lease = OpenOptions::new()
-        .create_new(true)
-        .read(true)
-        .write(true)
-        .open(lifecycle.join("lease"))
-        .unwrap();
-    lease.lock_exclusive().unwrap();
-    recover_orphan_worker(&options, &|| false).unwrap();
-    assert!(workspace.exists());
-    assert!(fs2::FileExt::try_lock_exclusive(
-        &OpenOptions::new()
+    let open_lease = |create| {
+        OpenOptions::new()
+            .create_new(create)
             .read(true)
             .write(true)
             .open(lifecycle.join("lease"))
             .unwrap()
-    )
-    .is_err());
+    };
+    let lease = open_lease(true);
+    lease.lock_exclusive().unwrap();
+    recover_orphan_worker(&options, &|| false).unwrap();
+    assert!(workspace.exists());
+    assert!(fs2::FileExt::try_lock_exclusive(&open_lease(false)).is_err());
     drop(lease);
     recover_orphan_worker(&options, &|| false).unwrap();
     assert!(
@@ -235,11 +197,7 @@ fn unrelated_workspace_without_global_state_is_preserved_without_blocking_curren
 
 #[test]
 fn v2_retirement_matches_descriptor_build_identity() {
-    let root = std::env::temp_dir().join(format!(
-        "codebase-graph-descriptor-state-{}-{}",
-        std::process::id(),
-        WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
+    let root = worker_path("descriptor-state");
     fs::create_dir_all(&root).unwrap();
     let state_path = root.join("worker.json");
     let descriptor = BuildDescriptorV2 {
@@ -262,18 +220,8 @@ fn v2_retirement_matches_descriptor_build_identity() {
 
 #[test]
 fn malformed_v2_state_is_preserved_as_unknown() {
-    let root = std::env::temp_dir().join(format!(
-        "codebase-graph-unknown-{}-{}",
-        std::process::id(),
-        WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&root).unwrap();
-    let options = MaterializeOptions {
-        storage_root: Some(root.clone()),
-        ..MaterializeOptions::default()
-    };
-    let state_path = worker_state_path(&options).unwrap();
-    fs::create_dir_all(state_path.parent().unwrap()).unwrap();
+    let root = worker_path("unknown");
+    let (options, state_path) = state_options(&root);
     write_json_atomically(
         &state_path,
         &WorkerState {
@@ -368,4 +316,32 @@ fn clearing_execution_reports_no_pid_and_keeps_foreign_state() {
     assert_eq!(updates, [None]);
     assert!(path.exists());
     fs::remove_dir_all(root).unwrap();
+}
+
+fn lock_options(root: &std::path::Path) -> MaterializeOptions {
+    fs::create_dir_all(root).unwrap();
+    MaterializeOptions {
+        db: Some(root.join("graph.ldb")),
+        manifest: Some(root.join("manifest.json")),
+        ..MaterializeOptions::default()
+    }
+}
+
+fn state_options(root: &std::path::Path) -> (MaterializeOptions, std::path::PathBuf) {
+    fs::create_dir_all(root).unwrap();
+    let options = MaterializeOptions {
+        storage_root: Some(root.to_path_buf()),
+        ..MaterializeOptions::default()
+    };
+    let state_path = worker_state_path(&options).unwrap();
+    fs::create_dir_all(state_path.parent().unwrap()).unwrap();
+    (options, state_path)
+}
+
+fn worker_path(label: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+        "codebase-graph-{label}-{}-{}",
+        std::process::id(),
+        WORKER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ))
 }

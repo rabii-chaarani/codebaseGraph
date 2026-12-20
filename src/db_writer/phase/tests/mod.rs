@@ -1,36 +1,10 @@
 use super::*;
 
 #[test]
-fn phase_query_keeps_successful_if_not_exists_idempotence_but_surfaces_native_error() {
-    let root = std::env::temp_dir().join(format!(
-        "phase-query-test-{}-{}",
-        std::process::id(),
-        PHASE_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&root).unwrap();
-    let path = root.join("db.lbug");
-    let database = open_ladybug_database_with_threads(&path, false, 1).unwrap();
-    let connection = connect_ladybug_database(&database).unwrap();
-    run_schema_query(
-        &connection,
-        "CREATE NODE TABLE IF NOT EXISTS `Thing`(`id` STRING PRIMARY KEY)",
-    )
-    .unwrap();
-    run_schema_query(
-        &connection,
-        "CREATE NODE TABLE IF NOT EXISTS `Thing`(`id` STRING PRIMARY KEY)",
-    )
-    .unwrap();
-    let error = run_schema_query(
-        &connection,
-        "CREATE NODE TABLE `Thing`(`id` STRING PRIMARY KEY)",
-    )
-    .unwrap_err();
-    let message = error.to_string().to_lowercase();
-    assert!(message.contains("already exists") || message.contains("exists already"));
-    drop(connection);
-    drop(database);
-    fs::remove_dir_all(root).unwrap();
+fn phase_copy_target_preserves_quotes_and_rejects_incomplete_statements() {
+    assert_eq!(copy_target("  COPY `Thing` FROM x"), "`Thing`");
+    assert_eq!(copy_target("COPY `Thing`"), "unknown target");
+    assert_eq!(copy_target("SELECT 1"), "unknown target");
 }
 
 #[test]
@@ -336,15 +310,7 @@ fn phase_protocol_rejects_next_version() {
 
 #[test]
 fn plain_request_creation_refuses_existing_files() {
-    let dir = std::env::temp_dir().join(format!(
-        "cbg-writer-output-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir(&dir).unwrap();
+    let dir = phase_test_directory("output");
     let path = dir.as_path().join("request");
     fs::write(&path, b"original").unwrap();
     let request = LadybugWritePhaseRequest::new(
@@ -370,15 +336,7 @@ fn local_request_path_includes_sequence() {
 
 #[test]
 fn bound_workspace_survives_cleanup() {
-    let dir = std::env::temp_dir().join(format!(
-        "cbg-writer-guard-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir(&dir).unwrap();
+    let dir = phase_test_directory("guard");
     let workspace = dir.as_path();
     let marker = workspace.join(".workspace.binding");
     fs::write(&marker, b"bound").unwrap();
@@ -398,4 +356,33 @@ fn registry_workspace_uses_request_parent() {
         launch::workspace_path(Path::new("root/request.json"), true),
         Path::new("root")
     );
+}
+
+fn phase_test_directory(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "cbg-writer-{label}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn phase_query_keeps_successful_if_not_exists_idempotence_but_surfaces_native_error() {
+    let root = phase_test_directory("query");
+    {
+        let database = open_ladybug_database_with_threads(&root.join("db.lbug"), false, 1).unwrap();
+        let connection = connect_ladybug_database(&database).unwrap();
+        let create = "CREATE NODE TABLE IF NOT EXISTS `Thing`(`id` STRING PRIMARY KEY)";
+        load_runtime_extensions(&connection, &[create.into(), create.into()]).unwrap();
+        let error = load_runtime_extensions(&connection, &[create.replace("IF NOT EXISTS ", "")])
+            .unwrap_err();
+        let message = error.to_string().to_lowercase();
+        assert!(message.contains("already exists") || message.contains("exists already"));
+    }
+    fs::remove_dir_all(root).unwrap();
 }

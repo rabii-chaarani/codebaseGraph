@@ -2,10 +2,8 @@ use super::output::{ConnectorSink, JsonTableSink, CONNECTOR_HEADER};
 use super::records::{ConnectorRecord, EndpointSide};
 use super::workspace::RunWorkspace;
 use super::StagingAccumulator;
-use crate::staging_writer::files::{
-    create_staging_directory, finish_output, write_csv_field, StagingOutputFile,
-};
-use crate::staging_writer::spill::{encode_output, SpillMetrics};
+use crate::staging_writer::files::{create_staging_directory, finish_output, StagingOutputFile};
+use crate::staging_writer::spill::SpillMetrics;
 use serde::Serialize;
 use std::fs;
 use std::io::{BufWriter, Write};
@@ -102,13 +100,7 @@ fn json_output_rotates_at_the_byte_limit() {
     };
     let encoded_len = serde_json::to_vec(&row).unwrap().len();
     let chunk_limit = encoded_len + 3;
-    let mut sink = JsonTableSink::new(&root, chunk_limit, SpillMetrics::default());
-
-    sink.push("Symbol", &row).unwrap();
-    sink.push("Symbol", &row).unwrap();
-    let (statements, rows) = sink.finish().unwrap();
-
-    assert_eq!(rows, 2);
+    let statements = write_pair(&root, &row, chunk_limit);
     assert_eq!(statements.len(), 2);
     assert!(root.join("symbol.json").is_file());
     assert!(root.join("symbol__000001.json").is_file());
@@ -129,13 +121,7 @@ fn json_chunk_can_hold_two_rows_at_the_exact_byte_limit() {
     };
     let encoded = serde_json::to_vec(&row).unwrap();
     let chunk_limit = encoded.len() * 2 + b"[,]\n".len();
-    let mut sink = JsonTableSink::new(&root, chunk_limit, SpillMetrics::default());
-
-    sink.push("Symbol", &row).unwrap();
-    sink.push("Symbol", &row).unwrap();
-    let (statements, rows) = sink.finish().unwrap();
-
-    assert_eq!(rows, 2);
+    let statements = write_pair(&root, &row, chunk_limit);
     assert_eq!(statements.len(), 1);
     let bytes = fs::read(root.join("symbol.json")).unwrap();
     assert_eq!(bytes.len(), chunk_limit);
@@ -172,15 +158,7 @@ fn final_output_limits_include_json_framing_and_csv_header() {
         to_id: "edge:one".to_string(),
         role: "source".to_string(),
     };
-    let encoded = encode_output(|writer| {
-        write_csv_field(writer, &connector.from_id)?;
-        writer.write_all(b",")?;
-        write_csv_field(writer, &connector.to_id)?;
-        writer.write_all(b",")?;
-        write_csv_field(writer, &connector.role)?;
-        writer.write_all(b"\r\n")
-    })
-    .unwrap();
+    let encoded = "\"naïve,\"\"source\n\",edge:one,source\r\n".as_bytes();
     let csv_limit = CONNECTOR_HEADER.len() + encoded.len();
     let mut csv = ConnectorSink::new(&root, csv_limit, SpillMetrics::default());
     csv.push(&connector).unwrap();
@@ -188,7 +166,9 @@ fn final_output_limits_include_json_framing_and_csv_header() {
     assert_eq!(rows, 1);
     assert_eq!(statements.len(), 1);
     let csv_path = root.join("from_contains__file__contains.csv");
-    assert_eq!(fs::read(csv_path).unwrap().len(), csv_limit);
+    let bytes = fs::read(csv_path).unwrap();
+    assert_eq!(bytes.len(), csv_limit);
+    assert_eq!(&bytes[CONNECTOR_HEADER.len()..], encoded);
 }
 
 #[test]
@@ -245,4 +225,15 @@ fn temp_root(name: &str) -> PathBuf {
     ));
     fs::create_dir_all(&root).unwrap();
     root
+}
+
+fn write_pair(root: &std::path::Path, row: &OutputRow, chunk_limit: usize) -> Vec<String> {
+    let mut sink = JsonTableSink::new(root, chunk_limit, SpillMetrics::default());
+
+    sink.push("Symbol", row).unwrap();
+    sink.push("Symbol", row).unwrap();
+    let (statements, rows) = sink.finish().unwrap();
+
+    assert_eq!(rows, 2);
+    statements
 }

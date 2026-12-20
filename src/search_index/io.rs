@@ -15,6 +15,8 @@ mod layer;
 pub(super) use layer::read_document_stat_at;
 mod term;
 pub(super) use term::write_lexicon_entry;
+mod term_bytes;
+pub(super) use term_bytes::read_term_bytes;
 mod lexicon;
 pub(super) use lexicon::read_lexicon_entry;
 mod digest;

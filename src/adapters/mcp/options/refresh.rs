@@ -16,7 +16,7 @@ impl McpServeOptions {
             "--refresh-backend" => {
                 self.refresh_backend = Some(values::parse_refresh_backend(value()?)?)
             }
-            _ => return self.parse_limits(args, index),
+            _ => return self.apply_limit(flag, args, index),
         }
         Ok(Some(index + 2))
     }
