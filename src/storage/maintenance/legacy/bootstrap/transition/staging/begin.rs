@@ -1,5 +1,5 @@
 use super::apply::advance;
-use crate::storage::locks;
+use crate::storage::locks::{FixedControlError as Error, FixedControlProblem as Problem};
 use crate::storage::maintenance::{
     collection::budget::{CleanupMemory, MutationGrant},
     legacy::{
@@ -15,13 +15,13 @@ pub(crate) fn begin_legacy_staging_retirement(
     facts: &StagingAssociation,
     grant: &mut MutationGrant,
     memory: &CleanupMemory,
-) -> Result<(), locks::FixedControlError> {
+) -> Result<(), Error> {
     if owner.record.phase != LegacyPhase::Preparing
         || facts.root_identity() != owner.record.member
         || facts.repository_identity() != owner.binding.repository
         || facts.source_context() != owner.closed_version().context_digest()
     {
-        return Err(invalid(locks::FixedControlProblem::Changed));
+        return Err(invalid(Problem::Changed));
     }
     advance(prepared, owner, LegacyPhase::Retiring, grant, memory)
 }

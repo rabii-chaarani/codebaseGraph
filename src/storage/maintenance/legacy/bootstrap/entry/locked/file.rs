@@ -1,22 +1,25 @@
-use crate::storage::locks;
+use crate::storage::locks::{
+    open_fixed_control, FixedControlError as Error, FixedControlKind as Kind,
+    FixedControlProblem as Problem, FixedControlScratch, FixedFileStamp, RootedDirectory,
+};
 use crate::storage::maintenance::legacy::guard::invalid;
 use std::fs::File;
 use std::path::Path;
 
 pub(super) fn open(
     path: &Path,
-    stamp: Option<locks::FixedFileStamp>,
-    parent: &locks::RootedDirectory,
-    scratch: &mut locks::FixedControlScratch,
-) -> Result<(File, bool), locks::FixedControlError> {
+    stamp: Option<FixedFileStamp>,
+    parent: &RootedDirectory,
+    scratch: &mut FixedControlScratch,
+) -> Result<(File, bool), Error> {
     if let Some(stamp) = stamp {
-        let file = locks::open_fixed_control(path, locks::FixedControlKind::File, true, scratch)?;
+        let file = open_fixed_control(path, Kind::File, true, scratch)?;
         stamp.recheck(&file)?;
         return Ok((file, false));
     }
     let name = path
         .file_name()
-        .ok_or_else(|| invalid(locks::FixedControlProblem::InvalidRecord))?
+        .ok_or_else(|| invalid(Problem::InvalidRecord))?
         .as_encoded_bytes();
     Ok((parent.create_new(name)?, true))
 }

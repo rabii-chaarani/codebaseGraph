@@ -2,12 +2,12 @@ use super::control::{Control, LEAF_INTENT};
 use super::*;
 use crate::storage::maintenance::lifecycle::ownership::tests::observed as observed_epoch;
 use crate::storage::{
-    locks::{self, FixedControlError, FixedControlProblem},
-    maintenance::lifecycle::generations::tests::{configured_target, generation_options},
+    locks::{path_identity, FileIdentity, FixedControlError, FixedControlProblem},
     maintenance::{
         collection::budget::{CleanupMemory, MutationGrant},
         lifecycle::{
             admission::{self, RootOriginBinding},
+            generations::tests::{configured_target, generation_options},
             ownership::ReferenceDomain,
         },
         MaintenanceCursor,
@@ -16,10 +16,10 @@ use crate::storage::{
 #[test]
 fn generation_role_control_rejects_foreign_or_noncanonical_fields() {
     let scope = RootOriginBinding {
-        root: locks::FileIdentity::from_fixed_words(1, 2),
-        coordination: locks::FileIdentity::from_fixed_words(3, 4),
-        cohort: locks::FileIdentity::from_fixed_words(5, 6),
-        publication_binding: locks::FileIdentity::from_fixed_words(7, 8),
+        root: FileIdentity::from_fixed_words(1, 2),
+        coordination: FileIdentity::from_fixed_words(3, 4),
+        cohort: FileIdentity::from_fixed_words(5, 6),
+        publication_binding: FileIdentity::from_fixed_words(7, 8),
         incarnation: [9; 32],
     };
     let mut generation = [0; 128];
@@ -121,7 +121,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
         fault::Cut::AfterRootRemoval,
         fault::Cut::AfterDurableDone,
     ];
-    let fault_root = locks::path_identity(domain.artifact_root()).unwrap();
+    let fault_root = path_identity(domain.artifact_root()).unwrap();
     let mut cut_index = 0;
     for _ in 0..128 {
         let binding = admission::prepare_target_binding(&target, &memory).unwrap();

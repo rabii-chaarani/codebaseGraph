@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use crate::{
     error::NativeError,
     storage::{
-        locks,
+        locks::{FileIdentity, RootedDirectory},
         maintenance::lifecycle::{
             generation_gate::{error::invalid, receipts::origin::read::read_origin},
             generations::publication::scope::Publisher,
@@ -14,8 +14,8 @@ use crate::{
 use super::super::successor::Successor;
 
 pub(super) fn observe(
-    directory: &locks::RootedDirectory,
-    managed: locks::FileIdentity,
+    directory: &RootedDirectory,
+    managed: FileIdentity,
     (id, len): ([u8; 128], u8),
     publisher: Publisher<'_>,
 ) -> Result<Option<Successor>, NativeError> {

@@ -1,7 +1,7 @@
 use crate::storage::{
     inventory::MaintenanceTarget,
     layout::managed::ManagedLayout,
-    locks::{self, FileIdentity, RootedDirectory},
+    locks::{path_identity, FileIdentity, FixedControlProblem as Problem, RootedDirectory},
     maintenance::{
         collection::budget::{CleanupMemory, MutationGrant},
         lifecycle::{
@@ -122,7 +122,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
             ran = true;
             Ok(())
         }),
-        Err(AdmissionError::Invalid(locks::FixedControlProblem::Busy))
+        Err(AdmissionError::Invalid(Problem::Busy))
     ));
     assert!(!ran);
     assert_eq!(epoch(&domain), original);
@@ -133,7 +133,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         b"foreign remains at its public address",
     )
     .unwrap();
-    let neighbor = locks::path_identity(&first_paths.root().join("foreign-neighbor")).unwrap();
+    let neighbor = path_identity(&first_paths.root().join("foreign-neighbor")).unwrap();
     let pointer = std::fs::read(layout.active_pointer_path()).unwrap();
     let mut stale = prepare_exact_generation(
         &target,
@@ -205,7 +205,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     assert_eq!(prepared.source_epoch_counter(), original.counter());
     assert!(!first_paths.db_path().exists());
     assert_eq!(
-        locks::path_identity(&first_paths.root().join(".test-detached-database")).unwrap(),
+        path_identity(&first_paths.root().join(".test-detached-database")).unwrap(),
         selected.payload
     );
     drop(prepared);
@@ -217,7 +217,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     assert_eq!(resumed.leaf().name(), b"manifest.json");
     drop(resumed);
     assert_eq!(
-        locks::path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
+        path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
         neighbor
     );
     assert_eq!(
@@ -236,7 +236,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     // role. The independent foreign names are kept at their public address.
     let old_dir = RootedDirectory::open(
         first_paths.root(),
-        locks::path_identity(first_paths.root()).unwrap(),
+        path_identity(first_paths.root()).unwrap(),
     )
     .unwrap();
     old_dir
@@ -268,7 +268,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         .is_err());
     assert!(first_paths.root().join(".generation-origin").exists());
     assert_eq!(
-        locks::path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
+        path_identity(&first_paths.root().join("foreign-neighbor")).unwrap(),
         neighbor
     );
     drop(close);

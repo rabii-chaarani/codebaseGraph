@@ -1,7 +1,7 @@
 use crate::storage::{
     inventory::MaintenanceTarget,
     maintenance::{
-        collection::budget,
+        collection::budget::{CleanupMemory, MemoryBox},
         lifecycle::{
             generations::{leaf, preparation::common},
             ownership::ReferenceDomain,
@@ -18,9 +18,9 @@ pub(super) fn observe(
     epoch: u64,
     generation: &[u8],
     selected: usize,
-    memory: &budget::CleanupMemory,
+    memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
-) -> Result<budget::MemoryBox<leaf::model::PreparedGeneration>, leaf::failure::SelectionError> {
+) -> Result<MemoryBox<leaf::model::PreparedGeneration>, leaf::failure::SelectionError> {
     let mut prepared = common(target, domain, memory)?;
     let site = site::observe(&prepared.storage, &prepared.artifacts, generation, memory)?;
     let selection = inventory::capture(&site, selected, epoch, memory, cancel)?;
