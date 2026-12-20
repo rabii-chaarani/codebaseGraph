@@ -31,8 +31,7 @@ fn snapshot_hashing_keeps_the_exclusive_creator_open_until_publication() {
     fs::remove_dir_all(root).unwrap();
 }
 use crate::protocol::{
-    LanguageProfile, ManifestEntry, NativeManifest, OntologySchema,
-    MATERIALIZATION_MANIFEST_SCHEMA_VERSION,
+    LanguageProfile, NativeManifest, OntologySchema, MATERIALIZATION_MANIFEST_SCHEMA_VERSION,
 };
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -81,22 +80,7 @@ fn request(
     }
 }
 
-fn manifest_entry(path: &str, artifact_key: Option<&str>) -> ManifestEntry {
-    ManifestEntry {
-        path: path.to_string(),
-        content_hash: "hash".to_string(),
-        language: "rust".to_string(),
-        partition_id: crate::hash::partition_id(path),
-        artifact_key: artifact_key.map(str::to_string),
-        node_ids: Vec::new(),
-        edge_ids: Vec::new(),
-        node_types: BTreeMap::new(),
-        edge_types: BTreeMap::new(),
-        node_count: 0,
-        edge_count: 0,
-        materialized_at: "unix:0".to_string(),
-    }
-}
+use crate::protocol::manifest_entry;
 
 #[test]
 fn v1_manifest_forces_full_scan_even_with_candidate_paths() {
