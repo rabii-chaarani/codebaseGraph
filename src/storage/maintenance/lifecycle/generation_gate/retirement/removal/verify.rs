@@ -1,8 +1,13 @@
-use crate::error::NativeError;
-use crate::storage::locks::{FileIdentity, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::lifecycle::generation_gate::retirement::grant::grant_error;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch;
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::{FileIdentity, RootedDirectory},
+        maintenance::{
+            collection::budget::MutationGrant,
+            lifecycle::generation_gate::{retirement::grant::grant_error, scratch::RemovalScratch},
+        },
+    },
+};
 
 mod receipts;
 

@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use crate::error::NativeError;
-use crate::storage::maintenance::lifecycle::generation_gate::startup::guard::GenerationStartupGuard;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::startup::check,
-    crate::storage::maintenance::lifecycle::generation_gate::startup::locate,
+use crate::{
+    error::NativeError,
+    storage::maintenance::lifecycle::generation_gate::startup::{
+        check, guard::GenerationStartupGuard, locate,
+    },
 };
 
 mod lock;

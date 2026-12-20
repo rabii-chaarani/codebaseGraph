@@ -1,9 +1,6 @@
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::encode::id_put;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::BoundLeaf,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::PAYLOADS,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::SIZE,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::START,
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    receipts::origin::leaves::{BoundLeaf, PAYLOADS, SIZE, START},
+    wire::identity::encode::id_put,
 };
 
 pub(in crate::storage::maintenance::lifecycle::generation_gate::receipts::origin) fn encode(

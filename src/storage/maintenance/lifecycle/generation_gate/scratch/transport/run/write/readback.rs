@@ -1,10 +1,13 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
-use crate::error::NativeError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::lifecycle::generation_gate::retirement::grant::grant_error;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::TransportStep;
+use crate::{
+    error::NativeError,
+    storage::maintenance::{
+        collection::budget::MutationGrant,
+        lifecycle::generation_gate::{retirement::grant::grant_error, scratch::TransportStep},
+    },
+};
 
 pub(super) fn verify(
     mut cursor: &File,

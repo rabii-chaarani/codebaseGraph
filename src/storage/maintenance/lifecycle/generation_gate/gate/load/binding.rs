@@ -1,12 +1,14 @@
 use std::fs::File;
 use std::path::Path;
 
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::{
+    error::NativeError,
+    storage::{locks::RootedDirectory, maintenance::collection::budget::CleanupMemory},
+};
 
-use crate::storage::maintenance::lifecycle::generation_gate::files::exact::exact;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::binding::GateBinding;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    files::exact::exact, gate::binding::GateBinding,
+};
 
 use super::{bootstrap, verify};
 use crate::storage::maintenance::lifecycle::generation_gate::gate::parent::current_parent_scope;

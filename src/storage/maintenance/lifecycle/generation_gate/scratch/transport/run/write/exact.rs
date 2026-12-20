@@ -1,11 +1,12 @@
 use std::fs::File;
 
-use crate::error::NativeError;
-use crate::storage::locks::{file_identity, FileIdentity, RootedDirectory};
+use crate::{
+    error::NativeError,
+    storage::locks::{file_identity, FileIdentity, RootedDirectory},
+};
 
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_DATA,
-    crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_SELECTOR,
+use crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::{
+    START_DATA, START_SELECTOR,
 };
 
 pub(super) fn control(

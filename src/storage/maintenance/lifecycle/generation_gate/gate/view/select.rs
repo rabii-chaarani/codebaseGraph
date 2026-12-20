@@ -1,10 +1,8 @@
-use crate::error::NativeError;
-use {
-    crate::storage::maintenance::lifecycle::controls::decode_slot,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::RecoveryStep,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::{
+    error::NativeError,
+    storage::maintenance::lifecycle::controls::{
+        decode_slot, CommitFact, RecoveryStep, SELECTOR_BYTES, SLOT_BYTES,
+    },
 };
 
 use crate::storage::maintenance::lifecycle::generation_gate::gate::view::GateState;

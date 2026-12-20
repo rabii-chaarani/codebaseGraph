@@ -1,10 +1,12 @@
-use crate::error::NativeError;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::evidence::RemovalEvidence;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::prepare::frames::source::Source;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::{
+    error::NativeError,
+    storage::maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::generation_gate::{
+            receipts::evidence::RemovalEvidence,
+            scratch::{prepare::frames::source::Source, RemovalScratch},
+        },
+    },
 };
 
 macro_rules! field {
