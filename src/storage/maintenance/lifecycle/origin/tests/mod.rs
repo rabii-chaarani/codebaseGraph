@@ -10,14 +10,7 @@ use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
 #[test]
 fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
-    let path = std::env::temp_dir().join(format!(
-        "dc-origin-real-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let path = crate::test_paths::unique_temp_dir("dc-origin-real");
     use {
         crate::storage::layout::create_fresh_reference_root,
         crate::storage::layout::managed::ManagedLayout, crate::storage::locks::open_locked,

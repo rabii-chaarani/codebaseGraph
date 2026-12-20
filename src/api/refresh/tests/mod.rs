@@ -27,7 +27,6 @@ use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    path::PathBuf,
     sync::{Arc, Mutex},
     time::Instant,
 };
@@ -38,19 +37,10 @@ use crate::storage::locks::{try_open_locked, LockMode};
 use std::{
     sync::atomic::{AtomicUsize, Ordering},
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
 fn skipped_response() -> NativeSyntaxMaterializationResponse {
     NativeSyntaxMaterializationResponse::skipped(

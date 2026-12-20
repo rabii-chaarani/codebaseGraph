@@ -7,14 +7,7 @@ use std::{sync::Arc, thread, time::Duration};
 
 #[test]
 fn queued_confirmation_keeps_request_time_source_after_pair_replacement() {
-    let root = std::env::temp_dir().join(format!(
-        "confirmation-source-version-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("confirmation-source-version");
     let state = root.join(".codebaseGraph");
     std::fs::create_dir_all(&state).unwrap();
     let target = crate::storage::inventory::MaintenanceTarget {

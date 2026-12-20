@@ -34,6 +34,8 @@ mod source_selection;
 mod staging_writer;
 mod storage;
 mod syntax_materializer;
+#[cfg(test)]
+mod test_paths;
 
 pub use error::MaterializationError;
 pub use execution::{execute_materialization_pipeline, plan_materialization};

@@ -110,14 +110,7 @@ fn direct_confirmation_ingress_does_not_pin_legacy_source_or_block_recovery() {
 
 #[test]
 fn dc_measurement_foreign_json_is_unknown_not_retained_coordination() {
-    let root = std::env::temp_dir().join(format!(
-        "maintenance-unknown-json-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("maintenance-unknown-json");
     std::fs::create_dir(&root).unwrap();
     let path = root.join("caller-owned.json");
     let bytes = b"unregistered caller bytes";
@@ -141,14 +134,7 @@ fn dc_measurement_foreign_json_is_unknown_not_retained_coordination() {
 
 #[test]
 fn dc_measurement_untraversed_subtree_has_unknown_sizes() {
-    let root = std::env::temp_dir().join(format!(
-        "maintenance-unknown-subtree-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("maintenance-unknown-subtree");
     std::fs::create_dir_all(root.join("foreign-directory")).unwrap();
     let payload = root.join("foreign-directory/untouched.bin");
     std::fs::write(&payload, b"unregistered subtree bytes").unwrap();

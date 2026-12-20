@@ -11,16 +11,7 @@ use crate::api::{
 use serde_json::json;
 use std::{fs, path::PathBuf};
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
 fn write_legacy_install_config(root: &PathBuf) {
     let state = root.join(".codebaseGraph");

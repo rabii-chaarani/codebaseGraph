@@ -164,14 +164,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "codebase-graph-search-{name}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let root = crate::test_paths::unique_temp_dir(&format!("codebase-graph-search-{name}"));
         let staging_dir = root.join("staging");
         fs::create_dir_all(&staging_dir).unwrap();
         Self {
