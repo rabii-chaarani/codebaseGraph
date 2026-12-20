@@ -8,6 +8,7 @@ use self::support::{
     serialize_schema_block, serialize_search_block, serialize_syntax_block,
     serialize_uninstall_block,
 };
+pub(crate) use support::block_value;
 
 fn context_block(payload: &serde_json::Value) -> String {
     if payload.get("context").is_some() {

@@ -11,14 +11,9 @@ pub(super) fn run_graph_health<W: Write>(args: &[String], stdout: &mut W) -> Res
     }
     let response = execute_api_request(OperationRequest::Health(HealthRequest {
         confirm_legacy_quiescence: options.confirm_legacy_quiescence,
-        repo: repo_selector_from_options(
-            options.repo_root,
-            options.config,
-            options.db,
-            options.manifest,
-        ),
+        repo: options.repo,
         refresh_status: None,
         output_format: output_format(options.json),
     }))?;
-    write_api_response(stdout, &response.payload, &options.json, false)
+    write_api_response(stdout, &response.payload, options.json, false)
 }

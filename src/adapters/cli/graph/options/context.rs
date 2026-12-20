@@ -28,7 +28,7 @@ impl GraphContextOptions {
     ) -> Result<Self, String> {
         let mut search = GraphSearchOptions::parse(search_args)?;
         if node_id.is_some() && node_type.is_some() {
-            search.query.clear();
+            search.request.query.clear();
         }
         Ok(Self {
             search,
