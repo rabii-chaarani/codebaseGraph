@@ -166,22 +166,14 @@ fn graph_search_reads_native_fts_indexes() {
         assert!(PathBuf::from(format!("{}.{}", database_path.display(), suffix)).is_file());
     }
 
-    let mut output = Vec::new();
-    run(
-        [
-            "codebase-search",
-            "SampleService",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--limit",
-            "3",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "codebase-search",
+        "SampleService",
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--limit",
+        "3",
+    ]);
     assert_eq!(value["query"], "SampleService");
     assert!(value["results"]
         .as_array()
@@ -484,9 +476,7 @@ fn setup_indexes_documented_language_defaults() {
 
 #[test]
 fn graph_search_default_output_is_block() {
-    let root = unique_temp_dir("codebase-graph-rust-search-block");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-search-block");
 
     setup_search_fixture_repo(&root);
 
@@ -554,27 +544,19 @@ fn graph_context_explicit_node_reads_neighbors() {
     let node_id = hit["id"].as_str().unwrap();
     let node_type = hit["type"].as_str().unwrap();
 
-    let mut output = Vec::new();
-    run(
-        [
-            "codebase-context",
-            "--node-id",
-            node_id,
-            "--node-type",
-            node_type,
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--profile",
-            "brief",
-            "--context-limit",
-            "5",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "codebase-context",
+        "--node-id",
+        node_id,
+        "--node-type",
+        node_type,
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--profile",
+        "brief",
+        "--context-limit",
+        "5",
+    ]);
     assert_eq!(value["node_id"], node_id);
     assert_eq!(value["node_type"], node_type);
     assert!(value["context"].as_array().unwrap().iter().any(|context| {
@@ -585,28 +567,18 @@ fn graph_context_explicit_node_reads_neighbors() {
 
 #[test]
 fn graph_context_query_mode_uses_search_payload() {
-    let root = unique_temp_dir("codebase-graph-rust-context-query");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-context-query");
 
     setup_search_fixture_repo(&root);
 
-    let mut output = Vec::new();
-    run(
-        [
-            "codebase-context",
-            "helper",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--limit",
-            "1",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "codebase-context",
+        "helper",
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--limit",
+        "1",
+    ]);
     assert_eq!(value["query"], "helper");
     assert_eq!(value["layer"], "semantic");
     assert_eq!(value["results"].as_array().unwrap().len(), 1);
@@ -615,9 +587,7 @@ fn graph_context_query_mode_uses_search_payload() {
 
 #[test]
 fn graph_health_reports_native_database() {
-    let root = unique_temp_dir("codebase-graph-rust-health");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-health");
 
     run(
         [
@@ -644,19 +614,7 @@ fn graph_health_reports_native_database() {
             path.join(".workspace.binding").is_file()
                 && path.join(".reference-scope.json").is_file()
         });
-    let mut output = Vec::new();
-    run(
-        [
-            "check-health",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&["check-health", "--repo-root", root.to_str().unwrap()]);
     assert_eq!(value["ok"], true);
     assert_eq!(value["database_exists"], true);
     assert_eq!(value["manifest_exists"], true);
@@ -683,9 +641,7 @@ fn graph_health_reports_native_database() {
 
 #[test]
 fn graph_health_keeps_legacy_storage_readable_but_requires_reinstall_for_writes() {
-    let root = unique_temp_dir("codebase-graph-rust-health-legacy");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-health-legacy");
 
     let mut install_output = Vec::new();
     run(
@@ -719,19 +675,7 @@ fn graph_health_keeps_legacy_storage_readable_but_requires_reinstall_for_writes(
     )
     .unwrap();
 
-    let mut output = Vec::new();
-    run(
-        [
-            "check-health",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&["check-health", "--repo-root", root.to_str().unwrap()]);
     assert_eq!(value["ok"], true);
     assert_eq!(value["storage_format"], "legacy_v1");
     assert_eq!(value["writable"], false);
@@ -750,26 +694,16 @@ fn graph_health_keeps_legacy_storage_readable_but_requires_reinstall_for_writes(
 
 #[test]
 fn graph_query_reads_native_database() {
-    let root = unique_temp_dir("codebase-graph-rust-query");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-query");
 
     setup_fixture_repo(&root);
 
-    let mut output = Vec::new();
-    run(
-        [
-            "graph-query",
-            "MATCH (n) RETURN count(n) AS total_nodes LIMIT 1",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "graph-query",
+        "MATCH (n) RETURN count(n) AS total_nodes LIMIT 1",
+        "--repo-root",
+        root.to_str().unwrap(),
+    ]);
     assert_eq!(
         value["statement"],
         "MATCH (n) RETURN count(n) AS total_nodes LIMIT 1"
@@ -782,28 +716,18 @@ fn graph_query_reads_native_database() {
 
 #[test]
 fn graph_query_binds_json_parameters() {
-    let root = unique_temp_dir("codebase-graph-rust-query-params");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = python_service("codebase-graph-rust-query-params");
 
     setup_fixture_repo(&root);
 
-    let mut output = Vec::new();
-    run(
-        [
-            "graph-query",
-            "MATCH (n) WHERE n.path = $path RETURN n.path LIMIT 1",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--parameters",
-            r#"{"path":"service.py"}"#,
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "graph-query",
+        "MATCH (n) WHERE n.path = $path RETURN n.path LIMIT 1",
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--parameters",
+        r#"{"path":"service.py"}"#,
+    ]);
     assert_eq!(value["row_count"], 1);
     assert_eq!(value["rows"][0][0], "service.py");
     let _ = fs::remove_dir_all(root);
@@ -821,22 +745,14 @@ fn graph_query_reports_truncation_without_materializing_all_rows() {
 
     setup_fixture_repo(&root);
 
-    let mut output = Vec::new();
-    run(
-        [
-            "graph-query",
-            "MATCH (n) RETURN n.id AS id",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--limit",
-            "1",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let value = run_json(&[
+        "graph-query",
+        "MATCH (n) RETURN n.id AS id",
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--limit",
+        "1",
+    ]);
     assert_eq!(value["row_count"], 1);
     assert_eq!(value["truncated"], true);
     assert!(value["rows"][0][0].as_str().is_some());
