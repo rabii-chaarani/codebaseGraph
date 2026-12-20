@@ -26,7 +26,7 @@ impl RefreshState {
 
     /// Acknowledge work through `epoch` after a successful reconciliation.
     /// A newer dirty epoch remains pending and keeps its original age.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn acknowledge_reconciliation(&self, epoch: u64) {
         self.update(|status| {
             status.acknowledge_through(epoch, unix_ms());
