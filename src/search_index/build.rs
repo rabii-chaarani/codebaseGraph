@@ -23,7 +23,6 @@ mod reader;
 mod reduce;
 mod size;
 mod spilled;
-mod stem;
 mod stream;
 mod targets;
 mod terms;

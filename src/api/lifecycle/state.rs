@@ -17,13 +17,12 @@ mod active;
 mod cleanup;
 mod derive;
 mod install;
-mod name;
 mod remove;
+pub(crate) use crate::file_names::safe_name;
 pub(super) use active::*;
 pub(super) use cleanup::*;
 pub(super) use guard::*;
 pub(super) use install::*;
-pub(crate) use name::safe_name;
 pub(super) fn canonical_or_self(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
@@ -31,6 +30,6 @@ pub(super) fn canonical_or_self(path: &Path) -> PathBuf {
 #[cfg(test)]
 #[test]
 fn unsafe_name_falls_back_to_repository() {
-    assert_eq!(name::safe_name("../--"), "repository");
-    assert_eq!(name::safe_name("a b"), "a_b");
+    assert_eq!(safe_name("../--"), "repository");
+    assert_eq!(safe_name("a b"), "a_b");
 }
