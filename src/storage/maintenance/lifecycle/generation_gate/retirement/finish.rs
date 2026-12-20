@@ -1,10 +1,12 @@
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::{
+    error::NativeError,
+    storage::{locks::RootedDirectory, maintenance::collection::budget::MutationGrant},
+};
 
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::evidence::RemovalEvidence;
-use crate::storage::maintenance::lifecycle::generation_gate::retirement::GenerationRetirementGate;
-use crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    receipts::evidence::RemovalEvidence, retirement::GenerationRetirementGate,
+    scratch::RemovalScratch,
+};
 
 mod absence;
 
