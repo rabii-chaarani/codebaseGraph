@@ -128,26 +128,38 @@ pub(super) fn set_test_env(key: &str, value: &str) {
     env::set_var(key, value);
 }
 
-pub(super) fn unique_temp_dir(prefix: &str) -> PathBuf {
-    env::temp_dir().join(format!(
+fn unique_name(prefix: &str) -> String {
+    format!(
         "{prefix}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
-    ))
+    )
+}
+
+pub(super) fn unique_temp_dir(prefix: &str) -> PathBuf {
+    env::temp_dir().join(unique_name(prefix))
 }
 
 pub(super) fn unique_workspace_dir(prefix: &str) -> PathBuf {
-    env::current_dir().unwrap().join(format!(
-        ".{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
+    env::current_dir()
+        .unwrap()
+        .join(unique_name(&format!(".{prefix}")))
+}
+
+pub(super) fn run_json(args: &[&str]) -> serde_json::Value {
+    let mut output = Vec::new();
+    run(args.iter().copied().chain(["--json"]), &mut output).unwrap();
+    serde_json::from_slice(&output).unwrap()
+}
+
+pub(super) fn python_service(prefix: &str) -> PathBuf {
+    let root = unique_temp_dir(prefix);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    root
 }
 
 pub(super) fn json_path(path: &Path) -> String {
