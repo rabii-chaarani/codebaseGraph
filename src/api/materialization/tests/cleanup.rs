@@ -24,24 +24,18 @@ use std::path::Path;
 
 #[test]
 fn dc_epoch_manifest_finalization_advances_tracked_reference_domain() {
-    use crate::storage::layout::{create_fresh_reference_root, managed::ManagedLayout};
-    use crate::storage::locks::{open_locked, LockMode};
+    use crate::storage::layout::managed::ManagedLayout;
+
     use {
-        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
         crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch,
         crate::storage::maintenance::lifecycle::ownership::EpochObservation,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
     };
     let root = unique_temp_dir("epoch-finalization-manifest");
     fs::create_dir_all(&root).unwrap();
     let storage = root.join("storage");
-    let fresh = create_fresh_reference_root(&storage).unwrap().unwrap();
     let layout = ManagedLayout::new(&storage);
-    layout.ensure_roots().unwrap();
-    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-    drop(writer);
+    let domain =
+        crate::storage::maintenance::lifecycle::ownership::tests::initialize_domain(&layout).0;
     let before = match observe_reference_epoch(&domain).unwrap() {
         EpochObservation::Verified(epoch) => epoch,
         other => panic!("{other:?}"),

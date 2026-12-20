@@ -1,7 +1,6 @@
 use super::super::super::{validation, CleanupMemory, Span, ValidationIssue};
 use super::super::identity::Slice;
 use super::{keys::StagingKey, ReplayStagingCertificates, StagingWitnesses};
-use crate::storage::maintenance::inspection::validation::KeyEncoding;
 
 impl<R: ReplayStagingCertificates + ?Sized> StagingWitnesses<'_, R> {
     pub(in crate::storage::maintenance::legacy::staging::association::witness) fn equals(
@@ -20,7 +19,7 @@ impl<R: ReplayStagingCertificates + ?Sized> StagingWitnesses<'_, R> {
                     start: 0,
                     end: literal.len() as u64,
                 },
-                KeyEncoding::NativeUtf8,
+                validation::KeyEncoding::NativeUtf8,
                 memory,
             )? == std::cmp::Ordering::Equal)
         })

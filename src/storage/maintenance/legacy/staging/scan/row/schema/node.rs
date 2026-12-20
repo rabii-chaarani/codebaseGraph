@@ -1,4 +1,4 @@
-use super::{Field::*, NumberKind::I64, Property, Schema};
+use super::{Field::*, Property, Schema};
 
 pub(super) const SCHEMA: Schema = Schema {
     required: ((1 << 18) - 1) & !(1 << 4) & !(1 << 17),
@@ -11,10 +11,10 @@ pub(super) const SCHEMA: Schema = Schema {
         Property(b"path", Text(Some(3))),
         Property(b"qualified_name", Text(None)),
         Property(b"scope_id", Text(None)),
-        Property(b"line_start", Number(I64, true)),
-        Property(b"line_end", Number(I64, true)),
-        Property(b"byte_start", Number(I64, true)),
-        Property(b"byte_end", Number(I64, true)),
+        super::LINE_START,
+        super::LINE_END,
+        super::BYTE_START,
+        super::BYTE_END,
         Property(b"tree_sitter_node_type", Text(None)),
         Property(b"capture_name", Text(None)),
         Property(b"summary", Text(None)),

@@ -89,14 +89,7 @@ fn acquired(admission: MaintenanceAdmission<'_>) -> MaintenanceLease<'_> {
 
 fn tracked_domain(fixture: &Fixture, name: &str) -> (ManagedLayout, ReferenceDomain) {
     let layout = ManagedLayout::new(fixture.root.join(name));
-    let fresh = crate::storage::layout::create_fresh_reference_root(layout.storage_root())
-        .unwrap()
-        .unwrap();
-    layout.ensure_roots().unwrap();
-    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-    drop(writer);
+    let domain = initialize_domain(&layout).0;
     (layout, domain)
 }
 fn observed(domain: &ReferenceDomain) -> ReferenceEpoch {
@@ -2909,4 +2902,17 @@ fn snapshot_and_lock(
     let before = fs::read(&paths.epoch).unwrap();
     let (writer, root) = fixed_epoch_guards(layout);
     (before, writer, root)
+}
+
+pub(crate) fn initialize_domain(
+    layout: &ManagedLayout,
+) -> (ReferenceDomain, crate::storage::locks::LockedFile) {
+    let fresh = crate::storage::layout::create_fresh_reference_root(layout.storage_root())
+        .unwrap()
+        .unwrap();
+    layout.ensure_roots().unwrap();
+    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
+    let domain = ReferenceDomain::managed(layout).unwrap();
+    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
+    (domain, writer)
 }

@@ -2,16 +2,11 @@ use super::*;
 use crate::{
     protocol::{NativeManifest, NativeSyntaxMaterializationRequest},
     storage::{
-        layout::{
-            create_fresh_reference_root, generation::managed_generation_id, managed::ManagedLayout,
-        },
-        locks::{open_locked, path_identity, LockMode},
+        layout::{generation::managed_generation_id, managed::ManagedLayout},
+        locks::path_identity,
         maintenance::{
             inspection::native_projection as native,
-            lifecycle::ownership::{
-                initialize_fresh_reference_domain, observe_reference_epoch, EpochObservation,
-                ReferenceMutation,
-            },
+            lifecycle::ownership::{observe_reference_epoch, EpochObservation, ReferenceMutation},
         },
     },
 };
@@ -61,14 +56,8 @@ impl Fixture {
         std::fs::write(root.join("src/a.rs"), b"pub fn alpha(v:i64)->i64{v+1}\n").unwrap();
         std::fs::write(root.join("src/b.rs"), b"pub struct Beta{pub value:i64}\n").unwrap();
         let layout = ManagedLayout::new(root.join("storage"));
-        let fresh = create_fresh_reference_root(layout.storage_root())
-            .unwrap()
-            .unwrap();
-        layout.ensure_roots().unwrap();
-        let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-        let domain = ReferenceDomain::managed(&layout).unwrap();
-        assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-        drop(writer);
+        let domain =
+            crate::storage::maintenance::lifecycle::ownership::tests::initialize_domain(&layout).0;
         let database = root.join("graph.ldb");
         let manifest = root.join("manifest.json");
         let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
