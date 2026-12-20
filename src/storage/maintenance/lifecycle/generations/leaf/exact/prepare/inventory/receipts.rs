@@ -1,9 +1,9 @@
-use crate::storage::locks::FixedFileStamp;
-use crate::storage::maintenance::lifecycle::generations::inventory::payload_error::PayloadError;
-use crate::storage::maintenance::lifecycle::generations::leaf_control::control_leaf;
-use {
-    crate::storage::maintenance::lifecycle::generations::inventory::leaf::GenerationLeaf,
-    crate::storage::maintenance::lifecycle::generations::inventory::GenerationInventory,
+use crate::storage::{
+    locks::FixedFileStamp,
+    maintenance::lifecycle::generations::{
+        inventory::{leaf::GenerationLeaf, payload_error::PayloadError, GenerationInventory},
+        leaf_control::control_leaf,
+    },
 };
 
 use super::super::site::Site;

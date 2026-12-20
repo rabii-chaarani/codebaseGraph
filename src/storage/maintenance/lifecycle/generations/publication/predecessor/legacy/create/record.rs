@@ -1,12 +1,14 @@
 use std::fs::File;
 
-use crate::error::NativeError;
-use crate::storage::locks::{file_identity, FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::generations::publication::locks::read;
-use crate::storage::maintenance::lifecycle::generations::publication::successor::Successor;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LegacyClosedFile,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LegacyFinal,
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::{file_identity, FileIdentity, RootedDirectory},
+        maintenance::lifecycle::{
+            generation_gate::receipts::legacy::{LegacyClosedFile, LegacyFinal},
+            generations::publication::{locks::read, successor::Successor},
+        },
+    },
 };
 
 pub(super) struct Prior<'a> {

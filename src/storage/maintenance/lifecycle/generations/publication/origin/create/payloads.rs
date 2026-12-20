@@ -1,13 +1,16 @@
 use std::io::ErrorKind;
 
-use crate::error::NativeError;
-use crate::storage::layout::generation::file_evidence::{recheck::recheck, stamp::stamp};
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::lifecycle::generations::names::NAMES;
-use crate::storage::maintenance::lifecycle::origin::hash_payload;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::count::PAYLOADS,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaf::BoundLeaf,
+use crate::{
+    error::NativeError,
+    storage::{
+        layout::generation::file_evidence::{recheck::recheck, stamp::stamp},
+        locks::RootedDirectory,
+        maintenance::lifecycle::{
+            generation_gate::receipts::origin::{count::PAYLOADS, leaf::BoundLeaf},
+            generations::names::NAMES,
+            origin::hash_payload,
+        },
+    },
 };
 
 pub(super) fn sample(
