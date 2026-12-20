@@ -1549,8 +1549,8 @@ fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_with
             &memory,
         )
         .unwrap();
-        assert_eq!(bound.binding.root, root_id);
-        assert_eq!(bound.binding.registry, registry_id);
+        assert_eq!(bound.binding.scope.root, root_id);
+        assert_eq!(bound.binding.scope.registry, registry_id);
         let parent = directory_paths
             .get(&bound.binding.parent.fixed_words())
             .expect("real receipt parent disappeared before terminal event");
@@ -1636,7 +1636,7 @@ fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_with
                         crate::storage::locks::created_file_nonce(&file).unwrap(),
                         Some(
                             crate::storage::maintenance::lifecycle::controls::workspace_receipt_nonce(
-                                bound.binding.incarnation,
+                                bound.binding.scope.incarnation,
                                 bound.binding.parent,
                                 bound.binding.output,
                                 bound.binding.operation

@@ -11,14 +11,16 @@ fn bound() -> WorkspaceOriginFacts {
     name[..11].copy_from_slice(b"nodes-0.csv");
     WorkspaceOriginFacts::bound(
         crate::storage::maintenance::lifecycle::controls::WorkspaceOutputBinding {
-            root: id,
-            coordination: id,
-            registration: id,
-            publication_binding: id,
-            registry: id,
+            scope: crate::storage::maintenance::lifecycle::controls::WorkspaceOriginScope {
+                root: id,
+                coordination: id,
+                registration: id,
+                publication_binding: id,
+                registry: id,
+                incarnation: [3; 32],
+            },
             parent: id,
             output: id,
-            incarnation: [3; 32],
             operation: [4; 32],
             name,
             name_len: 11,

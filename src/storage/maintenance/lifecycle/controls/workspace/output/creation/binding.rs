@@ -14,12 +14,14 @@ pub(in super::super) fn created(
     let mut encoded = [0; 255];
     encoded[..name.len()].copy_from_slice(name);
     WorkspaceOutputBinding {
-        root: startup.scope.root,
-        coordination: startup.scope.owner,
-        registration: startup.scope_file,
-        publication_binding: startup.scope.publication_binding,
-        incarnation: startup.scope.nonce,
-        registry: startup.scope.origins,
+        scope: crate::storage::maintenance::lifecycle::controls::WorkspaceOriginScope {
+            root: startup.scope.root,
+            coordination: startup.scope.owner,
+            registration: startup.scope_file,
+            publication_binding: startup.scope.publication_binding,
+            incarnation: startup.scope.nonce,
+            registry: startup.scope.origins,
+        },
         parent,
         output,
         operation,

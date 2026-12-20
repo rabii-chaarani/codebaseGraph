@@ -34,14 +34,16 @@ pub(in crate::storage::maintenance::lifecycle::origin) fn decode(
 
 fn read_binding(bytes: &WorkspaceFrame) -> WorkspaceOutputBinding {
     WorkspaceOutputBinding {
-        root: read_identity(&bytes[80..96]),
-        coordination: read_identity(&bytes[96..112]),
-        registration: read_identity(&bytes[112..128]),
-        publication_binding: read_identity(&bytes[128..144]),
-        registry: read_identity(&bytes[144..160]),
+        scope: crate::storage::maintenance::lifecycle::controls::WorkspaceOriginScope {
+            root: read_identity(&bytes[80..96]),
+            coordination: read_identity(&bytes[96..112]),
+            registration: read_identity(&bytes[112..128]),
+            publication_binding: read_identity(&bytes[128..144]),
+            registry: read_identity(&bytes[144..160]),
+            incarnation: field(bytes, 16),
+        },
         parent: read_identity(&bytes[160..176]),
         output: read_identity(&bytes[176..192]),
-        incarnation: field(bytes, 16),
         operation: field(bytes, 48),
         name: field(bytes, 248),
         name_len: bytes[9],

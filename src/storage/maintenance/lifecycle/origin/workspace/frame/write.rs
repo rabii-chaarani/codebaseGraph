@@ -14,7 +14,7 @@ pub(in crate::storage::maintenance::lifecycle::origin) fn encode(
     bytes[8] = u8::from(facts.phase == WorkspaceOriginPhase::Complete);
     bytes[9] = binding.name_len;
     bytes[10] = kind(facts);
-    bytes[16..48].copy_from_slice(&binding.incarnation);
+    bytes[16..48].copy_from_slice(&binding.scope.incarnation);
     bytes[48..80].copy_from_slice(&binding.operation);
     encode_identities(&mut bytes[80..208], facts);
     bytes[208..216].copy_from_slice(&facts.byte_len.to_le_bytes());
@@ -39,11 +39,11 @@ fn kind(facts: WorkspaceOriginFacts) -> u8 {
 fn encode_identities(bytes: &mut [u8], facts: WorkspaceOriginFacts) {
     let binding = facts.binding;
     let identities = [
-        binding.root,
-        binding.coordination,
-        binding.registration,
-        binding.publication_binding,
-        binding.registry,
+        binding.scope.root,
+        binding.scope.coordination,
+        binding.scope.registration,
+        binding.scope.publication_binding,
+        binding.scope.registry,
         binding.parent,
         binding.output,
         facts.receipt,

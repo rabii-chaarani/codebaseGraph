@@ -40,7 +40,7 @@ fn matches_scope_and_name(
     let binding = fact.binding;
     workspace_scope_matches(fact, context.context.scope)
         && workspace_origin_name(
-            &binding.incarnation,
+            &binding.scope.incarnation,
             binding.parent,
             binding.output,
             &binding.operation,
