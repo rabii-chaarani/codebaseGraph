@@ -23,7 +23,11 @@ pub(super) fn table_index(stem: &[u8]) -> Option<u8> {
 }
 
 pub(in crate::storage::maintenance::legacy::staging) fn is_edge_table(table: &str) -> bool {
-    TABLE_NAMES[COLUMN_TABLES..NODE_TABLES].contains(&table)
+    edge_names().contains(&table)
+}
+
+pub(super) fn edge_names() -> &'static [&'static str] {
+    &TABLE_NAMES[COLUMN_TABLES..NODE_TABLES]
 }
 
 #[cfg(test)]
