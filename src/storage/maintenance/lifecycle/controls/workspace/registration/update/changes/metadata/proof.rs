@@ -15,10 +15,10 @@ pub(super) fn for_registration(
     registration: &WorkspaceRegistration,
 ) -> Result<Option<MetadataRegistration>, NativeError> {
     let binding = publication.binding;
-    if binding.root != registration.startup.scope.root
+    if binding.scope.root != registration.startup.scope.root
         || binding.parent != registration.startup.scope.root
-        || binding.registration != registration.startup.scope_file
-        || binding.incarnation != registration.startup.scope.nonce
+        || binding.scope.registration != registration.startup.scope_file
+        || binding.scope.incarnation != registration.startup.scope.nonce
     {
         return Err(invalid_control_io().into());
     }

@@ -13,7 +13,7 @@ pub(in crate::storage::maintenance::lifecycle::controls) fn create_workspace_ori
 ) -> Result<WorkspaceOriginFile<'_>, NativeError> {
     scope.revalidate()?;
     let name = workspace_origin_name(
-        &binding.incarnation,
+        &binding.scope.incarnation,
         binding.parent,
         binding.output,
         &binding.operation,
