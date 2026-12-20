@@ -1,11 +1,6 @@
 use super::{CommitFact, SELECTOR_BYTES};
-use {
-    crate::storage::maintenance::lifecycle::controls::decode_commit,
-    crate::storage::maintenance::lifecycle::controls::decode_intent,
-    crate::storage::maintenance::lifecycle::controls::recovery_step,
-    crate::storage::maintenance::lifecycle::controls::RecoveryStep,
-    crate::storage::maintenance::lifecycle::controls::SlotFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
+use crate::storage::maintenance::lifecycle::controls::{
+    decode_commit, decode_intent, recovery_step, RecoveryStep, SlotFact, COMMIT_BYTES,
 };
 
 pub(super) fn committed(

@@ -1,9 +1,8 @@
 use super::super::{FixedControlError, FixedControlScratch, FrameFiles};
 use super::{coordination, Path, WorkspaceBinding};
-use crate::storage::maintenance::lifecycle::controls::terminal_invalid;
-use {
-    crate::storage::maintenance::lifecycle::controls::workspace::terminal::invalid,
-    crate::storage::maintenance::lifecycle::controls::workspace::terminal::terminal_io,
+use crate::storage::maintenance::lifecycle::controls::{
+    terminal_invalid,
+    workspace::terminal::{invalid, terminal_io},
 };
 
 pub(super) fn parent<'a>(

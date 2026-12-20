@@ -1,10 +1,8 @@
 use super::{WorkspaceCreatedControl, WorkspaceOutputBinding};
 use crate::error::NativeError;
 use crate::storage::locks::{created_file_nonce, file_identity};
-use {
-    crate::storage::maintenance::lifecycle::controls::create_workspace_origin,
-    crate::storage::maintenance::lifecycle::controls::invalid_control_io,
-    crate::storage::maintenance::lifecycle::controls::WorkspaceOriginFile,
+use crate::storage::maintenance::lifecycle::controls::{
+    create_workspace_origin, invalid_control_io, WorkspaceOriginFile,
 };
 
 impl WorkspaceCreatedControl {

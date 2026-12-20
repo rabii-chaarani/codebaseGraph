@@ -1,12 +1,9 @@
 use super::{NativeError, Path};
 use crate::storage::locks::{path_identity, RootedDirectory};
-use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::controls::invalid_control_io,
-    crate::storage::maintenance::lifecycle::controls::read_exact_image,
-    crate::storage::maintenance::lifecycle::controls::WorkspaceBinding,
-    crate::storage::maintenance::lifecycle::controls::WORKSPACE_SCOPE_NAME,
+use crate::storage::maintenance::lifecycle::controls::{
+    invalid_control_io, read_exact_image, WorkspaceBinding, WORKSPACE_SCOPE_NAME,
 };
+use std::fs::File;
 
 pub(super) struct Observed {
     pub(super) file: File,

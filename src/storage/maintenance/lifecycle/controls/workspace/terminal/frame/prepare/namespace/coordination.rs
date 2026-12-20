@@ -1,9 +1,8 @@
 use super::super::{Entry, FixedControlError, FixedControlScratch, FrameFiles};
 use super::WorkspaceBinding;
-use crate::storage::locks::read_coordination_incarnation;
-use {
-    crate::storage::maintenance::lifecycle::controls::workspace::terminal::invalid,
-    crate::storage::maintenance::lifecycle::controls::workspace::terminal::terminal_io,
+use crate::storage::{
+    locks::read_coordination_incarnation,
+    maintenance::lifecycle::controls::workspace::terminal::{invalid, terminal_io},
 };
 
 pub(super) fn verify(
