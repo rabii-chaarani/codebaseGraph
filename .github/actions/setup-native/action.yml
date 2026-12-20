@@ -6,11 +6,6 @@ inputs:
     description: Native target identifier.
     required: true
 
-outputs:
-  native-key:
-    description: Runner image and native tool identity for Rust dependencies.
-    value: ${{ steps.identity.outputs.key }}
-
 runs:
   using: composite
   steps:
@@ -28,50 +23,13 @@ runs:
             ;;
         esac
 
-    - name: Identify native toolchain
-      id: identity
-      continue-on-error: true
-      shell: bash
-      run: |
-        set -euo pipefail
-        {
-          echo "$RUNNER_OS-$RUNNER_ARCH-${ImageOS:-}-${ImageVersion:-}"
-          rustc -vV
-          cargo -V
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            vcpkg version
-            root="$(cygpath -u "${VCPKG_INSTALLATION_ROOT:-C:/vcpkg}")"
-            cat "$root/triplets/x64-windows-static.cmake"
-            find "$root/ports/openssl" -type f | sort | while read -r file; do cat "$file"; done
-          else
-            xcodebuild -version
-          fi
-        } > "$RUNNER_TEMP/native-identity"
-        openssl dgst -sha256 "$RUNNER_TEMP/native-identity" | awk '{ print "key=" $NF }' >> "$GITHUB_OUTPUT"
-
-    - name: Cache Windows OpenSSL binaries
-      if: runner.os == 'Windows' && steps.identity.outputs.key != ''
-      continue-on-error: true
-      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-      with:
-        path: ${{ runner.temp }}/vcpkg-binaries
-        key: openssl-x64-windows-static-v1-${{ steps.identity.outputs.key }}
-
     - name: Prepare Windows OpenSSL static libraries
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
         $ErrorActionPreference = 'Stop'
         $triplet = 'x64-windows-static'
-        $cache = Join-Path $env:RUNNER_TEMP 'vcpkg-binaries'
-        New-Item -ItemType Directory -Force -Path $cache | Out-Null
-        $env:VCPKG_BINARY_SOURCES = "clear;files,$cache,readwrite"
         vcpkg install "openssl:$triplet"
-        if ($LASTEXITCODE -ne 0) {
-          $env:VCPKG_BINARY_SOURCES = 'clear'
-          vcpkg install "openssl:$triplet"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        }
         $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
         $libDir = Join-Path $vcpkgRoot "installed\$triplet\lib"
         $linkDir = Join-Path $env:RUNNER_TEMP 'lbug-openssl'
