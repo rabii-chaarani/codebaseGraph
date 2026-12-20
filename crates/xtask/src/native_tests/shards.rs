@@ -1,5 +1,3 @@
-use super::*;
-
 // Keep Cargo plus the forwarded harness arguments well below Windows' 32 KiB
 // command-line ceiling, including Cargo's executable/path/environment options.
 const ARGUMENT_UNITS: usize = 8 * 1024;
@@ -9,6 +7,7 @@ pub(super) struct Shard {
     pub(super) part: usize,
     pub(super) total: usize,
 }
+mod balance;
 mod selection;
 fn argument_units(value: &str) -> usize {
     value.encode_utf16().count() + 3

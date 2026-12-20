@@ -15,21 +15,8 @@ impl Shard {
         base: &[String],
         listing: &str,
     ) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
-        let names = self.select(listing);
+        let names = self.select(listing, base.iter().any(|arg| arg == "--lib"));
         let commands = chunks(base, &names)?;
         Ok((names, commands))
-    }
-    fn select(self, listing: &str) -> Vec<String> {
-        let all: BTreeSet<_> = listing
-            .lines()
-            .filter_map(|l| l.strip_suffix(": test"))
-            .map(str::to_owned)
-            .collect();
-        // Spread contiguous module families, including the expensive collector
-        // and lifecycle fixtures, evenly across the required serial runners.
-        all.into_iter()
-            .enumerate()
-            .filter_map(|(index, name)| (index % self.total + 1 == self.part).then_some(name))
-            .collect()
     }
 }

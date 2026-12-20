@@ -2930,14 +2930,64 @@ fn workflow_policy_rejects_mutated_purpose_and_preflight_consumers() {
 }
 
 #[test]
-fn workflow_policy_accepts_exact_pal_staging_base() {
-    let mut ci = valid_ci_workflow();
-    let staging = YamlValue::String("staging/platform-abstraction".into());
-    let branches = ci["on"]["pull_request"]["branches"]
-        .as_sequence_mut()
+fn native_dependencies_use_optional_caches_without_skipping_builds() {
+    let action = include_str!("../../../../.github/actions/setup-native/action.yml");
+    assert!(!action.contains("VCPKG_BINARY_SOURCES"));
+    assert!(action.contains("vcpkg install"));
+    let native = include_str!("../../../../.github/workflows/native.yml");
+    let jobs = &yaml_serde::from_str::<YamlValue>(native).unwrap()["jobs"];
+    let steps = jobs["tests"]["steps"].as_sequence().unwrap();
+    assert_eq!(steps[0]["with"]["ref"].as_str(), Some("${{ github.sha }}"));
+    let (tests, artifact) = native.split_once("  native:").unwrap();
+    assert!(tests.contains("VCPKG_BINARY_SOURCES"));
+    assert!(tests.contains("github.sha != inputs.source-sha"));
+    assert!(!artifact.contains("vcpkg-binaries"));
+    assert!(!artifact.contains("Swatinem/"));
+    let cache = steps
+        .iter()
+        .find(|s| {
+            s["uses"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("Swatinem/rust-cache@"))
+        })
         .unwrap();
-    assert!(branches.contains(&staging));
-    branches.retain(|base| base != &staging);
+    assert_eq!(cache["continue-on-error"].as_bool(), Some(true));
+    assert_eq!(cache["with"]["cache-bin"].as_bool(), Some(false));
+    assert_eq!(
+        cache["with"]["cache-workspace-crates"].as_bool(),
+        Some(false)
+    );
+    let key = cache["with"]["shared-key"].as_str().unwrap();
+    for input in [
+        "inputs.target",
+        "native-key",
+        "Cargo.lock",
+        "Cargo.toml",
+        "native-tests",
+        "native.yml",
+        "build.rs",
+    ] {
+        assert!(key.contains(input), "missing cache key input {input}");
+    }
+}
+
+#[test]
+fn workflow_policy_requires_main_as_the_only_integration_base() {
+    let mut ci = valid_ci_workflow();
+    let branches = &mut ci["on"]["pull_request"]["branches"];
+    assert_eq!(
+        *branches,
+        yaml_serde::from_str::<YamlValue>("[main]").unwrap()
+    );
+    assert!(workflow_policy_issues_for_ci(&ci).is_empty());
+}
+
+#[test]
+fn workflow_policy_rejects_restoring_child_ci() {
+    let mut ci = valid_ci_workflow();
+    ci["on"]["pull_request"]["branches"] = yaml_serde::from_str(
+        "[main, staging/platform-abstraction, cod103-stack/cod-105, cod103-stack/cod-106, cod103-stack/cod-56, cod103-stack/cod-107, cod103-stack/cod-108]"
+    ).unwrap();
     let issues = workflow_policy_issues_for_ci(&ci);
     for rule in ["workflow-trigger-invalid", "ci-mode-trigger-invalid"] {
         assert!(
@@ -2945,11 +2995,6 @@ fn workflow_policy_accepts_exact_pal_staging_base() {
             "{issues:?}"
         );
     }
-}
-
-#[test]
-fn workflow_policy_accepts_exact_staging_and_cod103_stack_bases() {
-    assert!(workflow_policy_issues_for_ci(&valid_ci_workflow()).is_empty());
 }
 
 #[test]
