@@ -1,12 +1,11 @@
-use crate::storage::maintenance::lifecycle::generations::preparation::failure::PreparationError;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::generations::preparation::boxes::boxed_generation_invalidation,
-    crate::storage::maintenance::lifecycle::generations::preparation::target::Preparation,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    lifecycle::{
+        generations::preparation::{
+            boxes::boxed_generation_invalidation, failure::PreparationError, target::Preparation,
+        },
+        ownership::ReferenceDomain,
+    },
 };
 
 use super::super::selection::Selection;

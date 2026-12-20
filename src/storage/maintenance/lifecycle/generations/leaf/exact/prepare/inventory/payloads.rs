@@ -1,9 +1,7 @@
-use crate::storage::maintenance::lifecycle::generations::inventory::payload_error::PayloadError;
-use crate::storage::maintenance::lifecycle::generations::leaf_capture::capture_leaf;
-use crate::storage::maintenance::lifecycle::generations::leaf_hash::hash_leaf;
-use {
-    crate::storage::maintenance::lifecycle::generations::inventory::leaf::GenerationLeaf,
-    crate::storage::maintenance::lifecycle::generations::inventory::GenerationInventory,
+use crate::storage::maintenance::lifecycle::generations::{
+    inventory::{leaf::GenerationLeaf, payload_error::PayloadError, GenerationInventory},
+    leaf_capture::capture_leaf,
+    leaf_hash::hash_leaf,
 };
 
 use super::super::site::Site;

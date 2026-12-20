@@ -1,10 +1,13 @@
 use std::fs::File;
 
-use crate::storage::layout::generation::file_evidence::stamp::stamp;
-use crate::storage::locks::{FixedFileStamp, RootedDirectory};
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaf::BoundLeaf;
-use crate::storage::maintenance::lifecycle::generations::inventory::payload_error::PayloadError;
-use crate::storage::maintenance::lifecycle::generations::names::NAMES;
+use crate::storage::{
+    layout::generation::file_evidence::stamp::stamp,
+    locks::{FixedFileStamp, RootedDirectory},
+    maintenance::lifecycle::{
+        generation_gate::receipts::origin::leaf::BoundLeaf,
+        generations::{inventory::payload_error::PayloadError, names::NAMES},
+    },
+};
 
 pub(super) fn open(
     directory: &RootedDirectory,

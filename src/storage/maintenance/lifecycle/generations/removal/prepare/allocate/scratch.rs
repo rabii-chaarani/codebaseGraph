@@ -1,16 +1,20 @@
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation;
-use crate::storage::maintenance::lifecycle::generations::preparation::boxes::boxed_generation_invalidation;
-use crate::storage::maintenance::lifecycle::generations::removal::prepare::failure::RootPreparationError;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::closed::ClosedReceipts,
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch,
-    crate::storage::maintenance::lifecycle::generation_gate::wire::fingerprint::digest,
+use crate::storage::{
+    locks::RootedDirectory,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            admission::PreparedScopedInvalidation,
+            generation_gate::{
+                receipts::closed::ClosedReceipts, scratch::RemovalScratch,
+                wire::fingerprint::digest,
+            },
+            generations::{
+                preparation::boxes::boxed_generation_invalidation,
+                removal::prepare::failure::RootPreparationError,
+            },
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 pub(super) struct PreparedScratch {

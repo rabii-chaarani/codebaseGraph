@@ -1,18 +1,15 @@
 use crate::storage::locks::FixedFileStamp;
+use crate::storage::maintenance::{
+    collection::budget::{MemoryBox, MemoryReservation},
+    lifecycle::{
+        admission::{PreparedScopedInvalidation, PreparedTargetBinding},
+        generation_gate::{
+            receipts::closed::ClosedReceipts, retirement::RemovedGeneration,
+            scratch::RemovalScratch,
+        },
+    },
+};
 use std::path::PathBuf;
-use {
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::closed::ClosedReceipts,
-    crate::storage::maintenance::lifecycle::generation_gate::retirement::RemovedGeneration,
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch,
-};
 
 /// Final cohort operation. Payload leaves have already been retired through the
 /// caller's durable cohort journal; receipt/lock/root removal is indivisible in

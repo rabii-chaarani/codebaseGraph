@@ -1,14 +1,14 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::maintenance::lifecycle::generations::error::GenerationError;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::generations::proof::decode,
-    crate::storage::maintenance::lifecycle::generations::proof_header,
-    crate::storage::maintenance::lifecycle::generations::GENERATION_PROOF_BYTES,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            generations::{
+                error::GenerationError, proof::decode, proof_header, GENERATION_PROOF_BYTES,
+            },
+            ownership::ReferenceDomain,
+        },
+    },
 };
 
 use super::super::PreparedGenerationRootRemoval;
