@@ -7,32 +7,30 @@ use {
     crate::storage::maintenance::legacy::bootstrap::PreparedSourceObservation,
 };
 
-impl PreparedLegacyScope {
-    pub(crate) fn refresh_publication_recovery(
-        &mut self,
-        memory: &CleanupMemory,
-        owner: Option<&LegacySourceOwner>,
-    ) -> Result<bool, FixedControlError> {
-        let held_owner = owner.map(|owner| owner.owner.file());
-        self.observation = PreparedSourceObservation::read(
-            &self.location.root,
-            &self.paths.controls,
-            held_owner,
-            memory,
-        )?;
-        Ok(self.publication_recovery_pending())
-    }
+// Both scopes observe the same three controls under different layout paths.
+macro_rules! publication_observation {
+    ($scope:ty, $($root:ident).+, $($controls:ident).+) => {
+        impl $scope {
+            pub(crate) fn publication_recovery_pending(&self) -> bool {
+                self.observation.as_ref().is_some_and(|observation| observation.recovery.is_some())
+            }
+
+            pub(crate) fn refresh_publication_recovery(
+                &mut self,
+                memory: &CleanupMemory,
+                owner: Option<&LegacySourceOwner>,
+            ) -> Result<bool, FixedControlError> {
+                self.observation = PreparedSourceObservation::read(
+                    &self.$($root).+,
+                    &self.$($controls).+,
+                    owner.map(|owner| owner.owner.file()),
+                    memory,
+                )?;
+                Ok(self.publication_recovery_pending())
+            }
+        }
+    };
 }
 
-impl PreparedLegacyStagingScope {
-    pub(crate) fn refresh_publication_recovery(
-        &mut self,
-        memory: &CleanupMemory,
-        owner: Option<&LegacySourceOwner>,
-    ) -> Result<bool, FixedControlError> {
-        let held_owner = owner.map(|owner| owner.owner.file());
-        self.observation =
-            PreparedSourceObservation::read(&self.root, &self.paths, held_owner, memory)?;
-        Ok(self.publication_recovery_pending())
-    }
-}
+publication_observation!(PreparedLegacyScope, location.root, paths.controls);
+publication_observation!(PreparedLegacyStagingScope, root, paths);
