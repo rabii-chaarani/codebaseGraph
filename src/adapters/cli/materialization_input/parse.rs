@@ -6,8 +6,11 @@ impl MaterializeOptions {
 
     pub(crate) fn parse_with_command(args: &[String], command_name: &str) -> Result<Self, String> {
         let mut options = Self {
-            include_fts: true,
-            use_git: true,
+            input: crate::api::MaterializeOptions {
+                include_fts: true,
+                use_git: true,
+                ..Default::default()
+            },
             ..Self::default()
         };
         let mut index = 0;
