@@ -35,6 +35,7 @@ fn sha256_file_streams_file_content() {
         .as_nanos();
     let path = std::env::temp_dir().join(format!("codebase_graph_hash_{nanos}.txt"));
     fs::write(&path, b"abc").unwrap();
+    assert_eq!(search_checksum(&path).unwrap(), sha256_hex(b"abc"));
 
     let digest = sha256_file(&path).unwrap();
     fs::remove_file(&path).unwrap();

@@ -1,5 +1,6 @@
 mod fixed;
 mod identity;
+pub(crate) mod identity_wire;
 mod lease;
 mod native_file;
 mod native_lock;
