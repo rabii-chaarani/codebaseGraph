@@ -118,12 +118,7 @@ fn watch_filter_ignores_excluded_parts_and_access_events() {
 fn watch_filter_honors_ignore_config_and_cli_excludes() {
     let root = unique_temp_dir("codebase-graph-rust-watch-filter-rules");
     fs::create_dir_all(root.join(".codebaseGraph")).unwrap();
-    fs::write(root.join(".codebaseGraphignore"), "ignored.py\n").unwrap();
-    fs::write(
-        root.join(".codebaseGraph").join("config.json"),
-        r#"{"materialization":{"exclude":["config_skip.py"]}}"#,
-    )
-    .unwrap();
+    write_exclusions(&root);
     let filter = watch_filter_for(&root, &["--exclude", "cli_skip.py"]);
 
     for path in ["ignored.py", "config_skip.py", "cli_skip.py"] {
@@ -154,7 +149,6 @@ fn watch_filter_honors_ignore_config_and_cli_excludes() {
 #[test]
 fn watch_filter_rejects_unsupported_files_when_unignored() {
     let root = unique_temp_dir("codebase-graph-rust-watch-filter-unsupported");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let event = watch_test_event(
         &root,
@@ -217,7 +211,6 @@ fn watch_filter_always_admits_configuration_triggers() {
 #[test]
 fn watch_filter_accepts_relative_notify_paths() {
     let root = unique_workspace_dir("codebase-graph-rust-watch-relative");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let cwd_relative_path = root
         .strip_prefix(env::current_dir().unwrap())
@@ -276,7 +269,6 @@ fn watch_filter_accepts_verbatim_absolute_notify_paths() {
 #[test]
 fn watch_batch_coalesces_burst_events_until_quiet() {
     let root = unique_temp_dir("codebase-graph-rust-watch-burst");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let (tx, rx) = mpsc::channel();
     tx.send(WatchMessage::Event(watch_test_event(
@@ -330,7 +322,6 @@ fn watch_batch_overflow_collapses_to_one_full_rescan_marker() {
 #[test]
 fn watch_batch_counts_filtered_paths_without_retaining_them() {
     let root = unique_temp_dir("codebase-graph-rust-watch-filter-count");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let mut batch = WatchChangeBatch::default();
 
@@ -353,7 +344,6 @@ fn watch_batch_counts_filtered_paths_without_retaining_them() {
 #[test]
 fn watch_batch_directory_remove_and_rename_force_full_rescan() {
     let root = unique_temp_dir("codebase-graph-rust-watch-directory-change");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
 
     for event in [
@@ -396,7 +386,6 @@ fn watch_batch_directory_remove_and_rename_force_full_rescan() {
 #[test]
 fn watch_batch_flushes_under_sustained_churn() {
     let root = unique_temp_dir("codebase-graph-rust-watch-churn");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let (tx, rx) = mpsc::channel();
     let sender_root = root.clone();
@@ -446,7 +435,6 @@ fn watch_batch_flushes_under_sustained_churn() {
 #[test]
 fn watch_batch_coalesces_queued_events_into_follow_up_refresh() {
     let root = unique_temp_dir("codebase-graph-rust-watch-queued");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let (tx, rx) = mpsc::channel();
     for path in ["during-a.py", "during-b.py", "during-c.py"] {
@@ -488,7 +476,6 @@ fn watch_batch_coalesces_queued_events_into_follow_up_refresh() {
 #[test]
 fn watch_batch_propagates_watcher_errors() {
     let root = unique_temp_dir("codebase-graph-rust-watch-error");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let (_tx, rx) = mpsc::channel();
     let mut queued = VecDeque::new();
@@ -512,15 +499,9 @@ fn watch_probe_succeeds_when_notify_event_arrives() {
     let _guard = watch_test_env_lock();
     set_test_env("CODEBASE_GRAPH_WATCH_PROBE_TIMEOUT_MS", "5");
     let root = unique_temp_dir("codebase-graph-rust-watch-probe-success");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let (tx, rx) = mpsc::channel();
-    tx.send(WatchMessage::Event(watch_test_event(
-        &root,
-        EventKind::Create(notify::event::CreateKind::File),
-        &[".codebaseGraph/watch-probe/probe-test.tmp"],
-    )))
-    .unwrap();
+    send_probe(&root, &tx);
 
     let outcome = probe_native_watcher(&root.canonicalize().unwrap(), &filter, &rx).unwrap();
 
@@ -534,7 +515,6 @@ fn watch_probe_falls_back_after_timeout() {
     let _guard = watch_test_env_lock();
     set_test_env("CODEBASE_GRAPH_WATCH_PROBE_TIMEOUT_MS", "1");
     let root = unique_temp_dir("codebase-graph-rust-watch-probe-timeout");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let (_tx, rx) = mpsc::channel();
 
@@ -550,15 +530,9 @@ fn watch_probe_discards_probe_events_and_queues_real_events() {
     let _guard = watch_test_env_lock();
     set_test_env("CODEBASE_GRAPH_WATCH_PROBE_TIMEOUT_MS", "5");
     let root = unique_temp_dir("codebase-graph-rust-watch-probe-queue");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let (tx, rx) = mpsc::channel();
-    tx.send(WatchMessage::Event(watch_test_event(
-        &root,
-        EventKind::Create(notify::event::CreateKind::File),
-        &[".codebaseGraph/watch-probe/probe-test.tmp"],
-    )))
-    .unwrap();
+    send_probe(&root, &tx);
     tx.send(WatchMessage::Event(watch_test_event(
         &root,
         EventKind::Create(notify::event::CreateKind::File),
@@ -630,12 +604,7 @@ fn watch_poll_snapshot_honors_filters() {
         "def internal():\n    return 1\n",
     )
     .unwrap();
-    fs::write(root.join(".codebaseGraphignore"), "ignored.py\n").unwrap();
-    fs::write(
-        root.join(".codebaseGraph").join("config.json"),
-        r#"{"materialization":{"exclude":["config_skip.py"]}}"#,
-    )
-    .unwrap();
+    write_exclusions(&root);
     let filter = watch_filter_for(&root, &["--exclude", "cli_skip.py"]);
 
     let snapshot = watch_file_snapshot(&filter).unwrap();
@@ -678,7 +647,6 @@ fn watch_poll_snapshot_detects_create_modify_and_delete() {
 #[test]
 fn watch_poll_batch_flushes_under_sustained_churn() {
     let root = unique_temp_dir("codebase-graph-rust-watch-poll-churn");
-    fs::create_dir_all(&root).unwrap();
     let filter = watch_filter_for(&root, &[]);
     let mut previous = watch_file_snapshot(&filter).unwrap();
     let writer_root = root.clone();
@@ -717,33 +685,7 @@ fn watch_poll_batch_flushes_under_sustained_churn() {
 fn watch_poll_backend_refreshes_after_create() {
     let root = unique_temp_dir("codebase-graph-rust-watch-poll-cli");
     fs::create_dir_all(&root).unwrap();
-    let watch_root = root.clone();
-    let output = SharedOutput::default();
-    let watch_output = output.clone();
-    let handle = std::thread::spawn(move || -> Result<String, String> {
-        let mut output = watch_output;
-        run(
-            [
-                "watch",
-                "--source-root",
-                watch_root.to_str().unwrap(),
-                "--watch-backend",
-                "poll",
-                "--poll-ms",
-                "10",
-                "--debounce-ms",
-                "10",
-                "--max-iterations",
-                "1",
-                "--no-git",
-                "--no-fts",
-            ],
-            &mut output,
-        )?;
-        Ok(output.text())
-    });
-    drive_watch_until_finished(&root, &handle, &output);
-    let text = join_watch(handle, &output);
+    let text = run_watch_backend(&root, "poll");
 
     assert!(text.contains("watch event=refreshed backend=poll"));
     assert!(text.contains("changed_paths=1"));
@@ -757,33 +699,7 @@ fn watch_auto_backend_refreshes_after_probe_resolution() {
     set_test_env("CODEBASE_GRAPH_WATCH_PROBE_SKIP_WRITE", "1");
     let root = unique_temp_dir("codebase-graph-rust-watch-auto-fallback");
     fs::create_dir_all(&root).unwrap();
-    let watch_root = root.clone();
-    let output = SharedOutput::default();
-    let watch_output = output.clone();
-    let handle = std::thread::spawn(move || -> Result<String, String> {
-        let mut output = watch_output;
-        run(
-            [
-                "watch",
-                "--source-root",
-                watch_root.to_str().unwrap(),
-                "--watch-backend",
-                "auto",
-                "--poll-ms",
-                "10",
-                "--debounce-ms",
-                "10",
-                "--max-iterations",
-                "1",
-                "--no-git",
-                "--no-fts",
-            ],
-            &mut output,
-        )?;
-        Ok(output.text())
-    });
-    drive_watch_until_finished(&root, &handle, &output);
-    let text = join_watch(handle, &output);
+    let text = run_watch_backend(&root, "auto");
 
     assert!(
         text.contains("watch event=fallback backend=poll reason=probe_timeout")
@@ -979,4 +895,52 @@ fn changed_build_recovers_when_manifest_loses_existing_file_entry() {
     assert!(text.contains("\"database_written\": true"));
     assert!(text.contains("\"service.py\""));
     let _ = fs::remove_dir_all(root);
+}
+
+fn run_watch_backend(root: &Path, backend: &'static str) -> String {
+    let watch_root = root.to_owned();
+    let output = SharedOutput::default();
+    let watch_output = output.clone();
+    let handle = std::thread::spawn(move || -> Result<String, String> {
+        let mut output = watch_output;
+        run(
+            [
+                "watch",
+                "--source-root",
+                watch_root.to_str().unwrap(),
+                "--watch-backend",
+                backend,
+                "--poll-ms",
+                "10",
+                "--debounce-ms",
+                "10",
+                "--max-iterations",
+                "1",
+                "--no-git",
+                "--no-fts",
+            ],
+            &mut output,
+        )?;
+        Ok(output.text())
+    });
+    drive_watch_until_finished(root, &handle, &output);
+    join_watch(handle, &output)
+}
+
+fn write_exclusions(root: &Path) {
+    fs::write(root.join(".codebaseGraphignore"), "ignored.py\n").unwrap();
+    fs::write(
+        root.join(".codebaseGraph").join("config.json"),
+        r#"{"materialization":{"exclude":["config_skip.py"]}}"#,
+    )
+    .unwrap();
+}
+
+fn send_probe(root: &Path, tx: &mpsc::Sender<WatchMessage>) {
+    tx.send(WatchMessage::Event(watch_test_event(
+        root,
+        EventKind::Create(notify::event::CreateKind::File),
+        &[".codebaseGraph/watch-probe/probe-test.tmp"],
+    )))
+    .unwrap();
 }

@@ -84,14 +84,7 @@ fn mcp_graph_query_binds_json_parameters() {
 
     let options = McpServeOptions {
         repo_root: Some(root.clone()),
-        config: None,
-        db: None,
-        manifest: None,
-        api: None,
-        refresh_policy: None,
-        refresh_backend: None,
-        spill_chunk_mib: None,
-        max_parallelism: None,
+        ..Default::default()
     };
     let result = mcp_call_tool_result(
         "graph_query",
@@ -169,14 +162,10 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
     .unwrap();
     setup_search_fixture_repo(&root);
 
+    let [initialize, initialized] = handshake();
     let requests = [
-        json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {"protocolVersion": "2025-11-25", "clientInfo":{"name":"test","version":"1"},"capabilities":{}},
-        }),
-        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        initialize,
+        initialized,
         json!({
             "jsonrpc": "2.0",
             "id": 2,
@@ -223,14 +212,7 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
     ];
     let options = McpServeOptions {
         repo_root: Some(root.clone()),
-        config: None,
-        db: None,
-        manifest: None,
-        api: None,
-        refresh_policy: None,
-        refresh_backend: None,
-        spill_chunk_mib: None,
-        max_parallelism: None,
+        ..Default::default()
     };
     let responses = exchange(&options, &requests, mcp_test_graph_busy);
 
@@ -306,14 +288,10 @@ fn mcp_stdio_refresh_policy_off_is_watcher_free() {
     fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
     setup_fixture_repo(&root);
 
+    let [initialize, initialized] = handshake();
     let input = [
-        json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {"protocolVersion": "2025-11-25", "clientInfo":{"name":"test","version":"1"},"capabilities":{}},
-        }),
-        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        initialize,
+        initialized,
         json!({
             "jsonrpc": "2.0",
             "id": 2,
@@ -326,16 +304,22 @@ fn mcp_stdio_refresh_policy_off_is_watcher_free() {
     ];
     let options = McpServeOptions {
         repo_root: Some(root.clone()),
-        config: None,
-        db: None,
-        manifest: None,
-        api: None,
         refresh_policy: Some(crate::api::context::GraphRefreshPolicy::Off),
-        refresh_backend: None,
-        spill_chunk_mib: None,
-        max_parallelism: None,
+        ..Default::default()
     };
     let responses = exchange(&options, &input, mcp_test_graph_busy);
     assert!(responses[1]["result"]["structuredContent"]["refresh"].is_null());
     let _ = fs::remove_dir_all(root);
+}
+
+fn handshake() -> [serde_json::Value; 2] {
+    [
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"protocolVersion": "2025-11-25", "clientInfo":{"name":"test","version":"1"},"capabilities":{}},
+        }),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    ]
 }
