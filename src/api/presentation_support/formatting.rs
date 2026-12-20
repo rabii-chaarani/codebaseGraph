@@ -8,7 +8,7 @@ pub(super) fn block_json_value(value: &serde_json::Value) -> String {
     }
 }
 
-pub(super) fn block_value(value: &str) -> String {
+pub(crate) fn block_value(value: &str) -> String {
     if value.is_empty() {
         "\"\"".to_string()
     } else if value.chars().all(|character| {
