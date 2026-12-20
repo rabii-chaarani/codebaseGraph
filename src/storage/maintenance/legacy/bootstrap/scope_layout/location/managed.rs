@@ -1,10 +1,11 @@
 mod validation;
 
 use super::Location;
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::guard::LegacyScopeKind;
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    locks::FixedControlError,
+    maintenance::{collection::budget::CleanupMemory, legacy::guard::LegacyScopeKind},
+};
 use std::path::Path;
 
 pub(super) fn describe(

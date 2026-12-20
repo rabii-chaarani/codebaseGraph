@@ -1,12 +1,12 @@
 mod controls;
 
 use super::{coverage::Coverage, retained_binding, root::ObservedRoot, AcceptedLegacyRootCohort};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox, MemoryReservation},
+        lifecycle::admission::PreparedTargetBinding,
+    },
 };
 
 pub(super) fn boxed(
