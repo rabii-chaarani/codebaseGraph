@@ -10,20 +10,20 @@ impl AgentHooksOptions {
             managed_id: MANAGED_ID.to_string(),
             help: false,
         };
-        let mut index = 0;
-        while index < args.len() {
-            match args[index].as_str() {
+        let mut remaining = args;
+        while let Some((flag, rest)) = remaining.split_first() {
+            match flag.as_str() {
                 "-h" | "--help" => options.help = true,
                 "--dry-run" => options.dry_run = true,
                 "--verify" => options.verify = true,
                 "--json" => {}
                 _ => {
-                    options.consume(args, index, command)?;
-                    index += 2;
+                    options.consume(remaining, command)?;
+                    remaining = &rest[1..];
                     continue;
                 }
             }
-            index += 1;
+            remaining = rest;
         }
         Ok(options)
     }

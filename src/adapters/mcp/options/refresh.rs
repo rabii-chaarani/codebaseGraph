@@ -16,7 +16,9 @@ impl McpServeOptions {
             "--refresh-backend" => {
                 self.refresh_backend = Some(values::parse_refresh_backend(value()?)?)
             }
-            _ => return self.parse_limits(args, index),
+            "--spill-chunk-mib" => self.spill_chunk_mib = Some(limits::positive(value()?, flag)?),
+            "--max-parallelism" => self.max_parallelism = Some(limits::positive(value()?, flag)?),
+            _ => return Ok(None),
         }
         Ok(Some(index + 2))
     }
