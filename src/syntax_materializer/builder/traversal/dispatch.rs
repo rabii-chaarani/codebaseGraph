@@ -12,7 +12,10 @@ impl NativeBuilder {
         match table {
             "ImportDeclaration" => self.emit_tree_import(node, owner, syntax_id),
             "Class" | "Function" | "Method" => {
-                self.emit_declaration(table, capture, owner, syntax_id)
+                let semantic = self.owned_semantic_node(table, capture, owner)?;
+                self.link_declaration(owner, &semantic.id, table)?;
+                self.derived_from(&semantic.id, syntax_id)?;
+                Ok(semantic)
             }
             "Assignment" => self.emit_tree_assignment(nodes, node, owner, syntax_id),
             "CallExpression" => self.emit_call(capture, owner, syntax_id),
