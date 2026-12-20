@@ -1,46 +1,25 @@
 use super::super::{AdmissionError, EpochAdvance, FixedLockedFile, MutationGrant};
-use super::{FixedControlScratch, PreparedScopedInvalidation};
+use super::PreparedScopedInvalidation;
+use crate::storage::maintenance::lifecycle::ownership::callbacks;
 
-pub(crate) fn with_scoped_reference_invalidation(
+/// An existing exclusive root lease is borrowed and remains held on error or unwind.
+pub(crate) fn with_scoped_reference_invalidation<'a>(
     prepared: &mut PreparedScopedInvalidation,
+    root_use: Option<&FixedLockedFile>,
     grant: &mut MutationGrant,
     effect_entries: usize,
-    validate: &mut impl FnMut(
-        &mut FixedControlScratch,
-        &mut MutationGrant,
-    ) -> Result<(), AdmissionError>,
-    apply: &mut impl FnMut(EpochAdvance, &mut MutationGrant) -> Result<(), AdmissionError>,
+    validate: &'a mut callbacks::Validate<'a>,
+    apply: &'a mut callbacks::Apply<'a>,
 ) -> Result<EpochAdvance, AdmissionError> {
     prepared.epoch.with_local_validated(
+        root_use,
         &mut prepared.read,
         &mut prepared.scratch,
         grant,
-        effect_entries,
-        validate,
-        apply,
-    )
-}
-
-/// Existing actual Exclusive root ownership is borrowed, never reacquired or
-/// replaced by a marker. Error/unwind leaves the caller's real lease intact.
-pub(crate) fn with_scoped_reference_invalidation_owned_root(
-    prepared: &mut PreparedScopedInvalidation,
-    root_use: &FixedLockedFile,
-    grant: &mut MutationGrant,
-    effect_entries: usize,
-    validate: &mut impl FnMut(
-        &mut FixedControlScratch,
-        &mut MutationGrant,
-    ) -> Result<(), AdmissionError>,
-    apply: &mut impl FnMut(EpochAdvance, &mut MutationGrant) -> Result<(), AdmissionError>,
-) -> Result<EpochAdvance, AdmissionError> {
-    prepared.epoch.with_local_validated_owned_root(
-        Some(root_use),
-        &mut prepared.read,
-        &mut prepared.scratch,
-        grant,
-        effect_entries,
-        validate,
-        apply,
+        callbacks::Effects {
+            entries: effect_entries,
+            validate,
+            apply,
+        },
     )
 }

@@ -15,6 +15,7 @@ pub(super) fn run(
     let mut progress = WorkspaceRemovalProgress::Pending;
     with_scoped_reference_invalidation(
         attempt.epoch,
+        None,
         grant,
         attempt.effects.effect_entries,
         &mut |_, grant| checks::run(&attempt.subject, attempt.observed, attempt.visit, grant),

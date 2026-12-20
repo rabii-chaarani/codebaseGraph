@@ -36,11 +36,10 @@ impl PreparedGenerationRootRemoval {
             &mut self.scratch,
             completed,
         );
-        let effects = callback_entries
-            .checked_add(48)
-            .ok_or_else(admission_invalid)?;
+        let effects = removal_budget(callback_entries)?;
         with_scoped_reference_invalidation(
             &mut self.scoped,
+            None,
             grant,
             effects,
             &mut check,
@@ -48,4 +47,10 @@ impl PreparedGenerationRootRemoval {
         )?;
         completion.outcome()
     }
+}
+
+fn removal_budget(callback_entries: usize) -> Result<usize, AdmissionError> {
+    callback_entries
+        .checked_add(48)
+        .ok_or_else(admission_invalid)
 }
