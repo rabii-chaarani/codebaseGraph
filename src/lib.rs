@@ -19,6 +19,7 @@ mod coordinator;
 pub mod db_writer;
 pub mod error;
 mod execution;
+mod file_names;
 mod hash;
 mod materialization_worker;
 mod normalize;

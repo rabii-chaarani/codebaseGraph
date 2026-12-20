@@ -23,6 +23,7 @@ mod conventional;
 mod discover;
 mod override_path;
 mod root;
+use crate::file_names::safe_name;
 use canonical::*;
 use conventional::*;
 use discover::*;
