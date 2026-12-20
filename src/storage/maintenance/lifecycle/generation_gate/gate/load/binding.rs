@@ -3,15 +3,19 @@ use std::path::Path;
 
 use crate::{
     error::NativeError,
-    storage::{locks::RootedDirectory, maintenance::collection::budget::CleanupMemory},
-};
-
-use crate::storage::maintenance::lifecycle::generation_gate::{
-    files::exact::exact, gate::binding::GateBinding,
+    storage::{
+        locks::RootedDirectory,
+        maintenance::{
+            collection::budget::CleanupMemory,
+            lifecycle::generation_gate::{
+                files::exact::exact,
+                gate::{binding::GateBinding, parent::current_parent_scope},
+            },
+        },
+    },
 };
 
 use super::{bootstrap, verify};
-use crate::storage::maintenance::lifecycle::generation_gate::gate::parent::current_parent_scope;
 
 pub(super) fn read(
     root: &RootedDirectory,

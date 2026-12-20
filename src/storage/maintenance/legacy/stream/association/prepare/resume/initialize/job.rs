@@ -1,16 +1,13 @@
 mod new;
+use super::super::super::super::{
+    context::scope::AssociationScope, producer::association_error, source::files::SourceFiles,
+};
 
 use crate::storage::{
     locks::{FixedControlError, FixedControlProblem},
     maintenance::{
         collection::budget::{CleanupMemory, MemoryBox},
-        legacy::{
-            association::{LegacyAssociationPreparation, LegacyCheckpoint},
-            stream::association::{
-                context::scope::AssociationScope, producer::association_error,
-                source::files::SourceFiles,
-            },
-        },
+        legacy::association::{LegacyAssociationPreparation, LegacyCheckpoint},
     },
 };
 

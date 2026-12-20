@@ -70,3 +70,20 @@ fn data_path_budget_counts_selected_roots_and_both_direct_paths() {
     });
     assert_eq!(data_path_bytes(&target), Some(12));
 }
+
+pub(crate) fn target_paths(target: &MaintenanceTarget) -> [Option<&std::path::Path>; 6] {
+    [
+        Some(target.repository_root.as_path()),
+        Some(target.state_root.as_path()),
+        target.storage_root.as_deref(),
+        target.config_path.as_deref(),
+        target
+            .direct_pair
+            .as_ref()
+            .map(|pair| pair.database.as_path()),
+        target
+            .direct_pair
+            .as_ref()
+            .map(|pair| pair.manifest.as_path()),
+    ]
+}
