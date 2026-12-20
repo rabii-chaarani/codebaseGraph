@@ -23,28 +23,29 @@ pub(in super::super) fn control_update(
     )
 }
 
-pub(in super::super) fn after_leaf_unlink(
-    metadata: &PreparedPrivateMetadata,
-    control: &Control,
-    memory: &CleanupMemory,
-) -> Result<MemoryBox<PreparedControlUpdate>, FixedControlError> {
-    let mut next = Control::decode(&control.encode())?;
-    next.stage = INSPECT;
-    next.index += 1;
-    next.stamp = None;
-    next.digest = [0; 32];
-    control_update(metadata, &next, memory)
+pub(in super::super) enum Unlinked {
+    Leaf,
+    Cache,
 }
 
-pub(in super::super) fn after_cache_unlink(
+pub(in super::super) fn after_unlink(
     metadata: &PreparedPrivateMetadata,
     control: &Control,
     memory: &CleanupMemory,
+    unlinked: Unlinked,
 ) -> Result<MemoryBox<PreparedControlUpdate>, FixedControlError> {
     let mut next = Control::decode(&control.encode())?;
     next.stage = INSPECT;
     next.stamp = None;
-    next.parent = None;
-    next.directory = None;
+    match unlinked {
+        Unlinked::Leaf => {
+            next.index += 1;
+            next.digest = [0; 32];
+        }
+        Unlinked::Cache => {
+            next.parent = None;
+            next.directory = None;
+        }
+    }
     control_update(metadata, &next, memory)
 }

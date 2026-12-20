@@ -23,6 +23,7 @@ mod completion;
 mod coordination;
 mod enrollment;
 mod entry;
+mod pins;
 mod publication_recovery;
 mod scope_layout;
 mod source_birth;
@@ -41,9 +42,7 @@ use coordination::{
     existing_coordination_nonce, init_coordination, init_owner_coordination, raw_coordination,
 };
 pub(crate) use enrollment::authority::LegacyEnrollmentAuthority;
-pub(crate) use enrollment::entrypoints::{
-    with_legacy_enrollment, with_legacy_enrollment_automatic, with_legacy_enrollment_in_cohort,
-};
+pub(crate) use enrollment::{enrollment_request, with_legacy_enrollment};
 use entry::{checked::checked_entry, locked::lock_entry, Entry};
 use source_birth::PreparedSourceBirth;
 use source_observation::PreparedSourceObservation;

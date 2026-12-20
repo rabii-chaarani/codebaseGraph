@@ -1,6 +1,6 @@
 mod authority;
 mod enrolled;
-mod pins;
+use crate::storage::maintenance::legacy::bootstrap::pins;
 mod source;
 
 use super::super::{intake::custody::Custody, LegacySourceOwner, PreparedLegacyStagingScope};
@@ -13,7 +13,12 @@ pub(super) fn capture(
     custody: Custody,
     accepted: Accepted,
 ) -> Result<Enrolled, FixedControlError> {
-    let pins = pins::capture(&custody)?;
+    let pins = pins::capture(
+        &custody.state,
+        custody.gate.file(),
+        custody.owner.file(),
+        &custody.roots.root,
+    )?;
     let owner = source::retain(prepared, custody.owner, custody.floor, accepted, pins);
     Ok(Enrolled {
         owner,

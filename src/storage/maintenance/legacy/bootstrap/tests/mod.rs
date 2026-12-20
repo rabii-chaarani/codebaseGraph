@@ -74,7 +74,13 @@ fn dc_legacy_real_dispatcher_claim_enrolls_and_explicit_rebuild_invalidates_orig
             (binding, false)
         },
         |scope, _, token, grant, memory| {
-            let result = with_legacy_enrollment(scope, token, grant, memory, &mut |_, _| Ok(()));
+            let result = with_legacy_enrollment(
+                scope,
+                super::enrollment_request::confirmed(token),
+                grant,
+                memory,
+                &mut |_, _| Ok(()),
+            );
             enrollment(result, || scope.enrollment_pending())
         },
     );

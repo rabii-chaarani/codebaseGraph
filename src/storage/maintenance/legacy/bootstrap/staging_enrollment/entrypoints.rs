@@ -1,4 +1,4 @@
-use super::{enroll, LegacyStagingEnrollmentAuthority};
+use super::{enroll, Apply};
 use crate::storage::locks::FixedControlError;
 #[cfg(test)]
 use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
@@ -13,10 +13,7 @@ pub(crate) fn with_legacy_staging_enrollment<R>(
     confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
     grant: &mut MutationGrant,
     memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyStagingEnrollmentAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
+    apply: &mut Apply<'_, R>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
     enroll(prepared, confirmation, None, grant, memory, apply)
 }
@@ -26,10 +23,7 @@ pub(crate) fn with_legacy_staging_enrollment_in_cohort<R>(
     cohort: &AcceptedLegacyRootCohort,
     grant: &mut MutationGrant,
     memory: &CleanupMemory,
-    apply: &mut impl FnMut(
-        &LegacyStagingEnrollmentAuthority<'_>,
-        &mut MutationGrant,
-    ) -> Result<R, FixedControlError>,
+    apply: &mut Apply<'_, R>,
 ) -> Result<(R, LegacySourceOwner), FixedControlError> {
     enroll(prepared, None, Some(cohort), grant, memory, apply)
 }
