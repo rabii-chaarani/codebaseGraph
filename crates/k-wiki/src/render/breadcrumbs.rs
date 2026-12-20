@@ -1,12 +1,5 @@
 use super::*;
 impl Renderer {
-    fn bundle_breadcrumbs(&self, bundle: &Bundle) -> Result<Vec<Breadcrumb>, RenderError> {
-        Ok(vec![
-            Breadcrumb::link("Home", &self.routes.home().route),
-            Breadcrumb::link(&bundle.title, &self.routes.bundle(&bundle.id)?.route),
-        ])
-    }
-
     pub(super) fn directory_breadcrumbs(
         &self,
         bundle: &Bundle,
