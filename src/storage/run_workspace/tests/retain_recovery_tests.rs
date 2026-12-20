@@ -4,14 +4,7 @@ use std::fs;
 
 #[test]
 fn retain_for_recovery_preserves_journal_and_payload_but_releases_actual_lease() {
-    let root = std::env::temp_dir().join(format!(
-        "run-retain-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("run-retain");
     let workspace = RunWorkspace::create(&root, None).unwrap();
     workspace
         .mark_phase(RunPhase::Publishing, Some("published-test".into()), None)

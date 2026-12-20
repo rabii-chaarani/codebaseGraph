@@ -13,18 +13,11 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 fn unique_temp_dir() -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "codebase-graph-poll-startup-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
+    crate::test_paths::unique_temp_dir("codebase-graph-poll-startup")
 }
 
 #[test]

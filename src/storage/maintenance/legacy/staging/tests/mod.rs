@@ -16,14 +16,7 @@ impl ReplayStagingCertificates for FixtureReplay {
 }
 #[test]
 fn dc_staging_actual_public_copy_json_csv_profiles_and_streamed_certificates() {
-    let base = std::env::temp_dir().join(format!(
-        "dc-staging-actual-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let base = crate::test_paths::unique_temp_dir("dc-staging-actual");
     std::fs::create_dir_all(base.join("src")).unwrap();
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn alpha(x:i64)->i64{x+1}\n").unwrap();

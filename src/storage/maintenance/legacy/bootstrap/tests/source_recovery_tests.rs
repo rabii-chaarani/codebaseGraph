@@ -26,14 +26,7 @@ fn dc_legacy_staging_owned_commit_recovers_without_another_confirmation() {
     recover_after_cut(4);
 }
 fn recover_after_cut(allowance: usize) {
-    let root = std::env::temp_dir().join(format!(
-        "legacy-source-intent-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("legacy-source-intent");
     let state = root.join(".codebaseGraph");
     std::fs::create_dir_all(state.join("storage/artifacts")).unwrap();
     std::fs::create_dir(state.join("native-staging")).unwrap();

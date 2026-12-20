@@ -7,6 +7,8 @@ mod process_lifecycle;
 #[path = "../src/db_writer/rss.rs"]
 #[allow(dead_code)]
 mod process_rss;
+#[path = "../src/test_paths.rs"]
+mod test_paths;
 mod db_writer {
     pub(crate) use crate::process_rss::sample_process_rss;
 }

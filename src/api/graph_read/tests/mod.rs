@@ -5,14 +5,7 @@ use std::fs;
 
 #[test]
 fn manifest_without_backend_metadata_uses_legacy_ladybug_fts() {
-    let root = std::env::temp_dir().join(format!(
-        "codebase-graph-legacy-search-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_dir("codebase-graph-legacy-search");
     fs::create_dir_all(&root).unwrap();
     let db_path = root.join("graph.ldb");
     let manifest_path = root.join("manifest.json");

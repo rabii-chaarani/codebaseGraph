@@ -112,16 +112,7 @@ fn transient_database_retry_replays_operation_until_success() {
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
 }
 
-fn unique_temp_dir(prefix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
+use crate::test_paths::unique_temp_dir;
 
 fn copy_path(path: &Path) -> String {
     path.to_string_lossy()
