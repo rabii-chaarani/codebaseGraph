@@ -1,8 +1,6 @@
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::archive::observation_bytes;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryReservation, ResourceLimit},
+    lifecycle::generation_gate::receipts::archive::observation_bytes,
 };
 
 #[cfg(windows)]

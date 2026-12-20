@@ -1,31 +1,21 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::layout::managed::ManagedLayout;
-use crate::storage::locks::{self, FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::PreparedScopedInvalidation,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::names::component::fixed_id,
-    crate::storage::maintenance::lifecycle::generation_gate::names::directory::gen_name,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::disposition::observe_generation_disposition,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::disposition::GenerationDisposition,
-};
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::count::PAYLOADS,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaf::BoundLeaf,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::model::Origin,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    layout::managed::ManagedLayout,
+    locks::{self, FileIdentity, RootedDirectory},
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        lifecycle::{
+            admission::{PreparedScopedInvalidation, PreparedTargetBinding, RootOriginBinding},
+            generation_gate::{
+                names::{component::fixed_id, directory::gen_name},
+                receipts::{
+                    disposition::{observe_generation_disposition, GenerationDisposition},
+                    origin::{count::PAYLOADS, leaf::BoundLeaf, model::Origin},
+                },
+            },
+            ownership::{ReferenceDomain, ReferenceEpoch},
+        },
+    },
 };
 
 use super::admission_fault::admission_invalid;
@@ -38,8 +28,10 @@ use super::names::NAMES;
 use super::removal::{
     prepare::prepare_generation_root_removal, GenerationRootOutcome, PreparedGenerationRootRemoval,
 };
-use crate::api::{execute_materialization, MaterializeOptions};
-use crate::storage::maintenance::lifecycle::admission::AdmissionError;
+use crate::{
+    api::{execute_materialization, MaterializeOptions},
+    storage::maintenance::lifecycle::admission::AdmissionError,
+};
 fn epoch(domain: &ReferenceDomain) -> ReferenceEpoch {
     match crate::storage::maintenance::lifecycle::ownership::observe_reference_epoch(domain)
         .unwrap()

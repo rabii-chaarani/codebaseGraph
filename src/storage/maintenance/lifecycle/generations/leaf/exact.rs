@@ -1,15 +1,14 @@
-use crate::storage::inventory::MaintenanceTarget;
-use crate::storage::layout::generation::identifier::valid as valid_generation_id;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::count::PAYLOADS;
-use crate::storage::maintenance::lifecycle::generations::error::GenerationError;
-use crate::storage::maintenance::lifecycle::generations::leaf::model::PreparedGeneration;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
+use crate::storage::{
+    inventory::MaintenanceTarget,
+    layout::generation::identifier::valid as valid_generation_id,
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox},
+        lifecycle::{
+            generation_gate::receipts::origin::count::PAYLOADS,
+            generations::{error::GenerationError, leaf::model::PreparedGeneration},
+            ownership::{ReferenceDomain, ReferenceEpoch},
+        },
+    },
 };
 
 mod prepare;

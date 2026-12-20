@@ -1,12 +1,17 @@
 use std::io::ErrorKind;
 
-use crate::error::NativeError;
-use crate::storage::locks::{FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::generation_gate::error::invalid;
-use crate::storage::maintenance::lifecycle::generations::publication::successor::Successor;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::read_legacy_final,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LEGACY_FINAL_NAME,
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::{FileIdentity, RootedDirectory},
+        maintenance::lifecycle::{
+            generation_gate::{
+                error::invalid,
+                receipts::legacy::{read_legacy_final, LEGACY_FINAL_NAME},
+            },
+            generations::publication::successor::Successor,
+        },
+    },
 };
 
 mod create;

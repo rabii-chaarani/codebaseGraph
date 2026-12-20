@@ -1,10 +1,12 @@
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::closed::ClosedReceipts;
-use crate::storage::maintenance::lifecycle::generations::preparation::target::Preparation;
-use crate::storage::maintenance::lifecycle::generations::removal::prepare::failure::RootPreparationError;
-use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
+use crate::storage::maintenance::{
+    collection::budget::{CleanupMemory, MemoryBox},
+    lifecycle::{
+        generation_gate::receipts::closed::ClosedReceipts,
+        generations::{
+            preparation::target::Preparation, removal::prepare::failure::RootPreparationError,
+        },
+        ownership::ReferenceDomain,
+    },
 };
 
 use super::super::PreparedGenerationRootRemoval;
