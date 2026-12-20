@@ -1,7 +1,8 @@
 use super::*;
 impl NativeBuilder {
-    pub(in crate::syntax_materializer) fn emit_simple_semantic(
+    pub(in crate::syntax_materializer::builder) fn emit_semantic(
         &mut self,
+        link: SemanticLink,
         table: &str,
         capture: &Capture,
         owner: &Owner,
@@ -17,7 +18,10 @@ impl NativeBuilder {
         );
         self.connect_owner(owner, &semantic)?;
 
-        self.attach(table, owner, &semantic, capture, syntax_id)?;
+        match link {
+            SemanticLink::Declaration => self.link_declaration(owner, &semantic.id, table)?,
+            SemanticLink::Attachment => self.attach(table, owner, &semantic, capture, syntax_id)?,
+        }
         self.derived_from(&semantic.id, syntax_id)?;
         Ok(semantic)
     }
