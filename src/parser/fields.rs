@@ -9,23 +9,13 @@ use types::node_types;
 mod collect;
 pub(super) fn tree_sitter_fields(node: Node<'_>, source_bytes: &[u8]) -> BTreeMap<String, Value> {
     let mut fields = BTreeMap::new();
-    let mut field_types = Map::new();
-    let mut field_descendant_types = Map::new();
-
-    collect::collect(
-        node,
-        source_bytes,
-        &mut fields,
-        &mut field_types,
-        &mut field_descendant_types,
-    );
-    augment_field_metadata(
-        node,
-        source_bytes,
-        &mut fields,
-        &mut field_types,
-        &mut field_descendant_types,
-    );
+    let mut types = FieldTypes::default();
+    collect::collect(node, source_bytes, &mut fields, &mut types);
+    augment_field_metadata(node, source_bytes, &mut fields, &mut types);
+    let FieldTypes {
+        field_types,
+        field_descendant_types,
+    } = types;
     if !field_types.is_empty() {
         fields.insert("_field_types".to_string(), Value::Object(field_types));
     }
@@ -107,4 +97,20 @@ fn fallback_labels_skip_empty_and_non_string_fields() {
         ("path".into(), json!("other")),
     ]);
     assert_eq!(text::first_field_label(&fields), "example");
+}
+
+#[derive(Default)]
+struct FieldTypes {
+    field_types: Map<String, Value>,
+    field_descendant_types: Map<String, Value>,
+}
+impl FieldTypes {
+    fn record(&mut self, name: &str, child: Node<'_>) {
+        self.field_types
+            .insert(name.to_string(), json!(child.kind()));
+        self.field_descendant_types.insert(
+            name.to_string(),
+            json!(node_types(child).into_iter().collect::<Vec<_>>()),
+        );
+    }
 }
