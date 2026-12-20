@@ -1,7 +1,7 @@
 mod current;
 
 use crate::storage::{
-    locks::{FixedControlError, FixedControlProblem},
+    locks,
     maintenance::{
         collection::budget::CleanupMemory,
         legacy::{
@@ -19,8 +19,8 @@ pub(super) fn check<'a>(
     state: &'a mut SelectedBackupAssociationState,
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
-) -> Result<&'a AssociationTransportState, FixedControlError> {
-    let invalid = || FixedControlError::Invalid(FixedControlProblem::InvalidRecord);
+) -> Result<&'a AssociationTransportState, locks::FixedControlError> {
+    let invalid = || locks::FixedControlError::Invalid(locks::FixedControlProblem::InvalidRecord);
     let transport = state.transport.as_ref().ok_or_else(invalid)?;
     current::require_owner(scope.owner, transport.source.closed_version(), memory)?;
     if let Some(job) = state.job.as_mut() {

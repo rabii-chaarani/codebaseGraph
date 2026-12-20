@@ -1,6 +1,6 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use crate::storage::maintenance::collection::budget::CleanupMemory;
+use crate::storage::maintenance::collection::budget;
 
 use super::super::shared::Shared;
 use super::super::{DriverError, MaintenanceAdmission, MaintenanceDriver};
@@ -11,7 +11,7 @@ pub(super) fn execute<A, D, F>(worker: &Shared<A>, factory: Box<F>)
 where
     A: MaintenanceAdmission,
     D: MaintenanceDriver,
-    F: FnOnce(&CleanupMemory) -> Result<D, DriverError>,
+    F: FnOnce(&budget::CleanupMemory) -> Result<D, DriverError>,
 {
     // Declared first so driver, work and caught payloads are disposed first.
     let _exit = WorkerExit {
@@ -48,11 +48,11 @@ fn execute_driver<A: MaintenanceAdmission, D: MaintenanceDriver>(
 #[inline(never)]
 fn prepare_driver_boxed<D, F>(
     factory: Box<F>,
-    memory: &CleanupMemory,
+    memory: &budget::CleanupMemory,
 ) -> Result<Box<D>, DriverError>
 where
     D: MaintenanceDriver,
-    F: FnOnce(&CleanupMemory) -> Result<D, DriverError>,
+    F: FnOnce(&budget::CleanupMemory) -> Result<D, DriverError>,
 {
     factory(memory).map(Box::new)
 }

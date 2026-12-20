@@ -1,12 +1,12 @@
 use super::{ByteSource, CatalogCursor, NativeUnknown, SelectedMap};
-use crate::storage::maintenance::inspection::validation::Span;
+use crate::storage::maintenance::inspection::validation;
 
 pub(super) fn bind<S: ByteSource + ?Sized>(
     matcher: &CatalogCursor<'_, S>,
     maps: &mut [SelectedMap; 4],
     table: u64,
     id: u32,
-    name: Span,
+    name: validation::Span,
     datatype: (u8, u8),
 ) -> Result<(), NativeUnknown> {
     let Some(map) = maps.iter_mut().find(|map| map.table == table) else {

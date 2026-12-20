@@ -1,10 +1,10 @@
 use super::{ByteSource, CatalogCursor, CleanupMemory, NativeUnknown};
-use crate::storage::maintenance::inspection::validation::Span;
+use crate::storage::maintenance::inspection::validation;
 
 pub(super) fn read<S: ByteSource + ?Sized>(
     reader: &mut CatalogCursor<'_, S>,
     memory: &CleanupMemory,
-) -> Result<Span, NativeUnknown> {
+) -> Result<validation::Span, NativeUnknown> {
     if reader.byte()? != 70 {
         return Err(reader.fail(70));
     }

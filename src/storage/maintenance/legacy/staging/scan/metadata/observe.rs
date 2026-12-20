@@ -1,4 +1,8 @@
-use super::{shape::Shape, JsonToken, Scanner, StagingIssue, TokenKind};
+use super::{
+    json::{JsonToken, TokenKind},
+    shape::Shape,
+    Scanner, StagingIssue,
+};
 use crate::storage::maintenance::inspection::validation::NumberKind;
 
 impl Shape {
