@@ -21,5 +21,6 @@ pub struct Diagnostic {
 }
 
 mod constructors;
+mod order;
 #[cfg(test)]
 mod tests;
