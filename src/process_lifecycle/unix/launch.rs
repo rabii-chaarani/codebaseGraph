@@ -35,11 +35,7 @@ fn prepare(command: &mut Command, fd: i32, watch_fd: i32) {
             if libc::setpgid(0, 0) < 0 {
                 return Err(io::Error::last_os_error());
             }
-            if libc::fcntl(fd, libc::F_SETFD, 0) < 0 || libc::fcntl(watch_fd, libc::F_SETFD, 0) < 0
-            {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
+            configure::inherit_descriptors(fd, watch_fd)
         });
     }
 }
