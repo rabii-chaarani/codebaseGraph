@@ -1,6 +1,7 @@
-use crate::storage::maintenance::collection::json::JsonToken;
-use crate::storage::maintenance::legacy::association::LegacyIssue;
-use crate::storage::maintenance::legacy::association::Scanner;
+use crate::storage::maintenance::{
+    collection::json::JsonToken,
+    legacy::association::{LegacyIssue, Scanner},
+};
 
 impl<'a> Scanner<'a> {
     pub(in crate::storage::maintenance::legacy::association) fn token(

@@ -1,9 +1,8 @@
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::inspection::validation;
-use crate::storage::maintenance::inspection::validation::ByteSource;
-use crate::storage::maintenance::inspection::validation::Span;
-use crate::storage::maintenance::legacy::association::LegacyIssue;
-use crate::storage::maintenance::legacy::association::Slice;
+use crate::storage::maintenance::{
+    collection::budget::CleanupMemory,
+    inspection::validation::{self, ByteSource, Span},
+    legacy::association::{LegacyIssue, Slice},
+};
 use std::cmp::Ordering;
 
 pub(in crate::storage::maintenance::legacy::association) fn same_json(
