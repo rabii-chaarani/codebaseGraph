@@ -1,18 +1,17 @@
 mod access;
 mod handle;
 mod path;
+pub(super) use path::encode_path;
 
 use super::{FixedControlError, FixedControlKind, FixedControlProblem, FixedControlScratch};
 use crate::storage::locks::FixedFileStamp;
-use std::{fs::File, path::Path};
+use std::fs::File;
 
 pub(super) fn open(
-    path: &Path,
+    path: path::EncodedPath<'_>,
     kind: FixedControlKind,
     write: bool,
-    scratch: &mut FixedControlScratch,
 ) -> Result<File, FixedControlError> {
-    let path = path::encode_path(path, scratch)?;
     let file = handle::open_existing(path, access::required_access(kind, write))?;
     FixedFileStamp::capture(&file, kind)?;
     Ok(file)

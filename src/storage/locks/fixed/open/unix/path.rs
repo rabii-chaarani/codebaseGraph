@@ -1,7 +1,7 @@
 use super::{FixedControlError, FixedControlProblem, FixedControlScratch};
 use std::{ffi::CStr, path::Path};
 
-pub(super) fn encode_path<'a>(
+pub(in crate::storage::locks::fixed::open) fn encode_path<'a>(
     path: &Path,
     scratch: &'a mut FixedControlScratch,
 ) -> Result<&'a CStr, FixedControlError> {

@@ -29,11 +29,12 @@ impl Effect<'_, '_> {
     ) -> Result<(), FixedControlError> {
         let leaf = self.plan.leaf;
         grant.check_time()?;
-        self.source.directory.rename_file_no_replace(
+        self.source.directory.rename_no_replace(
             PAYLOAD_NAME,
             self.root,
             &leaf.tombstone(),
             leaf.payload,
+            crate::storage::locks::FixedControlKind::File,
         )?;
         *self.changed = true;
         Ok(())
