@@ -98,19 +98,5 @@ fn fallback_labels_skip_empty_and_non_string_fields() {
     ]);
     assert_eq!(text::first_field_label(&fields), "example");
 }
-
-#[derive(Default)]
-struct FieldTypes {
-    field_types: Map<String, Value>,
-    field_descendant_types: Map<String, Value>,
-}
-impl FieldTypes {
-    fn record(&mut self, name: &str, child: Node<'_>) {
-        self.field_types
-            .insert(name.to_string(), json!(child.kind()));
-        self.field_descendant_types.insert(
-            name.to_string(),
-            json!(node_types(child).into_iter().collect::<Vec<_>>()),
-        );
-    }
-}
+mod field_types;
+use field_types::FieldTypes;
