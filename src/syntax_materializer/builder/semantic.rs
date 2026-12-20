@@ -18,6 +18,27 @@ mod value;
 use crate::syntax_materializer::*;
 use serde_json::Value;
 
+impl NativeBuilder {
+    fn owned_semantic_node(
+        &mut self,
+        table: &str,
+        capture: &Capture,
+        owner: &Owner,
+    ) -> Result<GraphNodeRow, String> {
+        let semantic = self.semantic_node(
+            table,
+            capture,
+            &capture.label,
+            &owner.node_id,
+            &owner.qualified_name,
+            None,
+        );
+        self.connect_owner(owner, &semantic)?;
+
+        Ok(semantic)
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn assignment_labels_are_language_specific() {
