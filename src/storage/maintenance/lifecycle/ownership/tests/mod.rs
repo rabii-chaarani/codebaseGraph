@@ -37,14 +37,8 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "cleanup-s2-{}",
-            crate::storage::layout::generation::managed_generation_id()
-        ));
-        fs::create_dir(&root).unwrap();
-        let root = fs::canonicalize(root).unwrap();
-        let state = root.join(".codebaseGraph");
-        fs::create_dir(&state).unwrap();
+        let (root, state) =
+            crate::storage::maintenance::lifecycle::admission::tests::state_root("cleanup-s2");
         let layout = ManagedLayout::new(state.join("storage"));
         layout.ensure_roots().unwrap();
         fs::write(state.join("config.json"), br#"{"schema_version":2}"#).unwrap();
