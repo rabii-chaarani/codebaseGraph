@@ -1,7 +1,6 @@
 use super::{ProjectionScan, ScalarProjection};
-use {
-    crate::storage::maintenance::collection::json::TokenKind,
-    crate::storage::maintenance::inspection::projection::ProjectionFailure,
+use crate::storage::maintenance::{
+    collection::json::TokenKind, inspection::projection::ProjectionFailure,
 };
 
 impl ProjectionScan {

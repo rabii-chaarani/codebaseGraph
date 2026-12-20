@@ -1,10 +1,11 @@
-use crate::storage::locks::{
-    open_fixed_control, FixedControlError, FixedControlKind as Kind,
-    FixedControlProblem as Problem, FixedControlScratch, FixedFileStamp,
+use crate::storage::{
+    locks::{
+        open_fixed_control, FixedControlError, FixedControlKind as Kind,
+        FixedControlProblem as Problem, FixedControlScratch, FixedFileStamp,
+    },
+    maintenance::legacy::guard::invalid,
 };
-use crate::storage::maintenance::legacy::guard::invalid;
-use std::io::ErrorKind;
-use std::path::Path;
+use std::{io::ErrorKind, path::Path};
 
 pub(super) fn compare(
     path: &Path,

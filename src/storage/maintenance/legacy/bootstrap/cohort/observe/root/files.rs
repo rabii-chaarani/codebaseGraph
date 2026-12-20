@@ -1,14 +1,11 @@
-use crate::storage::locks::{FixedControlError, RootedDirectory};
-use std::fs::File;
-use {
-    crate::storage::maintenance::legacy::guard::observe_files_named,
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::Observation,
-    crate::storage::maintenance::legacy::guard::ADMIN_GATE,
-    crate::storage::maintenance::legacy::guard::ADMIN_OWNER,
-    crate::storage::maintenance::legacy::guard::ADMIN_STATE,
+use crate::storage::{
+    locks::{FixedControlError, RootedDirectory},
+    maintenance::legacy::guard::{
+        observe_files_named, LegacyPhase, LegacyScopeKind, Observation, ADMIN_GATE, ADMIN_OWNER,
+        ADMIN_STATE,
+    },
 };
+use std::fs::File;
 
 pub(super) fn observe(
     root: &RootedDirectory,

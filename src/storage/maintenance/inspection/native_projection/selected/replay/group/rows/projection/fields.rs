@@ -1,7 +1,6 @@
 use super::{ByteSource, ColumnCursor, NativeUnknown, RowContext};
-use {
-    crate::storage::maintenance::inspection::native_projection::validate_logical_utf8,
-    crate::storage::maintenance::inspection::native_projection::NativeStringLocator,
+use crate::storage::maintenance::inspection::native_projection::{
+    validate_logical_utf8, NativeStringLocator,
 };
 
 pub(super) fn read<S: ByteSource + ?Sized>(

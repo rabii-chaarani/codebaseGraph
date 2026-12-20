@@ -1,12 +1,17 @@
 mod ack;
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::legacy::stream::step::prepare::plan::Outcome;
-use {
-    crate::storage::maintenance::legacy::stream::protocol::frame::view::payload::FramePayload,
-    crate::storage::maintenance::legacy::stream::protocol::header::extent::StreamCheckpoint,
-    crate::storage::maintenance::legacy::stream::protocol::header::extent::StreamExtent,
-    crate::storage::maintenance::legacy::stream::protocol::header::intent::StreamIntent,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::legacy::stream::{
+        protocol::{
+            frame::view::payload::FramePayload,
+            header::{
+                extent::{StreamCheckpoint, StreamExtent},
+                intent::StreamIntent,
+            },
+        },
+        step::prepare::plan::Outcome,
+    },
 };
 
 pub(super) fn finish(

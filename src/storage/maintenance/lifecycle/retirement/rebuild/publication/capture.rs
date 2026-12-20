@@ -1,12 +1,12 @@
 use super::Publication;
-use {
-    crate::storage::locks::LockMode, crate::storage::locks::WriterLease,
-    crate::storage::maintenance::lifecycle::retirement::invalid,
-    crate::storage::maintenance::lifecycle::retirement::marker::named_writer,
-    crate::storage::maintenance::lifecycle::retirement::marker::root_anchor,
-    crate::storage::maintenance::lifecycle::retirement::observation::regular_identity,
-    crate::storage::maintenance::lifecycle::retirement::DirectLayout,
-    crate::storage::maintenance::lifecycle::retirement::NativeError,
+use crate::storage::{
+    locks::{LockMode, WriterLease},
+    maintenance::lifecycle::retirement::{
+        invalid,
+        marker::{named_writer, root_anchor},
+        observation::regular_identity,
+        DirectLayout, NativeError,
+    },
 };
 
 pub(in crate::storage::maintenance::lifecycle::retirement::rebuild) fn capture(
