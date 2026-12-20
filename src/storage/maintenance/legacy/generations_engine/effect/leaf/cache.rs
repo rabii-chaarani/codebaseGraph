@@ -1,5 +1,6 @@
 use crate::storage::locks::{FileIdentity, FixedControlError, RootedDirectory};
 use crate::storage::maintenance::legacy::generations_engine::invalid;
+use crate::storage::maintenance::missing_as_none;
 
 pub(in super::super::super) fn open_cache_under_guard(
     root: &RootedDirectory,
@@ -7,18 +8,14 @@ pub(in super::super::super) fn open_cache_under_guard(
     expected_shard: Option<FileIdentity>,
     expected_directory: Option<FileIdentity>,
 ) -> Result<Option<(RootedDirectory, RootedDirectory)>, FixedControlError> {
-    let shard = match root.open_directory(&key[..2]) {
-        Ok(d) => d,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
+    let Some(shard) = missing_as_none(root.open_directory(&key[..2]))? else {
+        return Ok(None);
     };
     if Some(shard.identity()) != expected_shard {
         return Err(invalid());
     }
-    let directory = match shard.open_directory(key) {
-        Ok(d) => d,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
+    let Some(directory) = missing_as_none(shard.open_directory(key))? else {
+        return Ok(None);
     };
     if Some(directory.identity()) != expected_directory {
         return Err(invalid());

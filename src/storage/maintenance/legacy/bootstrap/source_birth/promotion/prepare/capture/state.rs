@@ -1,3 +1,4 @@
+use crate::storage::maintenance::missing_as_none;
 mod capsule;
 
 use super::{
@@ -5,15 +6,12 @@ use super::{
 };
 use crate::storage::locks::FixedControlKind as Kind;
 use std::fs::File;
-use std::io::ErrorKind;
 use std::path::Path;
 
 pub(super) fn open(root: &RootedDirectory, path: &Path) -> Result<Option<File>, FixedControlError> {
-    match root.open_readonly_file(path.file_name().unwrap().as_encoded_bytes()) {
-        Ok(file) => Ok(Some(file)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.into()),
-    }
+    Ok(missing_as_none(root.open_readonly_file(
+        path.file_name().unwrap().as_encoded_bytes(),
+    ))?)
 }
 
 pub(super) fn verify(

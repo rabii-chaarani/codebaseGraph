@@ -186,18 +186,10 @@ struct ManagedFixture {
 }
 impl ManagedFixture {
     fn new() -> Self {
-        use crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain;
-        use {crate::storage::locks::open_locked, crate::storage::locks::LockMode};
         let root = TestRoot::new();
         let layout = crate::storage::layout::managed::ManagedLayout::new(root.0.join("storage"));
-        let fresh = crate::storage::layout::create_fresh_reference_root(layout.storage_root())
-            .unwrap()
-            .unwrap();
-        layout.ensure_roots().unwrap();
-        let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-        let domain = ReferenceDomain::managed(&layout).unwrap();
-        assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-        drop(writer);
+        let domain =
+            crate::storage::maintenance::lifecycle::ownership::tests::initialize_domain(&layout).0;
         let mutation =
             crate::storage::maintenance::lifecycle::ownership::ReferenceMutation::begin_in_domain(
                 &domain,

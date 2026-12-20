@@ -1,8 +1,4 @@
-use crate::storage::{
-    layout::{create_fresh_reference_root, managed::ManagedLayout},
-    locks::{open_locked, LockMode, LockedFile},
-    maintenance::lifecycle::ownership::{initialize_fresh_reference_domain, ReferenceDomain},
-};
+use crate::storage::maintenance::lifecycle::ownership::tests::initialize_domain;
 mod cache;
 mod origin;
 
@@ -157,15 +153,4 @@ fn streaming_partition_checksum_matches_the_legacy_canonical_payload() {
         partition_payload_sha256(&partition).unwrap(),
         legacy_checksum
     );
-}
-
-fn initialize_domain(layout: &ManagedLayout) -> (ReferenceDomain, LockedFile) {
-    let fresh = create_fresh_reference_root(layout.storage_root())
-        .unwrap()
-        .unwrap();
-    layout.ensure_roots().unwrap();
-    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-    let domain = ReferenceDomain::managed(layout).unwrap();
-    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-    (domain, writer)
 }

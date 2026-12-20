@@ -24,3 +24,11 @@ pub(super) fn for_kind(kind: StagingPayloadKind) -> &'static Schema {
         &edge::SCHEMA
     }
 }
+
+const LINE_START: Property = Property(b"line_start", Field::Number(NumberKind::I64, true));
+
+const LINE_END: Property = Property(b"line_end", Field::Number(NumberKind::I64, true));
+
+const BYTE_START: Property = Property(b"byte_start", Field::Number(NumberKind::I64, true));
+
+const BYTE_END: Property = Property(b"byte_end", Field::Number(NumberKind::I64, true));
