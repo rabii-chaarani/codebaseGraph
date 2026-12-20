@@ -101,27 +101,9 @@ fn manifest_entry(path: &str, artifact_key: Option<&str>) -> ManifestEntry {
 #[test]
 fn v1_manifest_forces_full_scan_even_with_candidate_paths() {
     let root = unique_temp_dir("codebase-graph-scan-upgrade");
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("src/caller.rs"), "fn caller() { helper(); }\n").unwrap();
-    fs::write(root.join("src/helper.rs"), "fn helper() {}\n").unwrap();
+    write_sources(&root);
 
-    let previous = NativeManifest {
-        schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        parser_version: "native-test".to_string(),
-        graph_build_digest: None,
-        search_backend: None,
-        files: BTreeMap::from([
-            (
-                "src/caller.rs".to_string(),
-                manifest_entry("src/caller.rs", None),
-            ),
-            (
-                "src/helper.rs".to_string(),
-                manifest_entry("src/helper.rs", None),
-            ),
-        ]),
-    };
+    let previous = previous_manifest(None);
 
     let scan = scan_sources(&request(&root, Some(previous))).unwrap();
 
@@ -319,36 +301,12 @@ fn scan_excludes_generated_output_unless_explicitly_included() {
 #[test]
 fn v2_manifest_scans_all_supported_files_even_with_candidate_paths() {
     let root = unique_temp_dir("codebase-graph-scan-v2");
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("src/caller.rs"), "fn caller() { helper(); }\n").unwrap();
-    fs::write(root.join("src/helper.rs"), "fn helper() {}\n").unwrap();
+    write_sources(&root);
     let compatible_digest = request(&root, None)
         .graph_build_compatibility_digest()
         .unwrap();
 
-    let previous = NativeManifest {
-        schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        parser_version: "native-test".to_string(),
-        graph_build_digest: Some(compatible_digest),
-        search_backend: None,
-        files: BTreeMap::from([
-            (
-                "src/caller.rs".to_string(),
-                manifest_entry(
-                    "src/caller.rs",
-                    Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-                ),
-            ),
-            (
-                "src/helper.rs".to_string(),
-                manifest_entry(
-                    "src/helper.rs",
-                    Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
-                ),
-            ),
-        ]),
-    };
+    let previous = previous_manifest(Some(compatible_digest));
 
     let scan = scan_sources(&request(&root, Some(previous))).unwrap();
 
@@ -363,35 +321,11 @@ fn v2_manifest_scans_all_supported_files_even_with_candidate_paths() {
 #[test]
 fn digest_mismatch_forces_full_scan_but_atomic_rebuild_does_not() {
     let root = unique_temp_dir("codebase-graph-scan-digest");
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("src/caller.rs"), "fn caller() { helper(); }\n").unwrap();
-    fs::write(root.join("src/helper.rs"), "fn helper() {}\n").unwrap();
+    write_sources(&root);
 
     let initial_request = request(&root, None);
     let digest = initial_request.graph_build_compatibility_digest().unwrap();
-    let previous = NativeManifest {
-        schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        parser_version: "native-test".to_string(),
-        graph_build_digest: Some("stale".to_string()),
-        search_backend: None,
-        files: BTreeMap::from([
-            (
-                "src/caller.rs".to_string(),
-                manifest_entry(
-                    "src/caller.rs",
-                    Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-                ),
-            ),
-            (
-                "src/helper.rs".to_string(),
-                manifest_entry(
-                    "src/helper.rs",
-                    Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
-                ),
-            ),
-        ]),
-    };
+    let previous = previous_manifest(Some("stale".to_string()));
     let mismatched_request = request(&root, Some(previous));
     let mismatched = scan_sources(&mismatched_request).unwrap();
     assert!(mismatched.diff.force_rebuild);
@@ -399,29 +333,7 @@ fn digest_mismatch_forces_full_scan_but_atomic_rebuild_does_not() {
 
     let mut atomic_request = request(&root, None);
     atomic_request.atomic_rebuild = true;
-    let previous = NativeManifest {
-        schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        parser_version: "native-test".to_string(),
-        graph_build_digest: Some(digest),
-        search_backend: None,
-        files: BTreeMap::from([
-            (
-                "src/caller.rs".to_string(),
-                manifest_entry(
-                    "src/caller.rs",
-                    Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-                ),
-            ),
-            (
-                "src/helper.rs".to_string(),
-                manifest_entry(
-                    "src/helper.rs",
-                    Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
-                ),
-            ),
-        ]),
-    };
+    let previous = previous_manifest(Some(digest));
     atomic_request.previous_manifest = Some(previous);
     let atomic_rebuild = scan_sources(&atomic_request).unwrap();
     assert!(!atomic_rebuild.diff.force_rebuild);
@@ -433,45 +345,18 @@ fn digest_mismatch_forces_full_scan_but_atomic_rebuild_does_not() {
 #[test]
 fn candidate_paths_do_not_hide_other_changed_or_deleted_files() {
     let root = unique_temp_dir("codebase-graph-scan-global-diff");
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("src/caller.rs"), "fn caller() { helper(); }\n").unwrap();
-    fs::write(root.join("src/helper.rs"), "fn helper() {}\n").unwrap();
+    write_sources(&root);
     fs::write(root.join("src/deleted.rs"), "fn deleted() {}\n").unwrap();
 
-    let previous = NativeManifest {
-        schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        parser_version: "native-test".to_string(),
-        graph_build_digest: Some(
-            request(&root, None)
-                .graph_build_compatibility_digest()
-                .unwrap(),
-        ),
-        search_backend: None,
-        files: BTreeMap::from([
-            (
-                "src/caller.rs".to_string(),
-                manifest_entry(
-                    "src/caller.rs",
-                    Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-                ),
-            ),
-            (
-                "src/helper.rs".to_string(),
-                manifest_entry(
-                    "src/helper.rs",
-                    Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
-                ),
-            ),
-            (
-                "src/deleted.rs".to_string(),
-                manifest_entry(
-                    "src/deleted.rs",
-                    Some("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"),
-                ),
-            ),
-        ]),
-    };
+    let mut previous = previous_manifest(Some(
+        request(&root, None)
+            .graph_build_compatibility_digest()
+            .unwrap(),
+    ));
+    previous.files.insert(
+        "src/deleted.rs".into(),
+        manifest_entry("src/deleted.rs", Some(&"c".repeat(64))),
+    );
 
     fs::write(root.join("src/helper.rs"), "fn helper() { caller(); }\n").unwrap();
     fs::remove_file(root.join("src/deleted.rs")).unwrap();
@@ -553,4 +438,28 @@ fn idle_probe_cancels_during_a_single_large_source() {
         .unwrap_err()
         .to_string()
         .contains("materialization_cancelled"));
+}
+
+fn write_sources(root: &Path) {
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/caller.rs"), "fn caller() { helper(); }\n").unwrap();
+    fs::write(root.join("src/helper.rs"), "fn helper() {}\n").unwrap();
+}
+
+fn previous_manifest(graph_build_digest: Option<String>) -> NativeManifest {
+    let files = [("src/caller.rs", "a"), ("src/helper.rs", "b")]
+        .into_iter()
+        .map(|(path, key)| {
+            let artifact = graph_build_digest.as_ref().map(|_| key.repeat(64));
+            (path.to_string(), manifest_entry(path, artifact.as_deref()))
+        })
+        .collect();
+    NativeManifest {
+        schema_version: 1,
+        ontology: "code_ontology_v1".to_string(),
+        parser_version: "native-test".to_string(),
+        graph_build_digest,
+        search_backend: None,
+        files,
+    }
 }
