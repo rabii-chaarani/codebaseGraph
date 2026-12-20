@@ -1,6 +1,6 @@
 use crate::{
     error::NativeError,
-    storage::{locks::RootedDirectory, maintenance::collection::budget::MutationGrant},
+    storage::{locks, maintenance::collection::budget},
 };
 
 use crate::storage::maintenance::lifecycle::generation_gate::{
@@ -13,10 +13,10 @@ mod absence;
 impl GenerationRetirementGate {
     pub(crate) fn complete_missing(
         &self,
-        root: &RootedDirectory,
+        root: &locks::RootedDirectory,
         evidence: RemovalEvidence<'_>,
         scratch: &mut RemovalScratch,
-        grant: &mut MutationGrant,
+        grant: &mut budget::MutationGrant,
     ) -> Result<(), NativeError> {
         if !scratch.matches_removal(evidence)
             || (scratch.initial_is_idle() && scratch.position < scratch.close_end)
@@ -36,10 +36,10 @@ impl GenerationRetirementGate {
 
     pub(crate) fn finish_removed(
         &self,
-        root: &RootedDirectory,
+        root: &locks::RootedDirectory,
         evidence: RemovalEvidence<'_>,
         scratch: &mut RemovalScratch,
-        grant: &mut MutationGrant,
+        grant: &mut budget::MutationGrant,
     ) -> Result<(), NativeError> {
         self.complete_missing(root, evidence, scratch, grant)?;
         scratch.run(root, scratch.count, grant)

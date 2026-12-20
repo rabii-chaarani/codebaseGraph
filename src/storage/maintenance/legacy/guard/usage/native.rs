@@ -14,9 +14,24 @@ pub(crate) struct LegacyNativeUseGuard {
     database: PathBuf,
 }
 
-pub(crate) fn before_native_open(
+type GuardResult = Result<Option<LegacyNativeUseGuard>, NativeError>;
+
+fn permitted(
     database: &Path,
-) -> Result<Option<LegacyNativeUseGuard>, NativeError> {
+    use_guard: LegacySourceUseGuard,
+    allowed: bool,
+    message: &str,
+) -> GuardResult {
+    if !allowed {
+        return Err(NativeError::InvalidInput(message.into()));
+    }
+    Ok(Some(LegacyNativeUseGuard {
+        use_guard,
+        database: database.to_owned(),
+    }))
+}
+
+pub(crate) fn before_native_open(database: &Path) -> GuardResult {
     let Some(parent) = database.parent() else {
         return Ok(None);
     };

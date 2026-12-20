@@ -1,8 +1,5 @@
-use super::super::super::super::{invalid, LockMode, Problem};
-use super::super::super::PreparedPrivateMetadata;
 use super::super::{AdmissionError, MutationGrant};
-use super::{FixedLockedFile, Held};
-
+use super::{invalid, FixedLockedFile, Held, LockMode, PreparedPrivateMetadata, Problem};
 pub(in crate::storage::maintenance::lifecycle::admission::metadata::acquire) fn acquire_selector<
     'a,
 >(

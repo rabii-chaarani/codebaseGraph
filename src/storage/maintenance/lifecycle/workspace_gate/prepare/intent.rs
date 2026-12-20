@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::storage::{
-    locks::{FileIdentity, FixedControlError},
+    locks,
     maintenance::lifecycle::controls::{PreparedTerminalWorkspace, WorkspaceRemovalScope},
 };
 
@@ -20,10 +20,15 @@ pub(super) fn observe(
     root: &Path,
     site: &Site<'_>,
     state: RemovalState,
-    reference: (FileIdentity, FileIdentity, [u8; 32], FileIdentity),
-    startup: FileIdentity,
+    reference: (
+        locks::FileIdentity,
+        locks::FileIdentity,
+        [u8; 32],
+        locks::FileIdentity,
+    ),
+    startup: locks::FileIdentity,
     terminal: Option<&PreparedTerminalWorkspace>,
-) -> Result<Intent, FixedControlError> {
+) -> Result<Intent, locks::FixedControlError> {
     let intent = match state {
         RemovalState::Removing(spec) => Intent {
             spec,

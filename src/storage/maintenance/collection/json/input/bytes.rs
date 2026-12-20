@@ -1,12 +1,12 @@
 use std::io;
 
-use crate::storage::maintenance::collection::json::{JsonFailure, MaintenanceJsonReader};
+use crate::storage::maintenance::collection::json;
 use std::io::Read;
 
-impl<R: Read> MaintenanceJsonReader<R> {
+impl<R: Read> json::MaintenanceJsonReader<R> {
     pub(in crate::storage::maintenance::collection::json) fn peek(
         &mut self,
-    ) -> Result<Option<u8>, JsonFailure> {
+    ) -> Result<Option<u8>, json::JsonFailure> {
         if self.cursor == self.filled {
             loop {
                 match self.input.read(self.buffer.as_mut_slice()) {
@@ -16,7 +16,7 @@ impl<R: Read> MaintenanceJsonReader<R> {
                         break;
                     }
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(JsonFailure::Io(e.kind())),
+                    Err(e) => return Err(json::JsonFailure::Io(e.kind())),
                 }
             }
         }
