@@ -31,6 +31,7 @@ mod source_observation;
 mod source_owner;
 mod source_preparation;
 mod staging_enrollment;
+mod staging_roots;
 mod staging_scope;
 mod transition;
 

@@ -1,6 +1,6 @@
 mod lease;
 mod proof;
-pub(in crate::storage::maintenance::legacy::bootstrap::staging_enrollment) mod roots;
+use crate::storage::maintenance::legacy::bootstrap::staging_roots as roots;
 mod state;
 
 use super::{admission::Permission, PreparedLegacyStagingScope};
