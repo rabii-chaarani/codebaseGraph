@@ -49,11 +49,11 @@ pub(crate) struct BuiltGraphRows {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::json;
 
-    pub(super) fn example_node() -> GraphNodeRow {
+    pub(crate) fn example_node() -> GraphNodeRow {
         GraphNodeRow {
             id: "node:1".to_string(),
             table: "Function".to_string(),
@@ -74,7 +74,7 @@ mod tests {
             metadata: json!({"role":"entrypoint"}),
         }
     }
-    pub(super) fn example_edge() -> GraphEdgeRow {
+    pub(crate) fn example_edge() -> GraphEdgeRow {
         GraphEdgeRow {
             id: "edge:1".to_string(),
             edge_type: "Calls".to_string(),

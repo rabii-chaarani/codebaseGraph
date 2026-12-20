@@ -28,3 +28,6 @@ use relations::*;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) use rows::tests::{example_edge, example_node};

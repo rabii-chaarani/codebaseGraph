@@ -96,3 +96,5 @@ mod rows;
 use rows::*;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::sample_partition;
