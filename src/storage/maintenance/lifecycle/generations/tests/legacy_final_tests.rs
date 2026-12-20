@@ -2,7 +2,7 @@ use super::tests::generation_options;
 use crate::api::execute_materialization;
 use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::layout::managed::ManagedLayout;
-use crate::storage::locks::{self, RootedDirectory};
+use crate::storage::locks::{file_identity, path_identity, RootedDirectory};
 use crate::storage::maintenance::collection::budget::CleanupMemory;
 use {
     crate::storage::maintenance::lifecycle::generation_gate::files::generation::open_generation,
@@ -29,10 +29,10 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
     // fixture's exact optional receipt. The successor and FINAL capability
     // are still constructed solely through the actual public API pipeline.
     let directory =
-        RootedDirectory::open(paths.root(), locks::path_identity(paths.root()).unwrap()).unwrap();
+        RootedDirectory::open(paths.root(), path_identity(paths.root()).unwrap()).unwrap();
     let origin = directory.open_readonly_file(ORIGIN_NAME).unwrap();
     directory
-        .unlink_file(ORIGIN_NAME, locks::file_identity(&origin).unwrap())
+        .unlink_file(ORIGIN_NAME, file_identity(&origin).unwrap())
         .unwrap();
     drop(origin);
     drop(directory);
@@ -40,8 +40,7 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
     let (_, second) = execute_materialization(&options).unwrap();
     assert_ne!(second.active_generation.as_ref().unwrap(), &first);
     let root =
-        RootedDirectory::open_readonly_root(&storage, locks::path_identity(&storage).unwrap())
-            .unwrap();
+        RootedDirectory::open_readonly_root(&storage, path_identity(&storage).unwrap()).unwrap();
     let directory = open_generation(
         &root,
         &fixed_id(&first).unwrap().0,

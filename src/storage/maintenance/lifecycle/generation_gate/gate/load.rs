@@ -2,7 +2,7 @@ use std::{io::ErrorKind, path::Path};
 
 use crate::{
     error::NativeError,
-    storage::{locks, maintenance::collection::budget},
+    storage::{locks::RootedDirectory, maintenance::collection::budget::CleanupMemory},
 };
 
 use super::{binding::GateBinding, names::binding::START_BINDING};
@@ -12,8 +12,8 @@ mod bootstrap;
 mod verify;
 
 pub(in crate::storage::maintenance::lifecycle::generation_gate) fn load_gate(
-    root: &locks::RootedDirectory,
-    memory: &budget::CleanupMemory,
+    root: &RootedDirectory,
+    memory: &CleanupMemory,
     bootstrap_path: Option<&Path>,
 ) -> Result<Option<GateBinding>, NativeError> {
     match root.open_readonly_file(START_BINDING) {

@@ -3,7 +3,7 @@ mod gate;
 mod state;
 
 use crate::error::NativeError;
-use crate::storage::locks;
+use crate::storage::locks::{path_identity, LockedFile, RootedDirectory};
 use std::fs::File;
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use std::path::Path;
 /// last native COPY reader and disposal of its staged result.
 #[derive(Debug)]
 pub(crate) struct LegacyStagingProducerGuard {
-    _gate: locks::LockedFile,
+    _gate: LockedFile,
     _root: File,
 }
 
@@ -21,8 +21,7 @@ pub(crate) fn before_staging_producer(
     let Some(state_path) = address::root(path) else {
         return Ok(None);
     };
-    let root =
-        locks::RootedDirectory::open_readonly_root(state_path, locks::path_identity(state_path)?)?;
+    let root = RootedDirectory::open_readonly_root(state_path, path_identity(state_path)?)?;
     let gate = gate::share(&root, state_path)?;
     if !gate.is_current()? {
         return Err(NativeError::InvalidInput(

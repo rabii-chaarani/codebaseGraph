@@ -1,6 +1,9 @@
 use std::fs::File;
 
-use crate::storage::{locks, maintenance::lifecycle::controls::PublisherBinding};
+use crate::storage::{
+    locks::{FileIdentity, FixedControlError as Error, RootedDirectory},
+    maintenance::lifecycle::controls::PublisherBinding,
+};
 
 use super::super::super::transport::names::{DATA, SELECTOR};
 
@@ -15,15 +18,10 @@ pub(super) struct ControlFiles {
 }
 
 pub(super) fn open(
-    root: &locks::RootedDirectory,
-    scope: (
-        locks::FileIdentity,
-        locks::FileIdentity,
-        [u8; 32],
-        locks::FileIdentity,
-    ),
-    startup: locks::FileIdentity,
-) -> Result<ControlFiles, locks::FixedControlError> {
+    root: &RootedDirectory,
+    scope: (FileIdentity, FileIdentity, [u8; 32], FileIdentity),
+    startup: FileIdentity,
+) -> Result<ControlFiles, Error> {
     let (binding_file, binding) = read_binding::read(root, scope, startup)?;
     let selector = root.open_readonly_file(SELECTOR)?;
     let slots = [

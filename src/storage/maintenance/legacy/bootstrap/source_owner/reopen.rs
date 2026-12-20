@@ -5,7 +5,7 @@ mod read;
 use super::super::{LegacyClosedVersion, LegacySourceOwner};
 use crate::storage::maintenance::collection::budget::CleanupMemory;
 use crate::storage::{
-    locks,
+    locks::FixedControlError as Error,
     maintenance::{legacy::guard::invalid, lifecycle::admission},
 };
 use std::path;
@@ -18,9 +18,9 @@ pub(super) fn owner(
     expected: &LegacyClosedVersion,
     staging: bool,
     memory: &CleanupMemory,
-) -> Result<LegacySourceOwner, locks::FixedControlError> {
+) -> Result<LegacySourceOwner, Error> {
     if !binding.is_current()? {
-        return Err(invalid(locks::FixedControlProblem::Changed));
+        return Err(invalid(crate::storage::locks::FixedControlProblem::Changed));
     }
     let floor = memory
         .reserve(
@@ -28,7 +28,7 @@ pub(super) fn owner(
                 + 24576
                 + root_path.as_os_str().as_encoded_bytes().len() * 4,
         )
-        .map_err(locks::FixedControlError::Resource)?;
+        .map_err(Error::Resource)?;
     let opened = open::owner(root_path, paths, expected.root_identity(), memory)?;
     let observed = read::observation(&opened, &paths[2], memory)?;
     build::owner(opened, observed, paths, expected, staging, floor)
