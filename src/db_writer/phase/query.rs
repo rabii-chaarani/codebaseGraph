@@ -9,16 +9,6 @@ pub(super) fn load_runtime_extensions(
     Ok(())
 }
 
-pub(super) fn run_schema_query(
-    connection: &Connection<'_>,
-    statement: &str,
-) -> Result<(), NativeError> {
-    connection
-        .query(statement)
-        .map(|_| ())
-        .map_err(|error| NativeError::Database(error.to_string()))
-}
-
 pub(super) fn copy_query_failure(
     index: usize,
     total: usize,
@@ -44,12 +34,4 @@ pub(super) fn checkpoint(connection: &Connection<'_>, after: &str) -> Result<(),
         .query("CHECKPOINT")
         .map_err(|error| checkpoint_failure(after, error))?;
     Ok(())
-}
-
-pub(super) fn copy_target(statement: &str) -> &str {
-    statement
-        .trim_start()
-        .strip_prefix("COPY ")
-        .and_then(|copy| copy.split_once(" FROM ").map(|(target, _)| target))
-        .unwrap_or("unknown target")
 }
