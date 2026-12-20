@@ -4,6 +4,7 @@ mod phase;
 mod request;
 mod rss;
 mod schema;
+mod statements;
 mod write;
 
 pub(crate) use access::open_ladybug_database_with_config;

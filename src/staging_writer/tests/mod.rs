@@ -61,46 +61,38 @@ fn unique_statement_tables(statements: &[String]) -> Vec<&str> {
 }
 
 fn staged_json_rows(root: &Path) -> BTreeMap<String, Vec<Value>> {
-    let mut paths = fs::read_dir(root)
-        .unwrap()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "json")
-        })
-        .collect::<Vec<_>>();
-    paths.sort();
-    let mut rows = BTreeMap::<String, Vec<Value>>::new();
-    for path in paths {
-        let stem = path.file_stem().unwrap().to_string_lossy();
-        let table = unchunked_stem(&stem).to_string();
-        rows.entry(table)
-            .or_default()
-            .extend(read_json_array(&path));
-    }
-    rows
+    staged_rows(root, "json", read_json_array)
 }
 
 fn staged_csv_rows(root: &Path) -> BTreeMap<String, Vec<String>> {
+    staged_rows(root, "csv", |path| {
+        fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .skip(1)
+            .map(str::to_string)
+            .collect()
+    })
+}
+
+fn staged_rows<T>(
+    root: &Path,
+    extension: &str,
+    read: impl Fn(&Path) -> Vec<T>,
+) -> BTreeMap<String, Vec<T>> {
     let mut paths = fs::read_dir(root)
         .unwrap()
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "csv"))
+        .filter(|path| path.extension().is_some_and(|ext| ext == extension))
         .collect::<Vec<_>>();
     paths.sort();
-    let mut rows = BTreeMap::<String, Vec<String>>::new();
+    let mut rows = BTreeMap::<String, Vec<T>>::new();
     for path in paths {
         let stem = path.file_stem().unwrap().to_string_lossy();
-        let table = unchunked_stem(&stem).to_string();
-        rows.entry(table).or_default().extend(
-            fs::read_to_string(path)
-                .unwrap()
-                .lines()
-                .skip(1)
-                .map(str::to_string),
-        );
+        rows.entry(unchunked_stem(&stem).to_string())
+            .or_default()
+            .extend(read(&path));
     }
     rows
 }

@@ -1,10 +1,4 @@
-pub(super) fn copy_target(statement: &str) -> &str {
-    statement
-        .trim_start()
-        .strip_prefix("COPY ")
-        .and_then(|copy| copy.split_once(" FROM ").map(|(target, _)| target))
-        .unwrap_or("unknown target")
-}
+use super::copy_target;
 
 pub(super) fn node_table_name(statement: &str) -> Option<&str> {
     let table = copy_target(statement)

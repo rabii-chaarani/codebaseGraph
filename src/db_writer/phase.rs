@@ -95,6 +95,7 @@ pub(crate) use file::execute_phase_file;
 mod execute;
 use execute::execute_phase;
 mod query;
+use super::statements::{copy_target, run_schema_query};
 use query::*;
 #[cfg(debug_assertions)]
 mod copy_source;

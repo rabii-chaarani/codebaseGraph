@@ -5,6 +5,9 @@ pub(super) fn execute_deferred_index_copy(
 ) -> Result<(), NativeError> {
     schedule::visit(request, |step| match step {
         Step::Node(i, s) | Step::Connector(i, s) => execute_copy(connection, request, i, s),
-        Step::Index(table) => create_hash_index(connection, table),
+        Step::Index(table) => {
+            super::super::statements::create_hash_index(connection, table)?;
+            super::queries::checkpoint(connection, &format!("primary-key index for {table}"))
+        }
     })
 }
