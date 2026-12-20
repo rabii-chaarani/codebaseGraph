@@ -35,13 +35,6 @@ pub(crate) fn remove_instruction_text(existing: &str) -> (String, bool) {
         return (existing.to_string(), false);
     };
     let after_end = end + END.len();
-    let before = existing[..start].trim_end();
-    let after = existing[after_end..].trim_start();
-    let text = match (before.is_empty(), after.is_empty()) {
-        (true, true) => String::new(),
-        (true, false) => format!("{after}\n"),
-        (false, true) => format!("{before}\n"),
-        (false, false) => format!("{before}\n\n{after}"),
-    };
+    let text = crate::api::lifecycle::without_block(existing, start, after_end);
     (text, true)
 }

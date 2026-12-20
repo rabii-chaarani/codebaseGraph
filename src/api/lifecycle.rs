@@ -62,3 +62,26 @@ fn retry_requires_structured_source_change() {
     assert!(!retry::is_retryable_refresh_failure("not source_changed"));
 }
 pub(crate) use mcp::migration::Migration;
+
+fn without_block(existing: &str, start: usize, after_end: usize) -> String {
+    let before = existing[..start].trim_end();
+    let after = existing[after_end..].trim_start();
+    match (before.is_empty(), after.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => format!("{after}\n"),
+        (false, true) => format!("{before}\n"),
+        (false, false) => format!("{before}\n\n{after}"),
+    }
+}
+#[test]
+fn block_removal_preserves_surrounding_text() {
+    for (input, expected) in [
+        ("x", ""),
+        ("x  after", "after\n"),
+        ("before  x", "before\n"),
+        ("before x after", "before\n\nafter"),
+    ] {
+        let start = input.find('x').unwrap();
+        assert_eq!(without_block(input, start, start + 1), expected);
+    }
+}
