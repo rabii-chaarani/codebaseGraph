@@ -1,10 +1,7 @@
 #[path = "support/storage_maintenance/mod.rs"]
 mod fixture;
 
-use codebase_graph::api::{
-    CodebaseGraphApi, HealthRequest, OperationInvocation, OperationRequest, OutputFormat,
-    RepoSelector,
-};
+use codebase_graph::api::{CodebaseGraphApi, OperationInvocation, OutputFormat, RepoSelector};
 use serde_json::{json, Value};
 
 #[test]
@@ -40,18 +37,8 @@ fn nonboolean_quiescence_confirmation_is_rejected_before_repository_effects() {
 fn health_preserves_legacy_fields_and_marks_unobserved_maintenance_unknown() {
     let root = fixture::FixtureRoot::new("health-contract").unwrap();
     root.write_revision(20).unwrap();
-    let response = CodebaseGraphApi::new()
-        .execute_operation(&OperationRequest::Health(HealthRequest {
-            repo: RepoSelector {
-                repo_root: Some(root.path().to_path_buf()),
-                ..RepoSelector::default()
-            },
-            confirm_legacy_quiescence: false,
-            refresh_status: None,
-            output_format: OutputFormat::Typed,
-        }))
+    let payload = fixture::workload::health(&root)
         .expect("health reports a missing graph through its existing payload");
-    let payload = response.payload;
     assert_eq!(payload["database_exists"], false);
     assert_eq!(payload["graph_readable"], false);
     assert!(payload["cleanup_pending"].is_boolean());
@@ -141,19 +128,10 @@ fn repeated_health_entries_preserve_source_and_foreign_sentinels() {
         .map(|directory| fixture::observe_small_tree(&root.path().join(directory)).unwrap())
         .collect();
     for _ in 0..3 {
-        let response = CodebaseGraphApi::new()
-            .execute_operation(&OperationRequest::Health(HealthRequest {
-                repo: RepoSelector {
-                    repo_root: Some(root.path().to_path_buf()),
-                    ..RepoSelector::default()
-                },
-                confirm_legacy_quiescence: false,
-                refresh_status: None,
-                output_format: OutputFormat::Typed,
-            }))
+        let payload = fixture::workload::health(&root)
             .expect("ordinary health entry reports missing graph without touching foreign state");
-        assert_eq!(response.payload["database_exists"], false);
-        assert_eq!(response.payload["graph_readable"], false);
+        assert_eq!(payload["database_exists"], false);
+        assert_eq!(payload["graph_readable"], false);
         #[cfg(unix)]
         assert_eq!(
             fixture::observe_small_tree(external.path()).unwrap(),

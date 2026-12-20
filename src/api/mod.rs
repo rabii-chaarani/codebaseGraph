@@ -56,3 +56,7 @@ pub(crate) use refresh::{
 #[path = "tests/boundary.rs"]
 mod boundary_tests;
 pub(crate) mod cancel;
+
+#[cfg(test)]
+#[path = "../../tests/support/storage_maintenance/request.rs"]
+pub(crate) mod test_request;
