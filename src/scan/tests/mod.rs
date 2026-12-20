@@ -30,9 +30,7 @@ fn snapshot_hashing_keeps_the_exclusive_creator_open_until_publication() {
     assert_eq!(fs::read(&destination).unwrap(), fs::read(&source).unwrap());
     fs::remove_dir_all(root).unwrap();
 }
-use crate::protocol::{
-    LanguageProfile, NativeManifest, OntologySchema, MATERIALIZATION_MANIFEST_SCHEMA_VERSION,
-};
+use crate::protocol::{LanguageProfile, NativeManifest, MATERIALIZATION_MANIFEST_SCHEMA_VERSION};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
@@ -42,41 +40,17 @@ fn request(
     root: &Path,
     previous_manifest: Option<NativeManifest>,
 ) -> NativeSyntaxMaterializationRequest {
+    let state = root.join(".codebaseGraph");
     NativeSyntaxMaterializationRequest {
-        source_root: root.to_string_lossy().into_owned(),
         repository_label: "scan-test".to_string(),
-        mode: "changed".to_string(),
         parser_version: "native-test".to_string(),
-        manifest_schema_version: 1,
-        ontology: "code_ontology_v1".to_string(),
-        ontology_schema: OntologySchema::default(),
-        previous_manifest,
-        profiles: Vec::new(),
-        excluded_parts: Vec::new(),
-        include_patterns: Vec::new(),
-        exclude_patterns: Vec::new(),
-        ignore_patterns: Vec::new(),
-        candidate_paths: vec!["src/caller.rs".to_string()],
-        artifact_root: root
-            .join(".codebaseGraph/artifacts")
-            .to_string_lossy()
-            .into_owned(),
-        db_path: root
-            .join(".codebaseGraph/graph.ldb")
-            .to_string_lossy()
-            .into_owned(),
-        include_fts: false,
-        schema_statements: Vec::new(),
-        staging_dir: root
-            .join(".codebaseGraph/staging")
-            .to_string_lossy()
-            .into_owned(),
-        atomic_rebuild: false,
-        strict: true,
-        parallel: false,
-        spill_chunk_mib: 32,
-        max_parallelism: 2,
-        progress: false,
+        ..crate::protocol::test_request(
+            root,
+            &state,
+            &state.join("artifacts"),
+            previous_manifest,
+            vec!["src/caller.rs".to_string()],
+        )
     }
 }
 

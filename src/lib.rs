@@ -35,6 +35,8 @@ mod staging_writer;
 mod storage;
 mod syntax_materializer;
 #[cfg(test)]
+mod test_config;
+#[cfg(test)]
 mod test_paths;
 
 pub use error::MaterializationError;

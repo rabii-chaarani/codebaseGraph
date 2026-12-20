@@ -570,17 +570,7 @@ fn refresh_execution_plan_reresolves_managed_v2_active_generation() {
 #[test]
 fn refresh_service_disables_legacy_v1_auto_refresh_with_remediation() {
     let root = unique_temp_dir("codebase-graph-refresh-legacy-disabled");
-    let state_dir = root.join(".codebaseGraph");
-    fs::create_dir_all(&state_dir).unwrap();
-    fs::write(
-        state_dir.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 1,
-            "repo_root": root,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    crate::test_config::write_legacy_root(&root);
 
     let mut service = start_refresh_service(
         RepoSelector {
@@ -811,16 +801,7 @@ fn activate_first_generation(
     state: &std::path::Path,
     storage: &std::path::Path,
 ) {
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "schema_version": 2,
-            "repo_root": root,
-            "storage_root": storage,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    crate::test_config::write_managed_config(root, state, storage);
     fs::write(
         storage.join("active.json"),
         serde_json::to_vec(&serde_json::json!({

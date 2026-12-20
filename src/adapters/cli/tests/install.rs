@@ -297,20 +297,7 @@ fn reinstall_with_agent_hooks_none_preserves_hook_files_and_ownership() {
 #[test]
 fn install_rejects_legacy_v1_state_until_reinstall() {
     let root = unique_temp_dir("codebase-graph-rust-install-legacy-v1");
-    let state = root.join(".codebaseGraph");
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_string_pretty(&json!({
-            "schema_version": 1,
-            "repo_root": root,
-            "database_path": state.join("legacy.ldb"),
-            "manifest_path": state.join("legacy-manifest.json"),
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-
+    crate::test_config::write_legacy_install_config(&root);
     let error = full_install(&root, "install", &mut Vec::new()).unwrap_err();
 
     assert!(error.contains("legacy installed graph storage requires reinstall before writes"));
