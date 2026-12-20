@@ -1,22 +1,13 @@
 use super::*;
+use crate::storage::maintenance::collection::budget::{
+    CleanupMemory, MutationGrant, ReservedBytes,
+};
+use crate::storage::maintenance::collection::scheduler::{
+    AttemptOutcome, Cancellation, DriverError, DriverLiveness, MaintenanceDriver,
+    MaintenanceRuntime, RequestDisposition, TargetBinding, Trigger,
+};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-    crate::storage::maintenance::collection::budget::ReservedBytes,
-};
-use {
-    crate::storage::maintenance::collection::scheduler::AttemptOutcome,
-    crate::storage::maintenance::collection::scheduler::Cancellation,
-    crate::storage::maintenance::collection::scheduler::DriverError,
-    crate::storage::maintenance::collection::scheduler::DriverLiveness,
-    crate::storage::maintenance::collection::scheduler::MaintenanceDriver,
-    crate::storage::maintenance::collection::scheduler::MaintenanceRuntime,
-    crate::storage::maintenance::collection::scheduler::RequestDisposition,
-    crate::storage::maintenance::collection::scheduler::TargetBinding,
-    crate::storage::maintenance::collection::scheduler::Trigger,
-};
 
 struct Work {
     dispose_entered: Sender<()>,
@@ -110,27 +101,21 @@ fn dc_joined_driver_releases_real_permit_before_slow_drop_on_success_error_and_p
     }
     for mode in 0..3 {
         let dispatcher = Arc::new(ExecutionDispatcher::default());
-        let (prepare_entered, prepared) = mpsc::channel();
-        let (release_prepare, prepare_release) = mpsc::channel();
-        let (dispose_entered, disposing) = mpsc::channel();
-        let (release_dispose, dispose_release) = mpsc::channel();
-        let (confirmations, confirmation) = mpsc::channel();
+        let (signals, factory) = driver_fixture(mode);
+        let Signals {
+            prepared,
+            release_prepare,
+            disposing,
+            release_dispose,
+            confirmation,
+        } = signals;
         // Confirmation must be part of the preparation snapshot. A later
         // true request cannot authorize work prepared without that source.
         let mut runtime = MaintenanceRuntime::start_with_confirmation(
             CleanupMemory::new(1024 * 1024).unwrap(),
             TargetBinding([1; 32]),
             dispatcher.clone(),
-            move |_| {
-                Ok(Driver {
-                    prepare_entered,
-                    prepare_release,
-                    disposal: Some((dispose_entered, dispose_release)),
-                    confirmations,
-                    mode,
-                    _not_send: Rc::new(()),
-                })
-            },
+            factory,
             true,
             None,
         )
@@ -323,28 +308,19 @@ fn dc_joined_driver_advisory_finish_allows_real_requests_then_drops_work_before_
 fn dc_joined_driver_rebind_and_stop_during_preparation_prevent_mutation() {
     for stop in [false, true] {
         let dispatcher = Arc::new(ExecutionDispatcher::default());
-        let (prepare_entered, prepared) = mpsc::channel();
-        let (release_prepare, prepare_release) = mpsc::channel();
-        let (dispose_entered, disposing) = mpsc::channel();
-        let (release_dispose, dispose_release) = mpsc::channel();
-        let (confirmations, confirmation) = mpsc::channel();
+        let (signals, factory) = driver_fixture(0);
+
         let mut runtime = MaintenanceRuntime::start(
             CleanupMemory::new(1024 * 1024).unwrap(),
             TargetBinding([1; 32]),
             dispatcher.clone(),
-            move |_| {
-                Ok(Driver {
-                    prepare_entered,
-                    prepare_release,
-                    disposal: Some((dispose_entered, dispose_release)),
-                    confirmations,
-                    mode: 0,
-                    _not_send: Rc::new(()),
-                })
-            },
+            factory,
         )
         .unwrap();
-        prepared.recv_timeout(Duration::from_secs(5)).unwrap();
+        signals
+            .prepared
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
         let handle = runtime.handle();
         assert_eq!(
             handle.request(Trigger::Health, Some(TargetBinding([9; 32]))),
@@ -364,13 +340,16 @@ fn dc_joined_driver_rebind_and_stop_during_preparation_prevent_mutation() {
         } else {
             handle.rebind(TargetBinding([2; 32]));
         }
-        release_prepare.send(()).unwrap();
-        disposing.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(confirmation.try_recv().is_err());
+        signals.release_prepare.send(()).unwrap();
+        signals
+            .disposing
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        assert!(signals.confirmation.try_recv().is_err());
         if !stop {
             real_request_progresses(&dispatcher);
         }
-        release_dispose.send(()).unwrap();
+        signals.release_dispose.send(()).unwrap();
         runtime.stop_and_join();
         assert!(!dispatcher.active());
         assert!(handle
@@ -398,9 +377,12 @@ fn dc_joined_driver_start_limit_and_factory_failure_are_truthful() {
     )
     .unwrap();
     let handle = runtime.handle();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let started = Instant::now();
     while handle.snapshot().liveness != DriverLiveness::Failed {
-        assert!(Instant::now() < deadline);
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "factory did not report failure"
+        );
         thread::yield_now();
     }
     assert_eq!(handle.snapshot().failure, Some(DriverError::ResourceLimit));
@@ -433,11 +415,8 @@ impl crate::storage::maintenance::collection::scheduler::MaintenanceAdmission fo
 fn dc_joined_driver_stop_or_rebind_winning_postpermit_gate_has_no_mutation() {
     for stop in [false, true] {
         let dispatcher = Arc::new(ExecutionDispatcher::default());
-        let (prepare_entered, prepared) = mpsc::channel();
-        let (release_prepare, prepare_release) = mpsc::channel();
-        let (dispose_entered, disposing) = mpsc::channel();
-        let (release_dispose, dispose_release) = mpsc::channel();
-        let (confirmations, confirmation) = mpsc::channel();
+        let (signals, factory) = driver_fixture(0);
+
         let (acquired, acquired_rx) = mpsc::channel();
         let (release_gate, release) = mpsc::channel();
         let mut runtime = MaintenanceRuntime::start(
@@ -448,20 +427,14 @@ fn dc_joined_driver_stop_or_rebind_winning_postpermit_gate_has_no_mutation() {
                 acquired,
                 release: Mutex::new(release),
             },
-            move |_| {
-                Ok(Driver {
-                    prepare_entered,
-                    prepare_release,
-                    disposal: Some((dispose_entered, dispose_release)),
-                    confirmations,
-                    mode: 0,
-                    _not_send: Rc::new(()),
-                })
-            },
+            factory,
         )
         .unwrap();
-        prepared.recv_timeout(Duration::from_secs(5)).unwrap();
-        release_prepare.send(()).unwrap();
+        signals
+            .prepared
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        signals.release_prepare.send(()).unwrap();
         acquired_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(dispatcher.active());
         assert!(dispatcher.try_submit(maintenance_test_job()).is_err());
@@ -471,13 +444,53 @@ fn dc_joined_driver_stop_or_rebind_winning_postpermit_gate_has_no_mutation() {
             runtime.handle().rebind(TargetBinding([2; 32]));
         }
         release_gate.send(()).unwrap();
-        disposing.recv_timeout(Duration::from_secs(5)).unwrap();
+        signals
+            .disposing
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
         assert!(!dispatcher.active());
-        assert!(confirmation.try_recv().is_err());
+        assert!(signals.confirmation.try_recv().is_err());
         if !stop {
             real_request_progresses(&dispatcher);
         }
-        release_dispose.send(()).unwrap();
+        signals.release_dispose.send(()).unwrap();
         runtime.stop_and_join();
     }
+}
+
+struct Signals {
+    prepared: Receiver<()>,
+    release_prepare: Sender<()>,
+    disposing: Receiver<()>,
+    release_dispose: Sender<()>,
+    confirmation: Receiver<bool>,
+}
+fn driver_fixture(
+    mode: u8,
+) -> (
+    Signals,
+    impl FnOnce(&CleanupMemory) -> Result<Driver, DriverError> + Send + 'static,
+) {
+    let (prepare_entered, prepared) = mpsc::channel();
+    let (release_prepare, prepare_release) = mpsc::channel();
+    let (dispose_entered, disposing) = mpsc::channel();
+    let (release_dispose, dispose_release) = mpsc::channel();
+    let (confirmations, confirmation) = mpsc::channel();
+    let signals = Signals {
+        prepared,
+        release_prepare,
+        disposing,
+        release_dispose,
+        confirmation,
+    };
+    (signals, move |_: &CleanupMemory| {
+        Ok(Driver {
+            prepare_entered,
+            prepare_release,
+            disposal: Some((dispose_entered, dispose_release)),
+            confirmations,
+            mode,
+            _not_send: Rc::new(()),
+        })
+    })
 }
