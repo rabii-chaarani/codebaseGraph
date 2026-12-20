@@ -92,3 +92,36 @@ fn utf16_budget_counts_surrogate_pairs_and_rejects_oversized_filters() {
         .commands(&[], &format!("{name}: test"))
         .is_err());
 }
+
+#[test]
+fn long_collector_runs_away_from_preflight_and_other_expensive_tests() {
+    let mut cases = include_str!("../windows.txt")
+        .lines()
+        .take(6)
+        .map(|l| l.split_whitespace().last().unwrap())
+        .collect::<Vec<_>>();
+    let heavy = cases[0];
+    cases.push("unknown");
+    let listing = |names: &[&str]| {
+        names
+            .iter()
+            .map(|s| format!("{s}: test\n"))
+            .collect::<String>()
+    };
+    let mut seen = BTreeSet::new();
+    for part in 1..=4 {
+        let shard = Shard { part, total: 4 };
+        let base = ["--lib".into(), "--bins".into(), "--examples".into()];
+        let selected = shard.commands(&base, &listing(&cases)).unwrap().0;
+        cases.reverse();
+        assert_eq!(selected, shard.commands(&base, &listing(&cases)).unwrap().0);
+        if selected.iter().any(|s| s == heavy) {
+            assert_ne!(part, 1);
+            assert_eq!(selected.len(), 1);
+        }
+        for name in selected {
+            assert!(seen.insert(name));
+        }
+    }
+    assert_eq!(seen.len(), cases.len());
+}
