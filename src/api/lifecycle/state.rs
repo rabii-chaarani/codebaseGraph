@@ -5,17 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod guard;
-pub(crate) struct GraphStatePaths {
-    pub(crate) repo_name: String,
-    pub(crate) state_dir: PathBuf,
-    pub(crate) db_path: PathBuf,
-    pub(crate) manifest_path: PathBuf,
-    pub(crate) config_path: PathBuf,
-}
+pub(crate) use crate::api::context::RepoPaths as GraphStatePaths;
 
 mod active;
 mod cleanup;
-mod derive;
 mod install;
 mod remove;
 pub(crate) use crate::file_names::safe_name;
