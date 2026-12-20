@@ -1,12 +1,14 @@
-use crate::error::NativeError;
-use crate::storage::locks::FileIdentity;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::bootstrap::files::FreshGateFiles;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_SELECTOR;
-use {
-    crate::storage::maintenance::lifecycle::controls::encode_commit,
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SELECTOR_BYTES,
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::FileIdentity,
+        maintenance::lifecycle::{
+            controls::{encode_commit, CommitFact, COMMIT_BYTES, SELECTOR_BYTES},
+            generation_gate::gate::{
+                bootstrap::files::FreshGateFiles, names::images::START_SELECTOR,
+            },
+        },
+    },
 };
 
 pub(super) fn create(

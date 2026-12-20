@@ -1,9 +1,9 @@
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::scope_codec::from_image;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::field::field;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::decode::id_get;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LegacyClosedFile,
-    crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LegacyFinal,
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    receipts::{
+        legacy::{LegacyClosedFile, LegacyFinal},
+        origin::scope_codec::from_image,
+    },
+    wire::{field::field, identity::decode::id_get},
 };
 
 mod generations;

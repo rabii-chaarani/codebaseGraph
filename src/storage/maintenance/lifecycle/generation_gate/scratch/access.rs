@@ -1,7 +1,4 @@
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::GateState,
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::RemovalScratch,
-};
+use crate::storage::maintenance::lifecycle::generation_gate::scratch::{GateState, RemovalScratch};
 
 impl RemovalScratch {
     pub(in crate::storage::maintenance::lifecycle::generation_gate) fn initial_is_idle(

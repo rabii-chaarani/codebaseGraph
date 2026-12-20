@@ -3,10 +3,11 @@ use std::fs::File;
 
 use crate::storage::locks::{FixedFileStamp, RootedDirectory};
 
-use crate::storage::maintenance::lifecycle::generation_gate::files::record;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::binding::GateBinding;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::names::binding::START_BINDING;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::owner::OriginOwner;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    files::record,
+    gate::{binding::GateBinding, names::binding::START_BINDING},
+    receipts::origin::owner::OriginOwner,
+};
 
 mod verify;
 pub(in crate::storage::maintenance::lifecycle::generation_gate::scratch::prepare) struct BoundBinding
