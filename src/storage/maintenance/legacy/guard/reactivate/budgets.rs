@@ -1,9 +1,7 @@
 use super::SourceAddress;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlScratch};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlScratch},
+    maintenance::collection::budget::{CleanupMemory, MemoryReservation, ResourceLimit},
 };
 
 pub(super) fn memory() -> Result<CleanupMemory, FixedControlError> {

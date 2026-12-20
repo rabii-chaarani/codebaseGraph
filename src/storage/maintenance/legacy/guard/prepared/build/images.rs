@@ -5,12 +5,8 @@ use super::super::super::{
     record::{read::decode_payload, Record},
 };
 use crate::storage::locks::FixedControlError;
+use crate::storage::maintenance::lifecycle::controls::{CommitFact, COMMIT_BYTES, SLOT_BYTES};
 use std::fs::File;
-use {
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
-};
 
 pub(super) struct EncodedRecovery {
     pub(super) after: Record,

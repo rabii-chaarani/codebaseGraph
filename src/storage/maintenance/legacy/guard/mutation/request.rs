@@ -1,13 +1,8 @@
 use super::super::{binding::Binding, record::Record};
 use super::PreparedSourcePublication;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::controls::CommitFact;
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryBox, MutationGrant};
+use crate::storage::{locks::FixedControlError, maintenance::lifecycle::controls::CommitFact};
 use std::fs::File;
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MutationGrant,
-};
 
 /// The expected source and its complete next record travel together. A
 /// prepared publisher must match all three values before applying its images.

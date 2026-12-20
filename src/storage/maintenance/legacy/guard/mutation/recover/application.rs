@@ -3,12 +3,11 @@ mod finish;
 use super::super::super::slots::Images;
 use super::super::durable;
 use crate::storage::maintenance::collection::budget::MutationGrant;
-use std::fs::File;
-use {crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlProblem};
-use {
-    crate::storage::maintenance::lifecycle::controls::recovery_step,
-    crate::storage::maintenance::lifecycle::controls::RecoveryStep,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem},
+    maintenance::lifecycle::controls::{recovery_step, RecoveryStep},
 };
+use std::fs::File;
 
 pub(super) fn apply(
     state: &File,

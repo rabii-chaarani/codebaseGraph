@@ -1,10 +1,10 @@
 use super::super::{observation::Observation, record::Record};
-use crate::storage::locks::COORDINATION_HEADER_BYTES;
-use crate::storage::maintenance::collection::budget::MemoryReservation;
-use {
-    crate::storage::maintenance::lifecycle::controls::CommitFact,
-    crate::storage::maintenance::lifecycle::controls::COMMIT_BYTES,
-    crate::storage::maintenance::lifecycle::controls::SLOT_BYTES,
+use crate::storage::{
+    locks::COORDINATION_HEADER_BYTES,
+    maintenance::{
+        collection::budget::MemoryReservation,
+        lifecycle::controls::{CommitFact, COMMIT_BYTES, SLOT_BYTES},
+    },
 };
 
 /// Advisory decoding of an exact owned intent. The later exclusive source
