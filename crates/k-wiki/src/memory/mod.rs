@@ -111,51 +111,42 @@ pub struct TransitionMemoryRequest {
     pub replacement_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct MemoryRecord {
-    pub bundle_id: String,
-    pub memory_id: String,
-    pub concept_id: String,
-    pub source_path: String,
-    pub kind: MemoryKind,
-    pub status: MemoryStatus,
-    pub title: String,
-    pub description: Option<String>,
-    pub body_markdown: String,
-    pub owner: String,
-    pub created_at: String,
-    pub last_verified_at: Option<String>,
-    pub verified_by: Option<String>,
-    pub review_after: Option<String>,
-    pub supersedes: Vec<String>,
-    pub superseded_by: Option<String>,
-    pub sources: Vec<MemorySource>,
-    pub history: Vec<MemoryTransition>,
+// Both public types expose the same flat fields. Keep their struct literals
+// and serialized field order stable while varying only the result fields.
+macro_rules! memory_view {
+    ($name:ident { $($extra:tt)* }) => {
+        #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+        pub struct $name {
+            pub bundle_id: String,
+            pub memory_id: String,
+            pub concept_id: String,
+            pub source_path: String,
+            pub kind: MemoryKind,
+            pub status: MemoryStatus,
+            pub title: String,
+            pub description: Option<String>,
+            pub body_markdown: String,
+            pub owner: String,
+            pub created_at: String,
+            pub last_verified_at: Option<String>,
+            pub verified_by: Option<String>,
+            pub review_after: Option<String>,
+            pub supersedes: Vec<String>,
+            pub superseded_by: Option<String>,
+            pub sources: Vec<MemorySource>,
+            $($extra)*
+        }
+    };
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct MemoryRecallResult {
-    pub bundle_id: String,
-    pub memory_id: String,
-    pub concept_id: String,
-    pub source_path: String,
-    pub kind: MemoryKind,
-    pub status: MemoryStatus,
-    pub title: String,
-    pub description: Option<String>,
-    pub body_markdown: String,
-    pub owner: String,
-    pub created_at: String,
-    pub last_verified_at: Option<String>,
-    pub verified_by: Option<String>,
-    pub review_after: Option<String>,
-    pub supersedes: Vec<String>,
-    pub superseded_by: Option<String>,
-    pub sources: Vec<MemorySource>,
+memory_view!(MemoryRecord {
+    pub history: Vec<MemoryTransition>,
+});
+memory_view!(MemoryRecallResult {
     pub score: u32,
     pub matched_fields: Vec<String>,
     pub snippet: Option<String>,
-}
+});
 
 mod identity;
 mod kind;

@@ -9,29 +9,18 @@ pub(crate) fn record_from_metadata(
     metadata: AgentMemoryMetadata,
 ) -> Result<MemoryRecord, String> {
     let memory_id = memory_id_from_concept(concept, metadata.kind)?;
-    Ok(MemoryRecord {
-        bundle_id: concept.bundle_id.clone(),
-        memory_id,
+    let title = concept
+        .title
+        .as_deref()
+        .ok_or_else(|| "agent memory title is missing".to_string())?;
+    Ok(PageContent {
+        bundle_id: &concept.bundle_id,
         concept_id: concept.id.clone(),
-        source_path: concept.source_path.clone(),
-        kind: metadata.kind,
-        status: metadata.status,
-        title: concept
-            .title
-            .clone()
-            .ok_or_else(|| "agent memory title is missing".to_string())?,
-        description: concept.description.clone(),
-        body_markdown: concept.body_markdown.clone(),
-        owner: metadata.owner,
-        created_at: metadata.created_at,
-        last_verified_at: metadata.last_verified_at,
-        verified_by: metadata.verified_by,
-        review_after: metadata.review_after,
-        supersedes: metadata.supersedes,
-        superseded_by: metadata.superseded_by,
-        sources: metadata.sources,
-        history: metadata.history,
-    })
+        title,
+        description: &concept.description,
+        body: &concept.body_markdown,
+    }
+    .into_record(memory_id, concept.source_path.clone(), metadata))
 }
 
 pub(crate) fn record_from_request(
@@ -39,25 +28,50 @@ pub(crate) fn record_from_request(
     source_path: String,
 ) -> MemoryRecord {
     let metadata = metadata_for_record(request);
-    MemoryRecord {
-        bundle_id: request.bundle_id.clone(),
-        memory_id: request.memory_id.clone(),
+    PageContent {
+        bundle_id: &request.bundle_id,
         concept_id: source_path.trim_end_matches(".md").to_string(),
-        source_path,
-        kind: request.kind,
-        status: metadata.status,
-        title: request.title.clone(),
-        description: request.description.clone(),
-        body_markdown: request.body_markdown.clone(),
-        owner: metadata.owner,
-        created_at: metadata.created_at,
-        last_verified_at: metadata.last_verified_at,
-        verified_by: metadata.verified_by,
-        review_after: metadata.review_after,
-        supersedes: metadata.supersedes,
-        superseded_by: metadata.superseded_by,
-        sources: metadata.sources,
-        history: metadata.history,
+        title: &request.title,
+        description: &request.description,
+        body: &request.body_markdown,
+    }
+    .into_record(request.memory_id.clone(), source_path, metadata)
+}
+
+struct PageContent<'a> {
+    bundle_id: &'a str,
+    concept_id: String,
+    title: &'a str,
+    description: &'a Option<String>,
+    body: &'a str,
+}
+impl PageContent<'_> {
+    fn into_record(
+        self,
+        memory_id: String,
+        source_path: String,
+        metadata: AgentMemoryMetadata,
+    ) -> MemoryRecord {
+        MemoryRecord {
+            bundle_id: self.bundle_id.to_owned(),
+            memory_id,
+            concept_id: self.concept_id,
+            source_path,
+            kind: metadata.kind,
+            status: metadata.status,
+            title: self.title.to_owned(),
+            description: self.description.clone(),
+            body_markdown: self.body.to_owned(),
+            owner: metadata.owner,
+            created_at: metadata.created_at,
+            last_verified_at: metadata.last_verified_at,
+            verified_by: metadata.verified_by,
+            review_after: metadata.review_after,
+            supersedes: metadata.supersedes,
+            superseded_by: metadata.superseded_by,
+            sources: metadata.sources,
+            history: metadata.history,
+        }
     }
 }
 pub(crate) fn metadata_for_record(request: &RecordMemoryRequest) -> AgentMemoryMetadata {
