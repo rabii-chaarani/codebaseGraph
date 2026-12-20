@@ -1,7 +1,6 @@
 use super::*;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[cfg(unix)]
 fn fake_executable(path: &Path, body: &str) {
@@ -108,13 +107,7 @@ fn package_preflight_accepts_exact_registry_size_limit() {
     let cargo = commands.join("cargo");
     fake_executable(&curl, "#!/bin/sh\nprintf '\n404'");
     fake_executable(&cargo, "#!/bin/sh\ntarget=\"\"\nwhile [ $# -gt 0 ]; do if [ \"$1\" = --target-dir ]; then shift; target=\"$1\"; fi; shift; done\nmkdir -p \"$target/package/tmp-crate\"\nhead -c 10485760 /dev/zero > \"$target/package/tmp-crate/codebase-graph-4.0.5.crate\"\n");
-    let report = commands.join("report.json");
-    let result = package_preflight_with(
-        &preflight_args(&fixture.root, &fixture.sha, &report),
-        &curl,
-        &cargo,
-    );
-    assert!(result.is_ok(), "{result:?}");
+    let report = successful_preflight(&fixture, &commands, &curl, &cargo);
     let report: CratePreflightReport = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
     assert_eq!(report.crate_bytes, 10_485_760);
     fs::remove_dir_all(commands).unwrap();
@@ -214,13 +207,7 @@ fn package_preflight_present_version_uses_verified_cargo_package() {
         "#!/bin/sh\nprintf '{\"version\":{\"crate\":\"codebase-graph\",\"num\":\"4.0.5\"}}\n200'",
     );
     fake_executable(&cargo, &format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ntarget=\"\"\nwhile [ $# -gt 0 ]; do if [ \"$1\" = --target-dir ]; then shift; target=\"$1\"; fi; shift; done\nmkdir -p \"$target/package\"\nprintf 'crate fixture' > \"$target/package/codebase-graph-4.0.5.crate\"\n",log.display()));
-    let report = commands.join("report.json");
-    let result = package_preflight_with(
-        &preflight_args(&fixture.root, &fixture.sha, &report),
-        &curl,
-        &cargo,
-    );
-    assert!(result.is_ok(), "{result:?}");
+    let report = successful_preflight(&fixture, &commands, &curl, &cargo);
     let calls = fs::read_to_string(&log).unwrap();
     assert!(calls.contains("package --locked"), "{calls}");
     assert!(!calls.contains("--no-verify"), "{calls}");
@@ -280,41 +267,8 @@ impl CandidateFixture {
             }
             fs::write(path, contents).unwrap();
         }
-        for args in [
-            vec!["init", "--quiet", "-b", "main"],
-            vec!["add", "--all"],
-            vec![
-                "-c",
-                "user.name=COD-110 tests",
-                "-c",
-                "user.email=cod110@example.invalid",
-                "commit",
-                "--quiet",
-                "-m",
-                "candidate",
-            ],
-        ] {
-            let output = Command::new("git")
-                .arg("-C")
-                .arg(&root)
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-        }
-        let output = Command::new("git")
-            .args(["-C", root.to_str().unwrap(), "rev-parse", "HEAD"])
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        Self {
-            root,
-            sha: String::from_utf8(output.stdout).unwrap().trim().to_string(),
-        }
+        let sha = crate::tests::commit_fixture(&root, "candidate");
+        Self { root, sha }
     }
 }
 
@@ -394,45 +348,26 @@ fn candidate_metadata_accepts_crlf_and_mixed_six_file_layouts_without_writing() 
 
 #[test]
 fn candidate_metadata_keeps_rejecting_bare_cr_ambiguous_and_mismatched_inputs() {
-    let fixture = CandidateFixture::new("4.0.5");
-    let cargo = fixture.root.join("Cargo.toml");
-    let contents = fs::read_to_string(&cargo).unwrap();
-    fs::write(
-        &cargo,
-        contents.replacen("edition = \"2021\"", "edition = \"2021\"\r # bare CR", 1),
-    )
-    .unwrap();
-    assert!(super::super::ci::validate_release_candidate(&fixture.root, None).is_err());
-
-    let fixture = CandidateFixture::new("4.0.5");
-    let cargo = fixture.root.join("Cargo.toml");
-    let contents = fs::read_to_string(&cargo).unwrap();
-    fs::write(
-        &cargo,
-        contents.replacen(
+    for (from, to) in [
+        ("edition = \"2021\"", "edition = \"2021\"\r # bare CR"),
+        (
             "version = \"4.0.5\"\n",
             "version = \"4.0.5\"\nversion = \"4.0.5\"\n",
-            1,
         ),
-    )
-    .unwrap();
-    assert!(super::super::ci::validate_release_candidate(&fixture.root, None).is_err());
-
-    let fixture = CandidateFixture::new("4.0.5");
-    fs::write(
-        fixture.root.join(".release-please-manifest.json"),
-        b"{\n  \".\": \"4.0.5\",\n  \".\": \"4.0.5\"\n}\n",
-    )
-    .unwrap();
-    assert!(super::super::ci::validate_release_candidate(&fixture.root, None).is_err());
-
-    let fixture = CandidateFixture::new("4.0.5");
-    fs::write(
-        fixture.root.join(".release-please-manifest.json"),
-        b"{\n  \".\": \"4.0.6\"\n}\n",
-    )
-    .unwrap();
-    assert!(super::super::ci::validate_release_candidate(&fixture.root, None).is_err());
+    ] {
+        let fixture = CandidateFixture::new("4.0.5");
+        let cargo = fixture.root.join("Cargo.toml");
+        let contents = fs::read_to_string(&cargo).unwrap();
+        assert!(contents.contains(from));
+        fs::write(cargo, contents.replacen(from, to, 1)).unwrap();
+        assert!(super::super::ci::validate_release_candidate(&fixture.root, None).is_err());
+    }
+    for manifest in [
+        "{\n  \".\": \"4.0.5\",\n  \".\": \"4.0.5\"\n}\n",
+        "{\n  \".\": \"4.0.6\"\n}\n",
+    ] {
+        assert_invalid_metadata(".release-please-manifest.json", manifest);
+    }
 }
 
 #[test]
@@ -468,9 +403,7 @@ fn candidate_metadata_rejects_missing_or_mismatched_generated_identities() {
             ("Cargo.lock", "# lock\nversion = 4\n"),
             ("CHANGELOG.md", "# Changelog\n\n## [4.0.6](https://github.com/rabii-chaarani/codebaseGraph/compare/v1.0.0...v4.0.6) (2026-11-01)\n\nOnly a different version.\n"),
         ] {
-            let fixture=CandidateFixture::new("4.0.5");
-            fs::write(fixture.root.join(relative),contents).unwrap();
-            assert!(super::super::ci::validate_release_candidate(&fixture.root,None).is_err(),"{relative}");
+        assert_invalid_metadata(relative,contents);
         }
 }
 
@@ -506,12 +439,7 @@ fn candidate_metadata_rejects_missing_duplicate_empty_and_mismatched_inputs() {
         ),
         ("CHANGELOG.md", "# Changelog\n\n"),
     ] {
-        let fixture = CandidateFixture::new("4.0.5");
-        fs::write(fixture.root.join(relative), contents).unwrap();
-        assert!(
-            super::super::ci::validate_release_candidate(&fixture.root, None).is_err(),
-            "{relative}"
-        );
+        assert_invalid_metadata(relative, contents);
     }
 
     let fixture = CandidateFixture::new("4.0.5");
@@ -573,4 +501,30 @@ fn registry_response_requires_the_matching_crate_and_version() {
     .is_err());
     assert!(registry::parse_response(b"invalid\n200", "1.0.0").is_err());
     assert!(registry::parse_response(b"200", "1.0.0").is_err());
+}
+
+#[cfg(unix)]
+fn successful_preflight(
+    fixture: &CandidateFixture,
+    commands: &Path,
+    curl: &Path,
+    cargo: &Path,
+) -> PathBuf {
+    let report = commands.join("report.json");
+    let result = package_preflight_with(
+        &preflight_args(&fixture.root, &fixture.sha, &report),
+        curl,
+        cargo,
+    );
+    assert!(result.is_ok(), "{result:?}");
+    report
+}
+
+fn assert_invalid_metadata(relative: &str, contents: &str) {
+    let fixture = CandidateFixture::new("4.0.5");
+    fs::write(fixture.root.join(relative), contents).unwrap();
+    assert!(
+        super::super::ci::validate_release_candidate(&fixture.root, None).is_err(),
+        "{relative}"
+    );
 }

@@ -73,13 +73,7 @@ fn existing_tag_resolver_rejects_nonancestors_and_bad_identity_before_authorizin
         (resolver_ref(SHA), vec![("MOCK_TAG_FAIL", "true")]),
     ] {
         let f = Fixture::new();
-        let output = f.resolve(
-            &[("MOCK_REF", ref_value.as_str())]
-                .into_iter()
-                .chain(extra)
-                .collect::<Vec<_>>(),
-        );
-        assert_resolver_rejected(&f, &output);
+        reject_ref(&f, &ref_value, extra);
         assert!(!f.calls().contains("git/ref/heads/main"));
     }
 
@@ -111,13 +105,7 @@ fn existing_tag_resolver_rejects_nonancestors_and_bad_identity_before_authorizin
     ] {
         let f = Fixture::new();
         let ref_value = resolver_ref(SHA);
-        let output = f.resolve(
-            &[("MOCK_REF", ref_value.as_str())]
-                .into_iter()
-                .chain(extra)
-                .collect::<Vec<_>>(),
-        );
-        assert_resolver_rejected(&f, &output);
+        reject_ref(&f, &ref_value, extra);
         if !f.calls().contains("compare/") {
             assert!(!f.calls().contains("--method POST"));
         }
@@ -328,13 +316,7 @@ fn legacy_dry_run_resolves_without_scheduling_the_publisher() {
 fn legacy_publisher_rechecks_fresh_tag_and_main_before_upload_and_allows_advancement() {
     let light_ref = resolver_ref(SHA);
     for (draft, complete_assets) in [(true, true), (false, false)] {
-        let f = Fixture::new();
-        prepare_legacy_draft(&f, &light_ref, complete_assets);
-        if !draft {
-            let mut release = f.release();
-            release["draft"] = json!(false);
-            fs::write(f.root.join("release"), release.to_string()).unwrap();
-        }
+        let f = legacy_fixture(&light_ref, complete_assets, draft);
         let release_before = f.release_snapshot();
         let output = f.execute(
             &publisher(),
@@ -392,13 +374,7 @@ fn legacy_publisher_rejects_late_history_and_tag_races_without_mutation() {
         (true, true, vec![("MOCK_MAIN", "malformed-main-sha")]),
         (true, true, vec![("MOCK_MAIN_FAIL", "true")]),
     ] {
-        let f = Fixture::new();
-        prepare_legacy_draft(&f, &light_ref, complete_assets);
-        if !draft {
-            let mut release = f.release();
-            release["draft"] = json!(false);
-            fs::write(f.root.join("release"), release.to_string()).unwrap();
-        }
+        let f = legacy_fixture(&light_ref, complete_assets, draft);
         let release_before = f.release_snapshot();
         let assets_before = f.assets_snapshot();
         let mut overrides = vec![("AUTOMATIC", "false"), ("MOCK_MAIN", NEXT_MAIN)];
@@ -456,4 +432,25 @@ fn legacy_publisher_rejects_late_history_and_tag_races_without_mutation() {
     assert!(calls.contains(&format!("git/tags/{NEW_TAG_OBJECT} --jq .object.sha")));
     assert!(!calls.contains("git/ref/heads/main"));
     assert!(!calls.contains("release upload"));
+}
+
+fn reject_ref(f: &Fixture, ref_value: &str, extra: Vec<(&str, &str)>) {
+    let output = f.resolve(
+        &[("MOCK_REF", ref_value)]
+            .into_iter()
+            .chain(extra)
+            .collect::<Vec<_>>(),
+    );
+    assert_resolver_rejected(f, &output);
+}
+
+fn legacy_fixture(light_ref: &str, complete_assets: bool, draft: bool) -> Fixture {
+    let f = Fixture::new();
+    prepare_legacy_draft(&f, light_ref, complete_assets);
+    if !draft {
+        let mut release = f.release();
+        release["draft"] = json!(false);
+        fs::write(f.root.join("release"), release.to_string()).unwrap();
+    }
+    f
 }
