@@ -1,19 +1,11 @@
 use super::*;
 impl NativeBuilder {
-    pub(in crate::syntax_materializer) fn emit_declaration(
+    pub(in crate::syntax_materializer) fn link_declaration(
         &mut self,
-        table: &str,
-        capture: &Capture,
         owner: &Owner,
-        syntax_id: &str,
-    ) -> Result<GraphNodeRow, String> {
-        let semantic = self.owned_semantic_node(table, capture, owner)?;
-        self.link_declaration(owner, &semantic.id, table)?;
-        self.derived_from(&semantic.id, syntax_id)?;
-        Ok(semantic)
-    }
-
-    fn link_declaration(&mut self, owner: &Owner, id: &str, table: &str) -> Result<(), String> {
+        id: &str,
+        table: &str,
+    ) -> Result<(), String> {
         self.edge(
             "Defines",
             &owner.node_id,

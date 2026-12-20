@@ -19,7 +19,7 @@ use crate::syntax_materializer::*;
 use serde_json::Value;
 
 impl NativeBuilder {
-    fn owned_semantic_node(
+    pub(in crate::syntax_materializer) fn owned_semantic_node(
         &mut self,
         table: &str,
         capture: &Capture,
