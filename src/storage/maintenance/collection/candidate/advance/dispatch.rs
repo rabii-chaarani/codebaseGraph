@@ -3,10 +3,14 @@ mod effects;
 mod trace;
 
 use super::super::Work;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::{CandidateError, CandidateReport};
-use crate::storage::maintenance::collection::scheduler::LegacyQuiescenceConfirmation;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::collection::{
+        budget::MutationGrant,
+        candidate::{CandidateError, CandidateReport},
+        scheduler::LegacyQuiescenceConfirmation,
+    },
+};
 
 pub(super) fn apply(
     selected: &mut Work,

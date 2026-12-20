@@ -1,9 +1,9 @@
 use super::super::super::super::stream_frame;
 use super::{CanonicalMutation, Plan};
-use crate::storage::locks::read_fixed_range;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::collection::candidate::advance::leaf::error::invalid;
+use crate::storage::{
+    locks::{read_fixed_range, FixedControlError},
+    maintenance::collection::{budget::MutationGrant, candidate::advance::leaf::error::invalid},
+};
 
 impl Plan<'_> {
     pub(super) fn verify_stream(

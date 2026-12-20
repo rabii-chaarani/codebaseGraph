@@ -1,7 +1,9 @@
 use super::super::super::super::super::{absent, io, LeafAction};
 use super::super::Active;
-use crate::storage::maintenance::collection::candidate::{CandidateError, CandidateReport, Work};
-use crate::storage::maintenance::collection::journal::RetirementStage;
+use crate::storage::maintenance::collection::{
+    candidate::{CandidateError, CandidateReport, Work},
+    journal::RetirementStage,
+};
 
 impl Active<'_> {
     pub(in crate::storage::maintenance::collection::candidate::artifact::resume::active) fn unlink(

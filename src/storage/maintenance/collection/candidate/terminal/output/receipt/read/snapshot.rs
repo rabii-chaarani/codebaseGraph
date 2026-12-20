@@ -1,10 +1,16 @@
 mod split;
 use super::{Receipt, Snapshot};
-use crate::storage::locks::created_file_nonce;
-use crate::storage::maintenance::collection::candidate::terminal::output::context::Context;
-use crate::storage::maintenance::collection::candidate::terminal::output::receipt;
-use crate::storage::maintenance::collection::candidate::terminal::scope::workspace_scope_matches;
-use crate::storage::maintenance::collection::candidate::{io, CandidateError, CandidateReport};
+use crate::storage::{
+    locks::created_file_nonce,
+    maintenance::collection::candidate::{
+        io,
+        terminal::{
+            output::{context::Context, receipt},
+            scope::workspace_scope_matches,
+        },
+        CandidateError, CandidateReport,
+    },
+};
 
 impl Receipt {
     pub(super) fn decode_snapshot<'a>(

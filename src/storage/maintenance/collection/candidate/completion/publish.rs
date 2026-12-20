@@ -1,7 +1,10 @@
 use super::{GenerationCohortDone, PreparedGenerationCompletion};
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::lifecycle::admission::PrivateMetadataMutation;
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::MutationGrant, lifecycle::admission::PrivateMetadataMutation,
+    },
+};
 
 impl PreparedGenerationCompletion {
     pub(crate) fn effects(&self) -> usize {

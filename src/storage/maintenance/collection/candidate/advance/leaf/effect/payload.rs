@@ -1,8 +1,7 @@
 mod verify;
 
 use super::Effect;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
 
 impl Effect<'_, '_> {
     pub(super) fn unlink_payload(
