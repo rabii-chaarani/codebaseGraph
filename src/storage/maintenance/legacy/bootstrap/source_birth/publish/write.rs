@@ -2,12 +2,8 @@ use crate::storage::locks::{
     set_created_file_nonce, FixedControlError, FixedControlProblem as Problem, RootedDirectory,
 };
 use crate::storage::maintenance::collection::budget::MutationGrant;
+use crate::storage::maintenance::legacy::guard::{invalid, write_range, SOURCE_CAPSULE_OFFSET};
 use std::fs::File;
-use {
-    crate::storage::maintenance::legacy::guard::invalid,
-    crate::storage::maintenance::legacy::guard::write_range,
-    crate::storage::maintenance::legacy::guard::SOURCE_CAPSULE_OFFSET,
-};
 
 pub(super) fn publish(
     root: &RootedDirectory,

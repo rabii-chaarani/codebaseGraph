@@ -1,12 +1,15 @@
 mod record;
 
 use super::Request;
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::bootstrap::PreparedLegacyStagingScope;
-use {
-    crate::storage::maintenance::legacy::guard::LegacyPhase,
-    crate::storage::maintenance::legacy::guard::PreparedSourcePublication,
+use crate::storage::{
+    locks::FixedControlError,
+    maintenance::{
+        collection::budget::CleanupMemory,
+        legacy::{
+            bootstrap::PreparedLegacyStagingScope,
+            guard::{LegacyPhase, PreparedSourcePublication},
+        },
+    },
 };
 
 pub(super) fn prepare(

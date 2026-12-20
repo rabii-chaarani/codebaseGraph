@@ -5,12 +5,9 @@ mod scratch;
 pub(in crate::storage::maintenance::legacy::bootstrap) use scratch::boxed as source_observation_scratch_boxed;
 
 use crate::storage::locks::FixedControlError;
+use crate::storage::maintenance::collection::budget::{CleanupMemory, MemoryBox};
 pub(super) use admitted::Accepted;
 use std::path::{Path, PathBuf};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-};
 
 #[inline(never)]
 pub(in crate::storage::maintenance::legacy::bootstrap) fn accepted_source_observation(

@@ -1,14 +1,6 @@
-use {
-    crate::storage::maintenance::legacy::guard::LegacyScopeKind,
-    crate::storage::maintenance::legacy::guard::ADMIN_GATE,
-    crate::storage::maintenance::legacy::guard::ADMIN_OWNER,
-    crate::storage::maintenance::legacy::guard::ADMIN_STATE,
-    crate::storage::maintenance::legacy::guard::GATE,
-    crate::storage::maintenance::legacy::guard::OWNER,
-    crate::storage::maintenance::legacy::guard::STAGING_GATE,
-    crate::storage::maintenance::legacy::guard::STAGING_OWNER,
-    crate::storage::maintenance::legacy::guard::STAGING_STATE,
-    crate::storage::maintenance::legacy::guard::STATE,
+use crate::storage::maintenance::legacy::guard::{
+    LegacyScopeKind, ADMIN_GATE, ADMIN_OWNER, ADMIN_STATE, GATE, OWNER, STAGING_GATE,
+    STAGING_OWNER, STAGING_STATE, STATE,
 };
 
 pub(super) struct ControlNames {
