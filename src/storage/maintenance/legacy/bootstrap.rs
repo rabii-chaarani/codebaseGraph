@@ -1,29 +1,20 @@
 //! Legacy source enrollment, recovery, and scope mutation.
 
-use crate::storage::locks::FixedControlError;
-use crate::storage::maintenance::lifecycle::controls::CommitFact;
+use crate::storage::{
+    inventory::{DirectPair, MaintenanceTarget},
+    locks::{
+        FileIdentity, FixedControlScratch, FixedFileStamp, FixedLockedFile,
+        COORDINATION_HEADER_BYTES,
+    },
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryBox, MemoryReservation},
+        legacy::guard::{Binding, PreparedSourcePublication, Record},
+        lifecycle::admission::{LegacyConfirmationSource, PreparedTargetBinding},
+    },
+};
+use crate::storage::{locks::FixedControlError, maintenance::lifecycle::controls::CommitFact};
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use {crate::storage::inventory::DirectPair, crate::storage::inventory::MaintenanceTarget};
-use {
-    crate::storage::locks::FileIdentity, crate::storage::locks::FixedControlScratch,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::FixedLockedFile,
-    crate::storage::locks::COORDINATION_HEADER_BYTES,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryBox,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-};
-use {
-    crate::storage::maintenance::legacy::guard::Binding,
-    crate::storage::maintenance::legacy::guard::PreparedSourcePublication,
-    crate::storage::maintenance::legacy::guard::Record,
-};
-use {
-    crate::storage::maintenance::lifecycle::admission::LegacyConfirmationSource,
-    crate::storage::maintenance::lifecycle::admission::PreparedTargetBinding,
-};
 
 mod closed_effect;
 mod cohort;

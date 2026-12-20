@@ -2,9 +2,8 @@ use super::{
     decoder::{paired_bytes, Input},
     KeyBytes,
 };
-use crate::storage::maintenance::inspection::validation::CleanupMemory;
 use crate::storage::maintenance::inspection::validation::{
-    ByteSource, KeyEncoding, Span, ValidationIssue,
+    ByteSource, CleanupMemory, KeyEncoding, Span, ValidationIssue,
 };
 
 mod fixed;

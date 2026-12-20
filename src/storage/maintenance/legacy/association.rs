@@ -1,33 +1,22 @@
 //! Controlled historical association facts. These never enroll a root or grant
 //! Ready, publication, migration, native-open, restoration or deletion authority.
-use crate::storage::maintenance::collection::json::MaintenanceJsonReader;
-use crate::storage::maintenance::inspection::file_source::FileSource;
-use crate::storage::maintenance::inspection::native_projection::NativeStringLocator;
+use crate::storage::maintenance::{
+    collection::json::MaintenanceJsonReader,
+    inspection::{file_source::FileSource, native_projection::NativeStringLocator},
+};
+use crate::storage::{
+    locks::{FileIdentity, FixedControlKind, FixedFileStamp, RootedDirectory},
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryReservation, ResourceLimit},
+        inspection::validation::{
+            self, ByteSource, KeyEncoding, ReplayWitnesses, Span, ValidationIssue, WitnessEvent,
+        },
+        lifecycle::ownership::{ReferenceDomain, ReferenceEpoch},
+    },
+};
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use {
-    crate::storage::locks::FileIdentity, crate::storage::locks::FixedControlKind,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::RootedDirectory,
-};
-use {
-    crate::storage::maintenance::collection::budget::CleanupMemory,
-    crate::storage::maintenance::collection::budget::MemoryReservation,
-    crate::storage::maintenance::collection::budget::ResourceLimit,
-};
-use {
-    crate::storage::maintenance::inspection::validation,
-    crate::storage::maintenance::inspection::validation::ByteSource,
-    crate::storage::maintenance::inspection::validation::KeyEncoding,
-    crate::storage::maintenance::inspection::validation::ReplayWitnesses,
-    crate::storage::maintenance::inspection::validation::Span,
-    crate::storage::maintenance::inspection::validation::ValidationIssue,
-    crate::storage::maintenance::inspection::validation::WitnessEvent,
-};
-use {
-    crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpoch,
-};
 
 mod cache;
 mod catalog;

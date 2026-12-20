@@ -1,9 +1,8 @@
-use crate::storage::maintenance::collection::json::JsonToken;
-use crate::storage::maintenance::inspection::validation;
-use crate::storage::maintenance::inspection::validation::KeyEncoding;
-use crate::storage::maintenance::legacy::association::span;
-use crate::storage::maintenance::legacy::association::LegacyIssue;
-use crate::storage::maintenance::legacy::association::Scanner;
+use crate::storage::maintenance::{
+    collection::json::JsonToken,
+    inspection::validation::{self, KeyEncoding},
+    legacy::association::{span, LegacyIssue, Scanner},
+};
 
 impl<'a> Scanner<'a> {
     pub(in crate::storage::maintenance::legacy::association) fn key(
