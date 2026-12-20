@@ -12,26 +12,13 @@ use std::io::{Seek, SeekFrom, Write};
 fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
     let path = crate::test_paths::unique_temp_dir("dc-origin-real");
     use {
-        crate::storage::layout::create_fresh_reference_root,
-        crate::storage::layout::managed::ManagedLayout, crate::storage::locks::open_locked,
-        crate::storage::locks::LockMode,
-        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_reference_domain,
-        crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
+        crate::storage::layout::managed::ManagedLayout,
         crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
     };
     std::fs::create_dir_all(&path).unwrap();
     let path = std::fs::canonicalize(path).unwrap();
     let layout = ManagedLayout::new(path.join("storage"));
-    let fresh = create_fresh_reference_root(layout.storage_root())
-        .unwrap()
-        .unwrap();
-    layout.ensure_roots().unwrap();
-    let writer = open_locked(layout.writer_lock_path(), LockMode::Exclusive).unwrap();
-    let domain = ReferenceDomain::managed(&layout).unwrap();
-    assert!(initialize_fresh_reference_domain(&domain, &fresh, &writer).unwrap());
-    // Consume this non-owning proof before releasing or checking its lender.
-    #[allow(clippy::drop_non_drop)]
-    drop(writer);
+    drop(crate::storage::maintenance::lifecycle::ownership::tests::initialize_domain(&layout));
     let mutation = ReferenceMutation::begin_producing(&layout.artifacts_root()).unwrap();
     let mut capability = mutation
         .artifact_root_producer_capability()
