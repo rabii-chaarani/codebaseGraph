@@ -9,12 +9,7 @@ pub(crate) fn workspace_origin_name(
 ) -> [u8; 64] {
     let mut hash = Sha256::new();
     hash.update(incarnation);
-    for id in [parent, output] {
-        let (a, b) = id.fixed_words();
-        hash.update(a.to_le_bytes());
-        hash.update(b.to_le_bytes());
-    }
-    hash.update(operation);
+    append_output(&mut hash, parent, output, operation);
     let digest = hash.finalize();
     let mut name = [0; 64];
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -23,4 +18,18 @@ pub(crate) fn workspace_origin_name(
         name[index * 2 + 1] = HEX[(byte & 15) as usize];
     }
     name
+}
+
+pub(super) fn append_output(
+    hash: &mut Sha256,
+    parent: FileIdentity,
+    output: FileIdentity,
+    operation: &[u8; 32],
+) {
+    for id in [parent, output] {
+        let (a, b) = id.fixed_words();
+        hash.update(a.to_le_bytes());
+        hash.update(b.to_le_bytes());
+    }
+    hash.update(operation);
 }

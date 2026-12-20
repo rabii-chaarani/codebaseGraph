@@ -12,7 +12,7 @@ pub(super) fn check(
     create: bool,
 ) -> Result<(), NativeError> {
     let nonce = workspace_receipt_nonce(
-        binding.incarnation,
+        binding.scope.incarnation,
         binding.parent,
         binding.output,
         binding.operation,

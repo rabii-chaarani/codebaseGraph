@@ -6,7 +6,7 @@ pub(in crate::storage::maintenance::collection::candidate::terminal::output) fn 
     ready: &PreparedTerminalWorkspace,
 ) -> bool {
     origin.control
-        && origin.binding.parent == origin.binding.root
+        && origin.binding.parent == origin.binding.scope.root
         && ready.metadata_proofs().iter().flatten().any(|proof| {
             proof.identity == origin.binding.output
                 && proof.operation == origin.binding.operation

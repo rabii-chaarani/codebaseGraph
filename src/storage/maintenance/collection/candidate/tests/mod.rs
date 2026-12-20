@@ -138,38 +138,17 @@ fn retirement_control_roundtrip_does_not_certify_whole_pass() {
 fn terminal_receipt_selection_reaches_late_directory_after_child_receipt_veto() {
     use crate::storage::maintenance::lifecycle::admission::tests::Fixture;
     use crate::storage::maintenance::lifecycle::origin;
-    use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
+
     use std::fs;
     use std::path::Path;
-    use {
-        crate::storage::layout::create_fresh_reference_root,
-        crate::storage::layout::generation::managed_generation_id,
-    };
+
     use {
         crate::storage::maintenance::lifecycle::controls,
         crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedDirectory,
-        crate::storage::maintenance::lifecycle::controls::WorkspaceDisposition,
-        crate::storage::maintenance::lifecycle::controls::WorkspaceRegistration,
     };
 
     let f = Fixture::new();
-    let workspace_base = f
-        .domain
-        .workspace_registry(2, Some(&f.target.state_root))
-        .expect("managed worker registry");
-    fs::create_dir_all(&workspace_base).unwrap();
-    let root = workspace_base.join(format!("worker-{}", managed_generation_id()));
-    let fresh = create_fresh_reference_root(&root).unwrap().unwrap();
-    let anchor = RootedDirectory::open(&root, fresh.identity()).unwrap();
-    let owner = locks::create_new_coordination_in(&anchor, b"lease.lock", &root.join("lease.lock"))
-        .unwrap();
-    let creation_mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
-    let startup = locks::open_shared_coordination(&f.domain.workspace_startup_path()).unwrap();
-    let registration =
-        WorkspaceRegistration::create(&fresh, &f.domain, &creation_mutation, &owner, 2)
-            .unwrap()
-            .expect("fresh worker registration");
-    drop((startup, creation_mutation));
+    let (root, abort) = registered_worker(&f);
 
     let create_directory = |path: &Path| {
         let output = WorkspaceCreatedDirectory::create_new(path)
@@ -179,7 +158,7 @@ fn terminal_receipt_selection_reaches_late_directory_after_child_receipt_veto() 
         crate::storage::maintenance::lifecycle::origin::record_created_workspace_directory(&output)
             .unwrap();
         let receipt = controls::workspace_origin_name(
-            &binding.incarnation,
+            &binding.scope.incarnation,
             binding.parent,
             binding.output,
             &binding.operation,
@@ -240,11 +219,7 @@ fn terminal_receipt_selection_reaches_late_directory_after_child_receipt_veto() 
     assert_eq!(fs::read_dir(&parent_path).unwrap().count(), 0);
     fs::remove_file(target_path.join("retain")).unwrap();
 
-    let mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
-    registration
-        .terminal(&owner, &mutation, WorkspaceDisposition::AbortedNotPublished)
-        .unwrap();
-    drop((mutation, owner, anchor, fresh));
+    abort();
 
     let ready = controls::prepare_terminal_workspace_boxed(&root, &f.domain, &f.memory).unwrap();
     let scope = ready.origin_scope();
@@ -390,36 +365,15 @@ fn terminal_workspace_parent_rejects_a_replaced_ancestor() {
 
 #[test]
 fn terminal_output_rejects_a_different_partial_retirement_frame() {
-    use crate::storage::layout::create_fresh_reference_root;
     use crate::storage::maintenance::lifecycle::admission::tests::Fixture;
-    use crate::storage::maintenance::lifecycle::controls::{
-        self, WorkspaceCreatedDirectory, WorkspaceDisposition, WorkspaceRegistration,
-    };
+    use crate::storage::maintenance::lifecycle::controls::{self, WorkspaceCreatedDirectory};
     use crate::storage::maintenance::lifecycle::origin::record_created_workspace_directory;
-    use crate::storage::maintenance::lifecycle::ownership::ReferenceMutation;
+
     use std::fs::{self, OpenOptions};
     use std::io::Write;
 
     let f = Fixture::new();
-    let base = f
-        .domain
-        .workspace_registry(2, Some(&f.target.state_root))
-        .unwrap();
-    fs::create_dir_all(&base).unwrap();
-    let root = base.join(format!(
-        "worker-{}",
-        crate::storage::layout::generation::managed_generation_id()
-    ));
-    let fresh = create_fresh_reference_root(&root).unwrap().unwrap();
-    let anchor = RootedDirectory::open(&root, fresh.identity()).unwrap();
-    let owner = locks::create_new_coordination_in(&anchor, b"lease.lock", &root.join("lease.lock"))
-        .unwrap();
-    let mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
-    let startup = locks::open_shared_coordination(&f.domain.workspace_startup_path()).unwrap();
-    let registration = WorkspaceRegistration::create(&fresh, &f.domain, &mutation, &owner, 2)
-        .unwrap()
-        .unwrap();
-    drop((startup, mutation));
+    let (root, abort) = registered_worker(&f);
 
     let output_path = root.join("retained-directory");
     let output = WorkspaceCreatedDirectory::create_new(&output_path)
@@ -428,7 +382,7 @@ fn terminal_output_rejects_a_different_partial_retirement_frame() {
     let binding = output.origin_binding();
     record_created_workspace_directory(&output).unwrap();
     let receipt = controls::workspace_origin_name(
-        &binding.incarnation,
+        &binding.scope.incarnation,
         binding.parent,
         binding.output,
         &binding.operation,
@@ -437,11 +391,7 @@ fn terminal_output_rejects_a_different_partial_retirement_frame() {
         .join(".workspace-origins")
         .join(std::str::from_utf8(&receipt).unwrap());
     drop(output);
-    let mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
-    registration
-        .terminal(&owner, &mutation, WorkspaceDisposition::AbortedNotPublished)
-        .unwrap();
-    drop((mutation, owner, anchor, fresh));
+    abort();
 
     let prepare =
         || controls::prepare_terminal_workspace_boxed(&root, &f.domain, &f.memory).unwrap();
@@ -466,4 +416,41 @@ fn terminal_output_rejects_a_different_partial_retirement_frame() {
     assert!(report.unknown);
     assert!(output_path.is_dir());
     assert_eq!(fs::metadata(receipt_path).unwrap().len(), 1025);
+}
+
+fn registered_worker(
+    f: &crate::storage::maintenance::lifecycle::admission::tests::Fixture,
+) -> (std::path::PathBuf, impl FnOnce() + '_) {
+    use crate::storage::{
+        layout::{create_fresh_reference_root, generation::managed_generation_id},
+        maintenance::lifecycle::{
+            controls::{WorkspaceDisposition, WorkspaceRegistration},
+            ownership::ReferenceMutation,
+        },
+    };
+    use std::fs;
+    let workspace_base = f
+        .domain
+        .workspace_registry(2, Some(&f.target.state_root))
+        .expect("managed worker registry");
+    fs::create_dir_all(&workspace_base).unwrap();
+    let root = workspace_base.join(format!("worker-{}", managed_generation_id()));
+    let fresh = create_fresh_reference_root(&root).unwrap().unwrap();
+    let anchor = RootedDirectory::open(&root, fresh.identity()).unwrap();
+    let owner = locks::create_new_coordination_in(&anchor, b"lease.lock", &root.join("lease.lock"))
+        .unwrap();
+    let creation_mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
+    let startup = locks::open_shared_coordination(&f.domain.workspace_startup_path()).unwrap();
+    let registration =
+        WorkspaceRegistration::create(&fresh, &f.domain, &creation_mutation, &owner, 2)
+            .unwrap()
+            .expect("fresh worker registration");
+    drop((startup, creation_mutation));
+    (root, move || {
+        let mutation = ReferenceMutation::begin_in_domain(&f.domain).unwrap();
+        registration
+            .terminal(&owner, &mutation, WorkspaceDisposition::AbortedNotPublished)
+            .unwrap();
+        drop((mutation, owner, anchor, fresh));
+    })
 }
