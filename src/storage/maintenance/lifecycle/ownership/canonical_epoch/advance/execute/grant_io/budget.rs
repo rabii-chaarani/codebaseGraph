@@ -2,7 +2,7 @@ use crate::storage::locks::{FixedControlError as Error, FixedControlProblem as P
 
 use super::super::super::super::super::REFERENCE_EPOCH_SIZE;
 use super::super::CanonicalEpochFrame;
-use super::EpochIo;
+use super::super::EpochIo;
 
 impl EpochIo<'_> {
     pub(in crate::storage::maintenance::lifecycle::ownership::canonical_epoch::advance::execute) fn check(

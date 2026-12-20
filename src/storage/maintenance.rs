@@ -9,6 +9,7 @@ mod client;
 mod confirmation_source;
 mod controller;
 mod cursor;
+mod file_reads;
 mod observer;
 mod optional;
 mod projection;
