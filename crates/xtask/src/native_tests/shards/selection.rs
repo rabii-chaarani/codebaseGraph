@@ -15,21 +15,55 @@ impl Shard {
         base: &[String],
         listing: &str,
     ) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
-        let names = self.select(listing);
+        let names = self.select(listing, base.iter().any(|arg| arg == "--lib"));
         let commands = chunks(base, &names)?;
         Ok((names, commands))
     }
-    fn select(self, listing: &str) -> Vec<String> {
+    fn select(self, listing: &str, unit: bool) -> Vec<String> {
         let all: BTreeSet<_> = listing
             .lines()
             .filter_map(|l| l.strip_suffix(": test"))
             .map(str::to_owned)
             .collect();
-        // Spread contiguous module families, including the expensive collector
-        // and lifecycle fixtures, evenly across the required serial runners.
-        all.into_iter()
-            .enumerate()
-            .filter_map(|(index, name)| (index % self.total + 1 == self.part).then_some(name))
-            .collect()
+        let weights = durations();
+        let mut ranked: Vec<_> = all
+            .into_iter()
+            .map(|name| {
+                let weight = weights.get(name.as_str()).copied().unwrap_or(1);
+                (std::cmp::Reverse(weight), name)
+            })
+            .collect();
+        ranked.sort_unstable();
+        let mut loads = vec![0; self.total];
+        // The fixed Windows unit preflight runs once on part one (842 s).
+        if unit {
+            loads[0] = 8420;
+        }
+        let mut selected = Vec::new();
+        for (std::cmp::Reverse(weight), name) in ranked {
+            let (index, load) = loads
+                .iter_mut()
+                .enumerate()
+                .min_by_key(|(_, v)| **v)
+                .unwrap();
+            *load += weight;
+            if index + 1 == self.part {
+                selected.push(name);
+            }
+        }
+        selected.sort_unstable();
+        selected
     }
+}
+
+// Seconds, former shard, exact libtest name. Use deciseconds for small unseen cases.
+fn durations() -> std::collections::BTreeMap<&'static str, u64> {
+    include_str!("windows.txt")
+        .lines()
+        .map(|line| {
+            let mut fields = line.split_whitespace();
+            let seconds = fields.next().unwrap().parse::<u64>().unwrap();
+            (fields.nth(1).unwrap(), seconds * 10)
+        })
+        .collect()
 }

@@ -11,12 +11,6 @@ on:
       - unlabeled
     branches:
       - main
-      - staging/platform-abstraction
-      - cod103-stack/cod-105
-      - cod103-stack/cod-106
-      - cod103-stack/cod-56
-      - cod103-stack/cod-107
-      - cod103-stack/cod-108
   push:
     branches:
       - main
