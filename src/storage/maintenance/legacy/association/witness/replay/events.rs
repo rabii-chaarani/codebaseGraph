@@ -6,10 +6,12 @@ use crate::storage::maintenance::legacy::association::{
     CleanupMemory, ValidationIssue, WitnessEvent, WitnessKey,
 };
 
+type Emit<'a> = dyn FnMut(WitnessEvent<WitnessKey>) -> Result<(), ValidationIssue> + 'a;
+
 pub(super) fn replay(
     held: &Witnesses<'_>,
     memory: &CleanupMemory,
-    emit: &mut dyn FnMut(WitnessEvent<WitnessKey>) -> Result<(), ValidationIssue>,
+    emit: &mut Emit<'_>,
 ) -> Result<(), ValidationIssue> {
     let _floor = memory.reserve(std::mem::size_of::<Witnesses<'_>>() + 16384)?;
     require_sources(held)?;
