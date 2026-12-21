@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.2.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.4...v5.2.0) (2026-12-21)
+
+
+### Features
+
+* **mcp:** expose graph_change_impact for symbol-level analysis ([#799](https://github.com/rabii-chaarani/codebaseGraph/issues/799)) ([152bc5c](https://github.com/rabii-chaarani/codebaseGraph/commit/152bc5ce1cab11e51b4a17e24e87810788c5233a))
+
 ## [5.1.4](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.3...v5.1.4) (2026-12-20)
 
 
