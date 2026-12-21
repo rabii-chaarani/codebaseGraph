@@ -7,7 +7,7 @@ pub(super) fn handler(id: &str) -> OperationHandler {
     match id {
         "health" => handle_health,
         "search" => handle_search,
-        "context" => handle_context,
+        "context" | "change_impact" => handle_context,
         "query" => handle_query,
         "materialize" => handle_materialize,
         "plan" => handle_plan,

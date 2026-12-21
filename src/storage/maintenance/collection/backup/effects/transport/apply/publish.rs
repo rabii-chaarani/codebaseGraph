@@ -23,9 +23,7 @@ pub(super) fn rename(
     source.sync_namespace()?;
     shard.sync_namespace()?;
     #[cfg(all(test, debug_assertions))]
-    crate::storage::maintenance::collection::backup::fault::cut(
-        record.root,
-        crate::storage::maintenance::collection::backup::BackupFault::AfterPayloadRestore,
-    );
+    crate::storage::maintenance::collection::backup::BackupFault::AfterPayloadRestore
+        .cut(record.root);
     Ok(())
 }

@@ -13,7 +13,7 @@ pub(super) fn lookup(
         context.push_str(search["text"].as_str().ok_or("missing graph search text")?);
     }
     context.push_str(
-        "\nUse graph_context with change_impact, dependencies, callgraph, or runtime for deeper analysis.",
+        "\nUse graph_change_impact for likely impact or graph_context with change_impact, dependencies, callgraph, or runtime for deeper analysis.",
     );
     Ok(truncate_chars(&context, MAX_CONTEXT_CHARS))
 }

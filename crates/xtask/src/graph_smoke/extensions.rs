@@ -16,3 +16,7 @@ pub(super) fn verify_results(stdout: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
+
+fn sample_paths(fixture: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    (fixture.join("sample"), fixture.join("extension-smoke.ldb"))
+}

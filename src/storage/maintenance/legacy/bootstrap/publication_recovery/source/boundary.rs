@@ -1,13 +1,15 @@
 mod lease;
 mod payload;
 
-use crate::storage::locks::{FixedControlError, FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::legacy::guard::PreparedSourceRecovery;
-use {
-    crate::storage::maintenance::legacy::bootstrap::scope_layout::captures::Captured,
-    crate::storage::maintenance::legacy::bootstrap::scope_layout::location::Location,
-    crate::storage::maintenance::legacy::bootstrap::scope_layout::paths::Paths,
+use crate::storage::{
+    locks::{FixedControlError, FixedLockedFile, RootedDirectory},
+    maintenance::{
+        collection::budget::MutationGrant,
+        legacy::{
+            bootstrap::scope_layout::{captures::Captured, location::Location, paths::Paths},
+            guard::PreparedSourceRecovery,
+        },
+    },
 };
 
 pub(super) struct Boundary {

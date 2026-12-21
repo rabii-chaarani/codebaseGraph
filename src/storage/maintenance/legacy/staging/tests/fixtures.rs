@@ -77,7 +77,7 @@ pub(crate) fn observe_accepted_staging_job(
     else {
         return Ok(None);
     };
-    let observed = guard::observe_files_named(&root, &gate, &state, guard::STAGING_OWNER)
+    let observed = observe_publication(&root, &gate, &state)
         .map_err(|e| format!("actual staging source observation: {e:?}"))?;
     if observed.binding.kind != guard::LegacyScopeKind::NativeStaging
         || observed.binding.repository
@@ -99,4 +99,94 @@ pub(crate) fn observe_accepted_staging_job(
         version: observed.record.version,
         job: observed.record.job,
     }))
+}
+
+// A bounded maintenance attempt can leave an intent before publishing its slot
+// or commit. Keep strict reads for completed publications. For a pending one,
+// validate the recovery images and inspect the prior generation without applying it.
+fn observe_publication(
+    root: &RootedDirectory,
+    gate: &File,
+    state: &File,
+) -> Result<crate::storage::maintenance::legacy::guard::Observation, locks::FixedControlError> {
+    use crate::storage::maintenance::{
+        collection::budget::CleanupMemory, legacy::guard, MAINTENANCE_MEMORY_BYTES,
+    };
+    use locks::{FixedControlError, FixedControlProblem};
+    match guard::observe_files_named(root, gate, state, guard::STAGING_OWNER) {
+        Err(FixedControlError::Invalid(FixedControlProblem::Busy)) => {
+            let memory = CleanupMemory::new(MAINTENANCE_MEMORY_BYTES)
+                .map_err(FixedControlError::Resource)?;
+            let prepared = guard::prepare_source_observation_boxed(
+                root,
+                gate,
+                state,
+                guard::STAGING_OWNER,
+                &memory,
+            )?;
+            Ok(*prepared.observed)
+        }
+        result => result,
+    }
+}
+
+#[test]
+fn staging_job_observation_preserves_commit_across_interrupted_publication() {
+    use crate::storage::maintenance::{legacy::guard, lifecycle::controls as codec};
+    use std::io::{Seek, SeekFrom, Write};
+    let (repo, binding, record) = guard::tests::closed_staging_fixture();
+    let read = || observe_accepted_staging_job(&repo).unwrap().unwrap();
+    assert_eq!(read().version, 2);
+    let path = repo
+        .join(".codebaseGraph")
+        .join(std::str::from_utf8(guard::STAGING_STATE).unwrap());
+    let mut bytes = std::fs::read(&path).unwrap();
+    let selector = &mut bytes[guard::SELECTOR as usize..];
+    let (commit, intent) = selector.split_at_mut(codec::COMMIT_BYTES);
+    let before = codec::decode_commit(commit, &binding.nonce).unwrap();
+    let mut slot = [0; codec::SLOT_BYTES];
+    let next = guard::Record {
+        version: 3,
+        phase: guard::LegacyPhase::Retiring,
+        ..record
+    };
+    let fact = codec::encode_slot(&mut slot, &binding.nonce, 3, &next.encode()).unwrap();
+    codec::encode_intent(intent, &binding.nonce, before, &slot).unwrap();
+    let mut file = File::options().write(true).open(&path).unwrap();
+    file.seek(SeekFrom::Start(
+        guard::SELECTOR + codec::COMMIT_BYTES as u64,
+    ))
+    .unwrap();
+    file.write_all(intent).unwrap();
+    file.sync_all().unwrap();
+    let prior = read();
+    assert_eq!(
+        (prior.version, prior.job, prior.member),
+        (2, record.job, record.member)
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    file.seek(SeekFrom::Start(guard::SLOT1)).unwrap();
+    file.write_all(&slot).unwrap();
+    file.sync_all().unwrap();
+    assert_eq!(read().version, 2);
+    let commit = &mut [0; codec::COMMIT_BYTES];
+    codec::encode_commit(
+        commit,
+        &binding.nonce,
+        codec::CommitFact {
+            generation: 3,
+            active: 1,
+            slot_digest: fact.digest,
+        },
+    )
+    .unwrap();
+    file.seek(SeekFrom::Start(guard::SELECTOR)).unwrap();
+    file.write_all(commit).unwrap();
+    file.sync_all().unwrap();
+    assert_eq!(read().version, 3);
+    file.write_all(b"!").unwrap();
+    file.sync_all().unwrap();
+    assert!(observe_accepted_staging_job(&repo).is_err());
+    drop(file);
+    std::fs::remove_dir_all(repo).unwrap();
 }

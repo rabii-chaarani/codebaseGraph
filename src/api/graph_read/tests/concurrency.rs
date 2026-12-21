@@ -67,10 +67,7 @@ fn write_one(db: &Database) {
 fn owner_shares_only_live_read_handles() {
     use super::super::session::ReadPool;
     let pool = ReadPool::default();
-    let root = std::env::temp_dir().join(format!("read-pool-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
-    let path = root.join("test.ldb");
-    drop(Database::new(&path, SystemConfig::default().max_num_threads(1)).unwrap());
+    let (root, path) = read_fixture("read-pool");
     let first = pool.open(&path).unwrap();
     let second = pool.open(&path).unwrap();
     assert!(std::sync::Arc::ptr_eq(&first, &second));
@@ -81,10 +78,7 @@ fn owner_shares_only_live_read_handles() {
 
 #[test]
 fn parameterless_writes_rejected_before_execution() {
-    let root = std::env::temp_dir().join(format!("prepared-read-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
-    let path = root.join("test.ldb");
-    drop(Database::new(&path, SystemConfig::default().max_num_threads(1)).unwrap());
+    let (root, path) = read_fixture("prepared-read");
     let error = super::super::execute_read_only_query(
         &path,
         "CREATE NODE TABLE T(id INT64 PRIMARY KEY)",
@@ -104,9 +98,7 @@ fn disconnected_client_skips_native_execution() {
     use crate::api::graph_read::session::watch;
     let db = database();
     let conn = Connection::new(&db).unwrap();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let peer = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let socket = listener.accept().unwrap().0;
+    let (peer, socket) = socket_pair();
     drop(peer);
     assert_eq!(socket.peek(&mut [0]).unwrap(), 0);
     let _guard = watch::install(None, socket);
@@ -119,9 +111,7 @@ fn worker_interrupt_is_scoped_to_the_disconnected_read() {
     let db = database();
     let first = Connection::new(&db).unwrap();
     let second = Connection::new(&db).unwrap();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let peer = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let socket = listener.accept().unwrap().0;
+    let (peer, socket) = socket_pair();
     socket.set_nonblocking(true).unwrap();
     let _guard = watch::install(
         Some(std::time::Instant::now() + Duration::from_secs(10)),
@@ -137,4 +127,19 @@ fn worker_interrupt_is_scoped_to_the_disconnected_read() {
     let message = result.unwrap_err();
     assert!(message.to_lowercase().contains("interrupt"), "{message}");
     assert!(second.query("RETURN 42").is_ok());
+}
+
+fn read_fixture(label: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let root = std::env::temp_dir().join(format!("{label}-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("test.ldb");
+    drop(Database::new(&path, SystemConfig::default().max_num_threads(1)).unwrap());
+    (root, path)
+}
+
+fn socket_pair() -> (std::net::TcpStream, std::net::TcpStream) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let peer = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let socket = listener.accept().unwrap().0;
+    (peer, socket)
 }

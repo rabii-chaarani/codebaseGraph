@@ -28,6 +28,7 @@ fn mcp_specs_are_generated_from_registered_operation_metadata() {
         names,
         vec![
             "graph_architecture_queries",
+            "graph_change_impact",
             "graph_context",
             "graph_health",
             "graph_query",
@@ -93,4 +94,24 @@ fn typed_content_is_opt_in() {
     let result = output::success(payload.clone(), OutputFormat::Typed, false).unwrap();
     assert!(result.get("structuredContent").is_none());
     assert_eq!(result["content"][0]["text"], payload.to_string());
+}
+
+#[test]
+fn change_impact_catalog_has_only_semantic_context_options() {
+    let specs = generate_mcp_specs().unwrap();
+    let item = specs["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "graph_change_impact")
+        .unwrap();
+    let schema = &item["inputSchema"];
+    assert_eq!(schema["additionalProperties"], false);
+    let properties = &schema["properties"];
+    for key in ["profile", "layer"] {
+        assert!(properties.get(key).is_none());
+    }
+    for key in ["query", "node_id", "node_type", "max_depth"] {
+        assert!(properties.get(key).is_some());
+    }
 }

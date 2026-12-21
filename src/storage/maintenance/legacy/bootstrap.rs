@@ -172,3 +172,5 @@ mod retained_source_observation_layout_tests;
 #[cfg(test)]
 #[path = "bootstrap/tests/staging_scope_layout_tests.rs"]
 mod staging_scope_layout_tests;
+
+mod retain;

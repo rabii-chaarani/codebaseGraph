@@ -4,10 +4,7 @@ use crate::storage::maintenance::{
     lifecycle::generations::{inventory::GenerationInventory, leaf::PreparedGeneration},
 };
 
-#[cfg(windows)]
-const PATH_BYTES: usize = 65536;
-#[cfg(not(windows))]
-const PATH_BYTES: usize = 4096;
+use crate::storage::maintenance::lifecycle::generations::PATH_BYTES;
 
 pub(super) fn reserve(memory: &CleanupMemory) -> Result<MemoryReservation, PreparationError> {
     memory

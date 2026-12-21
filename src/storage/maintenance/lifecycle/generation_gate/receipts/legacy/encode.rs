@@ -1,6 +1,7 @@
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::legacy::LegacyFinal;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::encode::id_put;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::seal::write::write as seal_write;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    receipts::legacy::LegacyFinal,
+    wire::{identity::encode::id_put, seal::write::write as seal_write},
+};
 
 mod identities;
 

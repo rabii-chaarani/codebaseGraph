@@ -197,20 +197,16 @@ fn syntax_materializer_materializes_ordered_grammar_tree_with_provenance() {
             && edge.kind == "syntax_root"
             && edge.target_id == root_syntax.id
     }));
-    assert!(rows.edges.iter().any(|edge| {
-        edge.edge_type == "SyntaxChild"
-            && edge.source_id == root_syntax.id
-            && edge.target_id == class_syntax.id
+    for (parent, child) in [
+        (&root_syntax.id, &class_syntax.id),
+        (&class_syntax.id, &function_syntax.id),
+    ] {
+        assert!(rows.edges.iter().any(|edge| edge.edge_type == "SyntaxChild"
+            && &edge.source_id == parent
+            && &edge.target_id == child
             && edge.field_name.as_deref() == Some("body")
-            && edge.child_index == Some(0)
-    }));
-    assert!(rows.edges.iter().any(|edge| {
-        edge.edge_type == "SyntaxChild"
-            && edge.source_id == class_syntax.id
-            && edge.target_id == function_syntax.id
-            && edge.field_name.as_deref() == Some("body")
-            && edge.child_index == Some(0)
-    }));
+            && edge.child_index == Some(0)));
+    }
     assert!(rows.edges.iter().any(|edge| {
         edge.edge_type == "DerivedFrom"
             && (edge.source_id.starts_with("Function:") || edge.source_id.starts_with("Method:"))

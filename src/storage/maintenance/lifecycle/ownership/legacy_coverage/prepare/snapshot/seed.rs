@@ -1,9 +1,11 @@
-use super::super::Problem;
-use super::{roots::Roots, Error, ReferenceDomain};
-use crate::storage::locks::FileIdentity;
-use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::ledger::identity::LedgerBinding;
-use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::ledger::Ledger;
-use crate::storage::maintenance::lifecycle::ownership::legacy_coverage::COUNT;
+use super::{super::Problem, roots::Roots, Error, ReferenceDomain};
+use crate::storage::{
+    locks::FileIdentity,
+    maintenance::lifecycle::ownership::legacy_coverage::{
+        ledger::{identity::LedgerBinding, Ledger},
+        COUNT,
+    },
+};
 
 pub(super) fn create(
     domain: &ReferenceDomain,

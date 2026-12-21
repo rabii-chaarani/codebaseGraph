@@ -2,10 +2,9 @@ mod binding;
 mod read;
 
 use super::COHORT_FILE;
-use {
-    crate::storage::locks::FixedControlError, crate::storage::locks::FixedControlKind,
-    crate::storage::locks::FixedFileStamp, crate::storage::locks::RootedDirectory,
-    crate::storage::maintenance::lifecycle::ownership::ReferenceEpochRecord,
+use crate::storage::{
+    locks::{FixedControlError, FixedControlKind, FixedFileStamp, RootedDirectory},
+    maintenance::lifecycle::ownership::ReferenceEpochRecord,
 };
 
 pub(super) fn capture(

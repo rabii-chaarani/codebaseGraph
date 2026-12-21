@@ -336,9 +336,7 @@ fn legacy_publisher_rechecks_fresh_tag_and_main_before_upload_and_allows_advance
     }
 
     let annotated_ref = json!({"object":{"type":"tag","sha":TAG_OBJECT}}).to_string();
-    let f = Fixture::new();
-    prepare_legacy_draft(&f, &annotated_ref, true);
-    fs::write(f.root.join("ref"), &annotated_ref).unwrap();
+    let f = annotated_draft(&annotated_ref);
     let output = f.execute(
         &publisher(),
         &[
@@ -410,9 +408,7 @@ fn legacy_publisher_rejects_late_history_and_tag_races_without_mutation() {
 
     let annotated_ref = json!({"object":{"type":"tag","sha":TAG_OBJECT}}).to_string();
     let changed_annotation = json!({"object":{"type":"tag","sha":NEW_TAG_OBJECT}}).to_string();
-    let f = Fixture::new();
-    prepare_legacy_draft(&f, &annotated_ref, true);
-    fs::write(f.root.join("ref"), &annotated_ref).unwrap();
+    let f = annotated_draft(&annotated_ref);
     let release_before = f.release_snapshot();
     let assets_before = f.assets_snapshot();
     let output = f.execute(
@@ -452,5 +448,12 @@ fn legacy_fixture(light_ref: &str, complete_assets: bool, draft: bool) -> Fixtur
         release["draft"] = json!(false);
         fs::write(f.root.join("release"), release.to_string()).unwrap();
     }
+    f
+}
+
+fn annotated_draft(reference: &str) -> Fixture {
+    let f = Fixture::new();
+    prepare_legacy_draft(&f, reference, true);
+    fs::write(f.root.join("ref"), reference).unwrap();
     f
 }

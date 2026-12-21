@@ -1,9 +1,9 @@
-use super::{parse_lock_packages, LockPackage};
+use super::{parse_lock_packages, LockPackage, WORKSPACE_NAMES};
 
 pub(in crate::ci) fn recognize_candidate_lock(bytes: &[u8]) -> Result<Vec<String>, ()> {
     let packages = parse_lock_packages(bytes)?;
     let mut versions = Vec::new();
-    for name in ["codebase-graph", "k-wiki", "xtask"] {
+    for name in WORKSPACE_NAMES {
         let matched: Vec<&LockPackage> = packages
             .iter()
             .filter(|package| package.name.as_deref() == Some(name))

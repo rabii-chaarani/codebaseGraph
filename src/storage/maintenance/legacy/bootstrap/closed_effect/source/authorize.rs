@@ -1,8 +1,10 @@
 use super::super::super::{LegacySourceOwner, PreparedLegacyScope};
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::{
-    collection::budget::{CleanupMemory, MemoryReservation, MutationGrant},
-    legacy::guard::{invalid, LegacyPhase, LegacyScopeKind},
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem as Problem},
+    maintenance::{
+        collection::budget::{CleanupMemory, MemoryReservation, MutationGrant},
+        legacy::guard::{invalid, LegacyPhase, LegacyScopeKind},
+    },
 };
 
 pub(super) fn current(

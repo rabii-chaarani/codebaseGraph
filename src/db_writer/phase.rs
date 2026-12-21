@@ -6,19 +6,26 @@ mod quoted;
 mod request_file;
 #[cfg(debug_assertions)]
 mod staged;
-use super::rss::sample_process_rss;
-use super::{connect_ladybug_database, open_ladybug_database_with_threads};
-use crate::error::NativeError;
-use crate::process_lifecycle::{self, OutputMode, PreparedChild, SpawnSpec};
+use super::{
+    connect_ladybug_database, open_ladybug_database_with_threads, rss::sample_process_rss,
+};
+use crate::{
+    error::NativeError,
+    process_lifecycle::{self, OutputMode, PreparedChild, SpawnSpec},
+};
 use lbug::Connection;
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
-use std::fs::{self, OpenOptions};
-use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::OnceLock;
+use std::{
+    cell::RefCell,
+    fs::{self, OpenOptions},
+    io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        OnceLock,
+    },
+};
 
 const PHASE_PROTOCOL_VERSION: u64 = 2;
 const MAX_CHILD_ERROR_BYTES: usize = 64 * 1024;

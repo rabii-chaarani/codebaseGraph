@@ -8,7 +8,7 @@ impl McpInstallOptions {
             "--scope" => self.scope = value()?.to_string(),
             "--name" => self.name = Some(value()?.to_string()),
             "--agent-hooks" => self.agent_hooks = values::hooks(value()?)?,
-            _ => return self.apply_transport(args, index),
+            _ => return self.apply_transport(flag, value),
         }
         Ok(())
     }

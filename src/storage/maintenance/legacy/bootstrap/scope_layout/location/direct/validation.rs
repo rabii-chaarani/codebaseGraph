@@ -1,7 +1,9 @@
-use crate::storage::inventory::{default_direct, DirectPair, MaintenanceTarget};
-use crate::storage::layout::direct::bundle::artifact_root_for;
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::legacy::guard::invalid;
+use crate::storage::{
+    inventory::{default_direct, DirectPair, MaintenanceTarget},
+    layout::direct::bundle::artifact_root_for,
+    locks::{FixedControlError, FixedControlProblem as Problem},
+    maintenance::legacy::guard::invalid,
+};
 use std::path::Path;
 
 pub(super) fn pair(

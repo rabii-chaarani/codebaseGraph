@@ -24,10 +24,7 @@ pub(super) fn create(
     let directory = shard.create_directory(&canonical)?;
     let stamp = marker::publish(&shard, &directory, record, marker_wire, grant)?;
     #[cfg(all(test, debug_assertions))]
-    crate::storage::maintenance::collection::backup::fault::cut(
-        record.root,
-        crate::storage::maintenance::collection::backup::BackupFault::AfterCreatorSync,
-    );
+    crate::storage::maintenance::collection::backup::BackupFault::AfterCreatorSync.cut(record.root);
     Ok(CreatedDestination {
         directory: directory.identity(),
         epoch: mutation.epoch().after,

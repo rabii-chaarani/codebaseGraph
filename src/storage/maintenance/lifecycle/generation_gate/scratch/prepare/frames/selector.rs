@@ -1,12 +1,14 @@
-use crate::error::NativeError;
-use crate::storage::locks::RootedDirectory;
-
-use crate::storage::layout::generation::file_evidence::stamp::stamp;
-use crate::storage::maintenance::lifecycle::generation_gate::files::exact::exact;
-use crate::storage::maintenance::lifecycle::generation_gate::gate::names::images::START_SELECTOR;
-use {
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::prepare::frames::binding::BoundBinding,
-    crate::storage::maintenance::lifecycle::generation_gate::scratch::prepare::frames::Selector,
+use crate::{
+    error::NativeError,
+    storage::{
+        layout::generation::file_evidence::stamp::stamp,
+        locks::RootedDirectory,
+        maintenance::lifecycle::generation_gate::{
+            files::exact::exact,
+            gate::names::images::START_SELECTOR,
+            scratch::prepare::frames::{binding::BoundBinding, Selector},
+        },
+    },
 };
 
 pub(in crate::storage::maintenance::lifecycle::generation_gate::scratch::prepare) fn selector(

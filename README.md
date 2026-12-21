@@ -162,9 +162,9 @@ project-local configuration:
 
 On `SessionStart`, a hook checks graph health and reports the repository
 identity and freshness. On every non-empty prompt, it performs a bounded,
-semantic `graph_search` and adds compact advisory context. Hook context is
-supplemental: agents should request `graph_context` explicitly when they need
-dependencies, call graphs, runtime behavior, documentation, or change impact.
+semantic `graph_search` and adds compact advisory context. For likely impact, call
+`graph_change_impact` with a query or the node ID and type from search. Use
+`graph_context` for dependencies, call graphs, runtime behavior, or documentation.
 
 Hooks fail open within three seconds. An unavailable graph, a repository
 mismatch, a malformed event, or a disabled host hook produces a
@@ -182,6 +182,7 @@ The graph exposes these read-oriented tools:
 | --- | --- |
 | `graph_health` | Is the graph and manifest healthy? |
 | `graph_search` | Which entities match this symbol or concept? |
+| `graph_change_impact` | Which related symbols and evidence should I inspect before editing a symbol? |
 | `graph_context` | What are the definitions, dependencies, callers, docs, runtime paths, or likely change impact? |
 | `graph_schema` | What ontology and indexes are available? |
 | `graph_query_helpers` | Which named query helpers can I use? |

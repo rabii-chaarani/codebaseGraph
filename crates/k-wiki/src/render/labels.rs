@@ -29,3 +29,15 @@ impl LinkTarget {
         Self { href: href.into() }
     }
 }
+
+impl Renderer {
+    pub(super) fn page_breadcrumbs(
+        &self,
+        bundle: &Bundle,
+        label: &str,
+    ) -> Result<Vec<Breadcrumb>, RenderError> {
+        let mut crumbs = self.bundle_breadcrumbs(bundle)?;
+        crumbs.push(Breadcrumb::current(label));
+        Ok(crumbs)
+    }
+}

@@ -255,10 +255,7 @@ fn dc_references_managed_current_and_predecessor_manifests_are_covered() {
     )
     .unwrap();
     drop(mutation);
-    assert_eq!(
-        prepare_artifact_references(&f.target, &f.domain, &e, [0xac; 32], &memory, &|| false),
-        Err(ReferenceIssue::Stale)
-    );
+    assert_stale(&f, &e, &memory);
     let e = f.observe();
     assert_eq!(
         prepare_artifact_references(&f.target, &f.domain, &e, [0xac; 32], &memory, &|| false)
@@ -284,10 +281,7 @@ fn dc_references_live_producer_and_changed_epoch_never_prove_absence() {
             .is_err()
     );
     drop(mutation);
-    assert_eq!(
-        prepare_artifact_references(&f.target, &f.domain, &e, [0xac; 32], &memory, &|| false),
-        Err(ReferenceIssue::Stale)
-    );
+    assert_stale(&f, &e, &memory);
 }
 #[test]
 fn dc_references_recovery_runs_and_unknown_generations_remain_incomplete() {
@@ -416,5 +410,12 @@ fn assert_incomplete(target: &MaintenanceTarget, domain: &ReferenceDomain, memor
         !prepare_artifact_references(target, domain, &epoch, [0xac; 32], memory, &|| false)
             .unwrap()
             .complete
+    );
+}
+
+fn assert_stale(f: &ManagedFixture, e: &ReferenceEpoch, memory: &CleanupMemory) {
+    assert_eq!(
+        prepare_artifact_references(&f.target, &f.domain, e, [0xac; 32], memory, &|| false),
+        Err(ReferenceIssue::Stale)
     );
 }

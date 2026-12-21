@@ -2,12 +2,16 @@ mod completed;
 mod inspect;
 mod retained;
 
-use super::super::receipt::Snapshot;
-use super::Observed;
-use crate::storage::locks::RootedDirectory;
-use crate::storage::maintenance::collection::candidate::terminal::output::context::Context;
-use crate::storage::maintenance::collection::candidate::{CandidateError, CandidateReport};
-use crate::storage::maintenance::lifecycle::controls::PreparedTerminalWorkspace;
+use super::{super::receipt::Snapshot, Observed};
+use crate::storage::{
+    locks::RootedDirectory,
+    maintenance::{
+        collection::candidate::{
+            terminal::output::context::Context, CandidateError, CandidateReport,
+        },
+        lifecycle::controls::PreparedTerminalWorkspace,
+    },
+};
 
 pub(in crate::storage::maintenance::collection::candidate::terminal::output) fn observe(
     context: &Context<'_>,

@@ -47,8 +47,7 @@ fn package_preflight_uses_exact_command_cwd_archive_and_writes_bound_report() {
             log.display()
         ));
     let report = commands.join("report.json");
-    let args = preflight_args(&fixture.root, &fixture.sha, &report);
-    let result = package_preflight_with(&args, &curl, &cargo);
+    let result = run_preflight(&fixture, &report, &curl, &cargo);
     assert!(result.is_ok(), "{result:?}");
     let calls = fs::read_to_string(&log).unwrap();
     assert!(
@@ -156,8 +155,7 @@ printf '{"version":{"crate":"codebase-graph","num":"4.0.4"}}\n200'"###,
             };
         fake_executable(&cargo, &cargo_body);
         let report = commands.join("report.json");
-        let args = preflight_args(&fixture.root, &fixture.sha, &report);
-        let result = package_preflight_with(&args, &curl, &cargo);
+        let result = run_preflight(&fixture, &report, &curl, &cargo);
         assert!(result.is_err(), "{kind}: {result:?}");
         if matches!(kind, "wrong-final" | "wrong-name") {
             let error = result.unwrap_err();
@@ -527,4 +525,18 @@ fn assert_invalid_metadata(relative: &str, contents: &str) {
         super::super::ci::validate_release_candidate(&fixture.root, None).is_err(),
         "{relative}"
     );
+}
+
+#[cfg(unix)]
+fn run_preflight(
+    fixture: &CandidateFixture,
+    report: &Path,
+    curl: &Path,
+    cargo: &Path,
+) -> Result<(), String> {
+    package_preflight_with(
+        &preflight_args(&fixture.root, &fixture.sha, report),
+        curl,
+        cargo,
+    )
 }

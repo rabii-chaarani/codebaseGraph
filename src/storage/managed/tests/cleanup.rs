@@ -184,11 +184,12 @@ impl ManagedStore {
                 }) {
                     continue;
                 }
-                match fs::symlink_metadata(entry.path().join("retired.json")) {
-                    Ok(meta) if meta.is_file() => report.legacy.retired_pending += 1,
-                    Ok(_) => {}
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(e.into()),
+                if crate::storage::atomic::missing_as_none(fs::symlink_metadata(
+                    entry.path().join("retired.json"),
+                ))?
+                .is_some_and(|meta| meta.is_file())
+                {
+                    report.legacy.retired_pending += 1;
                 }
             }
             Ok(())

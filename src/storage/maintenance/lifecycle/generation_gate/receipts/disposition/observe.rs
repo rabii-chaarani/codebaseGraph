@@ -1,13 +1,18 @@
-use crate::error::NativeError;
-use std::path::Path;
-
-use crate::storage::layout::generation::GenerationPaths;
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::lifecycle::generation_gate::files::generation::open_generation;
-use crate::storage::maintenance::lifecycle::generation_gate::files::root::open_readonly;
-use crate::storage::maintenance::lifecycle::generation_gate::names::component::fixed_id;
-
 use super::{budget, published, GenerationDisposition};
+use crate::{
+    error::NativeError,
+    storage::{
+        layout::generation::GenerationPaths,
+        maintenance::{
+            collection::budget::CleanupMemory,
+            lifecycle::generation_gate::{
+                files::{generation::open_generation, root::open_readonly},
+                names::component::fixed_id,
+            },
+        },
+    },
+};
+use std::path::Path;
 
 pub(crate) fn observe_generation_disposition(
     storage_root: &Path,

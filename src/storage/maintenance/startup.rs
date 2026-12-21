@@ -1,14 +1,11 @@
-use crate::storage::maintenance::collection::budget::CleanupMemory;
-use {
-    crate::storage::maintenance::collection::scheduler::DriverError,
-    crate::storage::maintenance::collection::scheduler::MaintenanceAdmission,
-    crate::storage::maintenance::collection::scheduler::MaintenanceRuntime,
+use super::{
+    client::MaintenanceClient, controller::MaintenanceController, observer::MaintenanceObserver,
+    target::AccountedMaintenanceTarget,
 };
-
-use super::client::MaintenanceClient;
-use super::controller::MaintenanceController;
-use super::observer::MaintenanceObserver;
-use super::target::AccountedMaintenanceTarget;
+use crate::storage::maintenance::collection::{
+    budget::CleanupMemory,
+    scheduler::{DriverError, MaintenanceAdmission, MaintenanceRuntime},
+};
 
 mod binding;
 use binding::StartupBinding;

@@ -28,7 +28,9 @@ pub use contracts::{
     RefreshWatchSummary, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
 };
 pub use core::OperationDescriptor;
-pub(crate) use execution_context::{peer_disconnected, ExecutionContext, MAX_HOOK_TIMEOUT};
+pub(crate) use execution_context::{
+    peer_disconnected, shared_read, ExecutionContext, MAX_HOOK_TIMEOUT,
+};
 pub(crate) use facade::CoordinatorCodebaseGraphApi;
 pub use facade::{CodebaseGraphApi, OperationExecutor};
 pub use lifecycle::{

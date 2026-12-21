@@ -101,9 +101,7 @@ fn resolve_runtime_selects_configured_graph_and_manifest_paths() {
         runtime.repo_root,
         root.canonicalize().expect("root should canonicalize")
     );
-    assert_eq!(runtime.db_path, graph_path);
-    assert_eq!(runtime.manifest_path, manifest_path);
-    assert_eq!(runtime.storage_format(), "direct");
+    assert_direct_runtime(&runtime, &graph_path, &manifest_path);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -287,9 +285,7 @@ fn resolve_runtime_prefers_explicit_graph_and_manifest_paths() {
     })
     .expect("runtime should resolve");
 
-    assert_eq!(runtime.db_path, graph_path);
-    assert_eq!(runtime.manifest_path, manifest_path);
-    assert_eq!(runtime.storage_format(), "direct");
+    assert_direct_runtime(&runtime, &graph_path, &manifest_path);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -802,4 +798,14 @@ fn configured_identity(root: &Path, config_path: &Path) -> RepositoryIdentity {
         manifest_path: None,
     })
     .unwrap()
+}
+
+fn assert_direct_runtime(
+    runtime: &super::RepoRuntime,
+    graph_path: &std::path::Path,
+    manifest_path: &std::path::Path,
+) {
+    assert_eq!(runtime.db_path, graph_path);
+    assert_eq!(runtime.manifest_path, manifest_path);
+    assert_eq!(runtime.storage_format(), "direct");
 }

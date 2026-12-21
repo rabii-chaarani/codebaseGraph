@@ -20,6 +20,7 @@ pub(crate) const DEFAULT_CONTEXT_LIMIT: usize = 3;
 pub(crate) const DEFAULT_QUERY_LIMIT: usize = 100;
 const DEFAULT_MATERIALIZATION_MODE: &str = "changed";
 
+mod impact;
 mod prepare;
 pub(crate) use prepare::prepare_operation_request;
 mod arguments;

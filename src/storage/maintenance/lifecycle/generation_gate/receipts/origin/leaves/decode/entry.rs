@@ -1,6 +1,7 @@
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::leaves::decode::BoundLeaf;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::field::field;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::decode::id_get;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    receipts::origin::leaves::decode::BoundLeaf,
+    wire::{field::field, identity::decode::id_get},
+};
 
 pub(super) fn decode(bytes: &[u8]) -> Option<Option<BoundLeaf>> {
     match bytes[0] {

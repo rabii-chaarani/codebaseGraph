@@ -1,9 +1,15 @@
-use crate::error::NativeError;
-use crate::storage::locks::{FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-
-use crate::storage::maintenance::lifecycle::generation_gate::retirement::grant::grant_error;
-use crate::storage::maintenance::lifecycle::generation_gate::retirement::removal::names::ControlledNames;
+use crate::{
+    error::NativeError,
+    storage::{
+        locks::{FixedLockedFile, RootedDirectory},
+        maintenance::{
+            collection::budget::MutationGrant,
+            lifecycle::generation_gate::retirement::{
+                grant::grant_error, removal::names::ControlledNames,
+            },
+        },
+    },
+};
 
 mod acquire;
 

@@ -2,9 +2,13 @@ mod controls;
 mod entries;
 mod writer;
 
-use crate::storage::locks::{FixedControlError, FixedLockedFile, RootedDirectory};
-use crate::storage::maintenance::collection::budget::MutationGrant;
-use crate::storage::maintenance::legacy::bootstrap::{Entry, PreparedLegacyScope};
+use crate::storage::{
+    locks::{FixedControlError, FixedLockedFile, RootedDirectory},
+    maintenance::{
+        collection::budget::MutationGrant,
+        legacy::bootstrap::{Entry, PreparedLegacyScope},
+    },
+};
 use entries::Controls;
 
 pub(in crate::storage::maintenance::legacy::bootstrap::enrollment) struct WriteGuards {

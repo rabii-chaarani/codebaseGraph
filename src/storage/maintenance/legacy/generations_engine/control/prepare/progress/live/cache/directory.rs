@@ -28,11 +28,5 @@ pub(super) fn optional_pair(
     job: &Job,
     control: &Control,
 ) -> Result<Option<(RootedDirectory, RootedDirectory)>, FixedControlError> {
-    match open(job, control) {
-        Ok(pair) => Ok(Some(pair)),
-        Err(FixedControlError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
+    crate::storage::maintenance::legacy::optional_control(open(job, control))
 }

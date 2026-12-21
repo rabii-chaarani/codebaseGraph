@@ -1,5 +1,7 @@
 mod directory;
 mod native;
+mod optional;
+pub(super) use optional::missing_as_none;
 mod replace;
 mod staged;
 
@@ -50,4 +52,9 @@ pub(crate) fn write_json_atomically_with_fault<T: Serialize>(
     let mut payload = serde_json::to_vec_pretty(value)?;
     payload.push(b'\n');
     replace::write(path, &payload, fault)
+}
+
+pub(super) fn parent(path: &Path) -> Result<&Path, NativeError> {
+    path.parent()
+        .ok_or_else(|| NativeError::InvalidInput(format!("path {} has no parent", path.display())))
 }

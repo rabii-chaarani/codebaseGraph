@@ -27,8 +27,7 @@ mod storage {
     pub(crate) mod locks;
     pub(crate) mod maintenance {
         mod file_reads;
-        mod optional;
-        use optional::missing_as_none;
+        use super::atomic::missing_as_none;
         pub(crate) mod collection {
             pub(crate) mod budget;
             pub(crate) mod json;
@@ -964,6 +963,13 @@ fn direct_prepared_recovery_preserves_expected_sidecars_on_validation_failure() 
         let stray = direct_sidecar(&layout.db_candidate_path(), "wal");
         fs::write(&stray, b"stray").unwrap();
         let stray_identity = storage::locks::path_identity(&stray).unwrap();
+        let assert_stray_unchanged = || {
+            assert_eq!(fs::read(&stray).unwrap(), b"stray");
+            assert_eq!(
+                storage::locks::path_identity(&stray).unwrap(),
+                stray_identity
+            );
+        };
         for _ in 0..3 {
             let error = store.begin_read().unwrap_err();
             assert!(
@@ -976,11 +982,7 @@ fn direct_prepared_recovery_preserves_expected_sidecars_on_validation_failure() 
                 b"search.lexicon.bin"
             );
             assert!(!direct_sidecar(layout.db_path(), "wal").exists());
-            assert_eq!(fs::read(&stray).unwrap(), b"stray");
-            assert_eq!(
-                storage::locks::path_identity(&stray).unwrap(),
-                stray_identity
-            );
+            assert_stray_unchanged();
             assert!(layout.journal_path().exists());
             assert!(!layout.manifest_path().exists());
         }
@@ -992,11 +994,7 @@ fn direct_prepared_recovery_preserves_expected_sidecars_on_validation_failure() 
         fs::write(damaged, b"search.postings.bin").unwrap();
         drop(store.begin_read().unwrap());
         assert!(!layout.journal_path().exists());
-        assert_eq!(fs::read(&stray).unwrap(), b"stray");
-        assert_eq!(
-            storage::locks::path_identity(&stray).unwrap(),
-            stray_identity
-        );
+        assert_stray_unchanged();
         assert!(!direct_sidecar(layout.db_path(), "wal").exists());
         assert!(store.candidate_cleanup_pending());
         fs::remove_dir_all(root).unwrap();

@@ -10,7 +10,7 @@ fn stopped_dispatcher_refuses_reservations() {
 
 #[test]
 fn parallel_access_fails_closed() {
-    for id in ["health", "query", "search", "context"] {
+    for id in ["health", "query", "search", "context", "change_impact"] {
         assert!(shared_read(id));
     }
     for id in ["build", "refresh", "maintenance", "other", "QUERY"] {

@@ -1,7 +1,10 @@
-use crate::storage::locks::{FileIdentity, RootedDirectory};
-use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::final_record::read::read_final;
-use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::read::read_origin;
+use crate::storage::{
+    locks::{FileIdentity, RootedDirectory},
+    maintenance::lifecycle::{
+        admission::RootOriginBinding,
+        generation_gate::receipts::{final_record::read::read_final, origin::read::read_origin},
+    },
+};
 
 pub(super) fn verify(
     directory: &RootedDirectory,

@@ -1,10 +1,12 @@
 mod active;
 
 use super::{Accepted, Custody, Permission, PreparedLegacyStagingScope};
-use crate::storage::locks::{FixedControlError, FixedControlProblem as Problem};
-use crate::storage::maintenance::{
-    collection::budget::MutationGrant,
-    legacy::guard::{invalid, LegacyPhase},
+use crate::storage::{
+    locks::{FixedControlError, FixedControlProblem as Problem},
+    maintenance::{
+        collection::budget::MutationGrant,
+        legacy::guard::{invalid, LegacyPhase},
+    },
 };
 
 pub(super) fn prepare(

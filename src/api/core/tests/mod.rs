@@ -226,9 +226,7 @@ fn mcp_install_operation_preserves_unrelated_client_configuration() {
 
     assert_eq!(response.operation, "mcp-install");
     assert_eq!(response.payload["action"], "updated");
-    let payload: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
-    assert_eq!(payload["mcpServers"]["unrelated"]["command"], "keep");
+    let payload = preserved_config(&client_config);
     assert_eq!(
         payload["mcpServers"]["codebase_graph_test"]["command"],
         std::env::current_exe().unwrap().to_str().unwrap()
@@ -262,9 +260,7 @@ fn generic_mcp_server_registration_preserves_configuration_with_short_arguments(
 
     let response = install_mcp_server(&descriptor, &options).expect("register MCP server");
     assert_eq!(response["action"], "updated");
-    let payload: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
-    assert_eq!(payload["mcpServers"]["unrelated"]["command"], "keep");
+    let payload = preserved_config(&client_config);
     assert_eq!(payload["mcpServers"]["k_wiki_test"]["command"], "k-wiki");
     assert_eq!(
         payload["mcpServers"]["k_wiki_test"]["args"],
@@ -384,4 +380,11 @@ fn unrelated_client(root: &std::path::Path) -> PathBuf {
     )
     .unwrap();
     client_config
+}
+
+fn preserved_config(client_config: &std::path::Path) -> serde_json::Value {
+    let payload: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(client_config).unwrap()).unwrap();
+    assert_eq!(payload["mcpServers"]["unrelated"]["command"], "keep");
+    payload
 }

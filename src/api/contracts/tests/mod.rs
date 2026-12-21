@@ -136,15 +136,7 @@ fn public_operation_contracts_round_trip_without_transport_types() {
             dry_run: true,
             output_format: OutputFormat::Typed,
         }),
-        OperationRequest::Refresh(RefreshRequest {
-            repo: repository(),
-            paths: vec!["src/lib.rs".to_string()],
-            mode: "changed".to_string(),
-            include_fts: true,
-            parallel: true,
-            progress: false,
-            output_format: OutputFormat::Typed,
-        }),
+        OperationRequest::Refresh(refresh_fixture()),
     ];
 
     for request in requests {
@@ -229,16 +221,7 @@ fn public_materialization_lifecycle_and_refresh_requests_ignore_retired_fields()
         serde_json::to_value(lifecycle("setup")).unwrap(),
     );
     assert_legacy_semantic_fields_are_ignored::<RefreshRequest>(
-        serde_json::to_value(RefreshRequest {
-            repo: repository(),
-            paths: vec!["src/lib.rs".to_string()],
-            mode: "changed".to_string(),
-            include_fts: true,
-            parallel: true,
-            progress: false,
-            output_format: OutputFormat::Typed,
-        })
-        .unwrap(),
+        serde_json::to_value(refresh_fixture()).unwrap(),
     );
 }
 
@@ -247,4 +230,16 @@ fn contract_boundary_scans_request_methods() {
     let source = crate::api::boundary_tests::module_source("src/api/contracts");
     assert!(source.contains("pub fn operation_name("));
     assert!(source.contains("pub fn repo_selector("));
+}
+
+fn refresh_fixture() -> RefreshRequest {
+    RefreshRequest {
+        repo: repository(),
+        paths: vec!["src/lib.rs".to_string()],
+        mode: "changed".to_string(),
+        include_fts: true,
+        parallel: true,
+        progress: false,
+        output_format: OutputFormat::Typed,
+    }
 }

@@ -1,6 +1,7 @@
-use crate::storage::maintenance::lifecycle::generation_gate::gate::state::GateState;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::encode::id_put;
-use crate::storage::maintenance::lifecycle::generation_gate::wire::seal::write::write as seal_write;
+use crate::storage::maintenance::lifecycle::generation_gate::{
+    gate::state::GateState,
+    wire::{identity::encode::id_put, seal::write::write as seal_write},
+};
 
 impl GateState {
     pub(in crate::storage::maintenance::lifecycle::generation_gate) fn encode(self) -> [u8; 256] {

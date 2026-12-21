@@ -48,6 +48,7 @@ fn has_tools(response: Option<&serde_json::Value>) -> bool {
     let expected = BTreeSet::from([
         "graph_health",
         "graph_search",
+        "graph_change_impact",
         "graph_context",
         "graph_query",
         "graph_schema",
@@ -65,4 +66,19 @@ fn index(responses: &[serde_json::Value]) -> BTreeMap<u64, &serde_json::Value> {
         }
     }
     by_id
+}
+
+#[cfg(test)]
+#[test]
+fn change_impact_is_required_once_in_the_installed_catalog() {
+    let mut tools: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../../../tests/support/rmcp/tools.json")).unwrap();
+    let valid = |items: &[serde_json::Value]| {
+        has_tools(Some(&serde_json::json!({"result":{"tools":items}})))
+    };
+    assert!(valid(&tools));
+    tools.retain(|tool| tool["name"] != "graph_change_impact");
+    assert!(!valid(&tools));
+    tools.push(tools[0].clone());
+    assert!(!valid(&tools));
 }

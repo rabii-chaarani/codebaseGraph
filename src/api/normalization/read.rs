@@ -6,10 +6,10 @@ pub(super) fn search(invocation: &OperationInvocation) -> OperationRequest {
         argument_string(arguments, "query"),
     ))
 }
-pub(super) fn context(invocation: &OperationInvocation) -> OperationRequest {
+pub(super) fn context(invocation: &OperationInvocation) -> ContextRequest {
     let arguments = &invocation.arguments;
     let options = search_options(invocation, String::new());
-    OperationRequest::Context(ContextRequest {
+    ContextRequest {
         repo: options.repo,
         query: argument_optional_string(arguments, "query"),
         layer: options.layer,
@@ -22,7 +22,7 @@ pub(super) fn context(invocation: &OperationInvocation) -> OperationRequest {
         node_id: argument_optional_string(arguments, "node_id"),
         node_type: argument_optional_string(arguments, "node_type"),
         output_format: invocation.output_format,
-    })
+    }
 }
 pub(super) fn query(invocation: &OperationInvocation) -> OperationRequest {
     let arguments = &invocation.arguments;

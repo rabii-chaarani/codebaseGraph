@@ -46,6 +46,14 @@ fn chunked_output_path(root: &Path, stem: &str, extension: &str, index: usize) -
     }
 }
 
+macro_rules! finish_sink {
+    () => {
+        pub(in crate::staging_writer::accumulator) fn finish(mut self) -> SinkResult {
+            self.close_chunk()?;
+            Ok((self.copy_statements, self.row_count))
+        }
+    };
+}
 mod connector;
 mod csv;
 mod csv_chunk;
@@ -68,4 +76,20 @@ fn csv_encodes_relation_fields_in_order() {
         role: "r".into(),
     };
     assert_eq!(csv::encode(&record).unwrap(), b"\"x,y\",q,r\r\n");
+}
+
+fn write_row(
+    writer: &mut Option<BufWriter<StagingOutputFile>>,
+    bytes: &mut usize,
+    encoded: &[u8],
+    format: &str,
+) -> Result<(), NativeError> {
+    let writer = writer
+        .as_mut()
+        .ok_or_else(|| NativeError::InvalidInput(format!("staging {format} writer is not open")))?;
+    writer.write_all(encoded)?;
+    *bytes = bytes.checked_add(encoded.len()).ok_or_else(|| {
+        NativeError::InvalidInput(format!("staging {format} byte count overflow"))
+    })?;
+    Ok(())
 }
