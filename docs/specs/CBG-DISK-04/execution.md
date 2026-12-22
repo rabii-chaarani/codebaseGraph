@@ -202,3 +202,53 @@ Seven additional tests passed with the same library test binary and
 - dc_s2_pure_planning_does_not_create_use_coordination_files
 - dc_references_direct_current_and_recovery_manifest_preservation
 - dc_s5_real_reader_lease_protects_predecessor_until_release
+
+## Review follow-up
+
+The fresh GPT-6.2 Sol Max review identified three issues. The engineering
+decisions agent approved nonspooling refresh preflight and a bounded
+diagnostic mirror. Focused review found no remaining confirmed P0–P3
+defects on `a11c57d7e3ec9988fcef4cb6a4dae65523965efc`. The final Linux
+binary has SHA-256
+`c9ea32cf0a7309ad0fe1dd7ea44f1e3ecd928608389767c76d4f8eb20244eabd`.
+The above cold and incremental profiles belong to bcf11b4. The follow-up
+leaves merge, COPY and publication behavior intact. It was rechecked
+separately. Add `execution::refresh_tests:: execution::plan:: scan::tests::`
+to the focused command above. All 108 selected tests passed.
+
+- D04-A2. The bound refresh plan now uses the same source discovery
+  without spooling. Dirty refreshes take fresh stable snapshots after
+  the advisory. Public plans and explicit builds retain their existing
+  scan. Setup metadata I/O can still precede the estimate. With a known-low
+  database and unavailable scratch on the same device, the warning was
+  originally lost. The new regression passed after grouping unknown probes
+  separately.
+- D04-A2/A4. Before the fix a watch snapshot fault preceded any notice.
+  Independent Linux tracing observed the low-space mirror 74 ms before
+  the first snapshot directory creation. The subsequent ENOSPC left the
+  old graph, manifest and both active artifacts unchanged. Idle watch
+  skipped publication and snapshot writes without a warning. A separate
+  manual retry on the intermediate build encountered guardian startup
+  rejection. Final manual retry published one pending edit then skipped
+  a second, idle refresh.
+- D04-A2. An unread stderr stopped manual watch before staging. A single
+  lazy sink with eight queued lines now mirrors notices without blocking
+  the worker progress drain. The response keeps its diagnostic. The mirror
+  can drop messages on backpressure, unavailable stderr or fast exit.
+  The final fault reached a staging write while the stderr pipe remained
+  full. Unread and broken sockets passed the subprocess regression.
+  Ordinary terminal error printing can still block. Live worker cancellation
+  with a blocked sink remains unqualified.
+- D04-A3. The final parallel changed build without search published with
+  4,096 reported bytes free versus 44,343,296 previously allocated. The
+  warning appeared once on stderr and in the response. Digest, counts,
+  spill bytes and 300 ordered IDs matched the full control.
+- The broad baseline also failed the twenty-client coordinator takeover
+  test. Independent platform qualification remains outstanding.
+- Independent poll recovery changed two files while delivering one hint.
+  Both first-attempt snapshot hashes matched the changed sources. A
+  guardian rejection interrupted that attempt. Automatic full reconciliation
+  published both edits and reopened with both new function rows and correct
+  manifest hashes. The next idle watch preserved payload hashes, identity
+  and modification times. This verifies recovery and one-hint discovery,
+  without claiming first-attempt publication.
