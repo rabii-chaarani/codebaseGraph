@@ -23,3 +23,26 @@ fn frame_input_keeps_the_physical_read_failure() {
         Err(ValidationIssue::Io(io::ErrorKind::PermissionDenied))
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn proof_preserves_read_failure_from_write_only_scratch() {
+    use crate::storage::maintenance::legacy::association::{validation, LegacyIssue};
+    let named = tempfile::NamedTempFile::new().unwrap();
+    let source = std::fs::OpenOptions::new()
+        .write(true)
+        .open(named.path())
+        .unwrap();
+    let spool = Spool {
+        source,
+        len: 16,
+        cancel: &|| false,
+        primary: Primary::new(),
+    };
+    let memory = CleanupMemory::new(4 * 1024 * 1024).unwrap();
+    let result = scan(&Slice(b""), &Some(spool), |source| {
+        validation::scan_artifact(source, &memory, &mut |_| Ok(()))?;
+        Ok(())
+    });
+    assert!(matches!(result, Err(LegacyIssue::Io(_))));
+}

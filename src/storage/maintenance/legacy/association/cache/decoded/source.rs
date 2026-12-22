@@ -14,9 +14,18 @@ where
     }
     fn read_at(&self, at: u64, out: &mut [u8]) -> Result<usize, ValidationIssue> {
         if (self.cancel)() {
-            return Err(ValidationIssue::Cancelled);
+            return self.primary.observe(Err(ValidationIssue::Cancelled));
         }
         let len = out.len().min(self.len.saturating_sub(at) as usize);
-        self.read_logical(at, &mut out[..len])
+        self.primary.observe(self.read_logical(at, &mut out[..len]))
+    }
+}
+
+impl<T> View<'_, T> {
+    pub(in crate::storage::maintenance::legacy::association) fn checked<R>(
+        &self,
+        result: Result<R, ValidationIssue>,
+    ) -> Result<R, ValidationIssue> {
+        self.primary.finish(result)
     }
 }

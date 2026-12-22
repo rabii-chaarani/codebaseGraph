@@ -6,6 +6,8 @@ use std::io::{self, BufReader, Read};
 
 mod cursor;
 mod input;
+mod primary;
+struct Primary<E>(std::cell::Cell<Option<E>>);
 
 const PAGE: usize = 64 * 1024;
 type Stream<'a> = Frame<BufReader<Input<'a>>>;
@@ -27,6 +29,7 @@ struct Cursor<'a> {
 // always use the physical source. No extra artifact descriptor is retained.
 pub(in crate::storage::maintenance::legacy::association) struct View<'a, T> {
     source: T,
+    primary: Primary<ValidationIssue>,
     cancel: &'a dyn Fn() -> bool,
     len: u64,
 }
@@ -43,13 +46,14 @@ mod spool;
 #[cfg(test)]
 mod tests;
 
-pub(in crate::storage::maintenance::legacy::association) fn logical<'a>(
-    physical: &'a dyn ByteSource,
-    view: &'a Option<Spool<'_>>,
-) -> &'a dyn ByteSource {
+pub(in crate::storage::maintenance::legacy::association) fn scan<T>(
+    physical: &dyn ByteSource,
+    view: &Option<Spool<'_>>,
+    run: impl FnOnce(&dyn ByteSource) -> Result<T, super::super::LegacyIssue>,
+) -> Result<T, super::super::LegacyIssue> {
     match view {
-        Some(decoded) => decoded,
-        None => physical,
+        Some(decoded) => decoded.primary.finish(run(decoded)),
+        None => run(physical),
     }
 }
 #[cfg(test)]

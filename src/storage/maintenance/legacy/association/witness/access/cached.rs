@@ -25,7 +25,7 @@ pub(super) fn read<T>(
         return Err(ValidationIssue::InvalidSpan);
     }
     match logical {
-        Some(decoded) => read(&decoded, span, KeyEncoding::JsonDecoded),
+        Some(decoded) => decoded.checked(read(&decoded, span, KeyEncoding::JsonDecoded)),
         None => read(&source, span, KeyEncoding::JsonDecoded),
     }
 }

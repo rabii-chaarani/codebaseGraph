@@ -13,6 +13,7 @@ impl<'a> Spool<'a> {
         };
         let file = inflate(decoded.source.cursor.into_inner(), cancel)?;
         Ok(Some(Self {
+            primary: Primary::new(),
             source: file,
             len: decoded.len,
             cancel,
@@ -20,6 +21,7 @@ impl<'a> Spool<'a> {
     }
 }
 mod inflate;
+mod private;
 
 use inflate::inflate;
 mod source;

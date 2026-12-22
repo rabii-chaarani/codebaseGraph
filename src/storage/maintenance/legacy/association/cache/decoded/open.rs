@@ -21,6 +21,7 @@ impl<'a> Decoded<'a> {
         Ok(Some(Self {
             cancel,
             len,
+            primary: Primary::new(),
             source: Replay {
                 physical,
                 cursor: RefCell::new(cursor),
