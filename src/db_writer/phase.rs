@@ -63,6 +63,9 @@ pub(super) enum LadybugWritePhase {
         statement: String,
         runtime_loads: Vec<String>,
     },
+    ArtIndex {
+        table: String,
+    },
     Index {
         table: String,
     },
@@ -179,6 +182,8 @@ mod command;
 #[cfg(target_os = "macos")]
 mod label;
 mod owner;
+mod reservation;
+pub(super) use reservation::schema as with_reserved_schema;
 mod scope;
 mod settings;
 use command::traced_phase_command;

@@ -45,7 +45,7 @@ fn description(phase: &LadybugWritePhase) -> (&'static str, String) {
                 truncate_utf8_head(copy_target(statement), 1024)
             ),
         ),
-        LadybugWritePhase::Index { table } => (
+        LadybugWritePhase::Index { table } | LadybugWritePhase::ArtIndex { table } => (
             "index",
             format!(" target={}", truncate_utf8_head(table, 1024)),
         ),

@@ -20,6 +20,7 @@ pub(crate) use phase::{
 };
 pub use request::{LadybugWriteMetrics, LadybugWriteRequest};
 pub(crate) use rss::sample_process_rss;
+pub(crate) use write::write_generated_database;
 pub use write::{write_database, write_database_with_metrics};
 
 #[cfg(test)]

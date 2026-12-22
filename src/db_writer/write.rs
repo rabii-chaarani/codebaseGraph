@@ -22,14 +22,27 @@ pub fn write_database(request: LadybugWriteRequest) -> Result<(), NativeError> {
 pub fn write_database_with_metrics(
     request: LadybugWriteRequest,
 ) -> Result<LadybugWriteMetrics, NativeError> {
+    write(request, IndexKind::Hash)
+}
+
+pub(crate) fn write_generated_database(
+    request: LadybugWriteRequest,
+) -> Result<LadybugWriteMetrics, NativeError> {
+    write(request, IndexKind::Art)
+}
+
+fn write(
+    request: LadybugWriteRequest,
+    single: IndexKind,
+) -> Result<LadybugWriteMetrics, NativeError> {
     let _database_use =
         crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
             Path::new(&request.db_path),
         )?;
     if phase_worker_available() {
-        write_database_isolated(&request)
+        write_database_isolated(&request, single, run_phase)
     } else {
-        write_database_once(&request)?;
+        write_database_once(&request, single)?;
         Ok(LadybugWriteMetrics::default())
     }
 }
@@ -38,7 +51,7 @@ mod candidate;
 mod direct;
 mod queries;
 mod targets;
-use super::statements::{copy_target, run_schema_query};
+use super::statements::{copy_target, run_schema_query, IndexKind};
 use candidate::prepare_candidate;
 use direct::write_database_once;
 use queries::execute_copy;
@@ -70,19 +83,8 @@ fn phase_request(
     LadybugWritePhaseRequest::new(&request.db_path, request.max_num_threads, phase)
 }
 
-fn copy_phase(
-    request: &LadybugWriteRequest,
-    index: usize,
-    statement: &str,
-    runtime_loads: &[String],
-) -> LadybugWritePhase {
-    LadybugWritePhase::Copy {
-        index,
-        total: request.copy_statements.len(),
-        statement: statement.to_string(),
-        runtime_loads: runtime_loads.to_vec(),
-    }
-}
+mod phase_plan;
+use phase_plan::phase;
 
 fn run_phase(request: &LadybugWriteRequest, phase: LadybugWritePhase) -> Result<u64, NativeError> {
     run_isolated_phase(&phase_request(request, phase))
@@ -91,6 +93,8 @@ fn run_phase(request: &LadybugWriteRequest, phase: LadybugWritePhase) -> Result<
 mod deferred;
 use deferred::execute_deferred_index_copy;
 
+#[cfg(test)]
+mod art_tests;
 mod load;
 #[cfg(test)]
 mod tests;

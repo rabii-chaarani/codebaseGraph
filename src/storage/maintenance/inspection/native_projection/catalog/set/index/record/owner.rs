@@ -16,7 +16,7 @@ pub(super) fn read<S: ByteSource + ?Sized>(
         return Err(reader.fail(u64::from(tag)));
     }
     let kind = reader.text(memory)?;
-    if !reader.matches(kind, b"HASH")? {
+    if !reader.matches(kind, b"HASH")? && !reader.matches(kind, b"ART")? {
         return Err(reader.fail(42));
     }
     let table = reader.u64()?;

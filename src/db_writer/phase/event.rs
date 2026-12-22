@@ -31,7 +31,9 @@ fn describe(input: &LadybugWritePhase, object: &mut serde_json::Map<String, serd
             Some(*total),
             Some(copy_target(statement).to_string()),
         ),
-        LadybugWritePhase::Index { table } => ("index", None, None, Some(table.clone())),
+        LadybugWritePhase::Index { table } | LadybugWritePhase::ArtIndex { table } => {
+            ("index", None, None, Some(table.clone()))
+        }
         LadybugWritePhase::PostCopy { .. } => ("postcopy", None, None, None),
     };
     object.insert("phase_kind".into(), serde_json::json!(phase));
