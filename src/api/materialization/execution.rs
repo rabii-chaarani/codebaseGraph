@@ -54,6 +54,7 @@ mod bind;
 mod dispatch;
 mod pipeline;
 mod refresh;
+mod space;
 pub(crate) use dispatch::execute_materialization_request;
 pub(super) use refresh::{acknowledge_refresh_noop, refresh_plan_is_current};
 

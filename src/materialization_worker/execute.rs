@@ -4,7 +4,7 @@ pub(crate) fn execute_worker_file(request_path: &Path, result_path: &Path) -> Re
     process_lifecycle::validate_inherited_containment()?;
     let build_id = request.build_id.clone();
     status(&build_id, "started", 0)?;
-    let outcome = materialize::process(request)?;
+    let outcome = advisory::with_build(&build_id, || materialize::process(request))?;
     request::write(result_path, &build_id, outcome)?;
     status(&build_id, "completed", 1)
 }

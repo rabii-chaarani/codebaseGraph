@@ -2,12 +2,12 @@ use super::*;
 pub(super) fn execute_scanned_materialization(
     mut scan: scan::SourceScan,
     mut phase_timings: BTreeMap<String, f64>,
-) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
+) -> Result<NativeSyntaxMaterializationResponse, Failure> {
     let request = &scan.input;
     // A write invocation always assembles a complete candidate generation. Even a
     // source no-op must validate/reuse every artifact,
     // and produce a self-contained database that can be published atomically.
-    fs::create_dir_all(&request.staging_dir)?;
+    fs::create_dir_all(&request.staging_dir).map_err(|error| failure::staging(error.into()))?;
 
     let chunk = limits::spill_bytes(request.spill_chunk_mib)?;
     let staged = stage::run(&mut scan, chunk, &mut phase_timings)?;

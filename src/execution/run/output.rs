@@ -6,10 +6,10 @@ pub(super) fn write(
     staging: &staging_writer::StagingResult,
     spill_chunk_bytes: usize,
     phase_timings: &mut BTreeMap<String, f64>,
-) -> Result<Metrics, NativeError> {
+) -> Result<Metrics, Failure> {
     let mut metrics = Metrics::default();
     if request.include_fts {
-        index(request, spill_chunk_bytes, phase_timings, &mut metrics)?;
+        index(request, spill_chunk_bytes, phase_timings, &mut metrics).map_err(failure::search)?;
     }
     let graph_write_started = Instant::now();
     let database_metrics = staging_writer::write_graph_rows(
