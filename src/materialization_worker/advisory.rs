@@ -3,7 +3,7 @@
 use super::{emit_progress, WorkerProgressFrame, WORKER_PROTOCOL_VERSION};
 mod scope;
 pub(super) use scope::with_build;
-use std::io::Write;
+mod mirror;
 
 const PHASE: &str = "rebuild_disk_advisory";
 pub(crate) fn report(message: &str) {
@@ -18,17 +18,14 @@ pub(crate) fn report(message: &str) {
                 path: Some(message.to_owned()),
             });
         }
-        None => write(message),
+        None => mirror::send(message),
     });
 }
 
-fn write(message: &str) {
-    let _ = writeln!(std::io::stderr().lock(), "{message}");
-}
 pub(super) fn forward(frame: &WorkerProgressFrame) {
     if frame.phase == PHASE {
         if let Some(message) = frame.path.as_deref().filter(|s| is_diagnostic(s)) {
-            write(message);
+            mirror::send(message);
         }
     }
 }

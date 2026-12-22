@@ -40,11 +40,13 @@ fn observations(
             messages.extend(policy::diagnostic(role, None, None));
             continue;
         };
-        let (roles, free) = volumes.entry(device).or_insert((Vec::new(), available));
+        let (roles, free) = volumes
+            .entry((device, available.is_some()))
+            .or_insert((Vec::new(), available));
         roles.push(role);
         *free = free.zip(available).map(|(a, b)| a.min(b));
     }
-    for (device, (roles, free)) in volumes {
+    for ((device, _), (roles, free)) in volumes {
         let prior = previous.and_then(|parts| policy::estimate(device, parts));
         messages.extend(policy::diagnostic(&roles.join("+"), free, prior));
     }

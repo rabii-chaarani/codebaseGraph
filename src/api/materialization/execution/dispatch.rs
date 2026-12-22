@@ -11,7 +11,7 @@ pub(crate) fn execute_materialization_request(
     if options.intent == MaterializationIntent::Refresh {
         // Events are hints. A missed edit must still prevent a no-op.
         request.candidate_paths.clear();
-        let mut response = match crate::plan_materialization(&request) {
+        let mut response = match crate::execution::refresh_plan(&request) {
             Ok(response) => response,
             Err(error) => return Err(execution.abort_with_cleanup(error.to_string())),
         };

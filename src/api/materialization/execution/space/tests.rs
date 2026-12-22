@@ -31,3 +31,20 @@ fn cold_build_and_inaccessible_mount_cannot_report_zero_demand() {
         assert!(messages[0].contains("previous_output_allocated_bytes=unknown"));
     }
 }
+
+#[test]
+fn unknown_scratch_probe_preserves_known_low_output_on_same_device() {
+    let paths = [
+        ("database", Some(Path::new("db"))),
+        ("native", Some(Path::new("scratch"))),
+    ];
+    let messages = observations(&paths, Some(&[(1, 7, 1000)]), |path| {
+        Some((1, (path == Path::new("db")).then_some(999)))
+    });
+    assert!(messages
+        .iter()
+        .any(|s| s.contains("low space, phase=database")));
+    assert!(messages
+        .iter()
+        .any(|s| s.contains("estimate unknown, phase=native")));
+}
