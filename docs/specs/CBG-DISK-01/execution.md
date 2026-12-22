@@ -111,7 +111,22 @@ its original key, root, observation order and assertions.
 The former-default Direct retirement test reproduced a stack overflow in
 `zstd_native::huf::HufDt::new` during certificate replay. Symbolizing the
 Linux debug test crash with addr2line traced the call through HufTable,
-Entropy and BlockDecoder construction. The engineering decisions agent
-approved optimizing only that dependency in the dev profile. Cargo's test
-build inherited opt-level 1 with debug assertions enabled. The 256 KiB
-worker stack, cleanup accounting and release profiles are unchanged.
+Entropy and BlockDecoder construction. Optimizing that dependency in the workspace fixed the
+repository test but Cargo ignores dependency profile settings in embedding
+applications. Independent review identified this gap. The engineering
+decisions agent approved removing the override and opening a certified v3
+cache key before the native DATA scratch in mixed witness comparisons.
+The comparison reverses the successful ordering when swapping arguments.
+The 256 KiB worker stack, cleanup charges and profiles are unchanged.
+
+With the unoptimized codec the Direct retirement and explicit rebuild test
+passed in 137.74 seconds. An independent opt-level 0 caller linked the same
+library and ran CodebaseGraphApi on both retained crash fixtures. Each
+retired eight Direct files, preserved managed files, source, lock identity
+and the ordered query, and returned the expected rebuild-required error
+on the retired destination. Elapsed times were 77.011 and 45.566 seconds,
+peak RSS 200,936 and 200,432 KiB and retired allocation 6,778,880 and
+6,782,976 bytes. Both former cache roots retained their canonical payloads
+and reported partial observations. This qualifies Direct bundle retirement
+only. The collector fixture corrections passed the three canonical-only
+tests, genuine multileaf and prepared temporary tests on 0fd9d5f.
