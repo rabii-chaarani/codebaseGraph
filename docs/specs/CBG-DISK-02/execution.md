@@ -24,7 +24,7 @@ exact per-table overhead cannot be isolated from these observations.
 | Initial schema | 356,352 | 356,352 | 143,360 | 143,360 |
 | 23 node COPYs including reified edges | 7,344,128 | 7,348,224 | 3,198,976 | 3,198,976–3,203,072 |
 | 23 primary-key indexes | 24,338,432 | 24,342,528 | 23,920,640 | 23,924,736 |
-| All 50 connector tables defined | 24,338,432 | 24,342,528 | 24,248,320 | 24,252,416 |
+| Before first connector COPY | 24,338,432 | 24,342,528 | 24,248,320 | 24,252,416 |
 | 45 connector COPYs and close | 27,152,384 | 27,156,480 | 26,939,392 | 26,943,488 |
 
 In the control, index creation accounted for 16,994,304 bytes of net file
@@ -61,7 +61,7 @@ Linux filesystem with v2 parsing cache, Rust 1.98.1 debug builds, Ladybug
 smallest control by 0.7843% for the DB and 0.7842% for the DB plus manifest.
 Each bundle had one 2,196-byte manifest occupying 4,096 bytes. No sidecars.
 Allocated bundle sizes were 27,160,576 and 26,947,584 bytes respectively.
-A fourth control attempt (b3) failed to launch a guarded worker before
+The third control attempt (b3) failed to launch a guarded worker before
 publication. It contributed no size and b4 used a fresh candidate.
 
 | Run | Wall s | wait4 RSS KiB | DB high-water bytes | Sampled peak and final state allocation | Reopen ms | Ordered query ms | CLI query s |
