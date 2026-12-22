@@ -16,5 +16,9 @@ pub(super) fn read<T>(
         backup: held.backup,
         stamp,
     };
-    read(&source, span, KeyEncoding::JsonDecoded)
+    let logical = super::super::super::cache::decoded::Decoded::open(&source, memory, held.cancel)?;
+    match logical {
+        Some(decoded) => read(&decoded, span, KeyEncoding::JsonDecoded),
+        None => read(&source, span, KeyEncoding::JsonDecoded),
+    }
 }

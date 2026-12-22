@@ -7,8 +7,14 @@ pub(super) fn partition(
     artifact_store: &ArtifactStore,
 ) -> Result<PartitionBuildResult, NativeError> {
     let artifact_key = ArtifactStore::key_for_request(request, snapshot, Some(profile))?;
-    if let Some(result) = cached::previous(previous_entry, snapshot, &artifact_key, artifact_store)?
-    {
+    if let Some(result) = cached::previous(
+        request,
+        profile,
+        previous_entry,
+        snapshot,
+        &artifact_key,
+        artifact_store,
+    )? {
         return Ok(result);
     }
     fresh(request, snapshot, profile, artifact_store, artifact_key)

@@ -1,3 +1,4 @@
+pub(crate) use envelope::codec;
 mod envelope;
 mod keys;
 mod lookup;
@@ -33,4 +34,4 @@ impl ArtifactStore {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

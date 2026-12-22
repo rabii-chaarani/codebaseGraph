@@ -3,11 +3,9 @@ use crate::storage::maintenance::{
     inspection::validation::{ByteSource, Span},
     legacy::association::{LegacyIssue, Scanner, Window},
 };
-use std::fs::File;
 
 impl<'a> Scanner<'a> {
     pub(in crate::storage::maintenance::legacy::association) fn new(
-        file: &'a File,
         source: &'a dyn ByteSource,
         range: Span,
         memory: &'a CleanupMemory,
@@ -17,7 +15,7 @@ impl<'a> Scanner<'a> {
             source,
             reader: MaintenanceJsonReader::new(
                 Window {
-                    file,
+                    source: super::super::WindowSource::Logical(source),
                     at: range.start,
                     end: range.end,
                     prefix: false,

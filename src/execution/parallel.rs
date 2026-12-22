@@ -15,7 +15,8 @@ use std::thread;
 use std::time::Instant;
 
 const PARSE_WORKING_BYTES_PER_SOURCE_BYTE: u64 = 8;
-const ARTIFACT_STREAM_WORKING_BYTES: u64 = (2 * 64 * 1024) + (2 * 8 * 1024);
+const ARTIFACT_STREAM_WORKING_BYTES: u64 =
+    crate::artifact_store::codec::WORKING_BYTES as u64 + (2 * 64 * 1024) + (2 * 8 * 1024);
 const NODE_BASE_BYTES: u64 = 512;
 const EDGE_BASE_BYTES: u64 = 384;
 

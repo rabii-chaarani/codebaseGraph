@@ -64,8 +64,13 @@ pub(crate) enum LegacyIssue {
 }
 struct Slice<'a>(&'a [u8]);
 
+enum WindowSource<'a> {
+    File(&'a File),
+    Logical(&'a dyn ByteSource),
+}
+
 struct Window<'a> {
-    file: &'a File,
+    source: WindowSource<'a>,
     at: u64,
     end: u64,
     prefix: bool,

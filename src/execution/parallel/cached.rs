@@ -28,13 +28,29 @@ pub(super) fn load(
 }
 
 pub(super) fn previous(
+    request: &NativeSyntaxMaterializationRequest,
+    profile: &LanguageProfile,
     previous_entry: Option<&crate::protocol::ManifestEntry>,
     snapshot: &SourceSnapshot,
     artifact_key: &str,
     artifact_store: &ArtifactStore,
 ) -> Result<Option<PartitionBuildResult>, NativeError> {
-    if previous_entry.and_then(|entry| entry.artifact_key.as_deref()) != Some(artifact_key) {
+    let Some(key) = previous_entry.and_then(|entry| entry.artifact_key.as_deref()) else {
+        return Ok(None);
+    };
+    if key == artifact_key {
+        return load(snapshot, key, artifact_store);
+    }
+    if key != ArtifactStore::versioned_key(request, snapshot, Some(profile), 2)? {
         return Ok(None);
     }
-    load(snapshot, artifact_key, artifact_store)
+    let Some(mut hit) = load(snapshot, key, artifact_store)? else {
+        return Ok(None);
+    };
+    hit.partition.set_artifact_key(artifact_key);
+    hit.transient = publication::store(artifact_store, request, artifact_key, &hit.partition)?;
+    if hit.transient.is_some() {
+        hit.diagnostics.push(format!("artifact cache publication conflict for {}; migrated via a per-run copy; canonical cache preserved", snapshot.path));
+    }
+    Ok(Some(hit))
 }

@@ -1,7 +1,6 @@
+use super::decoded;
 use crate::storage::maintenance::collection::budget::CleanupMemory;
-use crate::storage::maintenance::legacy::association::{
-    fixed, FileSource, LegacyIssue, Scanner, Span,
-};
+use crate::storage::maintenance::legacy::association::{LegacyIssue, Scanner, Span};
 
 mod binding;
 mod object;
@@ -14,23 +13,19 @@ pub(in crate::storage::maintenance::legacy::association) fn project_cache(
     cancel: &dyn Fn() -> bool,
     mut rows: Rows<'_>,
 ) -> Result<[u8; 32], LegacyIssue> {
-    let length = binding.stamp.len();
-    let source = FileSource {
-        file: binding.file,
-        len: length,
-    };
+    let source = binding.physical();
+    let logical = decoded::Decoded::open(&source, memory, cancel)?;
+    let source = decoded::logical(&source, &logical);
     let mut scanner = Scanner::new(
-        binding.file,
-        &source,
+        source,
         Span {
             start: 0,
-            end: length,
+            end: source.len(),
         },
         memory,
         cancel,
     )?;
     object::read(&mut scanner, binding, &mut rows)?;
     let digest = scanner.reader.finish()?.0;
-    binding.stamp.recheck(binding.file).map_err(fixed)?;
-    Ok(digest)
+    binding.physical_digest(digest, logical.is_some(), cancel)
 }
