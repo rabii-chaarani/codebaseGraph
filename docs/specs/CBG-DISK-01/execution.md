@@ -30,7 +30,13 @@ COD-128, explicit build policy, coverage, eviction, public options or graph form
   oversized frames, I/O failures, conflicts, source changes, interruption,
   cancellation and retries. Preserve the last good publication.
 - **D01-A4, R2/R4, resp-233/234.** Keep physical digests and identity checks.
-  Replay logical spans using a budgeted 64 KiB window without extra descriptors.
+  Replay certified witness spans lazily using a budgeted 64 KiB window.
+  For proof and projection, decode once per scan into a private anonymous
+  temporary file using tempfile 3.23.0. This adds one scratch descriptor and
+  up to one decoded partition on the temporary filesystem per concurrent
+  scan. Each scan closes its handle before the next. The three source payload
+  limit stays unchanged. A scratch I/O failure blocks the scan. No scratch
+  file or logical offset can establish physical identity.
   Check live leases and runs, release, then repeat maintenance. Preserve ambiguous
   entries. No new collection authority.
 - **D01-A5, R5, resp-234.** Compare matched frozen 6,435-file builds. Require
@@ -51,3 +57,45 @@ COD-128, explicit build policy, coverage, eviction, public options or graph form
 - Record exact changed paths with final evidence. Run workspace checks, lint,
   repository duplication and dead-code checks, independent correctness and
   performance verification, then fresh adversarial review before PR handoff.
+- The fourth fixture adjustment sets the optional decoded length to absent
+  in the legacy checkpoint test. The v2 certificate remains CGLGCF01. V3
+  uses CGLGCF02 with the decoded length inside the checksummed record.
+  The engineering decisions agent approved this and the scratch strategy
+  after the restart failure and review of repeated decompression costs.
+
+## Preliminary Linux evidence
+
+The independent verifier used debug binaries on the same Linux filesystem
+with Direct destinations and FTS disabled. These results apply to the
+listed revisions only. The frozen Mac reference and ranked search were
+unavailable. Different load and sampling intervals preclude speed claims.
+
+| Scenario | Baseline 39ecad3 | Candidate 7468148 |
+| --- | ---: | ---: |
+| Five source files, cold cache bytes | 2,765,395 | 186,097 |
+| Cold cache allocated bytes | 2,781,184 | 196,608 |
+| Store allocated bytes, observed peak and final | 43,159,552 | 40,574,976 |
+| Elapsed seconds | 585.585 | 423.924 |
+| Peak RSS in KiB | 221,724 | 217,568 |
+| Ten source files, prepublication cache bytes | 18,486,448 | 1,429,525 |
+| Prepublication cache allocated bytes | 18,522,112 | 1,454,080 |
+
+- **A1/A5** The five-file build saved 93.27% of logical cache bytes.
+  Both outputs reopened with 1,349 nodes, 2,554 edges and identical ordered
+  40-row query results. In the ten-file comparison, parsed rows matched after
+  rebinding, all 20 receipts matched physical lengths and SHA-256, and
+  Zstandard 1.5.7 reproduced every candidate frame with
+  `-3 --check --single-thread --stream-size=<decoded_bytes>`. The largest
+  decoded partition was 11,211,831 bytes. The baseline database worker failed
+  its inheritance acknowledgement, limiting that comparison to cache files.
+- **A2/A3** On 706d87c, unchanged watch preserved v2 and v3 cache hashes and
+  modification times without database writes. A one-file edit reused four
+  partitions and rebuilt one. It retained all five v2 files and matched the
+  control query and counts. The migration took 330.112 seconds and 215,060
+  KiB peak RSS. Sampled store allocation peaked at 75,718,656 bytes and
+  ended at 48,558,080 bytes including interrupted-run data. The interrupted
+  migration preserved the v2 manifest and payloads.
+- **A4** The restart regression initially rejected valid decoded offsets
+  beyond compressed length. The certificate fix passed the three-source
+  restart test on 706d87c. A full two-pass migration with a held reader and
+  a live run still needs qualification.

@@ -11,10 +11,10 @@ pub(super) struct Blocks<R> {
 }
 
 impl<R: BufRead> Blocks<R> {
-    pub(super) fn new(input: R, left: usize) -> Self {
+    pub(super) fn new(input: R) -> Self {
         Self {
             input,
-            left,
+            left: 0,
             last: false,
             header: [0; 3],
             sent: 3,

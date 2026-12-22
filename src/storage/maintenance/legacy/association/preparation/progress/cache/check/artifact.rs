@@ -16,11 +16,11 @@ pub(super) fn prove(
         file,
         len: stamp.len(),
     };
-    let logical = decoded::Decoded::open(&source, memory, cancel)?;
+    let logical = decoded::Spool::open(&source, memory, cancel)?;
     let source = decoded::logical(&source, &logical);
     let facts = validation::scan_artifact(source, memory, &mut |_| {
         if cancel() {
-            Err(ValidationIssue::Schema)
+            Err(ValidationIssue::Cancelled)
         } else {
             Ok(())
         }

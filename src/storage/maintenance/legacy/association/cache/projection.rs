@@ -14,7 +14,7 @@ pub(in crate::storage::maintenance::legacy::association) fn project_cache(
     mut rows: Rows<'_>,
 ) -> Result<[u8; 32], LegacyIssue> {
     let source = binding.physical();
-    let logical = decoded::Decoded::open(&source, memory, cancel)?;
+    let logical = decoded::Spool::open(&source, memory, cancel)?;
     let source = decoded::logical(&source, &logical);
     let mut scanner = Scanner::new(
         source,

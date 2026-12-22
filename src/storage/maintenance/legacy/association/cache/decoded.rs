@@ -25,24 +25,32 @@ struct Cursor<'a> {
 
 // Logical offsets belong to the JSON stream. Identity and ownership evidence
 // always use the physical source. No extra artifact descriptor is retained.
-pub(in crate::storage::maintenance::legacy::association) struct Decoded<'a> {
-    physical: &'a dyn ByteSource,
+pub(in crate::storage::maintenance::legacy::association) struct View<'a, T> {
+    source: T,
     cancel: &'a dyn Fn() -> bool,
     len: u64,
+}
+pub(in crate::storage::maintenance::legacy::association) type Spool<'a> = View<'a, std::fs::File>;
+pub(in crate::storage::maintenance::legacy::association) type Decoded<'a> = View<'a, Replay<'a>>;
+pub(in crate::storage::maintenance::legacy::association) struct Replay<'a> {
+    physical: &'a dyn ByteSource,
     cursor: RefCell<Cursor<'a>>,
     _codec: MemoryReservation,
 }
-
 mod open;
+mod source;
+mod spool;
 #[cfg(test)]
 mod tests;
 
 pub(in crate::storage::maintenance::legacy::association) fn logical<'a>(
     physical: &'a dyn ByteSource,
-    view: &'a Option<Decoded<'_>>,
+    view: &'a Option<Spool<'_>>,
 ) -> &'a dyn ByteSource {
     match view {
         Some(decoded) => decoded,
         None => physical,
     }
 }
+#[cfg(test)]
+mod scans;

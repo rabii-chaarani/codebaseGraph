@@ -44,6 +44,7 @@ use std::io;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ValidationIssue {
+    Cancelled,
     Resource(ResourceLimit),
     Json(JsonFailure),
     InvalidSpan,

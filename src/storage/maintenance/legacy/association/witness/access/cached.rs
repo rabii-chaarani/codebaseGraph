@@ -16,8 +16,12 @@ pub(super) fn read<T>(
         backup: held.backup,
         stamp,
     };
-    let logical = super::super::super::cache::decoded::Decoded::open(&source, memory, held.cancel)?;
-    if logical.as_ref().map(ByteSource::len) != logical_len {
+    let logical =
+        super::super::super::cache::decoded::Decoded::replay(&source, memory, held.cancel)?;
+    if span.start >= span.end
+        || span.end > logical_len.unwrap_or(stamp.len())
+        || logical.as_ref().map(ByteSource::len) != logical_len
+    {
         return Err(ValidationIssue::InvalidSpan);
     }
     match logical {

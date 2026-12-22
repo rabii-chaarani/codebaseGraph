@@ -9,18 +9,15 @@ pub(super) fn open<'a>(
         offset: 0,
         cancel,
     };
-    Frame::open(BufReader::with_capacity(PAGE, input)).map_err(|_| ValidationIssue::Schema)
+    Frame::open(BufReader::with_capacity(PAGE, input)).map_err(issue)
 }
 
 impl Read for Input<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         if (self.cancel)() {
-            return Err(io::ErrorKind::InvalidData.into());
+            return Err(failure(ValidationIssue::Cancelled));
         }
-        let n = self
-            .physical
-            .read_at(self.offset, bytes)
-            .map_err(|_| io::ErrorKind::InvalidData)?;
+        let n = self.physical.read_at(self.offset, bytes).map_err(failure)?;
         self.offset = self
             .offset
             .checked_add(n as u64)
@@ -31,3 +28,9 @@ impl Read for Input<'_> {
         Ok(n)
     }
 }
+
+mod error;
+use error::failure;
+pub(super) use error::issue;
+mod probe;
+pub(super) use probe::compressed;

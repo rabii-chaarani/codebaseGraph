@@ -14,7 +14,9 @@ fn decoded_spans_replay_across_pages_without_new_descriptors() {
     let physical = Slice(&wire);
     let stopped = Cell::new(false);
     let cancel = || stopped.get();
-    let view = Decoded::open(&physical, &memory, &cancel).unwrap().unwrap();
+    let view = Decoded::replay(&physical, &memory, &cancel)
+        .unwrap()
+        .unwrap();
     assert_eq!(view.len(), bytes.len() as u64);
     for start in [PAGE - 13, 2 * PAGE, 0, bytes.len() - 90, PAGE - 20] {
         let mut result = [0; 90];
@@ -37,11 +39,13 @@ fn validation_rejects_suffix_and_honors_memory_limit() {
     let small = CleanupMemory::new(PAGE).unwrap();
     let large = CleanupMemory::new(4 * 1024 * 1024).unwrap();
     let data = pack(b"{}");
-    assert!(Decoded::open(&Slice(&data), &small, &|| false).is_err());
-    assert!(Decoded::open(&Slice(&data.repeat(2)), &large, &|| false).is_err());
+    assert!(Spool::open(&Slice(&data), &small, &|| false).is_err());
+    assert!(Spool::open(&Slice(&data.repeat(2)), &large, &|| false).is_err());
     assert!(
-        Decoded::open(&Slice(b"{\"format_version\":2}"), &small, &|| false)
+        Spool::open(&Slice(b"{\"format_version\":2}"), &small, &|| false)
             .unwrap()
             .is_none()
     );
 }
+
+mod failure;

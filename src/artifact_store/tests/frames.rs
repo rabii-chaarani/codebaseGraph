@@ -154,3 +154,16 @@ fn raw_json_must_not_be_reused_under_a_current_key() {
     assert!(store.load_partition(&key, &expected).unwrap().is_none());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn fragmented_header_still_decodes_one_frame() {
+    use std::io::{BufReader, Read};
+    let input = pack(b"complete");
+    let reader = BufReader::with_capacity(2, input.as_slice());
+    let mut output = Vec::new();
+    super::super::codec::Frame::open(reader)
+        .unwrap()
+        .read_to_end(&mut output)
+        .unwrap();
+    assert_eq!(output, b"complete");
+}

@@ -5,12 +5,12 @@ impl Cursor<'_> {
         cancel: &dyn Fn() -> bool,
     ) -> Result<bool, ValidationIssue> {
         if cancel() {
-            return Err(ValidationIssue::Schema);
+            return Err(ValidationIssue::Cancelled);
         }
         let n = self
             .stream
             .read(self.page.as_mut_slice())
-            .map_err(|_| ValidationIssue::Schema)?;
+            .map_err(input::issue)?;
         if n == 0 {
             return Ok(false);
         }
@@ -20,19 +20,5 @@ impl Cursor<'_> {
             .checked_add(n as u64)
             .ok_or(ValidationIssue::Overflow)?;
         Ok(true)
-    }
-}
-
-impl Cursor<'_> {
-    pub(in crate::storage::maintenance::legacy::association::cache::decoded) fn verify(
-        &mut self,
-        len: u64,
-        cancel: &dyn Fn() -> bool,
-    ) -> Result<(), ValidationIssue> {
-        while self.advance(cancel)? {}
-        if self.end != len {
-            return Err(ValidationIssue::Schema);
-        }
-        Ok(())
     }
 }
