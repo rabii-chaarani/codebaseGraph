@@ -1,12 +1,15 @@
 use super::*;
-pub(super) fn write_database_isolated(
-    request: &LadybugWriteRequest,
-) -> Result<LadybugWriteMetrics, NativeError> {
-    write_database_isolated_with(request, run_phase)
-}
-
+#[cfg(test)]
 pub(super) fn write_database_isolated_with(
     request: &LadybugWriteRequest,
+    execute: impl FnMut(&LadybugWriteRequest, LadybugWritePhase) -> Result<u64, NativeError>,
+) -> Result<LadybugWriteMetrics, NativeError> {
+    run(request, Vec::new(), execute)
+}
+
+pub(super) fn run(
+    request: &LadybugWriteRequest,
+    mut pending: Vec<String>,
     mut execute: impl FnMut(&LadybugWriteRequest, LadybugWritePhase) -> Result<u64, NativeError>,
 ) -> Result<LadybugWriteMetrics, NativeError> {
     prepare_candidate(request)?;
@@ -15,7 +18,11 @@ pub(super) fn write_database_isolated_with(
     let (pre_copy, runtime_loads) = schema::setup(phases.pre_copy);
     let mut high_water_bytes = schema::initialize(request, pre_copy, &mut execute)?;
     schedule::visit(request, |step| {
-        let phase = phase(request, step, &runtime_loads);
+        if let Some(statements) = relations::before(&step, &mut pending) {
+            high_water_bytes =
+                high_water_bytes.max(schema::initialize(request, statements, &mut execute)?);
+        }
+        let phase = phase::from_step(request, step, &runtime_loads);
         high_water_bytes = high_water_bytes.max(execute(request, phase)?);
         Ok(())
     })?;
@@ -28,16 +35,4 @@ pub(super) fn write_database_isolated_with(
     )
 }
 
-fn phase(
-    request: &LadybugWriteRequest,
-    step: Step<'_>,
-    runtime_loads: &[String],
-) -> LadybugWritePhase {
-    match step {
-        Step::Node(i, s) => copy_phase(request, i, s, runtime_loads),
-        Step::Connector(i, s) => copy_phase(request, i, s, &[]),
-        Step::Index(table) => LadybugWritePhase::Index {
-            table: table.into(),
-        },
-    }
-}
+mod phase;

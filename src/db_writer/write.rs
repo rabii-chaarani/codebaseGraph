@@ -22,14 +22,27 @@ pub fn write_database(request: LadybugWriteRequest) -> Result<(), NativeError> {
 pub fn write_database_with_metrics(
     request: LadybugWriteRequest,
 ) -> Result<LadybugWriteMetrics, NativeError> {
+    write_staged_database(request, false)
+}
+
+mod relations;
+pub(crate) fn write_staged_database(
+    mut request: LadybugWriteRequest,
+    generated: bool,
+) -> Result<LadybugWriteMetrics, NativeError> {
+    let pending = if generated {
+        relations::extract(&mut request)
+    } else {
+        Vec::new()
+    };
     let _database_use =
         crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
             Path::new(&request.db_path),
         )?;
     if phase_worker_available() {
-        write_database_isolated(&request)
+        isolate::run(&request, pending, run_phase)
     } else {
-        write_database_once(&request)?;
+        write_database_once(&request, pending)?;
         Ok(LadybugWriteMetrics::default())
     }
 }
@@ -60,7 +73,6 @@ mod isolate;
 mod schedule;
 mod schema;
 use indexes::tables_requiring_early_index;
-use isolate::write_database_isolated;
 #[cfg(test)]
 use isolate::write_database_isolated_with;
 fn phase_request(

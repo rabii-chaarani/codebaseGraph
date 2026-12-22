@@ -2,6 +2,7 @@ use super::*;
 pub(super) fn execute(
     connection: &Connection<'_>,
     request: &LadybugWriteRequest,
+    pending: Vec<String>,
 ) -> Result<(), NativeError> {
     if request.defer_hash_indexes {
         bulk::disable_indexes(connection)?;
@@ -11,7 +12,7 @@ pub(super) fn execute(
         run_schema_query(connection, statement)?;
     }
     if request.defer_hash_indexes {
-        execute_deferred_index_copy(connection, request)?;
+        execute_deferred_index_copy(connection, request, pending)?;
     } else {
         bulk::copy_all(connection, request)?;
     }

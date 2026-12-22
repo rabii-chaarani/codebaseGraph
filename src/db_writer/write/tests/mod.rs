@@ -134,3 +134,5 @@ fn single_chunk_indexes_are_sorted_before_connectors() {
     .unwrap();
     assert_eq!(order, ["N0", "N1", "A", "Z", "C2"]);
 }
+#[path = "relations.rs"]
+mod relations_tests;
