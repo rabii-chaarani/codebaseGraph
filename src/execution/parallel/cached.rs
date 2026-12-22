@@ -1,17 +1,20 @@
 use super::*;
 
-pub(super) fn load(
+use crate::artifact_store::Format;
+fn load(
+    format: Format,
     snapshot: &SourceSnapshot,
     artifact_key: &str,
     artifact_store: &ArtifactStore,
 ) -> Result<Option<PartitionBuildResult>, NativeError> {
-    if let Some(partition) = artifact_store.load_partition(
+    if let Some(partition) = artifact_store.load_version(
         artifact_key,
         &ArtifactExpectations {
             path: &snapshot.path,
             content_hash: &snapshot.content_hash,
             language: snapshot.language.as_deref().unwrap_or_default(),
         },
+        format,
     )? {
         let accounted_bytes = partition_accounted_bytes(&partition, snapshot.byte_len);
         return Ok(Some(PartitionBuildResult {
@@ -39,12 +42,13 @@ pub(super) fn previous(
         return Ok(None);
     };
     if key == artifact_key {
-        return load(snapshot, key, artifact_store);
+        return load(Format::Current, snapshot, key, artifact_store);
     }
-    if key != ArtifactStore::versioned_key(request, snapshot, Some(profile), 2)? {
+    if key != ArtifactStore::versioned_key(request, snapshot, Some(profile), Format::Legacy as u64)?
+    {
         return Ok(None);
     }
-    let Some(mut hit) = load(snapshot, key, artifact_store)? else {
+    let Some(mut hit) = load(Format::Legacy, snapshot, key, artifact_store)? else {
         return Ok(None);
     };
     hit.partition.set_artifact_key(artifact_key);

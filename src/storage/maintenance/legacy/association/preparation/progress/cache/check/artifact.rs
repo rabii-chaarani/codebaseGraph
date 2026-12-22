@@ -11,7 +11,7 @@ pub(super) fn prove(
     key: [u8; 32],
     memory: &CleanupMemory,
     cancel: &dyn Fn() -> bool,
-) -> Result<ArtifactFacts, LegacyIssue> {
+) -> Result<(ArtifactFacts, Option<u64>), LegacyIssue> {
     let source = FileSource {
         file,
         len: stamp.len(),
@@ -32,5 +32,5 @@ pub(super) fn prove(
         return Err(LegacyIssue::Unknown);
     }
     validation::join_raw_rows(&validation::ArtifactEvents { source }, memory, 256)?;
-    Ok(facts)
+    Ok((facts, logical.as_ref().map(|_| source.len())))
 }

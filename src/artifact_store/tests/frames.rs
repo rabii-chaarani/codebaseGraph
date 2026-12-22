@@ -76,7 +76,10 @@ fn compatible_v2_keys_and_payloads_are_preserved() {
         language: "rust",
     };
     let store = ArtifactStore::new(&root);
-    assert!(store.load_partition(&old, &expected).unwrap().is_some());
+    assert!(store
+        .load_version(&old, &expected, super::super::Format::Legacy)
+        .unwrap()
+        .is_some());
     assert_eq!(fs::read(payload).unwrap(), bytes);
     assert!(!root.join(&key[..2]).join(&key).exists());
     fs::remove_dir_all(root).unwrap();
@@ -126,4 +129,28 @@ fn identical_non_ascii_partitions_write_identical_bytes_across_threads() {
         object["partition"],
         serde_json::to_value(&partition).unwrap()
     );
+}
+
+#[test]
+fn raw_json_must_not_be_reused_under_a_current_key() {
+    let request = sample_request();
+    let snapshot = sample_snapshot();
+    let key =
+        ArtifactStore::key_for_request(&request, &snapshot, request.profiles.first()).unwrap();
+    let root = unique_temp_dir("wrong-wire");
+    let store = ArtifactStore::new(&root);
+    let partition = sample_partition_for_key(&key);
+    store.store_partition(&key, &partition).unwrap();
+    let file = root.join(&key[..2]).join(&key).join("partition.json");
+    let mut object: serde_json::Value =
+        serde_json::from_slice(&unpack(&fs::read(&file).unwrap())).unwrap();
+    object["format_version"] = 2.into();
+    fs::write(&file, serde_json::to_vec(&object).unwrap()).unwrap();
+    let expected = ArtifactExpectations {
+        path: &snapshot.path,
+        content_hash: &snapshot.content_hash,
+        language: "rust",
+    };
+    assert!(store.load_partition(&key, &expected).unwrap().is_none());
+    fs::remove_dir_all(root).unwrap();
 }

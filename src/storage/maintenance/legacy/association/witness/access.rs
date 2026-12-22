@@ -17,9 +17,12 @@ impl Witnesses<'_> {
             return Err(ValidationIssue::Schema);
         }
         match key {
-            WitnessKey::Cache { key, stamp, span } => {
-                cached::read(self, (key, stamp, span), memory, read)
-            }
+            WitnessKey::Cache {
+                key,
+                stamp,
+                span,
+                logical_len,
+            } => cached::read(self, (key, stamp, span, logical_len), memory, read),
             WitnessKey::Native {
                 locator,
                 span,

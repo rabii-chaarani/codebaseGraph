@@ -106,6 +106,7 @@ struct BackupCache {
 #[derive(Clone, Copy)]
 enum WitnessKey {
     Cache {
+        logical_len: Option<u64>,
         key: [u8; 32],
         stamp: FixedFileStamp,
         span: Span,
@@ -186,6 +187,7 @@ struct LegacyProjectedFact {
 /// Its bytes must be published by the caller's genuine scoped private journal.
 #[derive(Clone, Copy)]
 pub(crate) struct LegacyCacheCertificate {
+    logical_len: Option<u64>,
     key: [u8; 32],
     stamp: FixedFileStamp,
     digest: [u8; 32],

@@ -27,7 +27,12 @@ mod write;
 pub(super) use digest::partition_payload_sha256;
 pub(super) use read::load_partition_file;
 pub(super) use write::write_envelope_file_and_sync;
-pub(super) const ARTIFACT_FORMAT_VERSION: u64 = 3;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Format {
+    Legacy = 2,
+    Current = 3,
+}
+pub(super) const ARTIFACT_FORMAT_VERSION: u64 = Format::Current as u64;
 pub(super) const ENVELOPE_FILE_NAME: &str = "partition.json";
 pub(super) const ARTIFACT_IO_BUFFER_BYTES: usize = 64 * 1024;
 

@@ -20,6 +20,7 @@ impl Facts {
             match field {
                 Some(WitnessKey::Cache {
                     key: found,
+                    logical_len: None,
                     stamp: saved,
                     span,
                 }) if found == key && saved == stamp => *out = span,
