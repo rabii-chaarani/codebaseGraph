@@ -745,24 +745,20 @@ fn dc_s5_publication_durability_failure_retains_real_evidence_and_recovers_witho
     BehaviorSnapshot::observe(&root, 1).unwrap();
 }
 
+fn read_current_partition(artifacts: &Path, key: &str) -> crate::partition_builder::GraphPartition {
+    let payload = fs::read(artifacts.join(&key[..2]).join(key).join("partition.json")).unwrap();
+    let envelope: Value =
+        serde_json::from_slice(&crate::artifact_store::tests::frames::unpack(&payload)).unwrap();
+    serde_json::from_value(envelope["partition"].clone()).unwrap()
+}
+
 /// Genuine current-producer leaves for both negative provenance checks and the
 /// later terminal-workspace test. This does not establish ownership of `path`.
 fn emitted_partition(root: &FixtureRoot) -> crate::partition_builder::GraphPartition {
     use crate::partition_builder::GraphPartition;
     let (storage, _, manifest) = committed(root);
     let key = manifest.files["src/lib.rs"].artifact_key.as_ref().unwrap();
-    let envelope: Value = serde_json::from_slice(
-        &fs::read(
-            storage
-                .join("artifacts")
-                .join(&key[..2])
-                .join(key)
-                .join("partition.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let partition: GraphPartition = serde_json::from_value(envelope["partition"].clone()).unwrap();
+    let partition: GraphPartition = read_current_partition(&storage.join("artifacts"), key);
     partition.validate_raw_rows().unwrap();
     partition
 }
@@ -1203,18 +1199,7 @@ impl CanonicalFixture {
             .artifact_key
             .as_ref()
             .unwrap();
-        let envelope: Value = serde_json::from_slice(
-            &fs::read(
-                artifact_root
-                    .join(&source_key[..2])
-                    .join(source_key)
-                    .join("partition.json"),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let mut partition: GraphPartition =
-            serde_json::from_value(envelope["partition"].clone()).unwrap();
+        let mut partition: GraphPartition = read_current_partition(&artifact_root, source_key);
         // The real key builder and real artifact producer are used. A distinct
         // parser-version input makes an extra valid cache entry; no graph or
         // generation manifest is edited to introduce/remove a reference.

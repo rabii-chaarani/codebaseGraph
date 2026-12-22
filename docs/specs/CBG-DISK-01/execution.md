@@ -99,3 +99,19 @@ unavailable. Different load and sampling intervals preclude speed claims.
   beyond compressed length. The certificate fix passed the three-source
   restart test on 706d87c. A full two-pass migration with a held reader and
   a live run still needs qualification.
+
+## Collector qualification follow-up
+
+On 6424547 the three canonical-only tests and the genuine multileaf test
+failed at the two producer JSON reads in
+`tests/support/storage_maintenance/collector.rs`. The engineering decisions
+agent approved sharing a test-only v3 read at those sites. Each caller retains
+its original key, root, observation order and assertions.
+
+The former-default Direct retirement test reproduced a stack overflow in
+`zstd_native::huf::HufDt::new` during certificate replay. Symbolizing the
+Linux debug test crash with addr2line traced the call through HufTable,
+Entropy and BlockDecoder construction. The engineering decisions agent
+approved optimizing only that dependency in the dev profile. Cargo's test
+build inherited opt-level 1 with debug assertions enabled. The 256 KiB
+worker stack, cleanup accounting and release profiles are unchanged.

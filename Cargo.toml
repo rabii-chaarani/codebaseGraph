@@ -26,6 +26,10 @@ include = [
 members = [".", "crates/k-wiki", "crates/xtask"]
 resolver = "2"
 
+# Avoid unoptimized Huffman table temporaries on the 256 KiB cleanup stack.
+[profile.dev.package.zstd-native]
+opt-level = 1
+
 # Keep the stdio SDK within the follower memory budget in local test builds.
 [profile.test.package.rmcp]
 opt-level = 1
