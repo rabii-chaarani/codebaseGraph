@@ -1,3 +1,5 @@
+mod checkpoint;
+pub(crate) use checkpoint::CandidateReservation;
 mod paths;
 mod publish;
 
@@ -8,6 +10,7 @@ use crate::storage::locks::WriterLease;
 #[derive(Debug)]
 pub(crate) struct DirectWriteSession {
     store: DirectStore,
+    reservation: Option<std::sync::Arc<CandidateReservation>>,
     writer_lease: Option<WriterLease>,
     finished: bool,
     retirement_issue: Option<NativeError>,
@@ -23,6 +26,7 @@ impl DirectWriteSession {
 
     pub(super) fn new(store: DirectStore, writer_lease: WriterLease) -> Self {
         Self {
+            reservation: checkpoint::admit(&store),
             store,
             writer_lease: Some(writer_lease),
             finished: false,

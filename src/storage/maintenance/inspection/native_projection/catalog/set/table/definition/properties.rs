@@ -41,5 +41,9 @@ pub(super) fn trace<S: ByteSource + ?Sized>(
         limits.next_column,
         table.id,
         emit,
-    )
+    )?;
+    table.generated_string_id &= cells[..limits.definitions]
+        .iter()
+        .any(|cell| (cell.id, cell.column) == (0, 0));
+    Ok(())
 }

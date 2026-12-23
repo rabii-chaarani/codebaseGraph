@@ -13,3 +13,11 @@ impl DirectWriteSession {
         self.store.layout.manifest_candidate_path()
     }
 }
+
+use super::CandidateReservation;
+use std::sync::Arc;
+impl DirectWriteSession {
+    pub(crate) fn candidate_reservation(&self) -> Option<Arc<CandidateReservation>> {
+        self.reservation.clone()
+    }
+}

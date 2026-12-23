@@ -11,7 +11,7 @@ mod session;
 
 #[cfg(test)]
 pub(crate) use journal::{DirectPublishJournal, DirectPublishPhase};
-pub(crate) use session::DirectWriteSession;
+pub(crate) use session::{CandidateReservation, DirectWriteSession};
 
 use crate::error::NativeError;
 use crate::storage::layout::direct::DirectLayout;
