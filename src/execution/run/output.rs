@@ -12,11 +12,8 @@ pub(super) fn write(
         index(request, spill_chunk_bytes, phase_timings, &mut metrics).map_err(failure::search)?;
     }
     let graph_write_started = Instant::now();
-    let database_metrics = staging_writer::write_graph_rows(
-        request,
-        &staging.copy_statements,
-        metrics.backend.is_some(),
-    )?;
+    let database_metrics =
+        staging_writer::write_graph_rows(request, staging, metrics.backend.is_some())?;
     phase_timings.insert(
         "database_write_seconds".to_string(),
         elapsed_seconds(graph_write_started),

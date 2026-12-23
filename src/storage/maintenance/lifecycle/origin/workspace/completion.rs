@@ -31,3 +31,23 @@ fn open_or_bind(output: &WorkspaceCompletedOutput) -> Result<WorkspaceOriginFile
         Err(error) => Err(error),
     }
 }
+
+impl crate::storage::maintenance::lifecycle::controls::JsonInput {
+    pub(crate) fn retire(
+        &self,
+        parent: &crate::storage::maintenance::lifecycle::controls::StagingParent,
+    ) -> Result<(), NativeError> {
+        self.retire_verified(parent, confirmed_output)
+    }
+}
+
+fn confirmed_output(
+    receipt: &mut WorkspaceOriginFile<'_>,
+    binding: crate::storage::maintenance::lifecycle::controls::WorkspaceOutputBinding,
+    len: u64,
+    digest: [u8; 32],
+) -> Result<bool, NativeError> {
+    let bound = WorkspaceOriginFacts::bound(binding, receipt.identity());
+    let complete = bound.completed(len, digest);
+    sequence::prefix::already_complete(receipt, &encode(bound), &encode(complete))
+}

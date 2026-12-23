@@ -1,10 +1,4 @@
 use super::*;
-pub(super) fn write_database_isolated(
-    request: &LadybugWriteRequest,
-) -> Result<LadybugWriteMetrics, NativeError> {
-    write_database_isolated_with(request, run_phase)
-}
-
 pub(super) fn write_database_isolated_with(
     request: &LadybugWriteRequest,
     mut execute: impl FnMut(&LadybugWriteRequest, LadybugWritePhase) -> Result<u64, NativeError>,

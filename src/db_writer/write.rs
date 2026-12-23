@@ -22,12 +22,19 @@ pub fn write_database(request: LadybugWriteRequest) -> Result<(), NativeError> {
 pub fn write_database_with_metrics(
     request: LadybugWriteRequest,
 ) -> Result<LadybugWriteMetrics, NativeError> {
+    write_with_copy_observer(request, |_| {})
+}
+
+pub(crate) fn write_with_copy_observer(
+    request: LadybugWriteRequest,
+    consumed: impl FnMut(usize),
+) -> Result<LadybugWriteMetrics, NativeError> {
     let _database_use =
         crate::storage::maintenance::lifecycle::ownership::DatabaseUseLease::acquire_shared(
             Path::new(&request.db_path),
         )?;
     if phase_worker_available() {
-        write_database_isolated(&request)
+        write_database_isolated(&request, consumed)
     } else {
         write_database_once(&request)?;
         Ok(LadybugWriteMetrics::default())
@@ -60,9 +67,10 @@ mod isolate;
 mod schedule;
 mod schema;
 use indexes::tables_requiring_early_index;
-use isolate::write_database_isolated;
+mod observed;
 #[cfg(test)]
 use isolate::write_database_isolated_with;
+use observed::write_database_isolated;
 fn phase_request(
     request: &LadybugWriteRequest,
     phase: LadybugWritePhase,

@@ -13,7 +13,9 @@ mod prepare;
 mod resolve;
 mod result;
 mod tables;
-use tables::{Tables, WorkingFiles};
+mod working_files;
+use tables::Tables;
+use working_files::WorkingFiles;
 impl StagingAccumulator {
     pub(crate) fn finish(mut self) -> Result<StagingResult, NativeError> {
         let raw = self.prepare()?;

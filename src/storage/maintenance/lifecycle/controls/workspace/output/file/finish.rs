@@ -4,7 +4,7 @@ use crate::error::NativeError;
 use sha2::Digest;
 
 mod observe;
-mod readback;
+pub(in super::super) mod readback;
 
 impl WorkspaceOutputFile {
     pub(crate) fn finish(self) -> Result<WorkspaceCompletedOutput, NativeError> {

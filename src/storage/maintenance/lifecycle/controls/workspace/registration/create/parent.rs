@@ -5,7 +5,7 @@ mod record;
 
 pub(super) use record::write as record;
 
-pub(super) fn admitted(
+pub(in crate::storage::maintenance::lifecycle::controls) fn admitted(
     kind: u8,
     parent: Option<&ParentRunScope>,
     domain: &ReferenceDomain,

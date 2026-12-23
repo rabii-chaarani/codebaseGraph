@@ -185,7 +185,7 @@ use command::traced_phase_command;
 use owner::cleanup_phase_files;
 #[cfg(test)]
 use scope::with_phase_workspace_root;
-pub(crate) use scope::{phase_has_parent_workspace, with_phase_workspace_scope};
+pub(crate) use scope::{phase_has_parent_workspace, phase_parent_run, with_phase_workspace_scope};
 pub(super) use settings::phase_worker_available;
 pub(crate) use settings::register_phase_worker_executable;
 

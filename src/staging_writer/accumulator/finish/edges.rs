@@ -18,15 +18,7 @@ pub(super) fn stage(
     )?;
     drop(merged_edge_reader);
     fs::remove_file(&files.merged)?;
-    let (statements, rows) = edges.finish()?;
-
+    let finished = edges.finish_tracked()?;
     let unique = distinct::edges(accepted_edge_ids)?;
-    Ok((
-        Tables {
-            statements,
-            rows,
-            unique,
-        },
-        connectors,
-    ))
+    Ok((tables::assembled(finished, unique), connectors))
 }
