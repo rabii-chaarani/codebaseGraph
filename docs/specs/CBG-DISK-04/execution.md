@@ -252,3 +252,69 @@ to the focused command above. All 108 selected tests passed.
   manifest hashes. The next idle watch preserved payload hashes, identity
   and modification times. This verifies recovery and one-hint discovery,
   without claiming first-attempt publication.
+
+## Second trial · early JSON retirement
+
+The [approved trial](input-approval.md) at
+`67e1cd54cfe062b647ee0badb6ceda0256e84821` keeps the first trial's
+merge and advisory behavior. The production staging writer records
+exclusive JSON output identity. The isolated database writer reports
+successful statement ordinals to the run owner after search and worker
+completion. Only a unique, unchanged, proven input can be released.
+The terminal collector reconciles the surviving receipt. See
+`src/staging_writer/result/consumption.rs`, `src/db_writer/write/observed.rs`
+and `storage/maintenance/lifecycle/controls/workspace/output/completed/consumed`
+under src. This path retains CSV, failed inputs and unproven files.
+
+### Independent Linux measurements · D04-A1/A3/R5
+
+Repeat the Direct procedure above with binary SHA-256
+`3096aa76046e5deb9a2b12e18202ccd63f5a638e8d8ac689ba0d08b7d7aa6e72`.
+See [second trial runs](json-runs.csv) and [simultaneous observations](json-observations.csv)
+with the same units as the first trial. A JSON decrease identifies a
+drop in observed JSON file count, including when other files grew.
+Use b1–b3 in runs.csv as the frozen controls. An additional fresh
+control peaked at 83,714,048 bytes. All cold starts were empty.
+
+The largest sampled candidate absolute and additional peak was
+73,986,048 bytes, 9,687,040 bytes (11.58%) below the smallest frozen
+control. Every candidate decreased from 23 JSON inputs to zero in 23
+observed steps. All 32 CSV inputs remained through process exit.
+Exit allocation fell by 9,965,568 bytes in every pair, exactly the
+allocated JSON inputs in the control. All 55 ordered COPY statements,
+CSV hashes, connectors, manifest results, graph digest, ID queries and
+rankings matched. Each cold candidate wrote 35,894,477 product spill
+bytes. The first attempt at json-3 hit a guardian failure. A clean
+retry supplied the third successful pair.
+
+The fresh control was faster than every candidate. RSS and output
+block counts varied in both directions across the combined controls.
+Sampling gaps reached 4.494 seconds on the three candidates. This is
+evidence of shorter lifetimes and lower sampled peaks on the Linux
+fixture. It cannot exclude unsampled peaks, establish full retirement
+or substitute for the original reference rebuild.
+
+The fresh control edit hit guardian startup rejection. The first
+candidate edit lost the supervision receipt and preserved its active
+files. A new cold setup and clean edit succeeded. Against b3-edit the
+starting footprint was 9,953,280 bytes smaller. Additional sampled peak
+fell from 69,525,504 to 59,559,936 bytes (14.33%). Absolute peak fell
+from 153,190,400 to 133,271,552. One rebuilt and one reused partition
+gave identical graph results, all 55 ordered COPY operations and 32
+current CSV hashes. The edit took 664.392 versus 480.764 seconds, with
+610,304 more output bytes by wait4 and 9,924 KiB lower maximum RSS.
+This is one edit pair with different initial allocations.
+
+### Interruption and recovery · D04-A4
+
+On the same Linux binary, use a one-function Direct root, full serial
+build without search, and keep an independent native reader open.
+Change the function and stop the second COPY worker with SIGKILL at
+the debug phase barrier. Repeat with a single ENOSPC on the worker's
+candidate WAL write. In each case the successfully loaded file.json
+was gone, the failed function.json remained, old and fresh readers
+returned the original function and both published hashes matched.
+The clean retries published the edits. A separate fault writing the
+database itself exposed the [checkpoint prerequisite](checkpoint.md).
+These tests inject write failures on isolated scratch paths. They
+do not measure physical filesystem exhaustion.
