@@ -54,7 +54,7 @@ fn execute(
         )?;
     let mut phase_timings = BTreeMap::new();
     let scan_started = Instant::now();
-    let scan = scan::scan_sources(request)?;
+    let scan = scan::scan_sources(request).map_err(failure::scan)?;
     phase_timings.insert("scan_seconds".to_string(), elapsed_seconds(scan_started));
     let result = execute_scanned_materialization(scan, phase_timings);
     #[cfg(test)]

@@ -13,7 +13,8 @@ pub(super) fn write(
     }
     let graph_write_started = Instant::now();
     let database_metrics =
-        staging_writer::write_graph_rows(request, staging, metrics.backend.is_some())?;
+        staging_writer::write_graph_rows(request, staging, metrics.backend.is_some())
+            .map_err(failure::database)?;
     phase_timings.insert(
         "database_write_seconds".to_string(),
         elapsed_seconds(graph_write_started),
