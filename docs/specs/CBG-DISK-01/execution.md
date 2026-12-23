@@ -130,3 +130,48 @@ peak RSS 200,936 and 200,432 KiB and retired allocation 6,778,880 and
 and reported partial observations. This qualifies Direct bundle retirement
 only. The collector fixture corrections passed the three canonical-only
 tests, genuine multileaf and prepared temporary tests on 0fd9d5f.
+
+## Paired Cloud replay and migration follow-up
+
+At `519b9e5b0fe945193ba25eeee406ce9498ce9cf7` the offline D01-A1/A5
+replay covered all 6,420 referenced partitions in Cloud generation
+`612-1797821106961834873-1`. The SHA-256 of the original manifest was
+`8d9bec71ad042bf0d3a7b66229f71501c4ae564f0d4b300a1386596bba06d14c`.
+Hash the source bytes from `git archive 39ecad3` by manifest path. All
+6,420 matched. The SHA-256 of the sorted compact JSON map from path to
+content hash was `eb8cbea9d826f730aafa302c461399632433ab4cceacbe78aa87f52aa40a961a`.
+
+| Payload measure | v2 bytes | v3 bytes | Reduction |
+| --- | ---: | ---: | ---: |
+| File length | 6,037,674,483 | 470,819,328 | 92.20% |
+| Allocated (st_blocks × 512) | 6,050,897,920 | 483,958,784 | 92.00% |
+
+Use the manifest parser version and ontology, built-in language profile,
+original path, repository identity and source hash for both keys. Open
+the referenced legacy payload with the production reader. Recompute
+the v2 key and digest and serialize the pretty JSON envelope into
+scratch. Its SHA-256 must match the stored bytes. Then rebind the
+partition entry key, recompute the digest, write and sync the v3 file
+and reopen it with the production reader. Every key, byte comparison
+and reloaded digest passed. The serial replay took 16,575.29 seconds.
+The inventory SHA-256 was
+`a4016c436591cefe35954839dcb7c17a30bcf9b7e646ba8c6cef1362bb5e28d9`.
+
+The unchanged Cloud store occupied 9,310,146,560 allocated file bytes
+counted once per device and inode, including 3,259,244,544 for generations
+and 4,096 for other controls. All v2 data remained in place. The v3 trial
+used separate scratch. This measures the codec on existing inputs and
+does not establish a replacement store size, paired cold build times,
+post-collection allocation or the pinned 6,435-file Mac result.
+
+D01-A2/A4 independent Linux tests preserved a v2 no-op. One managed
+edit reused one partition and rebuilt one. The migrated graph matched
+the clean build on 225 ordered nodes, 280 endpoints, ranked responses
+and six search files. A Direct warm build reused both keys. Two managed
+warm attempts hit guarded startup rejection and preserved the graph.
+Old keys survived the held reader and run. After release, repeated
+maintenance attempts on the earlier candidate still retained both v2
+keys and the prior generation. The delegated engineering decision
+authorized recognizing the exact mandatory manifest resource lock in
+generation discovery. Unknown names remain protected and discovery
+does not itself confer removal authority.
