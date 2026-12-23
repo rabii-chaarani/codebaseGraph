@@ -175,3 +175,20 @@ keys and the prior generation. The delegated engineering decision
 authorized recognizing the exact mandatory manifest resource lock in
 generation discovery. Unknown names remain protected and discovery
 does not itself confer removal authority.
+
+### D01-A4 managed retirement order
+
+On a fresh paired Linux migration with the run released on pointer
+replacement, the generation retired at maintenance call 43. Both run
+roots had disappeared by call 2,343. After 2,599 calls, 85 phase roots
+still needed the missing parent receipt. The final 128 calls each
+charged 36 entries and removed nothing. Both old keys remained
+(131,072 allocated bytes). Previously orphaned evidence stays protected.
+
+[Retirement ordering](retirement-order.md) defers fresh managed run
+root removal while the phase registry is populated or unsafe. Two new
+selection regressions failed before the change and passed at 197fa6e,
+along with five related guard and replay checks. At 771d3fc the
+registry observation moved into its own module for complexity lint.
+Selection tests alone cannot establish two-pass collection or the
+reference-store result.
