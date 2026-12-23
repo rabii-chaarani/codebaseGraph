@@ -1,0 +1,100 @@
+# COD-149 · Compact primary indexes
+
+[COD-149](https://linear.app/codebasegraph/issue/COD-149) ·
+[Pinned CBG-DISK-02](https://github.com/rabii-chaarani/codebaseGraph/blob/33a6c308a55501c51b46abe4ad1e56184419233d/docs/specs/CBG-DISK-02/spec.md) ·
+[Delegated decisions](art-approval.md) · [Prior experiment](execution.md)
+
+The control is 5.2.0 at `39ecad3eea8b028c2578aea58c63df0eb49b6b33`.
+Production snapshot `d5bd7f890d2c27c11e93e1f22700a68e0c011c59` includes
+the Direct permission correction. Linux x86-64, debug build, Ladybug
+0.19.0, unchanged parsing cache, scan coverage and spill settings.
+The maintainer retains acceptance and closure.
+
+## D02-A1 · R1 · resp-101
+
+Repeat the [five-file control](execution.md) in Direct mode. Record
+file length and st_blocks × 512 at each next phase request and after
+close. The first successful ART trial gave these net increases in bytes.
+
+| Phase | Count | HASH logical | HASH allocated | ART logical | ART allocated |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Schema | 1 | 356352 | 356352 | 356352 | 356352 |
+| Node COPY | 23 | 6987776 | 6991872 | 6987776 | 6991872 |
+| Index | 23 | 16994304 | 16994304 | 327680 | 327680 |
+| Connector COPY and close | 45 | 2813952 | 2813952 | 0 | 0 |
+| Closed database | | 27152384 | 27156480 | 7671808 | 7675904 |
+
+Index creation dominated control growth. Connectors reused existing
+space in the trial. The sample measures changes in file size including
+checkpoints. It cannot assign internal pages, transient WAL or metadata
+to individual rows. See the earlier synthetic fan-out, density and
+repeated-string controls. Delaying relationship DDL regressed on a
+smaller fixture, so this trial keeps the original schema timing.
+
+## D02-A2 · R2 · resp-100/72
+
+The staging writer identifies generated schemas. In src/db_writer,
+write/schedule.rs retains HASH for repeated targets, while statements.rs
+and the phase executors share the physical choice for single-input
+generated tables. Public low-level and custom schema requests retain
+HASH. Native plans and catalog definitions expose the difference.
+storage/maintenance/inspection/native_projection checks the index
+identity, table, string id property and metadata agreement. Recognition
+does not confer cleanup authority. Tests in write/art_tests.rs and
+native_projection/index_tests.rs include mixed kinds and malformed
+metadata. A remapped primary property reproduced a false acceptance
+before the catalog check was tightened.
+
+Independent verification of the index trial reopened the databases and
+matched 280 native cases covering fields, ordered syntax and endpoints.
+It checked 23 catalog definitions, 46 primary-key and scan plans,
+83 hit/miss pairs, 45 range cases and 23 CLI cases including errors,
+parameters and layer selection. Reading a HASH graph with the new
+binary preserved its bytes. Managed checks compared six search files
+and ten ordered JSON responses per stage, including empty searches.
+
+## D02-A3 · R2–R4 · resp-101/274
+
+Initial Direct ART trials allocated 7,675,904 and 7,671,808 bytes for
+the database. The larger saved 19,480,576 bytes across both the DB
+(71.73%) and bundle (71.72%) against the smallest of three controls.
+The first managed cold build with search saved 1,150,976 bytes against
+7,491,584 allocated for the control bundle. These trials preceded the
+Direct abort correction. Two other Direct trials and one managed edit
+failed during guarded worker startup and supplied no completed size.
+Two further Direct trials during recovery development failed at startup.
+
+Initial worker RSS fell from 188–189 MB to 105–108 MB. Build times
+overlapped under shared load. One bounded inclusive syntax range median
+rose from 11.629 to 17.871 ms. Do not infer a general speedup.
+Neither Linux fixture establishes reference-scale savings on the
+specified Mac repository. Platform qualification remains open.
+
+## D02-A4 · R4 · resp-108/109/232
+
+At the first index child, a 4,096-byte RLIMIT_FSIZE reproduced a rotated
+checkpoint that blocked the next build on both HASH and ART. The live
+Direct session now pins a fresh candidate before isolated schema creation.
+Only successful schema completion arms cleanup. On abort the session
+checks the writer, parent, empty registry, absent publication journal,
+candidate identity and matching native checkpoint under mutation
+protection. The native header reader provides facts only. Preserve
+unknown, replaced, linked, unbound and journaled evidence. Do not adopt
+an orphan after parent death. See storage/direct/session/checkpoint and
+api/materialization/storage/checkpoint_tests.
+
+On the production snapshot, hold a reader over a published Direct graph,
+edit the fixture and withhold the debug worker barrier independently at
+schema, node COPY, ART index and connector COPY. Then limit the first
+index child as above. All five failures preserved the active database
+and manifest hashes and original results for held and fresh readers.
+The limited child died with SIGXFSZ. A separate unrestricted build at
+the same destination published the edit and reopened successfully.
+This does not simulate physical ENOSPC or complete stale-base testing.
+
+The first reservation used 0600 where native creation used 0644.
+The corrected rooted creation requests 0644 subject to the process
+umask. Child regressions passed under 0022, 0027 and 0077. The
+independent adversarial reviewer (gpt-6.2-sol, max) verified the
+property, abort and permission fixes. The independent performance and
+correctness verifier used gpt-6.2-sol at high effort.

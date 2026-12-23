@@ -23,14 +23,15 @@ fn reservation_preserves_native_database_permissions() {
     let native = DirectLayout::new(root.join("native.ldb"), root.join("native.json"));
     candidate(&native);
     reserved(&session, &layout);
-    let mode = |layout: &DirectLayout| {
-        fs::metadata(layout.db_candidate_path())
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777
-    };
     assert_eq!(mode(&layout), mode(&native));
     drop(session);
     fs::remove_dir_all(root).unwrap();
+}
+
+fn mode(layout: &DirectLayout) -> u32 {
+    fs::metadata(layout.db_candidate_path())
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777
 }

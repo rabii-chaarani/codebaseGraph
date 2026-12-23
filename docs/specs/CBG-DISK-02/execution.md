@@ -1,4 +1,6 @@
-# COD-149 · Retain the current graph writer
+# COD-149 · Rejected DDL timing experiment
+
+Historical evidence only. See [the ART trial](art-execution.md) for the current implementation.
 
 [Linear issue](https://linear.app/codebasegraph/issue/COD-149) ·
 [CBG-DISK-02 revision 0.1](https://github.com/rabii-chaarani/codebaseGraph/blob/33a6c308a55501c51b46abe4ad1e56184419233d/docs/specs/CBG-DISK-02/spec.md) ·
@@ -10,7 +12,7 @@ a separate schema phase saved 212,992 bytes on a five-file graph and cost
 512,000 bytes on a two-file graph with search. The maintainer delegated
 technical decisions to the engineering decisions agent, which approved
 the bounded experiment and rejected promotion after the regression.
-This follows the spec's failure rule. No production code changes in this PR.
+This follows the spec's failure rule. No production code from this experiment remains.
 
 ## D02-A1 · R1 · resp-101
 
@@ -162,7 +164,7 @@ relationship creation that stopped before endpoint COPY. Four of five
 `copy_phase_process` cases passed against that binary. A guardian command
 rejection interrupted the managed and Direct acknowledgement fault test.
 The full interruption, low-space, stale-base, lease and native platform
-matrix was not qualified. No fallback, recovery or publication changes ship.
+matrix was not qualified. This experiment left fallback, recovery and publication unchanged.
 
 The engineering decisions agent's rejection keeps this issue open for
 another strategy. The independent verifier used gpt-6.2-sol at high effort.
