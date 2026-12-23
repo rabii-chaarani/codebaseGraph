@@ -74,3 +74,6 @@ fn reserved(session: &DirectWriteSession, layout: &DirectLayout) -> [u8; 25] {
     reservation.schema_complete(pin).unwrap();
     header
 }
+
+#[cfg(unix)]
+mod permissions;

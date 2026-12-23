@@ -9,7 +9,7 @@ impl CandidateReservation {
         }
         let root = self.root()?;
         let name = binding::name(path);
-        let created = root.create_new(name)?;
+        let created = root.create_database(name)?;
         let pin = root.open_metadata_file(name)?;
         if file_identity(&created)? != file_identity(&pin)? {
             return Err(unbound());
