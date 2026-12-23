@@ -77,7 +77,8 @@ specified Mac repository. Platform qualification remains open.
 At the first index child, a 4,096-byte RLIMIT_FSIZE reproduced a rotated
 checkpoint that blocked the next build on both HASH and ART. The live
 Direct session now pins a fresh candidate before isolated schema creation.
-Only successful schema completion arms cleanup. On abort the session
+After either schema outcome, the writer rechecks the creation pin.
+Retention alone cannot authorize removal. On abort the session
 checks the writer, parent, empty registry, absent publication journal,
 candidate identity and matching native checkpoint under mutation
 protection. The native header reader provides facts only. Preserve
@@ -162,3 +163,21 @@ reservation documentation and new storage regression from COD-151.
 Require initialized, unstarted and substituted file cases and a real
 schema CHECKPOINT write failure with a held reader and independent retry.
 No change to the ART schedule, output format or reference workload.
+
+On Linux x86-64 at 186ff111faaff415ba4c94845129e72a57207d6a the
+debug CLI SHA-256 was
+`b82b27e809ceed503cb50ba30021c44f6dc9bd26eb9abca808393c48a47c707b`.
+Build a one-function Direct root in serial full mode without search or
+Git. Hold a native reader and edit the function. At the schema barrier,
+fail the first write to the unpublished database with a rotated
+checkpoint present. The 4,096-byte write at offset 4,096 returned ENOSPC.
+The error retained the explicit CHECKPOINT context. Abort left no
+candidate paths. Both published hashes and held and reopened function
+rows stayed unchanged. A clean independent retry at the same destination
+published the edit. This injects one write failure and assumes cleanup
+I/O remains available. It does not simulate a full physical volume.
+
+The focused command above with `api::boundary_tests::` added passed
+127 tests with two existing ignores, including the three interruption
+cases. Formatting, strict Clippy and AST lint passed. The earlier
+allocation and latency table belongs to the original ART experiment.
