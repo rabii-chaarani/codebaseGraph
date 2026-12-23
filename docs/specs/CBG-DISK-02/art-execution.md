@@ -64,9 +64,11 @@ Direct abort correction. Two other Direct trials and one managed edit
 failed during guarded worker startup and supplied no completed size.
 Two further Direct trials during recovery development failed at startup.
 
-Initial worker RSS fell from 188–189 MB to 105–108 MB. Build times
+Initial sampled coordinator-plus-worker memory fell from 188–189 MB
+to 105–108 MB (Linux PSS with a VmRSS fallback). Build times
 overlapped under shared load. One bounded inclusive syntax range median
-rose from 11.629 to 17.871 ms. Do not infer a general speedup.
+rose from 11.629 to 17.871 ms in the first two pairs. The median over
+all three controls was 12.146 ms. Do not infer a general speedup.
 Neither Linux fixture establishes reference-scale savings on the
 specified Mac repository. Platform qualification remains open.
 
@@ -98,3 +100,46 @@ umask. Child regressions passed under 0022, 0027 and 0077. The
 independent adversarial reviewer (gpt-6.2-sol, max) verified the
 property, abort and permission fixes. The independent performance and
 correctness verifier used gpt-6.2-sol at high effort.
+
+In a separate Linux fault run, interpose write, pwrite and pwrite64
+only for the first index child and unpublished candidate path in a
+scratch repository. Return ENOSPC once. The 578-byte WAL write at
+offset zero failed with the original OS diagnostic. Both readers and
+published hashes remained unchanged. With interposition removed, an
+independent build published and reopened the edit. This was injected
+I/O failure on one file, not exhaustion of the host filesystem.
+The storage foundation suite passed 309 tests including rejection of
+a stale managed base. One existing test was ignored.
+
+## Final Direct replicates and quality checks
+
+The final binary completed 92 requests per run. The verifier matched
+input hashes, modes and the complete D02-A2 Direct comparison above
+for **each** candidate. All controls occupied 27,156,480 DB bytes and
+27,160,576 bundle bytes. Every candidate occupied 7,671,808 DB bytes
+and 7,675,904 bundle bytes. The largest candidate beat the smallest
+control by 19,484,672 bytes (71.75% DB, 71.74% bundle). Peak sampled
+and retained state dropped from 43,159,552 to 23,674,880 bytes.
+
+| Run | Wall s | Top process RSS KiB | Sampled DB phase memory bytes |
+| --- | ---: | ---: | ---: |
+| HASH b1 | 324.081 | 212632 | 187588608 |
+| HASH b2 | 618.054 | 214424 | 188906496 |
+| HASH b4 | 364.877 | 214164 | 189125632 |
+| ART ok1 | 294.849 | 110908 | 111520768 |
+| ART ok2 | 135.132 | 111052 | 108020736 |
+| ART ok3 | 152.619 | 109048 | 109950976 |
+
+Reopen the matched archived HASH graph alongside each ART database.
+Median reopen fell from 718.613 to 546.264 ms and raw query time rose
+from 9.063 to 9.333 ms. With nine observations per kind, the inclusive
+syntax range median fell from 6.209 to 6.030 ms and mixed descending
+LIMIT rose from 6.241 to 10.622 ms. These are small shared-host samples.
+
+At `48169a95d6eddbafaba2407a400b73840a57bc65`, the reviewed test
+helper extraction retained 118 passing and two ignored tests. Run
+`cargo test --workspace --lib --locked -- storage::locks::tests::rooted_directory storage::checkpoint_tests db_writer:: staging_writer:: storage::maintenance::inspection::native_projection::`.
+Formatting, `ast-metrics lint .` (zero violations) and workspace Clippy
+with all targets and features denying warnings, dead code, unused imports
+and unreachable code passed. Repository `jscpd --gitignore` found the
+same 70 file-pair and fragment matches as main (2,910 lines).
