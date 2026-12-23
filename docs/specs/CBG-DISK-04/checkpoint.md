@@ -24,3 +24,17 @@ Reproduce on a fresh destination with an old reader, verify failed input
 retention, active hashes, independent retry and negative identity cases.
 Keep the original failed fixture. Independent verification and review
 remain required. No release or merge authority.
+
+## Schema failure · D04-A4
+
+On 88dfa391b2716fd1470453cbe75522a5e0cad0d9 a separate ENOSPC during
+the explicit schema CHECKPOINT at offset 4096 blocked a fresh retry.
+The 708,608-byte database and 100,426-byte checkpoint had matching
+nonzero IDs. The writer dropped its exclusive creation pin on error.
+
+The engineering decisions agent approved refining the success-only
+retention detail in recovery revision 0.3. The schema wrapper must
+attempt the same rooted identity check on either result and preserve
+the primary error on failure. No substitute file or new cleanup authority.
+Test initialized, unstarted and replaced files through the existing
+abort boundary, then repeat the actual interrupted schema and retry.
