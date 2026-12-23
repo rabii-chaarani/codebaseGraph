@@ -154,3 +154,5 @@ fn streaming_partition_checksum_matches_the_legacy_canonical_payload() {
         legacy_checksum
     );
 }
+
+pub(crate) mod frames;

@@ -1,10 +1,11 @@
+pub(crate) use envelope::codec;
 mod envelope;
 mod keys;
 mod lookup;
 mod publication;
 mod transient;
 
-pub(crate) use envelope::ArtifactExpectations;
+pub(crate) use envelope::{ArtifactExpectations, Format};
 #[cfg(test)]
 pub(crate) use keys::{artifact_key, ArtifactKeyInput};
 pub(crate) use publication::is_canonical_payload_conflict;
@@ -33,4 +34,4 @@ impl ArtifactStore {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

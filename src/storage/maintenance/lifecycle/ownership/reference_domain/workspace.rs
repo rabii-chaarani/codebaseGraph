@@ -5,6 +5,7 @@ use crate::storage::layout::direct::controls::DirectWorkerPaths;
 use super::ReferenceDomain;
 
 mod registry;
+mod retirement;
 
 pub(in crate::storage::maintenance::lifecycle::ownership) fn reference_worker_path(
     domain: &ReferenceDomain,

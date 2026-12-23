@@ -64,8 +64,13 @@ pub(crate) enum LegacyIssue {
 }
 struct Slice<'a>(&'a [u8]);
 
+enum WindowSource<'a> {
+    File(&'a File),
+    Logical(&'a dyn ByteSource),
+}
+
 struct Window<'a> {
-    file: &'a File,
+    source: WindowSource<'a>,
     at: u64,
     end: u64,
     prefix: bool,
@@ -101,6 +106,7 @@ struct BackupCache {
 #[derive(Clone, Copy)]
 enum WitnessKey {
     Cache {
+        logical_len: Option<u64>,
         key: [u8; 32],
         stamp: FixedFileStamp,
         span: Span,
@@ -181,6 +187,7 @@ struct LegacyProjectedFact {
 /// Its bytes must be published by the caller's genuine scoped private journal.
 #[derive(Clone, Copy)]
 pub(crate) struct LegacyCacheCertificate {
+    logical_len: Option<u64>,
     key: [u8; 32],
     stamp: FixedFileStamp,
     digest: [u8; 32],

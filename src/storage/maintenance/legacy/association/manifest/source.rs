@@ -11,6 +11,6 @@ pub(super) fn read(
     cancel: &dyn Fn() -> bool,
 ) -> Result<Fields, LegacyIssue> {
     let source = FileSource { file, len };
-    let mut scanner = Scanner::new(file, &source, Span { start: 0, end: len }, memory, cancel)?;
+    let mut scanner = Scanner::new(&source, Span { start: 0, end: len }, memory, cancel)?;
     scan::root(&mut scanner)
 }

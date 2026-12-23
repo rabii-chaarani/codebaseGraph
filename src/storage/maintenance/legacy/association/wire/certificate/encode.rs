@@ -6,7 +6,12 @@ use crate::storage::maintenance::legacy::association::wire::{
 impl LegacyCacheCertificate {
     pub(crate) fn encode(&self, out: &mut [u8; LEGACY_CERTIFICATE_BYTES]) {
         out.fill(0);
-        out[..8].copy_from_slice(b"CGLGCF01");
+        if let Some(len) = self.logical_len {
+            out[..8].copy_from_slice(b"CGLGCF02");
+            put_u64(&mut out[648..], len);
+        } else {
+            out[..8].copy_from_slice(b"CGLGCF01");
+        }
         out[8] = u8::from(self.loader_usable);
         out[16..48].copy_from_slice(&self.key);
         self.stamp

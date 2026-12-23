@@ -47,24 +47,41 @@ impl ArtifactStore {
         snapshot: &SourceSnapshot,
         profile: Option<&LanguageProfile>,
     ) -> Result<String, NativeError> {
+        Self::versioned_key(request, snapshot, profile, ARTIFACT_FORMAT_VERSION)
+    }
+
+    pub(crate) fn versioned_key(
+        request: &NativeSyntaxMaterializationRequest,
+        snapshot: &SourceSnapshot,
+        profile: Option<&LanguageProfile>,
+        version: u64,
+    ) -> Result<String, NativeError> {
         let language = snapshot.language.as_deref().unwrap_or_default();
-        artifact_key(&ArtifactKeyInput {
-            source_root: &request.source_root,
-            repository_label: &request.repository_label,
-            relative_path: &snapshot.path,
-            content_hash: &snapshot.content_hash,
-            language,
-            parser_version: &request.parser_version,
-            profile,
-            ontology: &request.ontology,
-            ontology_schema: &request.ontology_schema,
-        })
+        versioned(
+            &ArtifactKeyInput {
+                source_root: &request.source_root,
+                repository_label: &request.repository_label,
+                relative_path: &snapshot.path,
+                content_hash: &snapshot.content_hash,
+                language,
+                parser_version: &request.parser_version,
+                profile,
+                ontology: &request.ontology,
+                ontology_schema: &request.ontology_schema,
+            },
+            version,
+        )
     }
 }
 
+#[cfg(test)]
 pub(crate) fn artifact_key(input: &ArtifactKeyInput<'_>) -> Result<String, NativeError> {
+    versioned(input, ARTIFACT_FORMAT_VERSION)
+}
+
+fn versioned(input: &ArtifactKeyInput<'_>, version: u64) -> Result<String, NativeError> {
     let material = ArtifactKeyMaterial {
-        artifact_format_version: ARTIFACT_FORMAT_VERSION,
+        artifact_format_version: version,
         profile_compatibility_version: PROFILE_COMPATIBILITY_VERSION,
         source_root: input.source_root,
         repository_label: input.repository_label,

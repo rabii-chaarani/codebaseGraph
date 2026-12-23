@@ -20,3 +20,5 @@ pub(in crate::storage::maintenance::legacy::association) struct Rows<'a> {
     pub(in crate::storage::maintenance::legacy::association) emit:
         &'a mut dyn FnMut(WitnessEvent<WitnessKey>) -> Result<(), ValidationIssue>,
 }
+
+mod physical;

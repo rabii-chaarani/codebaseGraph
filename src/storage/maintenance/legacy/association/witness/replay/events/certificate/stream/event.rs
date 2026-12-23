@@ -16,6 +16,7 @@ pub(super) fn project(
         fields: fact.fields.map(|span| {
             Some(WitnessKey::Cache {
                 key: certificate.key,
+                logical_len: certificate.logical_len,
                 stamp: certificate.stamp,
                 span,
             })

@@ -16,7 +16,7 @@ pub(super) fn read<S: ByteSource + ?Sized>(
 ) -> Result<(), ValidationIssue> {
     match index {
         0 => {
-            if scanner.number(NumberKind::U64, false)? != Some(2) {
+            if scanner.number(NumberKind::U64, false)? != Some(scanner.source.artifact_version()) {
                 return Err(ValidationIssue::Schema);
             }
         }

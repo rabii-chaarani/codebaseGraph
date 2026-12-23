@@ -39,6 +39,7 @@ fn dc_legacy_fixed_certificate_rejects_reserved_and_torn_frames() {
         },
     ];
     let certificate = LegacyCacheCertificate {
+        logical_len: None,
         key: [1; 32],
         stamp,
         digest: [2; 32],
@@ -83,4 +84,44 @@ fn dc_legacy_streaming_native_schema_matches_current_assets() {
     }
     assert_eq!(nodes.into_iter().collect::<Vec<_>>(), TABLE_NAMES[..37]);
     assert_eq!(ENDPOINTS.len(), 396);
+}
+
+#[test]
+fn compressed_certificate_has_an_independent_checked_logical_length() {
+    let root = crate::test_paths::unique_temp_dir("v3-certificate");
+    std::fs::create_dir_all(&root).unwrap();
+    let file = File::create(root.join("physical")).unwrap();
+    file.set_len(40).unwrap();
+    let stamp = FixedFileStamp::capture(&file, FixedControlKind::File).unwrap();
+    let facts = [1, 2, 3, 4, 4].map(|domain| LegacyProjectedFact {
+        domain,
+        ordinal: 0,
+        fields: [Span { start: 1, end: 100 }; 5],
+    });
+    let certificate = LegacyCacheCertificate {
+        logical_len: Some(100),
+        stamp,
+        rows: 5,
+        key: [1; 32],
+        digest: [2; 32],
+        facts,
+        loader_usable: true,
+    };
+    let mut bytes = [0; LEGACY_CERTIFICATE_BYTES];
+    certificate.encode(&mut bytes);
+    assert_eq!(&bytes[..8], b"CGLGCF02");
+    let restored = LegacyCacheCertificate::decode(&bytes).unwrap();
+    assert_eq!(restored.logical_len, Some(100));
+    assert_eq!(restored.stamp.len(), 40);
+    for len in [0, 99, u64::MAX] {
+        let mut bad = bytes;
+        put_u64(&mut bad[648..], len);
+        checksum(&mut bad);
+        assert!(LegacyCacheCertificate::decode(&bad).is_err());
+    }
+    bytes[..8].copy_from_slice(b"CGLGCF01");
+    checksum(&mut bytes);
+    assert!(LegacyCacheCertificate::decode(&bytes).is_err());
+    drop(file);
+    std::fs::remove_dir_all(root).unwrap();
 }
