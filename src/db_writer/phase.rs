@@ -183,7 +183,7 @@ mod command;
 mod label;
 mod owner;
 mod reservation;
-pub(super) use reservation::schema as with_reserved_schema;
+pub(crate) use reservation::schema as with_reserved_schema;
 mod scope;
 mod settings;
 use command::traced_phase_command;

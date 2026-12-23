@@ -19,7 +19,7 @@ pub(super) fn scoped<T>(candidate: Option<Reservation>, execute: impl FnOnce() -
     execute()
 }
 
-pub(in crate::db_writer) fn schema<T>(
+pub(crate) fn schema<T>(
     path: &Path,
     execute: impl FnOnce() -> Result<T, NativeError>,
 ) -> Result<T, NativeError> {
@@ -27,7 +27,9 @@ pub(in crate::db_writer) fn schema<T>(
         return execute();
     };
     let pin = candidate.reserve(path)?;
-    let outcome = execute()?;
-    candidate.schema_complete(pin)?;
-    Ok(outcome)
+    let outcome = execute();
+    // A failed schema checkpoint may also leave a rotated WAL. Recheck
+    // the original pin for abort without masking the worker's error.
+    let retained = candidate.schema_complete(pin);
+    outcome.and_then(|value| retained.map(|()| value))
 }

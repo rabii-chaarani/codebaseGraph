@@ -7,8 +7,8 @@ mod complete;
 mod create;
 
 /// A single Direct build owns this reservation. Before schema creation the
-/// parent handle prevents identity reuse. Only a successful schema phase can
-/// install the original database pin, which remains live until session end.
+/// parent handle prevents identity reuse. After the schema attempt the original
+/// database pin can be retained for guarded abort until session end.
 #[derive(Debug)]
 pub(crate) struct CandidateReservation {
     pub(super) parent: File,

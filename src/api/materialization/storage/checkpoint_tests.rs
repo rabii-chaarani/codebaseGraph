@@ -75,5 +75,6 @@ fn reserved(session: &DirectWriteSession, layout: &DirectLayout) -> [u8; 25] {
     header
 }
 
+mod interrupted;
 #[cfg(unix)]
 mod permissions;
