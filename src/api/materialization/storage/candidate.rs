@@ -1,6 +1,9 @@
 use super::*;
+use crate::storage::maintenance::inspection::native_projection::matches_checkpoint;
 pub(super) fn cleanup_direct_candidate(session: &DirectWriteSession) -> Result<(), String> {
-    crate::storage::containment::ensure_registry_empty(&session.phase_workspace_root())?;
+    session
+        .clear_interrupted_checkpoint(matches_checkpoint)
+        .map_err(|error| error.to_string())?;
     let mut cleanup_errors = Vec::new();
     for path in [
         session.db_candidate_path(),

@@ -48,3 +48,6 @@ mod remove;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod checkpoint_tests;

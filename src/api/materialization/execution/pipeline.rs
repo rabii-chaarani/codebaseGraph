@@ -12,6 +12,10 @@ pub(super) fn run(
     let mut response = match crate::db_writer::with_phase_workspace_scope(
         execution.phase_workspace_root(),
         execution.phase_owner_scope(),
+        match &execution {
+            StorageExecution::Direct { session, .. } => session.candidate_reservation(),
+            StorageExecution::Managed { .. } => None,
+        },
         || crate::execution::execute_for_publication(&final_request),
     ) {
         Ok(response) => response,
