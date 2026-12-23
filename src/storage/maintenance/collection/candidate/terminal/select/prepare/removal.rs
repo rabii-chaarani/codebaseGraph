@@ -12,6 +12,10 @@ impl Search<'_> {
     ) -> Result<Option<Work>, CandidateError> {
         let terminal =
             prepare_terminal_workspace_boxed(path, self.domain, self.memory).map_err(admission)?;
+        if self.domain.managed_run_waits_for_phases(path) {
+            super::deferred(report, 2);
+            return Ok(None);
+        }
         match pending::boxed_workspace_removal(path, self.domain, &terminal, self.memory) {
             Ok(removal) => {
                 report.pending = true;
@@ -28,3 +32,6 @@ impl Search<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
