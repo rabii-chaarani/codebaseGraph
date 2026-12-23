@@ -143,3 +143,22 @@ Formatting, `ast-metrics lint .` (zero violations) and workspace Clippy
 with all targets and features denying warnings, dead code, unused imports
 and unreachable code passed. Repository `jscpd --gitignore` found the
 same 70 file-pair and fragment matches as main (2,910 lines).
+
+## Schema checkpoint retry · D02-A4
+
+On 58218356dc94ba9bcd87bcc0aecc818010781368 an injected ENOSPC
+at the first explicit schema checkpoint left the unpublished candidate
+and its rotated WAL. The next Direct session could not start. This
+reproduced the [COD-151 interruption](https://github.com/rabii-chaarani/codebaseGraph/blob/d2d0d295db1f0e99a68ad8fbf1032c0d6330cdf4/docs/specs/CBG-DISK-04/checkpoint.md).
+
+The engineering decisions agent approved the same bounded refinement
+to [revision 0.3](recovery-amendment.md) for COD-149. Recheck and retain
+the original exclusive creation pin on either schema result. Preserve
+the original phase error. Keep storage validation, reference mutation,
+journal and ownership checks unchanged. No adoption of residue.
+
+The coordinator owns the schema reservation wrapper, test-only export,
+reservation documentation and new storage regression from COD-151.
+Require initialized, unstarted and substituted file cases and a real
+schema CHECKPOINT write failure with a held reader and independent retry.
+No change to the ART schedule, output format or reference workload.
