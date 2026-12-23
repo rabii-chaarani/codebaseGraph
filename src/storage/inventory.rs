@@ -7,7 +7,7 @@ mod direct_geometry;
 pub(crate) mod measurement;
 mod metadata;
 #[cfg(unix)]
-pub(super) use metadata::allocation;
+pub(crate) use metadata::allocation;
 mod paths;
 mod physical;
 mod roles;

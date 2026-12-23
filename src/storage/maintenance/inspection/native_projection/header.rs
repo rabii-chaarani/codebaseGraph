@@ -1,7 +1,9 @@
+mod checkpoint;
 use super::page_io::read_exact_at;
 use super::{
     ByteSource, CleanupMemory, NativeHeader43Facts, NativeUnknown, ValidationIssue, PAGE_BYTES,
 };
+pub(crate) use checkpoint::matches_checkpoint;
 
 mod layout;
 

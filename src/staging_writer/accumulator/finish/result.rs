@@ -7,11 +7,14 @@ pub(super) fn assemble(
     connectors: (Vec<String>, usize),
 ) -> StagingResult {
     let (connector_copy_statements, connector_rows) = connectors;
+    let mut inputs = nodes.inputs;
+    inputs.extend(edges.inputs);
     let mut copy_statements = nodes.statements;
     copy_statements.extend(edges.statements);
     copy_statements.extend(connector_copy_statements);
     let (spill_bytes, high_water_bytes) = acc.metrics.snapshot();
     StagingResult {
+        inputs,
         copy_calls: copy_statements.len(),
         copy_statements,
         node_rows: nodes.rows,

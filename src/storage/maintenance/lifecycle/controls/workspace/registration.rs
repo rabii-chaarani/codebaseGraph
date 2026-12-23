@@ -2,7 +2,7 @@ use super::startup::WorkspaceStartupBinding;
 use crate::storage::maintenance::lifecycle::ownership::ReferenceDomain;
 
 mod authority;
-mod create;
+pub(in crate::storage::maintenance::lifecycle::controls) mod create;
 mod recover;
 mod update;
 mod verify;

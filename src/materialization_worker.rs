@@ -131,6 +131,7 @@ mod spawn;
 use job::Job;
 
 mod active;
+pub(crate) mod advisory;
 mod barrier;
 mod isolated;
 mod outcome;

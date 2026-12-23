@@ -30,3 +30,5 @@ impl WorkspaceCompletedOutput {
         self.digest
     }
 }
+
+pub(in crate::storage::maintenance::lifecycle::controls) mod consumed;

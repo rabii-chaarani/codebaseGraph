@@ -150,3 +150,4 @@ fn terminal_invalid() -> crate::storage::locks::FixedControlError {
         crate::storage::locks::FixedControlProblem::InvalidRecord,
     )
 }
+pub(crate) use workspace::output::completed::consumed::{JsonInput, StagingParent};

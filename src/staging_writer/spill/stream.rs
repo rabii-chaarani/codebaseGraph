@@ -13,9 +13,7 @@ impl<T: SpillRecord> SortedStream<T> {
             self.refill(reader_index)?;
         }
         let Some(item) = self.heap.pop() else {
-            if self.cleanup_when_exhausted {
-                self.cleanup_inputs()?;
-            }
+            self.cleanup_inputs()?;
             return Ok(None);
         };
         self.heap_bytes = self.heap_bytes.saturating_sub(item.accounted_bytes);

@@ -1,5 +1,8 @@
+pub(super) type JsonInputs =
+    Vec<Option<crate::storage::maintenance::lifecycle::controls::JsonInput>>;
 #[derive(Debug, Clone)]
 pub(crate) struct StagingResult {
+    pub(super) inputs: JsonInputs,
     pub(crate) copy_statements: Vec<String>,
     pub(crate) node_rows: usize,
     pub(crate) edge_rows: usize,
@@ -15,3 +18,5 @@ pub(crate) struct StagingResult {
         std::sync::Arc<crate::storage::maintenance::legacy::guard::LegacyStagingProducerGuard>,
     >,
 }
+
+mod consumption;

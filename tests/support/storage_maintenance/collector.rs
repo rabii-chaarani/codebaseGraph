@@ -3010,3 +3010,6 @@ fn scoped_run(storage: &Path) -> crate::storage::run_workspace::RunWorkspace {
     let domain = ReferenceDomain::managed(&layout).unwrap();
     RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap()
 }
+
+#[path = "consumed_json.rs"]
+mod consumed_json;

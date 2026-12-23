@@ -15,12 +15,16 @@ pub use access::{
 };
 pub use extensions::preseed_ladybug_extensions;
 pub(crate) use phase::{
-    execute_phase_file, phase_has_parent_workspace, register_phase_worker_executable,
-    with_phase_workspace_scope,
+    execute_phase_file, phase_has_parent_workspace, phase_parent_run,
+    register_phase_worker_executable, with_phase_workspace_scope,
 };
 pub use request::{LadybugWriteMetrics, LadybugWriteRequest};
 pub(crate) use rss::sample_process_rss;
+pub(crate) use write::write_with_copy_observer;
 pub use write::{write_database, write_database_with_metrics};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) use phase::with_reserved_schema;
