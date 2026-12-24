@@ -35,3 +35,4 @@ pub use protocol::{MaterializationInput, MaterializationResult};
 
 pub use adapters::cli;
 pub use bootstrap::run_from_env;
+mod tree_codec;

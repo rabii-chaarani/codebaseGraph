@@ -2,7 +2,7 @@ use crate::protocol::LanguageProfile;
 use tree_sitter_language::LanguageFn;
 
 pub(super) struct Grammar {
-    language: &'static str,
+    pub(super) language: &'static str,
     package: Option<&'static str>,
     pub function: LanguageFn,
     pub types: &'static str,

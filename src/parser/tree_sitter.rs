@@ -90,3 +90,17 @@ fn normalize_tree_sitter_node(node: Node<'_>, source_bytes: &[u8]) -> SyntaxNode
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn syntax_grammar(
+    profile: &LanguageProfile,
+) -> Result<(&'static str, tree_sitter::Language), NativeError> {
+    named::admit(profile)?;
+    grammar::lookup(profile)
+        .map(|g| (g.language, g.function.into()))
+        .ok_or_else(|| {
+            NativeError::Unsupported(format!(
+                "Unsupported native grammar for language {}",
+                profile.language
+            ))
+        })
+}

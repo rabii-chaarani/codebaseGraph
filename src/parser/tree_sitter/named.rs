@@ -63,12 +63,17 @@ pub struct NamedNode {
 /// Returns [NativeError::Unsupported] for an unknown or incompatible grammar
 /// and [NativeError::InvalidInput] for oversized input or an absent tree.
 pub fn parse_named_tree(source: &str, profile: &LanguageProfile) -> Result<NamedTree, NativeError> {
+    admit(profile)?;
+    let tree = super::native_tree(source, profile)?;
+    Ok(super::traversal::collect(tree.walk(), source))
+}
+
+pub(super) fn admit(profile: &LanguageProfile) -> Result<(), NativeError> {
     if matches!(profile.language.as_str(), "markdown" | "mdx") {
         return Err(NativeError::Unsupported(format!(
             "Unsupported native grammar for language {}",
             profile.language
         )));
     }
-    let tree = super::native_tree(source, profile)?;
-    Ok(super::traversal::collect(tree.walk(), source))
+    Ok(())
 }
