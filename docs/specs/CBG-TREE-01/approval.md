@@ -31,3 +31,8 @@ D01 is in review. Require a separate brief and differential tests.
 Limit D02 to the parser and grammar owners. Keep old extraction intact
 until cutover. No existing test edits, live-store mutation, release or
 concurrent PR handoff are authorized by this record.
+
+[COD-153 decision entry](https://linear.app/codebasegraph/issue/COD-153#comment-958e1523-3635-4fc9-84e2-5df456e3a699)
+records the maintainer's delegation, engineering_decisions sign-off,
+approved hash, scope and exclusions. Subsequent measurement and
+reproduction notes add evidence only.

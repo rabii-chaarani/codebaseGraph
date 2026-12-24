@@ -165,3 +165,126 @@ The 49 exact filters are recorded below.
 - `adapters::cli::tests::watch::watch_once_runs_single_refresh_and_exits`
 - `adapters::cli::tests::watch::watch_poll_backend_refreshes_after_create`
 - `api::graph_read::tests::manifest_without_backend_metadata_uses_legacy_ladybug_fts`
+
+## Recovery and independent reproduction
+
+The test log showed a proxy connection failure. A separate curl probe
+of https://extension.ladybugdb.com/v0.19.0/linux_amd64/fts/libfts.lbug_extension
+returned HTTP 403. Reuse matching cached files after checking the hashes
+above. Cargo forces HOME to target/test-home even with a separate build
+directory. Run from the checkout, with the original test log available.
+
+```sh
+rel=.lbdb/extension/0.19.0/linux_amd64
+json=$rel/json/libjson.lbug_extension
+fts=$rel/fts/libfts.lbug_extension
+install -D -m 755 "$HOME/$json" "target/test-home/$json"
+install -D -m 755 "/workspace/codebaseGraph/target/test-home/$fts" "target/test-home/$fts"
+sha256sum "target/test-home/$json" "target/test-home/$fts"
+awk '/^test result:/ {exit} /^test .* \.\.\. FAILED$/ {print $2}' /tmp/tree6-baseline.log > /tmp/tree6-rerun-names
+HOME=$PWD/target/test-home /workspace/scratch/tree6-target/debug/deps/codebase_graph-017bb5d9f276af7d --test-threads=1 --exact $(cat /tmp/tree6-rerun-names)
+```
+
+The independent verifier used the same binary and script in a new
+tree6-verify directory. Cold and edit both exited 0 in 38.875 s and
+29.927 s with sampled peaks of 40,300,544 and 73,551,872 bytes.
+Initial and final allocations matched the first run. The paths affect
+the compatibility digest. The following are the literal counter fields
+from each build's JSON output, with SHA-256 of the complete output.
+
+```json
+{
+  "tree6-fixture-full.json": {
+    "sha256": "36c86066ab706146efe238cc1ae09d1818ef9b471e1b691229d148a4ddb34f5b",
+    "artifacts_rebuilt": 8,
+    "artifacts_reused": 0,
+    "node_rows": 2234,
+    "edge_rows": 4393
+  },
+  "tree6-fixture-changed.json": {
+    "sha256": "2b6af3ff19a7d1e2a34d00c20b4867ae17408c92df469eaa7e72003e583691d9",
+    "artifacts_rebuilt": 1,
+    "artifacts_reused": 7,
+    "node_rows": 2242,
+    "edge_rows": 4410
+  },
+  "tree6-verify-full.json": {
+    "sha256": "cec6dca9f9594e542cf469acc2328bd5f2af4995f0114949944a51dfd603e068",
+    "artifacts_rebuilt": 8,
+    "artifacts_reused": 0,
+    "node_rows": 2234,
+    "edge_rows": 4393
+  },
+  "tree6-verify-changed.json": {
+    "sha256": "69206842142ba5a8c8a5e845a55b2b974a35da7233531f38ca3c5d0624d04d4e",
+    "artifacts_rebuilt": 1,
+    "artifacts_reused": 7,
+    "node_rows": 2242,
+    "edge_rows": 4410
+  }
+}
+```
+
+## Linux process recovery
+
+PID 1 on the measurement host was `tail`. The cancellation case
+failed again alone with "cancelled loader remained alive". Both phase
+PIDs from its retained fixture were zombies parented by PID 1. The test
+uses kill with signal zero, which still finds an unreaped process.
+An exact rerun with a Linux child subreaper passed. The subreaper
+collects orphan exit statuses without signalling children or changing
+assertions, deadlines or application code. Save as /tmp/tree6-reap.py
+on a host without a reaping init.
+
+```python
+import ctypes, os, sys
+# Linux PR_SET_CHILD_SUBREAPER. Adopt and reap orphaned grandchildren.
+if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):
+    raise OSError("cannot act as child subreaper")
+child = os.posix_spawnp(sys.argv[1], sys.argv[1:], os.environ)
+while True:
+    pid, status = os.wait()
+    if pid == child:
+        sys.exit(os.waitstatus_to_exitcode(status))
+```
+
+For clean reproduction prefix the original Cargo command with the
+Python launcher after setting the environment variables. To reproduce
+only the recovery reruns after the unwrapped run, use the failed names
+from the process target. The original trials used separate batches
+as failures appeared, always on the same unchanged test executable.
+
+```sh
+names=$(awk '/Running tests\/refresh_recovery_process.rs/ {active=1; next}
+  active && /Running tests\// {exit}
+  active && /^test .* \.\.\. FAILED$/ {print $2}' /tmp/tree6-baseline.log)
+if [ -n "$names" ]; then
+  HOME=$PWD/target/test-home python3 /tmp/tree6-reap.py \
+    /workspace/scratch/tree6-target/debug/deps/refresh_recovery_process-28cd3ed97cb81acd \
+    --test-threads=1 --exact $names
+fi
+```
+
+## Completed control run
+
+The unwrapped workspace run reported 855 passed, 55 failed and two
+pre-existing ignored subprocess fixtures across unfiltered targets.
+The only failing targets were the library and refresh_recovery_process.
+All 49 library failures above passed after extension staging. All six
+remaining failures below passed under the subreaper. Thus 910 cases
+passed across initial and targeted runs. This was not a single green run.
+The existing ignored helpers were unrelated_worker_pid_fixture and
+relative_barrier_subprocess_fixture. No test was edited.
+
+- `lifecycle_faults::authenticated_cancellation_cleans_loader_and_retries_pending_edit`
+- `lifecycle_faults::manual_publication_waits_for_failed_phase_tree_to_exit`
+- `lifecycle_faults::missing_guardian_closes_the_build_tree_and_automatic_refresh_retries`
+- `lifecycle_faults::owner_exit_cleans_paused_worker_and_loader_before_recovery`
+- `lifecycle_faults::paused_database_loader_exits_after_outer_worker_failure_and_refresh_recovers`
+- `lifecycle_faults::unavailable_guardian_preserves_paused_tree_evidence_until_emptiness_is_proven`
+
+Formatting, workspace all-target all-feature Clippy with warnings,
+dead code, unused imports and unreachable code denied, and Git whitespace
+checks passed. The supplied AST metrics profile reported 1,272 existing
+diagnostics on dev. Repository jscpd found 227 baseline clone pairs
+covering 4,684 duplicated lines. D01 changes only documentation.
