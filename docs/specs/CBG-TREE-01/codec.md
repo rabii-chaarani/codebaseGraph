@@ -50,3 +50,21 @@ before returning any tree. Include ERROR in grammar spellings. Raw child
 indices can repeat through anonymous ancestors. Offline checks cover
 structural invariants. Source boundaries and semantic agreement with the
 original input require the trusted build and inventory.
+
+## D03 amendment · local quality and admission ownership
+
+Include src/parser/tree_sitter/named.rs to share the existing explicit
+Markdown and MDX admission check across parsing and codec selection.
+Preserve error categories, conflicting package precedence and legacy behavior.
+Run the unchanged parser tests and verify conflicting profiles at both entries.
+
+For COD-155 alone, retain the unfiltered AST report and compare with D02.
+Require no new method or file length violations (physical and logical).
+For residual file-wide cyclomatic complexity, maintainability index and
+module coupling, document each finding and require independent semantic
+review. Count actual decisions per method including validation predicates,
+compound branches and failed checks. Exclude only mechanical propagation
+of an existing error with the Rust question mark operator. Keep at most
+ten per method. No change to tool configuration, CI, duplication, audit,
+dead code checks or adversarial review. This exception to the execution
+brief ends with D03.
