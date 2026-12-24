@@ -1,0 +1,52 @@
+# COD-155 · Binary named trees
+
+D03 implements [COD-155](https://linear.app/codebasegraph/issue/COD-155),
+R3/A3 of [CBG-TREE-01](https://github.com/rabii-chaarani/codebaseGraph/blob/70048a8310b085229bc80a3e6bb054584d42d6f4/docs/specs/CBG-TREE-01/spec.md).
+Start from dev b4cc893f8c65b9c0a5ec7f5e3b7bb8f2c4793d4f (D02).
+The coordinator owns Cargo.toml, Cargo.lock, src/lib.rs (module),
+src/api/mod.rs (exports), src/parser/tree_sitter.rs and its grammar.rs (registry access),
+src/tree_codec/mod.rs, identity.rs, frame.rs, encode.rs, decode.rs,
+reader.rs, symbols.rs, topology.rs, budget.rs, dictionary.rs, records.rs,
+tests.rs, tests/roundtrip.rs and tests/corruption.rs
+in that module, and codec.md, codec-approval.md and codec-evidence.md here.
+
+Build from UTF-8 through the D02 parser. D04 supplies the exact grammar
+fingerprint as trusted provenance (canonical options are empty), binds the profile and source digest
+in its manifest and stores SHA-256 of the whole frame. Expose a key
+calculation independent of parsing for reuse. Hash a domain-separated tuple
+with little-endian u64 lengths for format, source SHA-256, profile language, resolved registry language, grammar
+SHA-256 and options. Decode offline with the expected identity and receipt,
+resolving static names from the same grammar registry. Fail closed on
+invalid data and leave rebuilding to the writer. No file I/O, changes to
+existing tests, publication, query, migration or legacy path changes.
+
+Use zstd-native =0.1.2 (1.5.7) to avoid Ladybug static symbol conflicts,
+with pledged content size, checksum and fixed slice decode. Verify interoperability with libzstd. Pin the backend
+in Cargo.lock. Level 3, single thread, 2 MiB window maximum. Change format
+identity for incompatible encoder changes. Cap compressed input at 64 MiB,
+raw payload at 128 MiB and decoded collections at 256 MiB per artifact.
+Account for preview copies, symbols, line starts, nodes and diagnostics.
+Use checked accumulation and fallible reservations before expansion.
+These are separate limits, excluding native parsing and allocator overhead.
+
+Versioned magic and tree key precede canonical unsigned u32 varints.
+Encode source length, delta line starts, preorder nodes with relative
+parents, child counts, subtree lengths, native child indices, start and
+length, flags and first-use interned kinds, fields and leaf previews.
+Derive lines and retained sibling ranks. Preserve anonymous insertions.
+Reject malformed ranges, references, topology, flags, checksums, limits,
+overflow, truncation, concatenation and trailing bytes before exposure.
+
+Start with failing A3 tests. Compare with A2 trees for all grammars, recovery,
+empty, deep, Unicode, CRLF, JSX and TSX. Compare repeated and parallel frames
+and exercise malformed envelopes and decoded data with renewed receipts.
+Check formatting, workspace tests, strict Clippy, audit, AST metrics, jscpd,
+callers, independent correctness and cost measurements and fresh adversarial
+review before handoff to dev. No release or main changes.
+
+Resolve the profile through D02 including package collisions and reject
+explicit Markdown and MDX. Verify the expected key against this resolution
+before returning any tree. Include ERROR in grammar spellings. Raw child
+indices can repeat through anonymous ancestors. Offline checks cover
+structural invariants. Source boundaries and semantic agreement with the
+original input require the trusted build and inventory.
