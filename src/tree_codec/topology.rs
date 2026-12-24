@@ -62,3 +62,25 @@ impl Branch {
         Ok(())
     }
 }
+
+// An insertion can touch a sibling boundary, but cannot fall strictly
+// inside a retained child of its stated owner. Both streams are ordered.
+// Track the deepest open span, advancing past each node only once.
+pub(super) fn insertions(nodes: &[NamedNode], tokens: &[MissingToken]) -> Result<()> {
+    let mut next = 0;
+    let mut active = None;
+    for token in tokens {
+        while next < nodes.len() && nodes[next].bytes.start < token.byte {
+            active = Some(next);
+            next += 1;
+        }
+        while let Some(i) = active {
+            if nodes[i].bytes.end > token.byte {
+                require(token.parent >= i)?;
+                break;
+            }
+            active = nodes[i].parent;
+        }
+    }
+    Ok(())
+}

@@ -140,3 +140,64 @@ fn rejects_anonymous_kind_as_named_child() {
 fn rejects_named_kind_as_anonymous_diagnostic() {
     reject_tree(|t| t.missing_tokens[0].kind = "identifier");
 }
+
+#[test]
+fn rejects_raw_block_larger_than_frame_window() {
+    let p = profile("rust");
+    let codec = TreeCodec::new(&p, [0; 32]).unwrap();
+    let source = "fn f() {}\n".repeat(40);
+    let built = codec.build(&source).unwrap();
+    let raw = zstd_native::decompress(&built.bytes).unwrap();
+    assert!((1025..=131072).contains(&raw.len()));
+    // A raw final block and the original content checksum. The frame
+    // window descriptor declares only 1024 bytes.
+    let mut bytes = vec![40, 181, 47, 253, 0x84, 0];
+    let size = raw.len() as u32;
+    bytes.extend_from_slice(&size.to_le_bytes());
+    bytes.extend_from_slice(&((size << 3) | 1).to_le_bytes()[..3]);
+    bytes.extend_from_slice(&raw);
+    bytes.extend_from_slice(&built.bytes[built.bytes.len() - 4..]);
+    let digest = Sha256::digest(&source).into();
+    assert!(codec
+        .decode(&bytes, digest, Sha256::digest(&bytes).into())
+        .is_err());
+}
+
+#[test]
+fn rejects_missing_nodes_with_children() {
+    reject_tree(|t| {
+        for node in &mut t.nodes {
+            node.bytes = 0..0;
+            node.preview = None;
+        }
+        t.nodes[1].missing = true;
+        t.missing_tokens.clear();
+    });
+}
+
+#[test]
+fn rejects_anonymous_insertion_owned_by_a_missing_leaf() {
+    reject_tree(|t| {
+        let i = t.nodes.len() - 1;
+        let leaf = &mut t.nodes[i];
+        leaf.missing = true;
+        leaf.has_error = true;
+        leaf.bytes = leaf.bytes.end..leaf.bytes.end;
+        leaf.preview = None;
+        t.missing_tokens[0].parent = i;
+        t.missing_tokens[0].byte = leaf.bytes.end;
+        let mut next = leaf.parent;
+        while let Some(parent) = next {
+            t.nodes[parent].has_error = true;
+            next = t.nodes[parent].parent;
+        }
+    });
+}
+
+#[test]
+fn rejects_insertions_inside_another_child() {
+    reject_tree(|tree| {
+        tree.missing_tokens[0].parent = 0;
+        tree.missing_tokens[0].byte = 1;
+    });
+}

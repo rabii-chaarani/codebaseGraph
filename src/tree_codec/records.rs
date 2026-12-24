@@ -14,6 +14,7 @@ impl Decoder<'_> {
         let field = self.symbols.field(self.word()?)?;
         let preview = self.preview(width, children)?;
         let (missing, error, has_error) = flags_for(flags, kind, width)?;
+        require(!missing || children == 0)?;
         let node = NamedNode {
             kind,
             parent,
@@ -49,7 +50,7 @@ impl Decoder<'_> {
             let parent = self.input.number()?;
             let owner = nodes.get(parent).ok_or_else(invalid)?;
             let byte = self.input.number()?;
-            require(owner.has_error && owner.preview.is_none())?;
+            require(owner.has_error && owner.preview.is_none() && !owner.missing)?;
             require(last <= byte && owner.bytes.start <= byte && byte <= owner.bytes.end)?;
             last = byte;
             let child_index = self.input.number()?;
@@ -63,6 +64,7 @@ impl Decoder<'_> {
                 field,
             });
         }
+        topology::insertions(nodes, &tokens)?;
         Ok(tokens)
     }
 }
