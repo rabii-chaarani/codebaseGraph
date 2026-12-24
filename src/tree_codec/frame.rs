@@ -15,18 +15,23 @@ pub(super) fn compress(raw: &[u8]) -> Result<Vec<u8>> {
 
 pub(super) fn expand(bytes: &[u8], checksum: [u8; 32]) -> Result<Vec<u8>> {
     require(bytes.len() <= COMPRESSED && Sha256::digest(bytes)[..] == checksum)?;
+    let size = validated_size(bytes)?;
+    let mut raw = Vec::new();
+    raw.try_reserve_exact(size).map_err(|_| invalid())?;
+    raw.resize(size, 0);
+    let n = zstd_native::decompress_to_slice(bytes, &mut raw).map_err(|_| invalid())?;
+    require(n == raw.len())?;
+    Ok(raw)
+}
+
+// Check both frame boundaries and the declared output before allocating.
+fn validated_size(bytes: &[u8]) -> Result<usize> {
     let header = zstd_native::FrameHeader::parse(bytes).map_err(|_| invalid())?;
     require(bytes[4] & 31 == 4 && header.window_size <= 1 << 21)?;
     let size = header.content_size.ok_or_else(invalid)?;
     require((1..=RAW as u64).contains(&size))?;
     single_frame(&bytes[header.header_size..])?;
-    let mut raw = Vec::new();
-    raw.try_reserve_exact(size as usize)
-        .map_err(|_| invalid())?;
-    raw.resize(size as usize, 0);
-    let n = zstd_native::decompress_to_slice(bytes, &mut raw).map_err(|_| invalid())?;
-    require(n == raw.len())?;
-    Ok(raw)
+    Ok(size as usize)
 }
 
 // The backend accepts concatenated and skippable frames. Walk RFC 8878
