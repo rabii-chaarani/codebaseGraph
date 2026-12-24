@@ -13,8 +13,7 @@ impl Decoder<'_> {
         let kind = self.symbols.kind(self.word()?, i == 0)?;
         let field = self.symbols.field(self.word()?)?;
         let preview = self.preview(width, children)?;
-        let (missing, error, has_error) = flags_for(flags, kind, width)?;
-        require(!missing || children == 0)?;
+        let (missing, error, has_error) = flags_for(flags, kind, width, children)?;
         let node = NamedNode {
             kind,
             parent,
@@ -69,10 +68,15 @@ impl Decoder<'_> {
     }
 }
 
-fn flags_for(flags: usize, kind: &str, width: usize) -> Result<(bool, bool, bool)> {
+fn flags_for(
+    flags: usize,
+    kind: &str,
+    width: usize,
+    children: usize,
+) -> Result<(bool, bool, bool)> {
     let (missing, error, has_error) = (flags & 1 != 0, flags & 2 != 0, flags & 4 != 0);
     require(flags < 8 && error == (kind == "ERROR"))?;
-    require(!missing || (width == 0 && !error))?;
+    require(!missing || (width == 0 && !error && children == 0))?;
     // Tree-sitter tests ERROR by symbol but has_error by recovery cost.
     // A skipped input leaf can have the ERROR symbol and zero cost.
     require(!missing || has_error)?;
