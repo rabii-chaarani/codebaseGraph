@@ -7,3 +7,10 @@ commit 5db2cf003a45048170330952f827ae2ec7b85127 against dev
 b4cc893f8c65b9c0a5ec7f5e3b7bb8f2c4793d4f. This covers R3/A3 only,
 including the dependency, provenance boundary, caps and checks in that brief.
 No existing test changes, storage integration, merge or release in this decision.
+
+Under the same delegation, engineering_decisions approved the
+[D03-only amendment](https://github.com/rabii-chaarani/codebaseGraph/blob/770e23d2575353742fa676020e98a05e6811e426/docs/specs/CBG-TREE-01/codec.md)
+at 770e23d2575353742fa676020e98a05e6811e426. This includes only the
+specified parser admission reuse and independent review of residual
+file-level AST findings. Keep all length checks, unchanged settings
+and tests, both-entry collision coverage and unfiltered evidence.
