@@ -70,7 +70,7 @@ The first independent method review counted both ends of the allowed
 size range and found 11 decisions in frame expansion. Commit
 4a60a60e08287c3073f93e0988c31fa85655a5a7 extracts header and extent
 validation before allocation. The second review counted five decisions
-in expand and six in validated_size. The maximum in product methods is
+in expand and six in validated_size. The maximum at that revision was
 eight in preview validation. Independent checks used gpt-6.2-sol high.
 
 The unfiltered AST run exits nonzero with 1,284 findings versus 1,269
@@ -89,16 +89,16 @@ MI is the maintainability index. Thresholds are CC ≤10 and MI ≥85.
 | decode.rs | CC 38, MI 46 | Coordinate records, dictionary references and line deltas. |
 | dictionary.rs | CC 14, MI 48 | First-use string IDs and bounded unsigned encoding. |
 | encode.rs | CC 29 | Emit node and insertion sequences from the parser. |
-| frame.rs | CC 27 | Verify receipt, bounds and single-frame extent before expanding. |
+| frame.rs | CC 28 | Verify receipt, bounds and single-frame extent before expanding. |
 | mod.rs | MI 64 | Public values and build/decode entry points. |
 | reader.rs | CC 30, MI 45 | Checked slice reads, canonical numbers, structural coordinates. |
-| records.rs | CC 43 | Resolve typed fields, recovery flags and bounded previews. |
+| records.rs | CC 46 | Resolve typed fields, recovery flags and bounded previews. |
 | symbols.rs | MI 74 | Resolve borrowed names by grammar and role. |
-| topology.rs | CC 24, MI 59 | Iterative ancestor stack checks parent, count and containment. |
+| topology.rs | CC 31, MI 59 | Iterative ancestor stack checks parent, count and containment. |
 
 Unqualified paths above are under src/tree_codec. The unfiltered run
 used the supplied .ast-metrics.yaml. Cloud log /tmp/cod155/lint SHA-256
-6db140371d6f40a1a92fe24fc373b1d443a4ab192f4cdbd90ad5843aaa23c0d5.
+ee1769884569fdef47d758bf2e4899e5aa8ada6d026d094c57ba09b9cf260257.
 
 ## Independent cost check after refactoring
 
@@ -117,15 +117,17 @@ VmHWM includes process setup. Build includes parsing. The Rust source
 is src/api/lifecycle.rs at the dev baseline. The other fixtures cover
 100,000 arguments, varied TSX and repeated Python. Raw Cloud evidence
 and the rerunnable driver are in /tmp/cod155-independent (build4-results.log,
-README.md, run.sh). These are debug measurements on isolated files.
+build6-results.log, README.md, run.sh). These are debug measurements on isolated files.
 D10 still owns the optimized aggregate workspace and platform measurements.
+
+Final measurements after the review corrections at 362773d follow.
 
 | Fixture | Source bytes | Nodes | Payload → frame bytes | Window bytes | Parse/build/decode median (ms) | Setup/parse/build/decode VmHWM (KiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| rust-source | 220,733 | 32,160 | 438,078 → 194,474 | 438,078 | 177.36 / 286.62 / 123.32 | 14,424 / 39,740 / 50,924 / 27,580 |
-| rust-wide | 200,018 | 100,009 | 1,567,304 → 500,884 | 1,567,304 | 984.78 / 1483.90 / 388.32 | 16,564 / 98,220 / 111,844 / 37,836 |
-| tsx-varied | 647,560 | 140,001 | 1,967,649 → 580,880 | 1,967,649 | 495.35 / 765.42 / 463.81 | 20,764 / 97,676 / 106,552 / 43,968 |
-| python-repeated | 1,124,890 | 272,001 | 3,567,822 → 691,620 | 2,097,152 | 1270.93 / 1933.21 / 1053.80 | 20,684 / 185,632 / 190,452 / 64,300 |
+| rust-source | 220,733 | 32,160 | 438,078 → 194,474 | 438,078 | 181.39 / 269.97 / 122.15 | 14,612 / 39,636 / 51,164 / 27,608 |
+| rust-wide | 200,018 | 100,009 | 1,567,304 → 500,884 | 1,567,304 | 971.21 / 1516.10 / 364.71 | 16,560 / 97,940 / 111,864 / 37,688 |
+| tsx-varied | 647,560 | 140,001 | 1,967,649 → 580,880 | 1,967,649 | 550.92 / 856.17 / 452.44 | 20,736 / 97,548 / 106,728 / 43,992 |
+| python-repeated | 1,124,890 | 272,001 | 3,567,822 → 691,620 | 2,097,152 | 1181.07 / 1921.48 / 979.95 | 20,792 / 185,728 / 189,256 / 64,484 |
 
 ## Workspace result
 
@@ -135,3 +137,26 @@ diff is the frame helper extraction at 4a60a60. Repeated all affected
 checks there, including the twelve codec tests, independent verification
 and quality controls above. Workspace log /tmp/cod155/workspace.log.
 Hosted checks on the PR head and the delegated merge decision are separate.
+
+## Corrections after integrated review
+
+The first review of 206637f identified a missing block extent check and
+inconsistent missing-node ownership. Four new tests failed before the fix.
+At 362773d4fee1dd3bffab9177cd3b9536b754d9aa the reader checks every
+declared block size against the smaller of the announced window and
+128 KiB. Missing nodes must be leaves and cannot own inserted punctuation.
+A linear scan rejects insertions strictly inside a retained sibling while
+allowing shared endpoints. The AST table above reflects these corrections.
+The earlier reviewer session ended before its verdict. A new independent
+review is required on the resulting integrated diff.
+
+The corrected product passed all 16 codec tests, formatting, workspace
+Clippy and independent quality checks. The highest product decision count
+is eight. The independent verifier reproduced all four failures on the
+previous binary and confirmed rejection on the corrected one. Raw and
+RLE blocks passed exactly at the 1 KiB fixture window and 128 KiB block
+limit and failed one byte over each. Valid boundary insertions passed.
+All 12,082 comparisons and 270 repeated builds passed again. Final driver
+logs in /tmp/cod155-independent are build6-targeted-red.log and
+build6-results.log. Debug library SHA-256
+8ccc79c7d0290836b61adbdbbff5455a478a143acfe3ca4475951b8862476470.
