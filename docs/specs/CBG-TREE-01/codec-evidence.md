@@ -391,3 +391,87 @@ The TSX VmHWM median increased by 160 KiB; its cause is undetermined on this
 debug host. The other three guarded peaks are lower. These are debug-build,
 single-host checks;
 D10 owns aggregate optimized platform qualification.
+
+## Hosted compiler compatibility correction
+
+PR #808's first hosted Rust 1.100.0 Clippy run rejected an unchanged pinned
+upstream index loop in `dict.rs` with `needless_range_loop`.
+The local Rust 1.98.1 Clippy run had passed. Engineering_decisions approved
+the exact [two-statement correction](codec-window-proposal.md) at
+`64f4ea219600706a766dfed752786d7fbeaffab0`, recorded in
+[codec-approval.md](codec-approval.md). Source commit
+`bec4481d570dc6c1700a6f25f224a1644271d91b` iterates over the fixed
+three-element repeat array and writes each validated offset to its visited
+slot. No lint suppression or CI setting changed. The next hosted Rust 1.100.0
+Clippy check passed on that commit; local strict Clippy passed too
+(`/tmp/cod155/clippy-dict-final-local.log`, SHA-256
+`28c54824a458db1bc40ba9e415fa988a2f8653b162dde3c92881c38ff1b5ef91`).
+
+The five integrated `enc::cdict` tests passed again. They do not directly
+exercise a formatted decoder dictionary. An isolated scratch test used a
+real libzstd 1.5.7-trained 8,192-byte formatted dictionary, SHA-256
+`54267c697d08877790378eee3855f7a08545a431700ba71eb203b9066cbf9105`,
+with distinct serialized repeat offsets `[1, 4, 8]`. It confirmed all
+three values were parsed in order, then set each serialized slot to zero
+and confirmed rejection each time (`/tmp/cod155/formatted-dict-probe.log`,
+SHA-256 `25000e3b513f4865c3850d48e3a35a236397af08f104af065a9288d664e35665`).
+The scratch test was not added to the approved product source; the focused
+reviewer inspected and independently ran it. The changed parser branch
+continues to return `InvalidDictionary` for those invalid offsets.
+
+The corrected package contains 243 files and has SHA-256
+`2ddefea6801977b4f2a6c22232937ef7ac0a92a37f733a080b4ad0b29fcf04c6`.
+Its codec and vendor source trees match the corrected worktree byte for
+byte. The unpacked no-default-features receipt regression was forced to
+recompile and passed (`/tmp/cod155/package-dict-test-forced.log`); the
+standalone locked consumer decoded the valid tree and rejected the
+over-window tree (`/tmp/cod155/package-dict-consumer-locked.log`).
+Unfiltered AST still reports 1,620 findings with the same 271 inherited
+vendor length keys and 13 approved upper-bound values
+(`/tmp/cod155/lint-dict-final.log`, SHA-256
+`ac5b48cc662bf2daa4ad7f77d8402ad672e03fa2bf0ef1282c2630898158f7a3`).
+jscpd 4.0.8 remains at 224 clone pairs and 4,163 duplicated lines
+(`/tmp/cod155/dup-dict-final/jscpd-report.json`, SHA-256
+`2c4ac6d5ffba6ad4eac24f20cc8e14a291a7ddf7df960991c364a7d269f60be4`).
+
+The corrected full Linux workspace rerun exited zero with 1,050 top-level
+passes, four passing nested fixture invocations, zero failures and the same
+two ignored subprocess helpers (`/tmp/cod155/workspace-dict-final.log`,
+SHA-256 `a795249ea8d5ec94065eba1ca13d71c1176a7ed9031b6a649fb30da7c69524a3`).
+The source-final independent verifier linked root rlib SHA-256
+`0eab24fc30d46383e7a29b90c1a14cc6dad5fc03bc26314221edbef8ae54d3fe`
+and passed all 12,082 corpus cases, 270 repeat builds, libzstd/CLI
+interoperability and malformed/bounds checks. Its verifier executable SHA-256
+`0fc421ffb2fe63104446875ef51346e54abe0c2c802f843bd696f7562bc072de`
+and result log SHA-256
+`3ba8a82ed210e399169ac149f7935a2d1b2d8ba1659cc35b1d2b43561d745239`
+are byte-identical to the pre-dictionary-loop run: the changed dictionary
+path is unused by the product codec's dictionary-free format.
+
+A second idle fresh-process comparison on the corrected revision used 11
+alternating single cold decodes per fixture, pinned to CPU 0. Raw log:
+`/tmp/cod155/cold-compare-dict-final.log`, SHA-256
+`8b64d24cdac17950f17ff110341f30cb038e1d3f21d8fb348e5d093b083da363`.
+
+| Fixture | Pre-guard median ms | Corrected median ms | Pre-guard VmHWM KiB | Corrected VmHWM KiB |
+| --- | ---: | ---: | ---: | ---: |
+| rust-source | 99.547 | 98.624 | 27,616 | 27,648 |
+| rust-wide | 302.781 | 294.423 | 35,884 | 35,864 |
+| tsx-varied | 401.022 | 412.079 | 44,248 | 44,312 |
+| python-repeated | 792.661 | 765.199 | 64,596 | 64,620 |
+
+The TSX median is 2.76% higher than the pre-guard comparison in this run,
+while it was 2.99% lower in the previous run; its cause is undetermined.
+The corrected verifier executable is byte-identical to the previous one,
+so the dictionary rewrite did not alter the measured codec binary. These
+host-specific debug measurements do not replace D10 platform qualification.
+
+The [first hosted check](https://github.com/rabii-chaarani/codebaseGraph/actions/runs/51725320975)
+on the corrected source passed Rust 1.100.0 Clippy and the other non-native
+gates. Windows integration shards 1 and 2 failed in unchanged coordinator
+`graph_health` tests after the transport reported an OS 10054 connection
+reset before a complete response was read. These exact tests passed on
+[D02's prior hosted head](https://github.com/rabii-chaarani/codebaseGraph/actions/runs/51513940311).
+No codec caller or changed source lies on the failing path; the server-side
+trigger is undetermined. The hosted native gate remains open pending a clean
+retry on the final evidence revision.

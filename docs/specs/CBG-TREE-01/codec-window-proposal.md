@@ -153,8 +153,8 @@ on the final snapshot before PR handoff.
 
 ## Proposed CI compiler compatibility correction
 
-PR #808's hosted Clippy job uses Rust 1.100.0 and reports a newly introduced
-`needless_range_loop` lint at the imported upstream dictionary parser's
+PR #808's hosted Clippy job uses Rust 1.100.0 and reports
+`needless_range_loop` at the imported upstream dictionary parser's
 three-repeat-offset loop (`vendor/zstd-native-0.1.2/src/dict.rs:90`). The
 local Rust 1.98.1 Clippy run passed; the hosted check is the red test. This
 lint was not among the approved vendor allowances, and the required CI gate
