@@ -84,3 +84,69 @@ source and strict decoder through an unpacked product package and fresh
 consumer. Re-run both CPU paths, checksums, size limits, corpus, all existing
 tests, package/link checks, unfiltered AST metrics, duplication and
 independent performance before the required final review.
+
+## Proposed vendor quality disposition for COD-155
+
+The D03 execution brief requires zero new AST file or method length findings.
+The private source import needs a pinned, vendor-only interpretation of that
+gate. This proposal does not change the product threshold, tool settings,
+global exclusions, or any D04 requirement. It is pending a separate decision
+from engineering_decisions.
+
+The exact pristine archive is `zstd-native-0.1.2+zstd.1.5.7.crate`, SHA-256
+`e0e4ce426b3d029f8360d36e07399180b1249ff017ed8a97ee031207e80df43f`.
+Run the same AST tool and `.ast-metrics.yaml` unfiltered on the pristine
+38-file source, the pre-vendor product, and the integrated product. The
+retained reports are `/tmp/cod155/lint-pristine-vendor.log`,
+`/tmp/cod155/lint`, and `/tmp/cod155/lint-vendor-amendment.log`. They report
+271 vendor file/method length finding keys in both pristine and integrated
+source. The pre-vendor and integrated product each have 1,021 such keys.
+There are no new finding keys. Thirteen inherited vendor findings have
+larger values, so request approval for these exact COD-155 deltas:
+
+| Upstream path | Rule and symbol | Pristine | Integrated |
+| --- | --- | ---: | ---: |
+| `src/block.rs` | physical file length | 1704 | 1719 |
+| `src/block.rs` | physical `sequences_body` length | 72 | 73 |
+| `src/block.rs` | physical `sequences_long_body` length | 116 | 117 |
+| `src/decoder.rs` | logical file length | 129 | 130 |
+| `src/enc/dfast.rs` | physical file length | 1622 | 1623 |
+| `src/enc/fast.rs` | physical file length | 2999 | 3000 |
+| `src/enc/lazy.rs` | physical file length | 2536 | 2537 |
+| `src/enc/params.rs` | physical file length | 628 | 629 |
+| `src/enc/row.rs` | physical file length | 677 | 678 |
+| `src/enc/seq_store.rs` | physical file length | 921 | 922 |
+| `src/enc/sequences.rs` | physical file length | 601 | 602 |
+| `src/fse.rs` | physical file length | 1009 | 1010 |
+| `src/stream.rs` | logical file length | 384 | 385 |
+
+The block and decoder changes are the frame-window guard, its tests and
+private-module linkage. The stream change preserves the upstream default
+direct-buffer behavior after edition-2021 let-chain conversion. The
+one-line encoder and FSE increases come from file-local Clippy attributes.
+The other inherited findings keep their pristine values. The source was
+imported to retain the pinned encoder and strict decoder in one package;
+refactoring its unrelated long functions would obscure provenance and add
+behavioral risk. Scope this disposition to `vendor/zstd-native-0.1.2/src/**`
+for COD-155 only and keep all reports visible.
+
+Twenty vendor files each use the file-local
+`#![allow(clippy::non_minimal_cfg)]` attribute: `block`, `cpu`, `decoder`,
+`error`, `fse`, `huf`, `mod`, `stream`, `enc/bitwriter`, `enc/dfast`,
+`enc/fast`, `enc/lazy`, `enc/mod`, `enc/mt`, `enc/params`, `enc/row`,
+`enc/seq_store`, `enc/sequences`, `enc/stream`, and `enc/table` (all `.rs`).
+These preserve the pinned source's default `std` and non-`portable` branches
+when its feature predicates become constant in a private module. The root
+module has a scoped `dead_code, unused_imports` allowance for imported API
+that the product does not call. No other Clippy allowance is requested.
+Require strict workspace Clippy to pass and independently review these
+allowances against the upstream source.
+
+The 18 upstream standalone `zstd_native` examples remain readable but use
+text fences because this private module has no external crate by that name.
+Upstream unit tests and product tests remain executable; run the root
+doctest gate to confirm that no product doctest was lost. An executable
+codec regression with a valid tree, over-window match and fresh SHA-256
+receipt verifies the owning boundary. Require the full workspace suite,
+unpacked package consumer, independent corpus and cold-decode benchmark
+on the final snapshot before PR handoff.
