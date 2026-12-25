@@ -1,0 +1,5 @@
+# COD-166 approval record
+
+Engineering_decisions approved revision 0.1 of [spec.md](spec.md) and [evidence.md](evidence.md) at exact remotely available Git SHA `95877728761b0b8969fd07d0f6e11a0f386624f2`. The [Linear decision entry](https://linear.app/codebasegraph/issue/COD-166/patch-ammonia-audit-advisory-on-the-520-main-baseline#comment-2ca3c5cd) preserves the delegated approval. Base is exact `main` `39ecad3eea8b028c2578aea58c63df0eb49b6b33`; target is `main`; acceptance S-A1–S-A3.
+
+Implementation write scope is only the `ammonia` entry in `Cargo.lock`: version 4.1.9 to 4.1.11 and registry checksum `efe74b508f7cb60033ac83660972f3260f69dee77fb3bd6d61e251ceb3b531f6`. Documentation updates are confined to this COD-166 directory. No other lock package, manifest, product code, test, workflow, audit ignore, branch rule or release change is approved. Use a precise resolver update or checked reference patch, inspect full lockfile diff and dependency parity, and run final-head hosted audit/required checks. Local audit unavailability and proxy-limited baseline must be reported. Independent/adversarial review and a separate exact-head merge decision remain required.
