@@ -138,6 +138,12 @@ checks there, including the twelve codec tests, independent verification
 and quality controls above. Workspace log /tmp/cod155/workspace.log.
 Hosted checks on the PR head and the delegated merge decision are separate.
 
+The corrected product at 362773d4fee1dd3bffab9177cd3b9536b754d9aa
+passed a full Linux workspace rerun with 933 passes, zero failures and
+two existing ignored subprocess helpers. The log is
+/tmp/cod155/workspace6.log with SHA-256
+c71a62a2f38f6acb7ae4f96f93a9c19862cccc44b0af15a01bda0122feb28bae.
+
 ## Corrections after integrated review
 
 The first review of 206637f identified a missing block extent check and
