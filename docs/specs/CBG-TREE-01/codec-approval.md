@@ -39,3 +39,13 @@ approved private-source provenance at `b6b9a0bf3c5cc20a33789f67fc35c6c77ceed812`
 the final reviewer must verify that the imported source remains attributable
 to the exact upstream archive. This decision grants no D04, storage, main or
 release exception.
+
+Engineering_decisions approved the hosted Rust 1.100.0 Clippy compatibility
+correction in the final section of [codec-window-proposal.md](codec-window-proposal.md)
+at full committed SHA `64f4ea219600706a766dfed752786d7fbeaffab0`.
+This covers only the two-statement iterator rewrite in
+`vendor/zstd-native-0.1.2/src/dict.rs` and its approval/evidence update.
+The three repeat offsets remain read and validated in order; no new lint
+allowance, CI setting or format change is approved. Hosted Clippy, dictionary
+tests, relevant workspace and package checks, and exact-head focused review
+must pass before merge. D04, main and release remain outside this decision.
