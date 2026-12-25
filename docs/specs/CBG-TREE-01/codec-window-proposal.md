@@ -150,3 +150,28 @@ codec regression with a valid tree, over-window match and fresh SHA-256
 receipt verifies the owning boundary. Require the full workspace suite,
 unpacked package consumer, independent corpus and cold-decode benchmark
 on the final snapshot before PR handoff.
+
+## Proposed CI compiler compatibility correction
+
+PR #808's hosted Clippy job uses Rust 1.100.0 and reports a newly introduced
+`needless_range_loop` lint at the imported upstream dictionary parser's
+three-repeat-offset loop (`vendor/zstd-native-0.1.2/src/dict.rs:90`). The
+local Rust 1.98.1 Clippy run passed; the hosted check is the red test. This
+lint was not among the approved vendor allowances, and the required CI gate
+cannot pass at the reviewed revision.
+
+Recommend changing only `for i in 0..3` to `for rep in &mut ent.rep` and
+`ent.rep[i] = r` to `*rep = r`. The loop still reads and validates three
+little-endian offsets in order, advances `p` after each read, and returns
+`InvalidDictionary` before storing an invalid value. No dictionary format,
+API, dependency, frame, or product behavior changes. Keep all existing
+dictionary tests and rerun strict Clippy under the hosted compiler, the
+full relevant test suite, package/consumer checks, source attribution,
+unfiltered AST and duplication mapping, and focused independent review.
+No new lint allowance is proposed. Alternatives are a narrowly scoped lint
+allowance, which would grow the approved suppression set, or pinning CI to
+the older compiler, which would miss future compiler checks; neither is
+recommended. Scope this correction to COD-155 and `dict.rs` plus evidence.
+
+Decision status: pending engineering_decisions approval of this exact
+committed proposal. The earlier quality disposition remains unchanged.
