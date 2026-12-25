@@ -11,6 +11,7 @@ on:
       - unlabeled
     branches:
       - main
+      - dev
   push:
     branches:
       - main
