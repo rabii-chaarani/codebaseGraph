@@ -387,6 +387,7 @@ and `/tmp/cod155-cold-compare.py`.
 | python-repeated | 779.050 | 773.405 | 64,676 | 64,540 |
 
 The guard shows no median cold-decode regression on these four fixtures.
-The 160 KiB TSX VmHWM increase is within process-level variation; the other
-three guarded peaks are lower. These are debug-build, single-host checks;
+The TSX VmHWM median increased by 160 KiB; its cause is undetermined on this
+debug host. The other three guarded peaks are lower. These are debug-build,
+single-host checks;
 D10 owns aggregate optimized platform qualification.
