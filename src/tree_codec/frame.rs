@@ -4,7 +4,7 @@ const COMPRESSED: usize = 64 << 20;
 pub(super) const RAW: usize = 128 << 20;
 pub(super) fn compress(raw: &[u8]) -> Result<Vec<u8>> {
     require(raw.len() <= RAW)?;
-    let mut writer = zstd_native::Encoder::new(Vec::new(), 3);
+    let mut writer = crate::zstd_native::Encoder::new(Vec::new(), 3);
     writer.set_checksum(true)?;
     writer.set_pledged_src_size(Some(raw.len() as u64))?;
     writer.write_all(raw)?;
@@ -19,14 +19,14 @@ pub(super) fn expand(bytes: &[u8], checksum: [u8; 32]) -> Result<Vec<u8>> {
     let mut raw = Vec::new();
     raw.try_reserve_exact(size).map_err(|_| invalid())?;
     raw.resize(size, 0);
-    let n = zstd_native::decompress_to_slice(bytes, &mut raw).map_err(|_| invalid())?;
+    let n = crate::zstd_native::decompress_to_slice(bytes, &mut raw).map_err(|_| invalid())?;
     require(n == raw.len())?;
     Ok(raw)
 }
 
 // Check both frame boundaries and the declared output before allocating.
 fn validated_size(bytes: &[u8]) -> Result<usize> {
-    let header = zstd_native::FrameHeader::parse(bytes).map_err(|_| invalid())?;
+    let header = crate::zstd_native::FrameHeader::parse(bytes).map_err(|_| invalid())?;
     require(bytes[4] & 31 == 4 && header.window_size <= 1 << 21)?;
     let size = header.content_size.ok_or_else(invalid)?;
     require((1..=RAW as u64).contains(&size))?;

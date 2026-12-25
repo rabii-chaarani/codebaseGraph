@@ -49,7 +49,7 @@ fn corrupt_raw(raw: &[u8]) {
 fn rejects_malformed_records_inside_valid_frames() {
     let p = profile("rust");
     let frame = TreeCodec::new(&p, [0; 32]).unwrap().build("").unwrap();
-    let raw = zstd_native::decompress(&frame.bytes).unwrap();
+    let raw = crate::zstd_native::decompress(&frame.bytes).unwrap();
     // Empty Rust tree. The dictionary count follows magic and the 32-byte key.
     let offset = 37;
     assert_eq!(
@@ -147,7 +147,7 @@ fn rejects_raw_block_larger_than_frame_window() {
     let codec = TreeCodec::new(&p, [0; 32]).unwrap();
     let source = "fn f() {}\n".repeat(40);
     let built = codec.build(&source).unwrap();
-    let raw = zstd_native::decompress(&built.bytes).unwrap();
+    let raw = crate::zstd_native::decompress(&built.bytes).unwrap();
     assert!((1025..=131072).contains(&raw.len()));
     // A raw final block and the original content checksum. The frame
     // window descriptor declares only 1024 bytes.

@@ -215,7 +215,6 @@ dependencies = [
  "tree-sitter-typescript",
  "walkdir",
  "windows-sys 0.61.2",
- "zstd-native",
 ]
 
 [[package]]
@@ -2075,9 +2074,3 @@ name = "zmij"
 version = "1.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
-
-[[package]]
-name = "zstd-native"
-version = "0.1.2+zstd.1.5.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0e4ce426b3d029f8360d36e07399180b1249ff017ed8a97ee031207e80df43f"

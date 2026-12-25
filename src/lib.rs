@@ -1,9 +1,12 @@
+extern crate alloc;
 #[global_allocator]
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 pub mod adapters;
 pub mod agent_hooks;
 pub mod api;
+#[path = "../vendor/zstd-native-0.1.2/src/mod.rs"]
+mod zstd_native;
 mod artifact_store;
 mod bootstrap;
 mod client_config;
