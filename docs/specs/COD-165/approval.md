@@ -1,0 +1,7 @@
+# COD-165 decision record
+
+Engineering_decisions approved **local candidate construction, evidence and a reviewed draft only** for [spec revision 0.1](spec.md) at remotely available Git SHA `cfdce1e6993c779944d68984089ae89130eba978`. The decision is delegated by the maintainer's instruction in this conversation to obtain implementation approvals from engineering_decisions. It does not approve a protected branch update, merge, release, ruleset change, bypass or force push.
+
+The decision binds `main` `39ecad3eea8b028c2578aea58c63df0eb49b6b33`, old `dev` `b4cc893f8c65b9c0a5ec7f5e3b7bb8f2c4793d4f`, a two-parent *candidate* with `main` first and old `dev` second, and an exact `main` product tree. The candidate must live on a distinct ref because including this spec and evidence in that commit would change the tree. R1/A1 applies to the candidate; R3/A3's remote `dev` ancestry and tree are an outstanding delivery gate, not an approved claim.
+
+The active `dev` ruleset `26100127` requires linear history and pull requests, along with non-fast-forward protection, code quality and required checks. The proposed two-parent commit cannot enter `dev` under linear history. Squashing or rebasing cannot preserve both exact tips as ancestors. Keep both published branch tips unchanged. Integration requires a separately authorized protected-branch procedure or a revised ancestry requirement. COD-155 PR #808 and COD-164 remain paused. Subsequent active feature PRs must use `main` as the maintainer directed until an approved `dev` alignment is possible.
