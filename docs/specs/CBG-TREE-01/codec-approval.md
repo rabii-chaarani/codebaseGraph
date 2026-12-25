@@ -22,3 +22,20 @@ supersedes a workspace Cargo patch. The agent required std-enabled behavior
 under --no-default-features, generic and CPU dispatch checks, encoder byte
 parity, a packaged downstream consumer, independent review and the existing
 platform final-review gate. No release or merge was approved by this record.
+
+Engineering_decisions approved the COD-155-only vendor quality disposition
+in [codec-window-proposal.md](codec-window-proposal.md) at full committed SHA
+`b0414053b602bb0a70f1ab137520eea882890683`. This accepts only the 13
+listed inherited AST length increases as exact upper bounds within
+`vendor/zstd-native-0.1.2/src`, the 20 named file-local
+`clippy::non_minimal_cfg` attributes, and the private module declaration's
+scoped `dead_code, unused_imports` allowance. It permits the 18 upstream
+standalone examples to remain readable as text in this private module,
+provided equivalent executable coverage and the product doctest gate run.
+The agent verified the unfiltered report hashes and finding mapping. Product
+length rules, strict Clippy, independent review and final-snapshot evidence
+remain binding. The `#[rustfmt::skip]` declaration is covered by the earlier
+approved private-source provenance at `b6b9a0bf3c5cc20a33789f67fc35c6c77ceed812`;
+the final reviewer must verify that the imported source remains attributable
+to the exact upstream archive. This decision grants no D04, storage, main or
+release exception.
