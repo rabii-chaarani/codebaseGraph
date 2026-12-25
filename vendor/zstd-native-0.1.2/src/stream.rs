@@ -32,6 +32,7 @@
 //!
 //! [`Decoder`](crate::zstd_native::Decoder)'s `read_to_end` decodes into the `Vec`
 //! (growing it) for the whole call, so frames there are always direct.
+#![allow(clippy::non_minimal_cfg)]
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -474,6 +475,7 @@ impl StreamDecoder {
         }
         self.block
             .start_frame(self.dict.as_ref().and_then(Dictionary::entropy));
+        self.block.max_offset = if self.dict.is_none() { fh.window_size as usize } else { usize::MAX };
         self.block_max = fh.block_size_max();
         // libzstd's `ddictIsCold`: the first frame after the dictionary was
         // installed, or after a frame that wrapped the window buffer (libzstd

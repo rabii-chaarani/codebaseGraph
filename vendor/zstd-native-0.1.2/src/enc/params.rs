@@ -17,6 +17,7 @@
 //! `adjust_is_idempotent` test). Both paths therefore select
 //! [`one_shot_cparams`]`(level, src_size)`. Without a dictionary
 //! `ZSTD_cpm_noAttachDict` and `ZSTD_cpm_unknown` behave the same.
+#![allow(clippy::non_minimal_cfg)]
 
 /// `ZSTD_strategy` (zstd.h), with libzstd's numeric values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

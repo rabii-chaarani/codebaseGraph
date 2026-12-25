@@ -1,4 +1,32 @@
 use super::*;
+use std::io::Read;
+
+#[test]
+fn rejects_match_beyond_announced_window_in_slice_and_stream() {
+    // The three-block frame advertises 1024 bytes but its final sequence
+    // matches 900 bytes at offset 1500. The control uses offset 1024.
+    let over_window =
+        include_bytes!("../../../vendor/zstd-native-0.1.2/src/fixtures/over_window.zst");
+    let at_window = include_bytes!("../../../vendor/zstd-native-0.1.2/src/fixtures/at_window.zst");
+    let mut raw = vec![0; 2400];
+    assert_eq!(
+        crate::zstd_native::decompress_to_slice(at_window, &mut raw).unwrap(),
+        1924
+    );
+    raw.truncate(1924);
+    let mut bad_raw = vec![0; 2400];
+    assert!(crate::zstd_native::decompress_to_slice(over_window, &mut bad_raw).is_err());
+
+    let mut stream = Vec::new();
+    crate::zstd_native::Decoder::new(at_window.as_slice())
+        .read_to_end(&mut stream)
+        .unwrap();
+    assert_eq!(stream, raw);
+    stream.clear();
+    assert!(crate::zstd_native::Decoder::new(over_window.as_slice())
+        .read_to_end(&mut stream)
+        .is_err());
+}
 #[test]
 fn rejects_wrong_receipt_key_and_grammar() {
     let p = profile("rust");

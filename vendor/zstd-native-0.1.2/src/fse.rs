@@ -1,5 +1,6 @@
 //! Finite State Entropy: normalized counts, decoding tables, and the
 //! sequence (literal length / match length / offset) tables.
+#![allow(clippy::non_minimal_cfg)]
 
 use crate::zstd_native::bits::{BitReader, Status};
 use crate::zstd_native::cpu::Features;

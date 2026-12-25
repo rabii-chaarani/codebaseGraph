@@ -47,6 +47,7 @@
 //!   `ZSTD_compressStream2` drives it with `nbWorkers >= 1`
 //! - `table`: the match finder tables, 64-byte aligned like libzstd's
 //!   workspace tables (`ZSTD_cwksp`)
+#![allow(clippy::non_minimal_cfg)]
 #![allow(dead_code)] // filled in step by step (issue #6)
 
 pub(crate) mod bitwriter;

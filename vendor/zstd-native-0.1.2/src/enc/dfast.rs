@@ -3,6 +3,7 @@
 //! and dictMatchState paths). It shares the match state, window and block
 //! loop with `fast` (see that module's docs); `hashTable` holds 8-byte
 //! hashes ("long") and `chainTable` `minMatch`-byte hashes ("short").
+#![allow(clippy::non_minimal_cfg)]
 
 use super::fast::{
     DmsView, ExtWindow, HASH_READ_SIZE, K_SEARCH_STRENGTH, MatchState, SHORT_CACHE_TAG_BITS,

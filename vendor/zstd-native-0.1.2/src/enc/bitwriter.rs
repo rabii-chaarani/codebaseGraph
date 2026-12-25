@@ -15,6 +15,7 @@
 //! returns 0 ("didn't fit"). Unlike libzstd, [`BitWriter::flush_fast`]
 //! clamps as well (one conditional move), so no sequence of calls can write
 //! out of bounds; the output is the same.
+#![allow(clippy::non_minimal_cfg)]
 
 /// libzstd's `BIT_mask`: the low `n` bits, `n < 32`.
 pub(crate) const BIT_MASK: [u32; 32] = {

@@ -40,6 +40,7 @@
 //! inserted when it was loaded (at least 8 bytes before its end), read from
 //! its own buffer (checked by `DmsView::new`) and counted on into the
 //! prefix (`ZSTD_count_2segments`).
+#![allow(clippy::non_minimal_cfg)]
 
 use super::fast::{
     DmsView, ExtWindow, K_SEARCH_STRENGTH, MatchState, hash_mls, index_overlap_check,

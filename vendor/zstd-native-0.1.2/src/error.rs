@@ -1,3 +1,4 @@
+#![allow(clippy::non_minimal_cfg)]
 use core::fmt;
 
 /// Errors returned by the decoder and the encoder.

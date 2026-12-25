@@ -1,6 +1,7 @@
 //! Sequences section (libzstd's `compress/zstd_compress_sequences.c`):
 //! choosing each code's table encoding, building and writing the FSE
 //! tables, and the backward sequence bitstream.
+#![allow(clippy::non_minimal_cfg)]
 
 use super::bitwriter::BitWriter;
 use super::fse_enc::{

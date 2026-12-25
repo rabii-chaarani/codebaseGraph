@@ -9,6 +9,7 @@
 //! each stream per iteration with no bounds checks (the iteration count is
 //! computed up front from the input and output room), then each stream is
 //! finished with the generic decoder. Every stream must be consumed exactly.
+#![allow(clippy::non_minimal_cfg)]
 
 use crate::zstd_native::bits::{BitReader, Status, read_u64_le};
 use crate::zstd_native::cpu::Features;

@@ -39,6 +39,7 @@
 //! exactly at a job boundary under `ZSTD_e_continue`, then `ZSTD_e_end`,
 //! gives a last empty block here (libzstd's usual output), but no empty
 //! block in libzstd if its job table happened to be full at that moment.
+#![allow(clippy::non_minimal_cfg)]
 
 use std::any::Any;
 use std::boxed::Box;

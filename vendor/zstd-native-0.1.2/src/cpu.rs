@@ -6,6 +6,7 @@
 //! `DYNAMIC_BMI2`). [`Features::detect`] picks one once per call into the
 //! decoder. Without `std`, features come from the compile-time target
 //! features. The `portable` feature always selects the generic code.
+#![allow(clippy::non_minimal_cfg)]
 
 use core::sync::atomic::{AtomicU8, Ordering};
 

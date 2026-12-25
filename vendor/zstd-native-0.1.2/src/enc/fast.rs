@@ -52,6 +52,7 @@
 //!    (`ZSTD_buildSeqStore`: skips blocks under 7 bytes, resets the seq
 //!    store, runs [`compress_block_fast`] with `rep` = the previous block's
 //!    repcodes, stores the last literals).
+#![allow(clippy::non_minimal_cfg)]
 
 use super::params::{
     CParams, ParamSwitch, Strategy, cycle_log, resolve_row_match_finder_mode, row_match_finder_used,

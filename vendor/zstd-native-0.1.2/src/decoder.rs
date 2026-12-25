@@ -1,4 +1,5 @@
 //! One-shot decompression: whole input in memory.
+#![allow(clippy::non_minimal_cfg)]
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -190,6 +191,7 @@ impl Decompressor {
             .as_ref()
             .map_or(0, |d| d.content().as_ptr_range().end as usize);
         self.block.dict_cold = end != 0 && end != core::mem::replace(&mut self.dict_end, end);
+        self.block.max_offset = if dict.is_empty() { fh.window_size as usize } else { usize::MAX };
         let block_max = fh.block_size_max();
         let prefix = out.pos;
 
@@ -378,4 +380,37 @@ fn with_cached<T>(f: impl FnOnce(&mut Decompressor) -> T) -> T {
 /// As [`FrameHeader::parse`].
 pub fn content_size(src: &[u8]) -> Result<Option<u64>> {
     Ok(FrameHeader::parse(src)?.content_size)
+}
+
+#[cfg(test)]
+mod strict_window_tests {
+    use super::*;
+
+    struct ResetLoop;
+    impl Drop for ResetLoop {
+        fn drop(&mut self) {
+            crate::zstd_native::block::set_thread_seq_loop(None);
+        }
+    }
+
+    #[test]
+    fn resolved_offsets_obey_window_in_each_sequence_path() {
+        let good = include_bytes!("fixtures/at_window.zst");
+        let bad = include_bytes!("fixtures/over_window.zst");
+        let _reset = ResetLoop;
+        let simd = crate::zstd_native::cpu::selected_paths().contains(&"bmi2");
+        for specialized in [false, true] {
+            if specialized && !simd {
+                continue;
+            }
+            for long in [false, true] {
+                crate::zstd_native::block::set_thread_seq_loop(Some(long));
+                let mut decoder = Decompressor::new();
+                decoder.block.cpu.bmi2 = specialized;
+                let mut output = [0; 2400];
+                assert_eq!(decoder.decompress_to_slice(good, &mut output).unwrap(), 1924);
+                assert!(decoder.decompress_to_slice(bad, &mut output).is_err());
+            }
+        }
+    }
 }

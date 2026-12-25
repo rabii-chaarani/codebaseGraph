@@ -50,6 +50,7 @@
 //! hence the output, which is therefore not a function of the input and the
 //! operations alone: it also depends on the output buffer sizes, exactly as
 //! with libzstd.
+#![allow(clippy::non_minimal_cfg)]
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;

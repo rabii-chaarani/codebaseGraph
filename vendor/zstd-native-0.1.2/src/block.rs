@@ -8,6 +8,7 @@
 //! past the literals, so it only runs while the output has that much room
 //! and every literal buffer carries that much slack; the last sequences
 //! of a buffer take the exact (slow) path, as in libzstd.
+#![allow(clippy::non_minimal_cfg)]
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -108,6 +109,7 @@ pub(crate) struct BlockDecoder {
     /// cache (libzstd's `ddictIsCold`): the next compressed block takes
     /// the prefetching loop. Cleared by that block.
     pub dict_cold: bool,
+    pub max_offset: usize,
 }
 
 /// The literals of one block.
@@ -129,6 +131,7 @@ impl BlockDecoder {
             lit_buf: alloc::vec![0; LIT_BUF_MIN],
             cpu: Features::detect(),
             dict_cold: false,
+            max_offset: usize::MAX,
         }
     }
 
@@ -224,10 +227,12 @@ impl BlockDecoder {
         let res = if long {
             run_sequences_long(
                 self.cpu, tables, &mut rep, seq_src, nb_seq, &lits, out, prefix, dict,
+                self.max_offset,
             )
         } else {
             run_sequences(
                 self.cpu, tables, &mut rep, seq_src, nb_seq, &lits, out, prefix, dict,
+                self.max_offset,
             )
         };
         out.cap = cap;
@@ -508,15 +513,16 @@ fn run_sequences(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
     #[cfg(all(target_arch = "x86_64", not(any())))]
     if cpu.bmi2 {
         #[allow(unsafe_code)]
         // SAFETY: the caller detected BMI2 (and BMI1/LZCNT) on this CPU.
-        return unsafe { sequences_bmi2(t, rep, src, nb_seq, lits, out, prefix, dict) };
+        return unsafe { sequences_bmi2(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset) };
     }
     let _ = cpu;
-    sequences_generic(t, rep, src, nb_seq, lits, out, prefix, dict)
+    sequences_generic(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset)
 }
 
 #[cfg(all(target_arch = "x86_64", not(any())))]
@@ -531,9 +537,10 @@ fn sequences_bmi2(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
     // `cpu.bmi2` includes SSSE3 (see `cpu::bmi2`): the shuffle copies.
-    sequences_body::<true>(t, rep, src, nb_seq, lits, out, prefix, dict)
+    sequences_body::<true>(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -546,8 +553,9 @@ fn sequences_generic(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
-    sequences_body::<{ copy::SHUFFLE_BASELINE }>(t, rep, src, nb_seq, lits, out, prefix, dict)
+    sequences_body::<{ copy::SHUFFLE_BASELINE }>(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset)
 }
 
 /// Selection of the sequence loop for tests and A/B measurements
@@ -577,6 +585,16 @@ std::thread_local! {
     /// (`tests::set_thread_seq_loop`): they run in parallel, and the
     /// process-wide [`SEQ_LOOP`] would force it for the others too.
     static THREAD_SEQ_LOOP: core::cell::Cell<u8> = const { core::cell::Cell::new(LOOP_AUTO) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_thread_seq_loop(long: Option<bool>) {
+    let choice = match long {
+        None => LOOP_AUTO,
+        Some(true) => LOOP_LONG,
+        Some(false) => LOOP_SHORT,
+    };
+    THREAD_SEQ_LOOP.with(|cell| cell.set(choice));
 }
 
 /// Blocks decoded by the prefetching loop, in builds with debug
@@ -684,15 +702,16 @@ fn run_sequences_long(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
     #[cfg(all(target_arch = "x86_64", not(any())))]
     if cpu.bmi2 {
         #[allow(unsafe_code)]
         // SAFETY: the caller detected BMI2 (and BMI1/LZCNT/SSSE3) on this CPU.
-        return unsafe { sequences_long_bmi2(t, rep, src, nb_seq, lits, out, prefix, dict) };
+        return unsafe { sequences_long_bmi2(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset) };
     }
     let _ = cpu;
-    sequences_long_generic(t, rep, src, nb_seq, lits, out, prefix, dict)
+    sequences_long_generic(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset)
 }
 
 #[cfg(all(target_arch = "x86_64", not(any())))]
@@ -708,8 +727,9 @@ fn sequences_long_bmi2(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
-    sequences_long_body::<true>(t, rep, src, nb_seq, lits, out, prefix, dict)
+    sequences_long_body::<true>(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -724,8 +744,9 @@ fn sequences_long_generic(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
-    sequences_long_body::<{ copy::SHUFFLE_BASELINE }>(t, rep, src, nb_seq, lits, out, prefix, dict)
+    sequences_long_body::<{ copy::SHUFFLE_BASELINE }>(t, rep, src, nb_seq, lits, out, prefix, dict, max_offset)
 }
 
 /// The cell for `state` in the combined table at `tp`.
@@ -1244,6 +1265,7 @@ fn sequences_body<const SHUF: bool>(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
     let mut br = BitReader::new(src)?;
     let tp = t.cells.as_ptr();
@@ -1282,6 +1304,9 @@ fn sequences_body<const SHUF: bool>(
         while n > 0 && fb.ip >= limit {
             n -= 1;
             let seq = decode_sequence(&mut fb, tp, &mut ll, &mut ml, &mut of, &mut reps, n == 0);
+            if seq.offset > max_offset {
+                return Err(Error::Corrupted);
+            }
             exec_seq!(SHUF; seq; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
         }
         br = br.resume(fb);
@@ -1290,6 +1315,9 @@ fn sequences_body<const SHUF: bool>(
     while n > 0 {
         n -= 1;
         let seq = decode_sequence(&mut br, tp, &mut ll, &mut ml, &mut of, &mut reps, n == 0);
+        if seq.offset > max_offset {
+            return Err(Error::Corrupted);
+        }
         exec_seq!(SHUF; seq; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
     }
     *rep = reps;
@@ -1328,6 +1356,7 @@ fn sequences_long_body<const SHUF: bool>(
     out: &mut Output,
     prefix: usize,
     dict: &[u8],
+    max_offset: usize,
 ) -> Result<()> {
     let mut br = BitReader::new(src)?;
     let tp = t.cells.as_ptr();
@@ -1394,6 +1423,9 @@ fn sequences_long_body<const SHUF: bool>(
             pf = prefetch_match(pf, &seq, prefix_start, dict_end);
             let exec = core::mem::replace(&mut ring[i % ADVANCED_SEQS], seq);
             i += 1;
+            if exec.offset > max_offset {
+                return Err(Error::Corrupted);
+            }
             exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
         }
         br = br.resume(fb);
@@ -1411,6 +1443,9 @@ fn sequences_long_body<const SHUF: bool>(
         pf = prefetch_match(pf, &seq, prefix_start, dict_end);
         let exec = core::mem::replace(&mut ring[i % ADVANCED_SEQS], seq);
         i += 1;
+        if exec.offset > max_offset {
+            return Err(Error::Corrupted);
+        }
         exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
     }
     if !br.is_end() {
@@ -1421,6 +1456,9 @@ fn sequences_long_body<const SHUF: bool>(
     while i < nb_seq {
         let exec = ring[i % ADVANCED_SEQS];
         i += 1;
+        if exec.offset > max_offset {
+            return Err(Error::Corrupted);
+        }
         exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
     }
     *rep = reps;
@@ -1655,17 +1693,6 @@ mod tests {
         }
         v.truncate(len);
         v
-    }
-
-    /// Forces the sequence loop as [`set_seq_loop`] does, for this thread
-    /// only (the tests run in parallel).
-    fn set_thread_seq_loop(long: Option<bool>) {
-        let v = match long {
-            None => LOOP_AUTO,
-            Some(true) => LOOP_LONG,
-            Some(false) => LOOP_SHORT,
-        };
-        THREAD_SEQ_LOOP.with(|c| c.set(v));
     }
 
     /// The prefetching loop decodes what the fused loop does: blocks of 1

@@ -11,6 +11,7 @@
 //! length per block may exceed `u16`; it is stored truncated and flagged by
 //! `long_length_type` / `long_length_pos` (libzstd's `longLengthType` /
 //! `longLengthPos`).
+#![allow(clippy::non_minimal_cfg)]
 
 use alloc::vec;
 use alloc::vec::Vec;

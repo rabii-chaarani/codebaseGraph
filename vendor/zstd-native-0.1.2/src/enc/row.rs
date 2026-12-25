@@ -25,6 +25,7 @@
 //! this frame; those hold index 0, below any valid index, which ends the
 //! scan whether or not their tag matches. This port therefore never clears
 //! the tag table either (the `stale_tags` test checks the claim).
+#![allow(clippy::non_minimal_cfg)]
 
 use super::lazy::Searcher;
 use super::seq_store::{

@@ -24,6 +24,7 @@
 //! and 11% at level 15 (libzstd's workspace is plain `malloc` memory).
 //! Where THP is disabled the call does nothing; the contents and results
 //! never change.
+#![allow(clippy::non_minimal_cfg)]
 use alloc::vec::Vec;
 use core::fmt;
 use core::ops::{Deref, DerefMut};
