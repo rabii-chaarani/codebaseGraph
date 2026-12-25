@@ -91,7 +91,7 @@ pub use stream::{CompressProgress, EndOp, StreamEncoder};
 /// enables by itself at level 22 for inputs over 64 MiB (a 128 MiB window;
 /// memory use is then libzstd's too, about 700 MiB of tables).
 ///
-/// ```
+/// ```text
 /// let data = b"hello hello hello hello hello hello";
 /// let compressed = zstd_native::compress(data, 1)?;
 /// assert_eq!(zstd_native::decompress(&compressed)?, data);
@@ -127,7 +127,7 @@ pub fn compress_to_slice(src: &[u8], dst: &mut [u8], level: i32) -> crate::zstd_
 /// indexes the dictionary on every call: for many inputs, use a
 /// [`Compressor`] (which indexes it once) or an [`EncoderDictionary`].
 ///
-/// ```
+/// ```text
 /// let dict = b"the quick brown fox jumps over the lazy dog";
 /// let compressed = zstd_native::compress_with_dictionary(b"the lazy dog jumps", dict, 3)?;
 /// let mut d = zstd_native::Decompressor::with_dictionary(zstd_native::Dictionary::new(dict)?);
@@ -175,7 +175,7 @@ fn with_cached<T>(f: impl FnOnce(&mut Cached) -> T) -> T {
 /// buffers between frames, which matters for many small inputs, and
 /// optionally a dictionary.
 ///
-/// ```
+/// ```text
 /// let mut c = zstd_native::Compressor::new(1);
 /// let a = c.compress(b"first message, first message")?;
 /// let b = c.compress(b"second message")?;
@@ -189,7 +189,7 @@ fn with_cached<T>(f: impl FnOnce(&mut Cached) -> T) -> T {
 /// `zstd` crate's `bulk::Compressor::with_dictionary`) or referenced
 /// (`ZSTD_CCtx_refCDict`, `with_prepared_dictionary`):
 ///
-/// ```
+/// ```text
 /// let dict = b"{\"id\": 0, \"name\": \"\", \"tags\": []}";
 /// let mut c = zstd_native::Compressor::with_dictionary(3, dict)?;
 /// let a = c.compress(b"{\"id\": 1, \"name\": \"one\", \"tags\": [\"a\"]}")?;
@@ -244,7 +244,7 @@ impl Compressor {
     /// XXH64 of the frame's content, which decoders verify. It costs 4
     /// bytes per frame and the time to hash the input.
     ///
-    /// ```
+    /// ```text
     /// let mut c = zstd_native::Compressor::new(3);
     /// c.set_checksum(true);
     /// let a = c.compress(b"checked, checked, checked")?;

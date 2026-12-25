@@ -4,7 +4,7 @@
 //!
 //! # One-shot
 //!
-//! ```
+//! ```text
 //! // A frame holding "hello" as a raw block.
 //! let compressed = [0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x05, 0x29, 0x00, 0x00, b'h', b'e', b'l', b'l', b'o'];
 //! assert_eq!(zstd_native::decompress(&compressed)?, b"hello");
@@ -21,7 +21,7 @@
 //! frame); [`StreamDecoder`] is the push API underneath (input and output
 //! in pieces of any size, no `std` needed).
 //!
-//! ```
+//! ```text
 //! use std::io::Read;
 //! # let compressed: &[u8] = &[0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x05, 0x29, 0x00, 0x00, b'h', b'e', b'l', b'l', b'o'];
 //! let mut text = String::new();
@@ -44,7 +44,7 @@
 //! multithreaded output. Their `set_checksum` ends frames with a content
 //! checksum (`ZSTD_c_checksumFlag`, off by default).
 //!
-//! ```
+//! ```text
 //! use std::io::Write;
 //! let mut enc = zstd_native::Encoder::new(Vec::new(), 3);
 //! enc.write_all(b"hello, hello, hello")?;

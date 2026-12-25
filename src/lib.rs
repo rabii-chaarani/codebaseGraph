@@ -7,7 +7,7 @@ pub mod agent_hooks;
 pub mod api;
 // This private copy retains the upstream crate's unused public API and
 // constant cfg branches so its source delta stays limited to the decoder fix.
-#[allow(dead_code, unused_imports, clippy::unnecessary_unwrap)]
+#[allow(dead_code, unused_imports)]
 #[rustfmt::skip]
 #[path = "../vendor/zstd-native-0.1.2/src/mod.rs"]
 mod zstd_native;

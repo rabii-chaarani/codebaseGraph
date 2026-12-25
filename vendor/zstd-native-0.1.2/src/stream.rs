@@ -91,7 +91,7 @@ enum Stage {
 /// input nor its size in the header). An output buffer that holds a whole
 /// frame, given at its start, gets it with no copy and no window buffer.
 ///
-/// ```
+/// ```text
 /// # let compressed: &[u8] = &[0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x05, 0x29, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f];
 /// let mut d = zstd_native::StreamDecoder::new();
 /// let mut out = [0u8; 2];
@@ -551,8 +551,7 @@ impl StreamDecoder {
                 left.min(self.block_max as u64) as usize
             };
             if let Some(v) = vec {
-                if !self.direct && cs.is_some()
-                {
+                if let Some(cs) = cs.filter(|_| !self.direct) {
                     // Frame start: room for the whole frame, within the
                     // window limit (no more than the window buffer that
                     // isn't needed now), and no more than the input at
@@ -561,7 +560,6 @@ impl StreamDecoder {
                     // `block_max` bytes. A few bytes claiming a huge content
                     // size can't make this allocate; real frames are far
                     // below that bound and still get the whole size here.
-                    let cs = cs.unwrap();
                     let can = (input_left / 4)
                         .saturating_mul(self.block_max)
                         .saturating_add(need) as u64;

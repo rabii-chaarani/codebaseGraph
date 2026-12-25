@@ -555,7 +555,7 @@ fn hash_salted_at(buf: &[u8], pos: usize, h_bits: u32, mls: u32, salt: u64) -> u
 /// raw content. Dictionaries under 8 bytes are ignored (no ID, no
 /// content).
 ///
-/// ```
+/// ```text
 /// use zstd_native::{Compressor, EncoderDictionary};
 ///
 /// let dict = EncoderDictionary::new(b"common words, common phrases", 3)?;

@@ -2,6 +2,32 @@ use super::*;
 use std::io::Read;
 
 #[test]
+fn rejects_over_window_match_with_valid_tree_and_fresh_receipt() {
+    let long = "a".repeat(159);
+    let mut source = format!("fn f0() {{ let {long}x = 0; }}\n");
+    for i in 1..22 {
+        source.push_str(&format!("fn f{i}() {{ let x{i} = {i}; }}\n"));
+    }
+    source.push_str(&format!("fn f22() {{ let {long}y = 22; }}\n"));
+    let p = profile("rust");
+    let codec = TreeCodec::new(&p, [0x95; 32]).unwrap();
+    let source_hash = Sha256::digest(&source).into();
+
+    // One 2,508-byte valid tree payload. Its final match resolves to offset
+    // 2,096; changing only the frame window descriptor makes that illegal.
+    let over_window =
+        include_bytes!("../../../vendor/zstd-native-0.1.2/src/fixtures/valid_tree_over_window.zst");
+    let mut allowed = over_window.to_vec();
+    allowed[5] = 16; // The original 4 KiB window.
+    assert!(codec
+        .decode(&allowed, source_hash, Sha256::digest(&allowed).into())
+        .is_ok());
+    assert!(codec
+        .decode(over_window, source_hash, Sha256::digest(over_window).into(),)
+        .is_err());
+}
+
+#[test]
 fn rejects_match_beyond_announced_window_in_slice_and_stream() {
     // The three-block frame advertises 1024 bytes but its final sequence
     // matches 900 bytes at offset 1500. The control uses offset 1024.

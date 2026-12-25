@@ -1193,8 +1193,11 @@ mod copy {
 macro_rules! exec_seq {
     ($shuf:ident; $seq:expr; $op:ident, $lp:ident; $base:ident, $cap:ident, $prefix_start:ident,
      $oend_w:ident, $lit_start:ident, $lit_end:ident, $lit_total:expr, $prefix:ident,
-     $dict:ident) => {{
+     $dict:ident, $max_offset:ident) => {{
         let seq = $seq;
+        if seq.offset > $max_offset {
+            return Err(Error::Corrupted);
+        }
         let seq_len = seq.lit_len + seq.match_len;
         // In u64 so the sums can't wrap on 32-bit targets (free on 64-bit).
         if $lp as u64 + seq.lit_len as u64 > $lit_end as u64
@@ -1304,10 +1307,7 @@ fn sequences_body<const SHUF: bool>(
         while n > 0 && fb.ip >= limit {
             n -= 1;
             let seq = decode_sequence(&mut fb, tp, &mut ll, &mut ml, &mut of, &mut reps, n == 0);
-            if seq.offset > max_offset {
-                return Err(Error::Corrupted);
-            }
-            exec_seq!(SHUF; seq; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
+            exec_seq!(SHUF; seq; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict, max_offset);
         }
         br = br.resume(fb);
     }
@@ -1315,10 +1315,7 @@ fn sequences_body<const SHUF: bool>(
     while n > 0 {
         n -= 1;
         let seq = decode_sequence(&mut br, tp, &mut ll, &mut ml, &mut of, &mut reps, n == 0);
-        if seq.offset > max_offset {
-            return Err(Error::Corrupted);
-        }
-        exec_seq!(SHUF; seq; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
+        exec_seq!(SHUF; seq; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict, max_offset);
     }
     *rep = reps;
     if !br.is_end() {
@@ -1423,10 +1420,7 @@ fn sequences_long_body<const SHUF: bool>(
             pf = prefetch_match(pf, &seq, prefix_start, dict_end);
             let exec = core::mem::replace(&mut ring[i % ADVANCED_SEQS], seq);
             i += 1;
-            if exec.offset > max_offset {
-                return Err(Error::Corrupted);
-            }
-            exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
+            exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict, max_offset);
         }
         br = br.resume(fb);
     }
@@ -1443,10 +1437,7 @@ fn sequences_long_body<const SHUF: bool>(
         pf = prefetch_match(pf, &seq, prefix_start, dict_end);
         let exec = core::mem::replace(&mut ring[i % ADVANCED_SEQS], seq);
         i += 1;
-        if exec.offset > max_offset {
-            return Err(Error::Corrupted);
-        }
-        exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
+        exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict, max_offset);
     }
     if !br.is_end() {
         return Err(Error::Corrupted);
@@ -1456,10 +1447,7 @@ fn sequences_long_body<const SHUF: bool>(
     while i < nb_seq {
         let exec = ring[i % ADVANCED_SEQS];
         i += 1;
-        if exec.offset > max_offset {
-            return Err(Error::Corrupted);
-        }
-        exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict);
+        exec_seq!(SHUF; exec; op, lp; base, cap, prefix_start, oend_w, lit_start, lit_end, lits.len, prefix, dict, max_offset);
     }
     *rep = reps;
     // Last literals.

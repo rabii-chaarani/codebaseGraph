@@ -116,7 +116,7 @@ enum Stage {
 /// (see [`compress`](StreamEncoder::compress)). No `std` needed;
 /// [`Encoder`](crate::zstd_native::Encoder) wraps it as a `std::io::Write`.
 ///
-/// ```
+/// ```text
 /// use zstd_native::{EndOp, StreamEncoder};
 ///
 /// let data = b"hello hello hello hello hello hello".repeat(100);

@@ -14,7 +14,7 @@ use crate::zstd_native::stream::StreamDecoder;
 /// Decompresses a zstd stream from a reader (`std::io::Read`), frame after
 /// frame, like the `zstd` crate's `Decoder`.
 ///
-/// ```
+/// ```text
 /// use std::io::Read;
 /// # let compressed: &[u8] = &[0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x05, 0x29, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f];
 /// let mut out = String::new();
@@ -203,7 +203,7 @@ const ENCODER_BUF_SIZE: usize = crate::zstd_native::compress_bound(128 << 10) + 
 /// output is byte-identical to libzstd 1.5.7's streaming compressor's
 /// (`ZSTD_compressStream2`) for the same level, writes and flushes.
 ///
-/// ```
+/// ```text
 /// use std::io::Write;
 /// let mut enc = zstd_native::Encoder::new(Vec::new(), 3);
 /// enc.write_all(b"hello hello hello hello")?;
@@ -239,7 +239,7 @@ impl<W: Write> Encoder<W> {
     /// [`Compressor::set_dictionary`](crate::zstd_native::Compressor::set_dictionary))
     /// into `writer`, like the `zstd` crate's `Encoder::with_dictionary`.
     ///
-    /// ```
+    /// ```text
     /// use std::io::Write;
     /// let dict = b"hello world, hello there";
     /// let mut enc = zstd_native::Encoder::with_dictionary(Vec::new(), 3, dict)?;
@@ -290,7 +290,7 @@ impl<W: Write> Encoder<W> {
     /// [`StreamEncoder::set_checksum`]; the `zstd` crate's
     /// `Encoder::include_checksum`). Must be called before the first write.
     ///
-    /// ```
+    /// ```text
     /// use std::io::Write;
     /// let mut enc = zstd_native::Encoder::new(Vec::new(), 3);
     /// enc.set_checksum(true)?;
@@ -341,7 +341,7 @@ impl<W: Write> Encoder<W> {
     /// `Encoder::multithread`), with libzstd's output for the same worker
     /// count. Must be called before the first write.
     ///
-    /// ```
+    /// ```text
     /// use std::io::Write;
     /// let data = b"hello hello hello hello ".repeat(100_000);
     /// let mut enc = zstd_native::Encoder::new(Vec::new(), 3);

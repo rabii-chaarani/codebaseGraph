@@ -16,7 +16,7 @@ use crate::zstd_native::xxhash::Xxh64;
 /// small inputs doesn't allocate each time, and optionally holds a
 /// [`Dictionary`].
 ///
-/// ```
+/// ```text
 /// # let compressed: &[u8] = &[0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x05, 0x29, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f];
 /// let mut d = zstd_native::Decompressor::new();
 /// assert_eq!(d.decompress(compressed)?, b"hello");
@@ -325,7 +325,7 @@ pub(crate) fn reserve(v: &mut Vec<u8>, out: &mut Output, extra: usize) -> Result
 
 /// Decompresses every frame in `src` into a new vector.
 ///
-/// ```
+/// ```text
 /// // A frame holding "hello" as a raw block.
 /// let compressed = [0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x05, 0x29, 0x00, 0x00, b'h', b'e', b'l', b'l', b'o'];
 /// assert_eq!(zstd_native::decompress(&compressed)?, b"hello");
@@ -383,34 +383,5 @@ pub fn content_size(src: &[u8]) -> Result<Option<u64>> {
 }
 
 #[cfg(test)]
-mod strict_window_tests {
-    use super::*;
-
-    struct ResetLoop;
-    impl Drop for ResetLoop {
-        fn drop(&mut self) {
-            crate::zstd_native::block::set_thread_seq_loop(None);
-        }
-    }
-
-    #[test]
-    fn resolved_offsets_obey_window_in_each_sequence_path() {
-        let good = include_bytes!("fixtures/at_window.zst");
-        let bad = include_bytes!("fixtures/over_window.zst");
-        let _reset = ResetLoop;
-        let simd = crate::zstd_native::cpu::selected_paths().contains(&"bmi2");
-        for specialized in [false, true] {
-            if specialized && !simd {
-                continue;
-            }
-            for long in [false, true] {
-                crate::zstd_native::block::set_thread_seq_loop(Some(long));
-                let mut decoder = Decompressor::new();
-                decoder.block.cpu.bmi2 = specialized;
-                let mut output = [0; 2400];
-                assert_eq!(decoder.decompress_to_slice(good, &mut output).unwrap(), 1924);
-                assert!(decoder.decompress_to_slice(bad, &mut output).is_err());
-            }
-        }
-    }
-}
+#[path = "decoder_window_tests.rs"]
+mod strict_window_tests;
