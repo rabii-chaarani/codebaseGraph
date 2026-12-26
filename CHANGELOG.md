@@ -1,5 +1,82 @@
 # Changelog
 
+## [5.2.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.4...v5.2.0) (2026-12-21)
+
+
+### Features
+
+* **mcp:** expose graph_change_impact for symbol-level analysis ([#799](https://github.com/rabii-chaarani/codebaseGraph/issues/799)) ([152bc5c](https://github.com/rabii-chaarani/codebaseGraph/commit/152bc5ce1cab11e51b4a17e24e87810788c5233a))
+
+## [5.1.4](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.3...v5.1.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ci:** prevent redundant full CI on stacked PRs and balance Windows tests ([#796](https://github.com/rabii-chaarani/codebaseGraph/issues/796)) ([7b820ec](https://github.com/rabii-chaarani/codebaseGraph/commit/7b820ec47b0b6e0444158001e8f18fc015413931))
+
+## [5.1.3](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.2...v5.1.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **storage:** distinguish lock contention from I/O errors and isolate platform operations ([#710](https://github.com/rabii-chaarani/codebaseGraph/issues/710)) ([2e3c37b](https://github.com/rabii-chaarani/codebaseGraph/commit/2e3c37bd0a183075ea4c48ebf231190f48b9147c))
+
+## [5.1.2](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.1...v5.1.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **storage:** preserve the actual Direct reader lock mode on Windows ([#692](https://github.com/rabii-chaarani/codebaseGraph/issues/692)) ([f5551b6](https://github.com/rabii-chaarani/codebaseGraph/commit/f5551b6f12e8453d304de238902c5c77c419318e))
+
+## [5.1.1](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.0...v5.1.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **refresh:** retry idle scans when the writer lock is busy ([#691](https://github.com/rabii-chaarani/codebaseGraph/issues/691)) ([d2e9992](https://github.com/rabii-chaarani/codebaseGraph/commit/d2e999226261c9be6023887d4e1ee18942ccc498))
+* resolve eight live refresh and storage regressions on v5.1.0 ([#690](https://github.com/rabii-chaarani/codebaseGraph/issues/690)) ([b6436ed](https://github.com/rabii-chaarani/codebaseGraph/commit/b6436ed3811bf70d31b84cbc869941638affa987))
+
+## [5.1.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.0.0...v5.1.0) (2026-12-19)
+
+
+### Features
+
+* **mcp:** serve parallel graph reads with bounded repository admission ([f67a4df](https://github.com/rabii-chaarani/codebaseGraph/commit/f67a4dfef56a14a860be7abf3a16ab8ea168a657))
+
+## [5.0.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.4...v5.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mcp:** Retire the HTTP MCP daemon, HTTP APIs and transport flags. Run codebase-graph mcp migrate before reconnecting local clients. Use SDK initialization and Rust 1.90 or newer.
+
+### Features
+
+* **mcp:** migrate to the official Rust SDK and stdio-only sessions ([b9f2f52](https://github.com/rabii-chaarani/codebaseGraph/commit/b9f2f52a48834a8a998616f91e661b21ad6cd07f))
+
+## [4.2.4](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.3...v4.2.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** update serde_json to 1.0.157 to resolve three RustSec advisories ([27d7535](https://github.com/rabii-chaarani/codebaseGraph/commit/27d7535e8672a00a4f6c19a9fe325a12a17d64a8))
+
+## [4.2.3](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.2...v4.2.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **storage:** accept only complete creation nonces ([862f682](https://github.com/rabii-chaarani/codebaseGraph/commit/862f68270f2c95dd38b03e738e2098e75eaad6d5))
+* **storage:** preserve Windows manifest measurements during the AST Metrics refactor ([862f682](https://github.com/rabii-chaarani/codebaseGraph/commit/862f68270f2c95dd38b03e738e2098e75eaad6d5))
+
+## [4.2.2](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.1...v4.2.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **k-wiki:** break the community dependency cycle ([0d9c29d](https://github.com/rabii-chaarani/codebaseGraph/commit/0d9c29d607ac1f23c9683090e2e9f68cd09c411a))
+* **windows:** preserve storage and materialization builds after the module split ([0d9c29d](https://github.com/rabii-chaarani/codebaseGraph/commit/0d9c29d607ac1f23c9683090e2e9f68cd09c411a))
+
 ## [4.2.1](https://github.com/rabii-chaarani/codebaseGraph/compare/v4.2.0...v4.2.1) (2026-11-05)
 
 

@@ -329,14 +329,7 @@ fn sample_projection() -> WikiProjection {
                         context: Some("Missing source".into()),
                     },
                 ],
-                backlinks: vec![Link {
-                    source_id: "engineering/testing".into(),
-                    raw_href: "../architecture/renderer.md#details".into(),
-                    normalized_target_id: Some("architecture/renderer".into()),
-                    fragment: Some("details".into()),
-                    status: LinkStatus::Resolved,
-                    context: Some("Testing references renderer details".into()),
-                }],
+                backlinks: vec![renderer_link("Testing references renderer details")],
                 citations: vec![Citation {
                     number: 1,
                     text: "Renderer runtime".into(),
@@ -366,14 +359,7 @@ fn sample_projection() -> WikiProjection {
                         text: "Checks".into(),
                     },
                 ],
-                outbound_links: vec![Link {
-                    source_id: "engineering/testing".into(),
-                    raw_href: "../architecture/renderer.md#details".into(),
-                    normalized_target_id: Some("architecture/renderer".into()),
-                    fragment: Some("details".into()),
-                    status: LinkStatus::Resolved,
-                    context: Some("Renderer detail".into()),
-                }],
+                outbound_links: vec![renderer_link("Renderer detail")],
                 ..Concept::default()
             },
         ],
@@ -426,4 +412,15 @@ fn unique_output_dir(prefix: &str) -> PathBuf {
 
 fn normalize_whitespace(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn renderer_link(context: &str) -> Link {
+    Link {
+        source_id: "engineering/testing".into(),
+        raw_href: "../architecture/renderer.md#details".into(),
+        normalized_target_id: Some("architecture/renderer".into()),
+        fragment: Some("details".into()),
+        status: LinkStatus::Resolved,
+        context: Some(context.into()),
+    }
 }

@@ -1,0 +1,69 @@
+use super::connections::ConnectionPermit;
+use crate::api::context::QueryExecution;
+use crate::api::{ExecutionContext, OperationInvocation};
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
+
+#[derive(Debug)]
+pub(super) struct ExecutionJob {
+    pub(super) operation_id: String,
+    pub(super) invocation: OperationInvocation,
+    pub(super) context: ExecutionContext,
+    pub(super) legacy_confirmation: Option<bool>,
+    pub(super) stream: TcpStream,
+    pub(super) _connection: ConnectionPermit,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct ExecutionDispatchState {
+    stats: statistics::Statistics,
+    waiting: VecDeque<Entry>,
+    runnable: VecDeque<Entry>,
+    bytes: usize,
+    active: usize,
+    exclusive: bool,
+    stopping: bool,
+}
+
+#[derive(Debug)]
+struct Entry {
+    job: ExecutionJob,
+    bytes: usize,
+    queued: Instant,
+}
+
+#[derive(Debug)]
+pub(crate) struct ExecutionDispatcher {
+    state: Mutex<ExecutionDispatchState>,
+    ready: Condvar,
+    active_snapshot: AtomicBool,
+    pub(super) limits: QueryExecution,
+    pub(super) pool: Arc<crate::api::graph_read::session::ReadPool>,
+}
+
+mod schedule;
+mod settings;
+mod statistics;
+/// Noncloneable ownership of the dispatcher's real execution slot. It has no
+/// caller deadline: only completion/drop of the actual maintenance work releases
+/// admission, including when its initiating caller has gone away.
+#[derive(Debug)]
+pub(crate) struct MaintenanceExecutionPermit {
+    dispatcher: Arc<ExecutionDispatcher>,
+    started: Option<Instant>,
+}
+
+mod admission;
+mod maintenance;
+mod queue;
+#[cfg(test)]
+mod tests;
+pub(super) use crate::api::shared_read;
+mod entry;
+mod expiry;
+mod take;

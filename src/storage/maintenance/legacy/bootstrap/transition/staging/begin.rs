@@ -1,0 +1,29 @@
+use super::apply::advance;
+use crate::storage::{
+    locks::{FixedControlError as Error, FixedControlProblem as Problem},
+    maintenance::{
+        collection::budget::{CleanupMemory, MutationGrant},
+        legacy::{
+            bootstrap::{LegacySourceOwner, PreparedLegacyStagingScope},
+            guard::{invalid, LegacyPhase},
+            staging::StagingAssociation,
+        },
+    },
+};
+
+pub(crate) fn begin_legacy_staging_retirement(
+    prepared: &mut PreparedLegacyStagingScope,
+    owner: &mut LegacySourceOwner,
+    facts: &StagingAssociation,
+    grant: &mut MutationGrant,
+    memory: &CleanupMemory,
+) -> Result<(), Error> {
+    if owner.record.phase != LegacyPhase::Preparing
+        || facts.root_identity() != owner.record.member
+        || facts.repository_identity() != owner.binding.repository
+        || facts.source_context() != owner.closed_version().context_digest()
+    {
+        return Err(invalid(Problem::Changed));
+    }
+    advance(prepared, owner, LegacyPhase::Retiring, grant, memory)
+}

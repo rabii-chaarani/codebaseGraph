@@ -4,45 +4,25 @@ Use this guide when setup, graph freshness, or an MCP connection is not
 working as expected. Start with the least invasive checks, then follow the
 matching symptom below.
 
-## Start with health and service status
+## Start with graph health
 
-Run these commands from the repository you want to inspect:
-
-```bash
-codebase-graph check-health --repo-root .
-codebase-graph mcp daemon status --config .codebaseGraph/config.json
-```
-
-The first command checks the graph and manifest. The daemon status command is
-the next check for MCP or freshness problems; it reports service state, the
-latest bounded failure, and a recommended action when those details are
-available.
-
-If status recommends starting the daemon, run:
-
-```bash
-codebase-graph mcp daemon start --config .codebaseGraph/config.json
-```
-
-Retry the original command after the health check is successful. For MCP
-transport, service-manager, or client-registration details, see the [MCP
-guide](mcp.md). For first-time setup, see the [README onboarding
-guide](../README.md). The local-first boundary and HTTP security limitations
-are documented in the [security policy](../SECURITY.md).
+Run `codebase-graph check-health --repo-root .` in the repository. Check that
+your client launches the intended binary and passes the absolute config path.
+For v4 registrations, follow the [upgrade guide](mcp.md#upgrade-from-v4).
+See the [security policy](../SECURITY.md) before trusting a new project.
 
 ## Fix the symptom
 
 | Symptom | Action |
 | --- | --- |
 | Missing LadyBugDB | Install `codebase-graph` from crates.io, a release archive, or this checkout. |
-| Stale graph | Run `codebase-graph mcp daemon status --config .codebaseGraph/config.json`. Use `watch` for an explicit foreground watcher or `build --mode full` for a manual rebuild. |
-| MCP HTTP transport send error | Run `codebase-graph mcp daemon status --config .codebaseGraph/config.json`. Inspect `service`, `latest_failure`, and `recommended_action`, then run the reported `start_daemon` command. |
-| Daemon service unavailable | Ensure launchd on macOS ARM64 or Task Scheduler on Windows x86_64 is available, then run `codebase-graph mcp daemon start --config .codebaseGraph/config.json`. Setup fails closed instead of silently creating stdio registrations. |
+| Stale graph | Check graph health and the refresh policy, then retry after refresh. |
+| MCP HTTP transport error | Migrate the v4 registration to stdio and reload the host. |
 | Broken setup state | Run `codebase-graph reinstall` to recreate `.codebaseGraph/` and refresh the selected registration. |
 | Broken client configuration only | Run `codebase-graph mcp install --client <client> --verify`. |
 | Binary not found | Ensure the native `codebase-graph` binary is on `PATH`. |
 | Expected file is missing from the graph | Check `.gitignore`, `.codebaseGraphignore`, configured include/exclude rules, and whether the path is binary, vendor, cache, virtualenv, build, dist, `.codebase_graph`, or `.codebaseGraph`. |
-| Repository lock error | Stop other graph build, install, or daemon processes using the same repository state, then retry. |
+| Repository lock error | Stop other graph build, install, or MCP processes using the same repository state, then retry. |
 
 ## Refresh versus reinstall
 
@@ -61,9 +41,8 @@ the ordinary graph-refresh command.
 
 ## If the first checks do not resolve the issue
 
-Keep the output from `check-health` and daemon `status`, including any
-`latest_failure` and `recommended_action` fields, when reporting the problem.
-Then consult the [MCP guide](mcp.md) for transport and service-manager
+Keep the output from `check-health` and the client error when reporting the problem.
+Then consult the [MCP guide](mcp.md) for transport and registration
 diagnosis, or return to the [README](../README.md) for the supported setup
 paths.
 
@@ -106,15 +85,9 @@ Check the client environment and shell `PATH`, then rerun verification. A
 missing executable is a successful no-op from the hook's point of view, so MCP
 registration and direct graph commands remain usable while the path is fixed.
 
-### The daemon is unavailable or the graph is stale
+### The graph is unavailable or stale
 
-Inspect the existing managed daemon; do not create a second database or force a
-rebuild from the hook:
-
-```bash
-codebase-graph mcp daemon status --config .codebaseGraph/config.json
-codebase-graph mcp daemon start --config .codebaseGraph/config.json
-```
+Run `codebase-graph check-health --repo-root .` in the project.
 
 The hook reports health or freshness uncertainty and exits successfully. The
 managed watcher refreshes the graph after source changes. Use an explicit
@@ -124,7 +97,7 @@ managed watcher refreshes the graph after source changes. Use an explicit
 
 Hooks resolve identity from the repository's fixed
 `.codebaseGraph/config.json`. Confirm the client starts in the repository that
-owns that file and that the endpoint is the matching managed daemon. An
+owns that file and that its repository root matches the checkout. An
 identity mismatch is fail-open: the hook returns a warning rather than using
 another repository's graph.
 
@@ -148,4 +121,4 @@ GitHub Copilot CLI and VS Code use the project hook file at
 `.github/hooks/codebase-graph.json`. Local Copilot delivery may use the bounded
 session cache under `.codebaseGraph/agent-hooks/sessions/`; it never stores raw
 prompts. A cloud-agent invocation is intentionally a successful no-op because
-the local loopback daemon is not available there.
+the local repository coordinator is not available there.

@@ -1,9 +1,8 @@
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -15,11 +14,9 @@ static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 #[path = "support/lifecycle_faults.rs"]
 mod lifecycle_faults;
 
-fn binary() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_codebase-graph")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")))
-}
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+use cli_binary::binary;
 
 fn temp_repo() -> PathBuf {
     let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
@@ -32,421 +29,9 @@ fn temp_repo() -> PathBuf {
     path
 }
 
-#[cfg(debug_assertions)]
-fn safe_fixture_trace_line(line: &[u8]) -> bool {
-    let Ok(line) = std::str::from_utf8(line) else {
-        return false;
-    };
-    let fields = line.split_ascii_whitespace().collect::<Vec<_>>();
-    if fields.first() != Some(&"CGR_COORD_TRACE") {
-        return false;
-    }
-    if fields.get(1) == Some(&"v1") {
-        return fields.len() == 5
-            && fields[2]
-                .strip_prefix("pid=")
-                .is_some_and(|value| value.parse::<u32>().is_ok())
-            && matches!(
-                fields[3],
-                "owner_pid_matches=true" | "owner_pid_matches=false"
-            )
-            && fields[4] == "server_trace_may_be_incomplete=true";
-    }
-    fields.len() == 3
-        && matches!(
-            fields[1],
-            "owner_start"
-                | "owner_stop"
-                | "accept"
-                | "register_failed"
-                | "nonblocking_failed"
-                | "executor_spawn_failed"
-                | "handler_spawn_failed"
-                | "dispatch"
-                | "clone_failed"
-                | "busy"
-                | "worker_start"
-                | "worker_reply"
-                | "worker_panic"
-                | "worker_abandon"
-                | "response_written"
-                | "response_write_failed"
-                | "response_spawn_failed"
-                | "close_all"
-                | "client_read_failed"
-                | "client_read_zero"
-                | "client_read_some"
-                | "client_read_delimited_error"
-                | "corr_permit_removed"
-                | "corr_permit_absent"
-                | "corr_permit_unknown"
-                | "corr_handler_closing"
-                | "corr_writer_closing"
-                | "corr_receive"
-                | "corr_receive_failed"
-                | "corr_auth_rejected"
-                | "corr_prepare_rejected"
-                | "corr_dispatch"
-                | "corr_worker_start"
-                | "corr_worker_reply"
-                | "corr_worker_abandon"
-                | "corr_response_written"
-                | "corr_response_failed"
-                | "corr_early_reply"
-                | "event_loss"
-                | "ring_overwrite"
-                | "correlation_loss"
-                | "correlation_uncertain"
-                | "render_truncated"
-        )
-        && fields[2].parse::<u64>().is_ok()
-}
-
-#[cfg(debug_assertions)]
-#[derive(Clone)]
-struct FixtureStderrDrain {
-    bytes: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<u8>>>,
-    redacted: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
-}
-
-#[cfg(debug_assertions)]
-impl FixtureStderrDrain {
-    fn attach(child: &mut ChildGuard) -> Self {
-        const LIMIT: usize = 8192;
-        const MAX_LINE: usize = 128;
-        let mut stderr = child.0.stderr.take().expect("fixture stderr must be piped");
-        let bytes = std::sync::Arc::new(std::sync::Mutex::new(
-            std::collections::VecDeque::with_capacity(LIMIT),
-        ));
-        let redacted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let output = std::sync::Arc::clone(&bytes);
-        let suppressed = std::sync::Arc::clone(&redacted);
-        let finished = std::sync::Arc::clone(&done);
-        thread::Builder::new()
-            .name("fixture-stderr-drain".into())
-            .spawn(move || {
-                let mut buffer = [0_u8; 1024];
-                let mut line = Vec::with_capacity(MAX_LINE);
-                let mut overlong = false;
-                loop {
-                    match stderr.read(&mut buffer) {
-                        Ok(0) => break,
-                        Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                        Err(_) => break,
-                        Ok(count) => {
-                            for byte in &buffer[..count] {
-                                if *byte == b'\n' {
-                                    if !overlong && safe_fixture_trace_line(&line) {
-                                        if let Ok(mut output) = output.lock() {
-                                            for byte in
-                                                line.iter().copied().chain(std::iter::once(b'\n'))
-                                            {
-                                                if output.len() == LIMIT {
-                                                    output.pop_front();
-                                                }
-                                                output.push_back(byte);
-                                            }
-                                        }
-                                    } else {
-                                        suppressed.store(true, Ordering::Release);
-                                    }
-                                    line.clear();
-                                    overlong = false;
-                                } else if line.len() < MAX_LINE {
-                                    line.push(*byte);
-                                } else {
-                                    overlong = true;
-                                }
-                            }
-                        }
-                    }
-                }
-                if !line.is_empty() || overlong {
-                    suppressed.store(true, Ordering::Release);
-                }
-                finished.store(true, Ordering::Release);
-            })
-            .expect("fixture stderr drainer must start");
-        Self {
-            bytes,
-            redacted,
-            done,
-        }
-    }
-
-    fn report_after_child_exit(&self) {
-        let deadline = Instant::now() + Duration::from_millis(250);
-        while !self.done.load(Ordering::Acquire) && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(5));
-        }
-        if let Ok(bytes) = self.bytes.try_lock() {
-            let snapshot = bytes.iter().copied().collect::<Vec<_>>();
-            eprintln!(
-                "failed fixture coordinator trace (bounded tail; nontrace_output_present={}):\n{}",
-                self.redacted.load(Ordering::Acquire),
-                String::from_utf8_lossy(&snapshot)
-            );
-        }
-    }
-}
-
-#[cfg(debug_assertions)]
-#[test]
-fn fixture_trace_filter_accepts_only_static_schema() {
-    assert!(safe_fixture_trace_line(
-        b"CGR_COORD_TRACE v1 pid=17 owner_pid_matches=false server_trace_may_be_incomplete=true"
-    ));
-    assert!(safe_fixture_trace_line(
-        b"CGR_COORD_TRACE response_written 42"
-    ));
-    assert!(safe_fixture_trace_line(b"CGR_COORD_TRACE corr_dispatch 42"));
-    assert!(safe_fixture_trace_line(
-        b"CGR_COORD_TRACE correlation_loss 2"
-    ));
-    assert!(!safe_fixture_trace_line(
-        b"CGR_COORD_TRACE corr_dispatch token=secret"
-    ));
-    assert!(!safe_fixture_trace_line(
-        b"CGR_COORD_TRACE response_written secret"
-    ));
-    assert!(!safe_fixture_trace_line(
-        b"CGR_COORD_TRACE response_written 42 extra"
-    ));
-    assert!(!safe_fixture_trace_line(
-        b"CGR_COORD_TRACE endpoint 127.0.0.1"
-    ));
-    assert!(!safe_fixture_trace_line(
-        b"CGR_COORD_TRACE v1 pid=17 token=secret server_trace_may_be_incomplete=true"
-    ));
-}
-
-#[cfg(debug_assertions)]
-#[test]
-fn fixture_stderr_drain_is_bounded_and_prevents_pipe_backpressure() {
-    const SENTINEL: &str = "CGR_SYNTHETIC_RAW_SECRET";
-    if std::env::var_os("CGR_TEST_STDERR_FLOOD_CHILD").is_some() {
-        let mut stderr = std::io::stderr();
-        for _ in 0..5000 {
-            stderr.write_all(b"CGR_COORD_TRACE dispatch 42\n").unwrap();
-        }
-        writeln!(stderr, "CGR_COORD_TRACE dispatch {SENTINEL}").unwrap();
-        let oversized = [b'z'; 1024];
-        for _ in 0..128 {
-            stderr.write_all(&oversized).unwrap();
-        }
-        return;
-    }
-    let mut child = ChildGuard::plain(
-        Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "fixture_stderr_drain_is_bounded_and_prevents_pipe_backpressure",
-                "--nocapture",
-            ])
-            .env("CGR_TEST_STDERR_FLOOD_CHILD", "1")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    );
-    let drain = FixtureStderrDrain::attach(&mut child);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let status = loop {
-        if let Some(status) = child.0.try_wait().unwrap() {
-            break status;
-        }
-        assert!(Instant::now() < deadline, "drained child blocked on stderr");
-        thread::sleep(Duration::from_millis(5));
-    };
-    assert!(status.success());
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while !drain.done.load(Ordering::Acquire) && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(drain.done.load(Ordering::Acquire));
-    let mut bytes = drain.bytes.lock().unwrap();
-    assert_eq!(bytes.len(), 8192);
-    assert!(!String::from_utf8_lossy(bytes.make_contiguous()).contains(SENTINEL));
-    assert!(drain.redacted.load(Ordering::Acquire));
-}
-
-#[cfg(debug_assertions)]
-#[test]
-fn central_daemon_captures_synthetic_postsend_failure() {
-    use std::io::{BufRead, BufReader};
-    use std::sync::{atomic::AtomicUsize, Arc};
-
-    const CHILD: &str = "CGR_SYNTHETIC_DAEMON_TRACE_CHILD";
-    if std::env::var_os(CHILD).is_some() {
-        let root = temp_repo();
-        let config = install(&root);
-        let storage = root.join(".codebaseGraph/storage");
-        fs::create_dir_all(&storage).unwrap();
-        let lock = fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(storage.join("coordinator.lock"))
-            .unwrap();
-        fs2::FileExt::lock_exclusive(&lock).unwrap();
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let token = "a".repeat(64);
-        fs::write(
-            storage.join("coordinator.json"),
-            serde_json::to_vec(&json!({
-                "version": 1, "endpoint": listener.local_addr().unwrap(), "token": token,
-                "pid": std::process::id(), "supports_deadlines": true
-            }))
-            .unwrap(),
-        )
-        .unwrap();
-        let executions = Arc::new(AtomicUsize::new(0));
-        let observed = Arc::clone(&executions);
-        thread::spawn(move || loop {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    stream
-                        .set_read_timeout(Some(Duration::from_secs(2)))
-                        .unwrap();
-                    let mut line = String::new();
-                    BufReader::new(stream.try_clone().unwrap())
-                        .read_line(&mut line)
-                        .unwrap();
-                    let request: Value = serde_json::from_str(&line).unwrap();
-                    match request["command"]["command"].as_str() {
-                        Some("ping") => stream.write_all(b"{\"status\":\"pong\"}\n").unwrap(),
-                        Some("execute") => {
-                            observed.fetch_add(1, Ordering::SeqCst);
-                        }
-                        _ => panic!("unexpected synthetic coordinator command"),
-                    }
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(5))
-                }
-                Err(_) => break,
-            }
-        });
-        let (daemon, port, _) = start_daemon(&root, &config, &root, &[]);
-        let mut session = McpSession::start(port);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.health()));
-        assert!(
-            result.is_err(),
-            "synthetic disconnected request unexpectedly succeeded"
-        );
-        assert_eq!(executions.load(Ordering::SeqCst), 1);
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while Instant::now() < deadline {
-            let present = daemon
-                .1
-                .as_ref()
-                .unwrap()
-                .bytes
-                .lock()
-                .unwrap()
-                .iter()
-                .copied()
-                .collect::<Vec<_>>();
-            if String::from_utf8_lossy(&present).contains("client_read_failed") {
-                break;
-            }
-            thread::sleep(Duration::from_millis(5));
-        }
-        std::panic::resume_unwind(result.unwrap_err());
-    }
-    let output = Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "central_daemon_captures_synthetic_postsend_failure",
-            "--nocapture",
-        ])
-        .env(CHILD, "1")
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(stderr.matches("CGR_COORD_TRACE v1").count(), 1, "{stderr}");
-    assert!(
-        stderr.contains("CGR_COORD_TRACE client_read_failed 0\n"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("CGR_COORD_TRACE client_read_zero 0\n"),
-        "{stderr}"
-    );
-    assert!(stderr.contains("owner_pid_matches=false"), "{stderr}");
-    assert!(
-        stderr.contains("server_trace_may_be_incomplete=true"),
-        "{stderr}"
-    );
-    assert!(
-        !stderr.contains("CGR_COORD_TRACE corr_dispatch "),
-        "external owner cannot provide local dispatch evidence"
-    );
-    assert!(
-        !stderr.contains("CGR_COORD_TRACE corr_receive "),
-        "external owner cannot provide local receive evidence"
-    );
-    assert!(!stderr.contains(&"a".repeat(64)), "synthetic token leaked");
-}
-
-struct ChildGuard(
-    Child,
-    #[cfg(debug_assertions)] Option<FixtureStderrDrain>,
-    #[cfg(debug_assertions)] bool,
-);
-
-impl ChildGuard {
-    fn plain(child: Child) -> Self {
-        Self(
-            child,
-            #[cfg(debug_assertions)]
-            None,
-            #[cfg(debug_assertions)]
-            false,
-        )
-    }
-
-    fn server(child: Child) -> Self {
-        #[cfg(debug_assertions)]
-        {
-            let mut guard = Self::plain(child);
-            guard.1 = Some(FixtureStderrDrain::attach(&mut guard));
-            guard.2 = true;
-            guard
-        }
-        #[cfg(not(debug_assertions))]
-        {
-            Self::plain(child)
-        }
-    }
-
-    #[cfg(debug_assertions)]
-    fn retain_for_fixture(&mut self) -> Option<FixtureStderrDrain> {
-        self.2 = false;
-        self.1.clone()
-    }
-}
-
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
-        if self.0.try_wait().ok().flatten().is_none() {
-            let _ = self.0.kill();
-        }
-        let _ = self.0.wait();
-        #[cfg(debug_assertions)]
-        if self.2 && thread::panicking() {
-            if let Some(drain) = &self.1 {
-                drain.report_after_child_exit();
-            }
-        }
-    }
-}
+#[path = "support/child_guard.rs"]
+mod child_guard;
+use child_guard::ChildGuard;
 
 struct ManualBuild {
     child: ChildGuard,
@@ -462,7 +47,7 @@ impl ManualBuild {
     fn start(root: &Path) -> Self {
         let stdout = root.join("manual-build.stdout");
         let stderr = root.join("manual-build.stderr");
-        let child = ChildGuard::plain(
+        let child = ChildGuard(
             Command::new(binary())
                 .current_dir(root)
                 .args([
@@ -532,137 +117,65 @@ impl ManualBuild {
     }
 }
 
-#[derive(Debug)]
-struct HttpResponse {
-    status: u16,
-    headers: std::collections::BTreeMap<String, String>,
-    body: Value,
-}
-
-fn try_request(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: Option<&Value>,
-) -> Option<HttpResponse> {
-    let body = body
-        .map(serde_json::to_vec)
-        .transpose()
-        .ok()?
-        .unwrap_or_default();
-    let address = ("127.0.0.1", port).to_socket_addrs().ok()?.next()?;
-    let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    stream
-        .set_write_timeout(Some(Duration::from_secs(5)))
-        .ok()?;
-    write!(
-        stream,
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
-        body.len()
-    )
-    .ok()?;
-    for (name, value) in headers {
-        write!(stream, "{name}: {value}\r\n").ok()?;
-    }
-    write!(stream, "\r\n").ok()?;
-    stream.write_all(&body).ok()?;
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes).ok()?;
-    let split = bytes.windows(4).position(|window| window == b"\r\n\r\n")?;
-    let head = String::from_utf8_lossy(&bytes[..split]);
-    let status = head
-        .lines()
-        .next()?
-        .split_whitespace()
-        .nth(1)?
-        .parse()
-        .ok()?;
-    let headers = head
-        .lines()
-        .skip(1)
-        .filter_map(|line| line.split_once(':'))
-        .map(|(name, value)| (name.to_ascii_lowercase(), value.trim().to_string()))
-        .collect();
-    let body = serde_json::from_slice(&bytes[split + 4..]).unwrap_or_else(|_| json!({}));
-    Some(HttpResponse {
-        status,
-        headers,
-        body,
-    })
-}
-
-fn request(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: Option<&Value>,
-) -> HttpResponse {
-    try_request(port, method, path, headers, body)
-        .unwrap_or_else(|| panic!("HTTP request failed: {method} {path} on port {port}"))
-}
-
 struct McpSession {
-    port: u16,
-    session_id: String,
+    input: std::process::ChildStdin,
+    output: BufReader<std::process::ChildStdout>,
     next_id: u64,
 }
-
-impl McpSession {
-    fn start(port: u16) -> Self {
-        let response = request(
-            port,
-            "POST",
-            "/mcp",
-            &[],
-            Some(&json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {"protocolVersion": MCP_PROTOCOL_VERSION}
-            })),
-        );
-        assert_eq!(
-            response.status, 200,
-            "MCP initialize response: {response:?}"
-        );
-        Self {
-            port,
-            session_id: response
-                .headers
-                .get("mcp-session-id")
-                .cloned()
-                .expect("MCP initialize should return a session id"),
-            next_id: 2,
-        }
+fn start_stdio(config: &Path, cwd: &Path, overrides: &[&str]) -> (ChildGuard, McpSession) {
+    start_stdio_with_env(config, cwd, overrides, &[])
+}
+fn start_stdio_with_env(
+    config: &Path,
+    cwd: &Path,
+    overrides: &[&str],
+    environment: &[(&str, &Path)],
+) -> (ChildGuard, McpSession) {
+    let mut command = Command::new(binary());
+    for (key, value) in environment {
+        command.env(key, value);
     }
-
-    fn call(&mut self, name: &str, arguments: Value) -> Value {
+    let mut child = ChildGuard(
+        command
+            .current_dir(cwd)
+            .args(["mcp", "start", "--config"])
+            .arg(config)
+            .args(overrides)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut session = McpSession {
+        input: child.0.stdin.take().unwrap(),
+        output: BufReader::new(child.0.stdout.take().unwrap()),
+        next_id: 1,
+    };
+    let init=session.request("initialize",json!({"protocolVersion":MCP_PROTOCOL_VERSION,"capabilities":{},"clientInfo":{"name":"recovery","version":"1"}}));
+    assert_eq!(init["protocolVersion"], MCP_PROTOCOL_VERSION);
+    session.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+    (child, session)
+}
+impl McpSession {
+    fn send(&mut self, message: Value) {
+        writeln!(self.input, "{message}").unwrap();
+    }
+    fn request(&mut self, method: &str, params: Value) -> Value {
         let id = self.next_id;
         self.next_id += 1;
-        let response = request(
-            self.port,
-            "POST",
-            "/mcp",
-            &[
-                ("mcp-session-id", self.session_id.as_str()),
-                ("mcp-protocol-version", MCP_PROTOCOL_VERSION),
-            ],
-            Some(&json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "method": "tools/call",
-                "params": {"name": name, "arguments": arguments}
-            })),
-        );
-        assert_eq!(response.status, 200, "{name} HTTP response: {response:?}");
-        assert_eq!(
-            response.body["result"]["isError"], false,
-            "{name} MCP response: {response:?}"
-        );
-        response.body["result"]["structuredContent"].clone()
+        self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}));
+        let mut line = String::new();
+        self.output.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["id"], id, "{reply}");
+        assert!(reply["result"].is_object(), "{reply}");
+        reply["result"].clone()
+    }
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        let result = self.request("tools/call", json!({"name":name,"arguments":arguments}));
+        assert_eq!(result["isError"], false, "{result}");
+        result["structuredContent"].clone()
     }
 
     fn health(&mut self) -> Value {
@@ -698,32 +211,6 @@ fn wait_for_file(path: &Path) {
         thread::sleep(Duration::from_millis(50));
     }
     panic!("timed out waiting for {}", path.display());
-}
-
-fn wait_for_http(port: u16) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < deadline {
-        if try_request(port, "GET", "/_codebasegraph/health", &[], None)
-            .is_some_and(|response| response.status == 200)
-        {
-            return;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    panic!("timed out waiting for HTTP daemon on port {port}");
-}
-
-fn daemon_port(state: &Value) -> u16 {
-    state["endpoint"]
-        .as_str()
-        .expect("daemon state should contain endpoint")
-        .strip_prefix("http://127.0.0.1:")
-        .expect("daemon endpoint should be loopback HTTP")
-        .split('/')
-        .next()
-        .expect("daemon endpoint should contain a port")
-        .parse()
-        .expect("daemon endpoint port should be numeric")
 }
 
 fn install(root: &Path) -> PathBuf {
@@ -827,114 +314,6 @@ fn set_config(path: &Path, settings: ConfigSettings<'_>) {
     fs::write(path, serde_json::to_vec_pretty(&config).unwrap()).unwrap();
 }
 
-fn start_daemon(
-    root: &Path,
-    config: &Path,
-    current_dir: &Path,
-    overrides: &[&str],
-) -> (ChildGuard, u16, Value) {
-    let mut args = vec![
-        "mcp".to_string(),
-        "daemon".to_string(),
-        "serve".to_string(),
-        "--config".to_string(),
-        config.to_str().unwrap().to_string(),
-    ];
-    args.extend(overrides.iter().map(|value| (*value).to_string()));
-    let mut command = Command::new(binary());
-    command
-        .current_dir(current_dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null());
-    #[cfg(debug_assertions)]
-    command
-        .env("CODEBASE_GRAPH_TEST_COORDINATOR_TRACE", "1")
-        .stderr(Stdio::piped());
-    #[cfg(not(debug_assertions))]
-    command.stderr(Stdio::null());
-    let daemon = ChildGuard::server(command.spawn().unwrap());
-    let state_path = root.join(".codebaseGraph/mcp-daemon.json");
-    wait_for_file(&state_path);
-    let state: Value = serde_json::from_str(&fs::read_to_string(&state_path).unwrap()).unwrap();
-    let port = daemon_port(&state);
-    wait_for_http(port);
-    (daemon, port, state)
-}
-
-fn free_port() -> u16 {
-    TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
-fn start_http_server(config: &Path, current_dir: &Path, overrides: &[&str]) -> (ChildGuard, u16) {
-    start_http_server_with_env(config, current_dir, overrides, &[])
-}
-
-fn start_http_server_with_env(
-    config: &Path,
-    current_dir: &Path,
-    overrides: &[&str],
-    environment: &[(&str, &Path)],
-) -> (ChildGuard, u16) {
-    let port = free_port();
-    let mut args = vec![
-        "mcp".to_string(),
-        "http".to_string(),
-        "--config".to_string(),
-        config.to_str().unwrap().to_string(),
-        "--host".to_string(),
-        "127.0.0.1".to_string(),
-        "--port".to_string(),
-        port.to_string(),
-    ];
-    args.extend(overrides.iter().map(|value| (*value).to_string()));
-    let mut command = Command::new(binary());
-    command
-        .current_dir(current_dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    for (key, value) in environment {
-        command.env(key, value);
-    }
-    #[cfg(debug_assertions)]
-    command.env("CODEBASE_GRAPH_TEST_COORDINATOR_TRACE", "1");
-    let mut daemon = ChildGuard::server(command.spawn().unwrap());
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < deadline {
-        if try_request(
-            port,
-            "POST",
-            "/mcp",
-            &[],
-            Some(&json!({
-                "jsonrpc": "2.0",
-                "id": 0,
-                "method": "initialize",
-                "params": {"protocolVersion": MCP_PROTOCOL_VERSION}
-            })),
-        )
-        .is_some_and(|response| response.status == 200)
-        {
-            return (daemon, port);
-        }
-        if let Some(status) = daemon.0.try_wait().unwrap() {
-            let mut stderr = String::new();
-            if let Some(mut pipe) = daemon.0.stderr.take() {
-                let _ = pipe.read_to_string(&mut stderr);
-            }
-            panic!("mcp http exited before binding ({status}): {stderr}");
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    panic!("timed out waiting for HTTP daemon on port {port}");
-}
-
 fn execution_settings(health: &Value) -> &Value {
     &health["refresh"]["execution_settings"]
 }
@@ -1027,9 +406,7 @@ fn manual_publication_does_not_prevent_later_legacy_pid_recovery() {
     legacy_worker_pid_recovery(true);
 }
 
-fn legacy_worker_pid_recovery(manual_publication: bool) {
-    use fs2::FileExt;
-
+fn leader_repo(interval_ms: u64) -> (PathBuf, PathBuf) {
     let root = temp_repo();
     fs::write(
         root.join("initial.py"),
@@ -1042,14 +419,21 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
         ConfigSettings {
             policy: "leader",
             backend: "poll",
-            interval_ms: 100,
+            interval_ms,
             spill_chunk_mib: 32,
             max_parallelism: 1,
             exclude: &[],
         },
     );
+    (root, config)
+}
+
+fn legacy_worker_pid_recovery(manual_publication: bool) {
+    use fs2::FileExt;
+
+    let (root, config) = leader_repo(100);
     let ready = root.join("unrelated.ready");
-    let mut unrelated = ChildGuard::plain(
+    let mut unrelated = ChildGuard(
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -1087,7 +471,7 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
             serde_json::from_slice(&fs::read(storage.join("active.json")).unwrap()).unwrap();
         assert_ne!(published["generation_id"], before["generation_id"]);
         assert!(unrelated.0.try_wait().unwrap().is_none());
-        // Reinstate the fault after publication so daemon recovery starts with
+        // Reinstate the fault after publication so session recovery starts with
         // legacy state even if a manual build has already retired the record.
         fs::write(&state_path, &legacy_state).unwrap();
         // This edit precedes monitoring. Recovery must publish it without a
@@ -1111,10 +495,9 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
     writer.lock_exclusive().unwrap();
     assert!(
         fs::read(&state_path).unwrap() == legacy_state,
-        "legacy PID-only state must remain present before daemon startup"
+        "legacy PID-only state must remain present before session startup"
     );
-    let (daemon, port, _) = start_daemon(&root, &config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
 
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut passed_legacy_recovery = false;
@@ -1189,7 +572,7 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
     );
 
     drop(session);
-    drop(daemon);
+    drop(server);
     drop(unrelated);
     let _ = fs::remove_dir_all(root);
 }
@@ -1258,8 +641,7 @@ fn legacy_memory_fields_do_not_block_refresh_of_larger_source() {
     legacy["materialization"]["worker_memory_mib"] = json!(2);
     legacy["materialization"]["rust_memory_mib"] = json!(1);
     fs::write(&config, serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
-    let (daemon, port, _state) = start_daemon(&root, &config, &unrelated, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &unrelated, &[]);
     let deadline = Instant::now() + publication_wait_timeout();
     loop {
         let health = session.health();
@@ -1283,7 +665,7 @@ fn legacy_memory_fields_do_not_block_refresh_of_larger_source() {
         thread::sleep(Duration::from_millis(100));
     }
     drop(session);
-    drop(daemon);
+    drop(server);
     let _ = fs::remove_dir_all(root);
     let _ = fs::remove_dir_all(unrelated);
 }
@@ -1325,8 +707,7 @@ fn config_hot_reload_applies_excludes_while_cli_policy_and_backend_overrides_per
         "--max-parallelism",
         "1",
     ];
-    let (daemon, port) = start_http_server(&config, &unrelated, &overrides);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &unrelated, &overrides);
     let initial_deadline = Instant::now() + Duration::from_secs(40);
     let mut initial = None;
     while Instant::now() < initial_deadline {
@@ -1386,7 +767,10 @@ fn config_hot_reload_applies_excludes_while_cli_policy_and_backend_overrides_per
     assert_eq!(reloaded["refresh"]["enabled"], true);
 
     drop(session);
-    drop(daemon);
+    drop(server);
     let _ = fs::remove_dir_all(root);
     let _ = fs::remove_dir_all(unrelated);
 }
+
+#[path = "support/managed_refresh.rs"]
+mod managed_refresh;

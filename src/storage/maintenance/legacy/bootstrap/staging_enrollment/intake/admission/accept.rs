@@ -1,0 +1,29 @@
+use super::super::{AcceptedLegacyRootCohort, PreparedLegacyStagingScope};
+use super::Permission;
+use crate::storage::locks::{FixedControlError as Error, FixedControlProblem as Problem};
+use crate::storage::maintenance::{
+    collection::{
+        budget::{CleanupMemory, MutationGrant},
+        scheduler::LegacyQuiescenceConfirmation,
+    },
+    legacy::guard::invalid,
+};
+
+pub(in crate::storage::maintenance::legacy::bootstrap::staging_enrollment) fn accept(
+    prepared: &mut PreparedLegacyStagingScope,
+    confirmation: Option<&LegacyQuiescenceConfirmation<'_>>,
+    cohort: Option<&AcceptedLegacyRootCohort>,
+    grant: &mut MutationGrant,
+    memory: &CleanupMemory,
+) -> Result<Permission, Error> {
+    if prepared.publication_recovery_pending() {
+        prepared.recover_publication(None, grant, memory)?;
+        prepared.enrollment_waiting = true;
+        return Err(invalid(Problem::Busy));
+    }
+    super::verify::current(prepared, confirmation, cohort, grant, memory)?;
+    Ok(Permission {
+        confirmation: confirmation.map(|proof| proof.generation()),
+        cohort: cohort.map(|proof| proof.operator_generation),
+    })
+}

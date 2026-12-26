@@ -1,0 +1,33 @@
+use crate::storage::maintenance::legacy::association::{
+    validation, CleanupMemory, File, FileSource, FixedFileStamp, LegacyIssue, ValidationIssue,
+};
+
+use crate::storage::maintenance::inspection::validation::ArtifactFacts;
+
+pub(super) fn prove(
+    file: &File,
+    stamp: FixedFileStamp,
+    key: [u8; 32],
+    memory: &CleanupMemory,
+    cancel: &dyn Fn() -> bool,
+) -> Result<ArtifactFacts, LegacyIssue> {
+    let source = FileSource {
+        file,
+        len: stamp.len(),
+    };
+    let facts = validation::scan_artifact(&source, memory, &mut |_| {
+        if cancel() {
+            Err(ValidationIssue::Schema)
+        } else {
+            Ok(())
+        }
+    })?;
+    if facts.key != key
+        || !facts.producer_tokens
+        || !validation::wire_checksum_matches(&source, &facts, memory)?
+    {
+        return Err(LegacyIssue::Unknown);
+    }
+    validation::join_raw_rows(&validation::ArtifactEvents { source: &source }, memory, 256)?;
+    Ok(facts)
+}

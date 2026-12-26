@@ -1,13 +1,16 @@
 use super::*;
 
-#[test]
-fn install_skips_materialization_when_graph_state_already_exists() {
-    let root = unique_temp_dir("codebase-graph-rust-install-idempotent");
+fn service_repo(name: &str) -> PathBuf {
+    let root = unique_temp_dir(name);
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    root
+}
+
+fn full_install(root: &Path, command: &str, output: &mut Vec<u8>) -> Result<(), String> {
     run(
         [
-            "install",
+            command,
             "--repo-root",
             root.to_str().unwrap(),
             "--mode",
@@ -19,31 +22,107 @@ fn install_skips_materialization_when_graph_state_already_exists() {
             "--no-fts",
             "--json",
         ],
-        &mut Vec::new(),
+        output,
+    )
+}
+
+fn install_hooks(
+    root: &Path,
+    command: &str,
+    hooks: &str,
+    output: &mut Vec<u8>,
+) -> Result<(), String> {
+    run(
+        [
+            command,
+            "--repo-root",
+            root.to_str().unwrap(),
+            "--mcp-client",
+            "none",
+            "--agent-hooks",
+            hooks,
+            "--instructions-target",
+            "skip",
+            "--no-fts",
+            "--json",
+        ],
+        output,
+    )
+}
+
+fn install_generic(
+    config: &Path,
+    client: &Path,
+    extra: &[&str],
+    output: &mut Vec<u8>,
+) -> Result<(), String> {
+    let mut args = vec!["mcp", "install", "--client", "generic"];
+    args.extend_from_slice(extra);
+    args.extend([
+        "--config-path",
+        config.to_str().unwrap(),
+        "--client-config-path",
+        client.to_str().unwrap(),
+        "--json",
+    ]);
+    run(args, output)
+}
+
+fn uninstall_generic(
+    root: &Path,
+    client: &Path,
+    dry_run: bool,
+    output: &mut Vec<u8>,
+) -> Result<(), String> {
+    let mut args = vec![
+        "uninstall",
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--mcp-client",
+        "generic",
+        "--client-config-path",
+        client.to_str().unwrap(),
+    ];
+    if dry_run {
+        args.push("--dry-run");
+    }
+    args.push("--json");
+    run(args, output)
+}
+
+fn write_client(root: &Path, servers: serde_json::Value) -> PathBuf {
+    let path = root.join("client/mcp.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        &path,
+        serde_json::to_string_pretty(&json!({"mcpServers":servers})).unwrap(),
     )
     .unwrap();
+    path
+}
+
+fn installed_config(root: &Path) -> serde_json::Value {
+    serde_json::from_str(&fs::read_to_string(root.join(".codebaseGraph/config.json")).unwrap())
+        .unwrap()
+}
+
+fn change_installed_service(root: &Path) {
+    full_install(root, "install", &mut Vec::new()).unwrap();
 
     fs::write(root.join("service.py"), "def helper():\n    return 2\n").unwrap();
-    let mut output = Vec::new();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
+}
 
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+fn install_result(root: &Path, command: &str) -> serde_json::Value {
+    let mut output = Vec::new();
+    full_install(root, command, &mut output).unwrap();
+    serde_json::from_slice(&output).unwrap()
+}
+
+#[test]
+fn install_skips_materialization_when_graph_state_already_exists() {
+    let root = service_repo("codebase-graph-rust-install-idempotent");
+    change_installed_service(&root);
+    let value = install_result(&root, "install");
     assert_eq!(value["database_written"], false);
     assert_eq!(value["materialization"]["skipped"], true);
     assert_eq!(
@@ -56,34 +135,10 @@ fn install_skips_materialization_when_graph_state_already_exists() {
 
 #[test]
 fn install_writes_schema_v3_managed_config_without_static_database_or_manifest_paths() {
-    let root = unique_temp_dir("codebase-graph-rust-install-managed-v3");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = service_repo("codebase-graph-rust-install-managed-v3");
 
-    let mut output = Vec::new();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    let config: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(root.join(".codebaseGraph").join("config.json")).unwrap(),
-    )
-    .unwrap();
+    let value = install_result(&root, "install");
+    let config = installed_config(&root);
     assert_eq!(config["schema_version"], 3);
     assert_eq!(config["refresh"]["policy"], "leader");
     assert_eq!(config["refresh"]["backend"], "auto");
@@ -92,18 +147,7 @@ fn install_writes_schema_v3_managed_config_without_static_database_or_manifest_p
     assert!(config["mcp"]["command"]
         .as_array()
         .is_some_and(|command| command.iter().any(|part| part == "start")));
-    assert!(config["mcp"]["http"]["url"]
-        .as_str()
-        .unwrap()
-        .starts_with("http://127.0.0.1:"));
-    assert_eq!(
-        config["mcp"]["http"]["transport_version"],
-        "streamable-http-v1"
-    );
-    assert!(config["mcp"]["http"]["service_id"]
-        .as_str()
-        .unwrap()
-        .starts_with("io.codebasegraph.mcp."));
+    assert!(config["mcp"].get("http").is_none());
     assert!(config.get("database_path").is_none());
     assert!(config.get("manifest_path").is_none());
     let expected_storage_root =
@@ -144,44 +188,23 @@ fn install_configures_selected_agent_hook_and_persists_advisory_ownership() {
     .unwrap();
 
     let mut output = Vec::new();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "none",
-            "--agent-hooks",
-            "codex",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
+    install_hooks(&root, "install", "codex", &mut output).unwrap();
 
     let hooks: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(root.join(".codex/hooks.json")).unwrap()).unwrap();
     assert!(hooks.to_string().contains("foreign-hook"));
     assert!(hooks.to_string().contains("codebase-graph-v1"));
-    let config: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(root.join(".codebaseGraph/config.json")).unwrap())
-            .unwrap();
+    let config = installed_config(&root);
     assert_eq!(config["agent_hooks"]["policy"], "advisory");
     assert_eq!(config["agent_hooks"]["installed_clients"], json!(["codex"]));
     let output: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert_eq!(output["mcp_config"]["daemon"]["action"], "test_managed");
+    assert!(output["mcp_config"].get("daemon").is_none());
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn install_agent_hooks_provisions_daemon_when_mcp_registration_is_skipped_or_stdio() {
-    for (label, extra) in [
-        ("skip", vec!["--skip-mcp-config"]),
-        ("stdio", vec!["--mcp-transport", "stdio"]),
-    ] {
+fn install_agent_hooks_needs_no_daemon_when_mcp_registration_is_skipped_or_stdio() {
+    for (label, extra) in [("skip", vec!["--skip-mcp-config"]), ("stdio", vec![])] {
         let root = unique_temp_dir(&format!("codebase-graph-rust-agent-hook-daemon-{label}"));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
@@ -202,7 +225,7 @@ fn install_agent_hooks_provisions_daemon_when_mcp_registration_is_skipped_or_std
         let mut output = Vec::new();
         run(args, &mut output).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-        assert_eq!(value["mcp_config"]["daemon"]["action"], "test_managed");
+        assert!(value["mcp_config"].get("daemon").is_none());
         assert!(root.join(".codex/hooks.json").exists());
         let _ = fs::remove_dir_all(root);
     }
@@ -210,26 +233,8 @@ fn install_agent_hooks_provisions_daemon_when_mcp_registration_is_skipped_or_std
 
 #[test]
 fn reinstall_hook_selection_removes_only_deselected_managed_clients() {
-    let root = unique_temp_dir("codebase-graph-rust-reinstall-agent-hook-selection");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "none",
-            "--agent-hooks",
-            "all",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    let root = service_repo("codebase-graph-rust-reinstall-agent-hook-selection");
+    install_hooks(&root, "install", "all", &mut Vec::new()).unwrap();
 
     for (path, event, command) in [
         (
@@ -258,23 +263,7 @@ fn reinstall_hook_selection_removes_only_deselected_managed_clients() {
         fs::write(&path, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
     }
 
-    run(
-        [
-            "reinstall",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "none",
-            "--agent-hooks",
-            "codex",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    install_hooks(&root, "reinstall", "codex", &mut Vec::new()).unwrap();
 
     let codex = fs::read_to_string(root.join(".codex/hooks.json")).unwrap();
     let claude = fs::read_to_string(root.join(".claude/settings.json")).unwrap();
@@ -285,60 +274,22 @@ fn reinstall_hook_selection_removes_only_deselected_managed_clients() {
     assert!(claude.contains("foreign-claude"));
     assert!(!copilot.contains("codebase-graph-v1"));
     assert!(copilot.contains("foreign-copilot"));
-    let config: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(root.join(".codebaseGraph/config.json")).unwrap())
-            .unwrap();
+    let config = installed_config(&root);
     assert_eq!(config["agent_hooks"]["installed_clients"], json!(["codex"]));
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
 fn reinstall_with_agent_hooks_none_preserves_hook_files_and_ownership() {
-    let root = unique_temp_dir("codebase-graph-rust-reinstall-preserve-agent-hooks");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "none",
-            "--agent-hooks",
-            "codex",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    let root = service_repo("codebase-graph-rust-reinstall-preserve-agent-hooks");
+    install_hooks(&root, "install", "codex", &mut Vec::new()).unwrap();
     let hook_path = root.join(".codex/hooks.json");
     let hook_before = fs::read(&hook_path).unwrap();
 
-    run(
-        [
-            "reinstall",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "none",
-            "--agent-hooks",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    install_hooks(&root, "reinstall", "none", &mut Vec::new()).unwrap();
 
     assert_eq!(fs::read(&hook_path).unwrap(), hook_before);
-    let config: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(root.join(".codebaseGraph/config.json")).unwrap())
-            .unwrap();
+    let config = installed_config(&root);
     assert_eq!(config["agent_hooks"]["installed_clients"], json!(["codex"]));
     let _ = fs::remove_dir_all(root);
 }
@@ -346,37 +297,8 @@ fn reinstall_with_agent_hooks_none_preserves_hook_files_and_ownership() {
 #[test]
 fn install_rejects_legacy_v1_state_until_reinstall() {
     let root = unique_temp_dir("codebase-graph-rust-install-legacy-v1");
-    let state = root.join(".codebaseGraph");
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("config.json"),
-        serde_json::to_string_pretty(&json!({
-            "schema_version": 1,
-            "repo_root": root,
-            "database_path": state.join("legacy.ldb"),
-            "manifest_path": state.join("legacy-manifest.json"),
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-
-    let error = run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap_err();
+    crate::test_config::write_legacy_install_config(&root);
+    let error = full_install(&root, "install", &mut Vec::new()).unwrap_err();
 
     assert!(error.contains("legacy installed graph storage requires reinstall before writes"));
     let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
@@ -389,48 +311,9 @@ fn install_rejects_legacy_v1_state_until_reinstall() {
 
 #[test]
 fn reinstall_recreates_graph_state_and_materializes_again() {
-    let root = unique_temp_dir("codebase-graph-rust-reinstall");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
-
-    fs::write(root.join("service.py"), "def helper():\n    return 2\n").unwrap();
-    let mut output = Vec::new();
-    run(
-        [
-            "reinstall",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let root = service_repo("codebase-graph-rust-reinstall");
+    change_installed_service(&root);
+    let value = install_result(&root, "reinstall");
     assert_eq!(value["ok"], true);
     assert_eq!(value["state"]["action"], "backed_up");
     assert_eq!(value["install"]["database_written"], true);
@@ -453,26 +336,8 @@ fn reinstall_recreates_graph_state_and_materializes_again() {
 
 #[test]
 fn reinstall_dry_run_leaves_existing_graph_state() {
-    let root = unique_temp_dir("codebase-graph-rust-reinstall-dry-run");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    let root = service_repo("codebase-graph-rust-reinstall-dry-run");
+    full_install(&root, "install", &mut Vec::new()).unwrap();
 
     let mut output = Vec::new();
     run(
@@ -502,39 +367,15 @@ fn reinstall_dry_run_leaves_existing_graph_state() {
 
 #[test]
 fn reinstall_rejects_custom_mcp_entry_without_changing_it() {
-    let root = unique_temp_dir("codebase-graph-rust-reinstall-mcp");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
-    let client_config = root.join("client").join("mcp.json");
-    fs::create_dir_all(client_config.parent().unwrap()).unwrap();
-    fs::write(
-        &client_config,
-        serde_json::to_string_pretty(&json!({
-            "mcpServers": {
-                "codebase_graph": {"command": "old", "args": []},
-                "other_server": {"command": "other", "args": ["keep"]}
-            }
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let root = service_repo("codebase-graph-rust-reinstall-mcp");
+    full_install(&root, "install", &mut Vec::new()).unwrap();
+    let client_config = write_client(
+        &root,
+        json!({
+            "codebase_graph": {"command": "old", "args": []},
+            "other_server": {"command": "other", "args": ["keep"]}
+        }),
+    );
 
     let mut output = Vec::new();
     let error = run(
@@ -556,7 +397,7 @@ fn reinstall_rejects_custom_mcp_entry_without_changing_it() {
         &mut output,
     )
     .unwrap_err();
-    assert!(error.contains("not the recognized managed stdio entry"));
+    assert!(error.contains("different command or args"));
     let client_payload: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
     assert_eq!(
@@ -572,9 +413,7 @@ fn reinstall_rejects_custom_mcp_entry_without_changing_it() {
 
 #[test]
 fn mcp_install_writes_generic_client_config() {
-    let root = unique_temp_dir("codebase-graph-rust-mcp-install");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    let root = service_repo("codebase-graph-rust-mcp-install");
     run(
         [
             "install",
@@ -593,21 +432,7 @@ fn mcp_install_writes_generic_client_config() {
     let client_config = root.join("client").join("mcp.json");
     let config_path = root.join(".codebaseGraph").join("config.json");
     let mut output = Vec::new();
-    run(
-        [
-            "mcp",
-            "install",
-            "--client",
-            "generic",
-            "--config-path",
-            config_path.to_str().unwrap(),
-            "--client-config-path",
-            client_config.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
+    install_generic(&config_path, &client_config, &[], &mut output).unwrap();
     let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(value["action"], "created");
     assert_eq!(value["method"], "file_adapter");
@@ -616,66 +441,28 @@ fn mcp_install_writes_generic_client_config() {
     assert!(client_config.exists());
     let client_payload: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
-    assert_eq!(client_payload["mcpServers"][server_name]["type"], "http");
-    assert!(client_payload["mcpServers"][server_name]["url"]
-        .as_str()
-        .unwrap()
-        .starts_with("http://127.0.0.1:"));
-    assert!(client_payload["mcpServers"][server_name]
-        .get("command")
-        .is_none());
+    let entry = &client_payload["mcpServers"][server_name];
+    assert!(entry.get("url").is_none());
+    assert!(entry["command"].is_string());
+    assert_eq!(entry["args"][1], "start");
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn mcp_install_preserves_explicit_stdio_compatibility() {
-    let root = unique_temp_dir("codebase-graph-rust-mcp-stdio");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+fn mcp_install_writes_stdio_by_default() {
+    let root = service_repo("codebase-graph-rust-mcp-stdio");
+    full_install(&root, "install", &mut Vec::new()).unwrap();
     let client_config = root.join("client/mcp.json");
     let setup_config = root.join(".codebaseGraph/config.json");
     let mut output = Vec::new();
-    run(
-        [
-            "mcp",
-            "install",
-            "--client",
-            "generic",
-            "--mcp-transport",
-            "stdio",
-            "--config-path",
-            setup_config.to_str().unwrap(),
-            "--client-config-path",
-            client_config.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
+    install_generic(&setup_config, &client_config, &[], &mut output).unwrap();
     let result: serde_json::Value = serde_json::from_slice(&output).unwrap();
     let server_name = result["server_name"].as_str().unwrap();
     let config: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&client_config).unwrap()).unwrap();
     assert_eq!(
         config["mcpServers"][server_name]["command"],
-        "codebase-graph"
+        std::env::current_exe().unwrap().to_str().unwrap()
     );
     assert_eq!(config["mcpServers"][server_name]["args"][0], "mcp");
     assert!(config["mcpServers"][server_name].get("url").is_none());
@@ -683,51 +470,21 @@ fn mcp_install_preserves_explicit_stdio_compatibility() {
 }
 
 #[test]
-fn mcp_install_agent_hooks_provisions_http_daemon_for_stdio_registration() {
-    let root = unique_temp_dir("codebase-graph-rust-mcp-agent-hook-stdio");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "none",
-            "--agent-hooks",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+fn mcp_install_agent_hooks_requires_no_daemon_for_stdio_registration() {
+    let root = service_repo("codebase-graph-rust-mcp-agent-hook-stdio");
+    install_hooks(&root, "install", "none", &mut Vec::new()).unwrap();
     let setup_config = root.join(".codebaseGraph/config.json");
     let client_config = root.join("client/mcp.json");
     let mut output = Vec::new();
-    run(
-        [
-            "mcp",
-            "install",
-            "--client",
-            "generic",
-            "--mcp-transport",
-            "stdio",
-            "--agent-hooks",
-            "codex",
-            "--config-path",
-            setup_config.to_str().unwrap(),
-            "--client-config-path",
-            client_config.to_str().unwrap(),
-            "--json",
-        ],
+    install_generic(
+        &setup_config,
+        &client_config,
+        &["--agent-hooks", "codex"],
         &mut output,
     )
     .unwrap();
     let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert_eq!(value["daemon"]["action"], "test_managed");
+    assert!(value.get("daemon").is_none());
     assert!(value["agent_hooks"]["clients"]
         .as_array()
         .unwrap()
@@ -738,104 +495,46 @@ fn mcp_install_agent_hooks_provisions_http_daemon_for_stdio_registration() {
 }
 
 #[test]
-fn mcp_install_reports_copilot_studio_metadata() {
+fn mcp_install_rejects_http_only_clients() {
     let root = unique_temp_dir("codebase-graph-rust-copilot-install");
     fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
-    let config_path = root.join(".codebaseGraph").join("config.json");
-    let mut output = Vec::new();
-    run(
-        [
-            "mcp",
-            "install",
-            "--client",
-            "copilot-studio",
-            "--config-path",
-            config_path.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert_eq!(value["action"], "manual_remote_required");
-    assert_eq!(value["method"], "manual_metadata");
-    assert_eq!(value["payload"]["public_https_required"], true);
-    assert_eq!(value["payload"]["loopback_registered"], false);
-    assert!(!value.to_string().contains("127.0.0.1"));
+    for client in ["copilot-studio", "microsoft-copilot"] {
+        let error = run(
+            [
+                "mcp",
+                "install",
+                "--repo-root",
+                root.to_str().unwrap(),
+                "--client",
+                client,
+                "--dry-run",
+            ],
+            &mut Vec::new(),
+        )
+        .unwrap_err();
+        assert!(error.contains("stdio"), "{error}");
+    }
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
 fn uninstall_removes_repo_state_instruction_blocks_and_matching_mcp_entry() {
-    let root = unique_temp_dir("codebase-graph-rust-uninstall");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    let root = service_repo("codebase-graph-rust-uninstall");
+    full_install(&root, "install", &mut Vec::new()).unwrap();
     let instruction_text =
         "before\n\n<!-- codebaseGraph:start -->\nmanaged\n<!-- codebaseGraph:end -->\n\nafter\n";
     fs::write(root.join("AGENTS.md"), instruction_text).unwrap();
     fs::write(root.join("CLAUDE.md"), instruction_text).unwrap();
-    let client_config = root.join("client").join("mcp.json");
-    fs::create_dir_all(client_config.parent().unwrap()).unwrap();
-    fs::write(
-        &client_config,
-        serde_json::to_string_pretty(&json!({
-            "mcpServers": {
-                "codebase_graph": {"command": "codebase-graph", "args": ["mcp", "start"]},
-                "other_server": {"command": "other", "args": []}
-            }
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let client_config = write_client(
+        &root,
+        json!({
+            "codebase_graph": {"command": "codebase-graph", "args": ["mcp", "start"]},
+            "other_server": {"command": "other", "args": []}
+        }),
+    );
 
     let mut output = Vec::new();
-    run(
-        [
-            "uninstall",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "generic",
-            "--client-config-path",
-            client_config.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
+    uninstall_generic(&root, &client_config, false, &mut output).unwrap();
 
     let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(value["server_name"], "codebase_graph");
@@ -856,60 +555,22 @@ fn uninstall_removes_repo_state_instruction_blocks_and_matching_mcp_entry() {
 
 #[test]
 fn uninstall_dry_run_reports_without_removing_files() {
-    let root = unique_temp_dir("codebase-graph-rust-uninstall-dry-run");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    let root = service_repo("codebase-graph-rust-uninstall-dry-run");
+    full_install(&root, "install", &mut Vec::new()).unwrap();
     fs::write(
         root.join("AGENTS.md"),
         "<!-- codebaseGraph:start -->\nmanaged\n<!-- codebaseGraph:end -->\n",
     )
     .unwrap();
-    let client_config = root.join("client").join("mcp.json");
-    fs::create_dir_all(client_config.parent().unwrap()).unwrap();
-    fs::write(
-        &client_config,
-        serde_json::to_string_pretty(&json!({
-            "mcpServers": {
-                "codebase_graph": {"command": "codebase-graph", "args": ["mcp", "start"]}
-            }
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let client_config = write_client(
+        &root,
+        json!({
+            "codebase_graph": {"command": "codebase-graph", "args": ["mcp", "start"]}
+        }),
+    );
 
     let mut output = Vec::new();
-    run(
-        [
-            "uninstall",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "generic",
-            "--client-config-path",
-            client_config.to_str().unwrap(),
-            "--dry-run",
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
+    uninstall_generic(&root, &client_config, true, &mut output).unwrap();
 
     let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(value["state"]["action"], "dry_run");
@@ -926,26 +587,8 @@ fn uninstall_dry_run_reports_without_removing_files() {
 
 #[test]
 fn uninstall_removes_recorded_hooks_independent_of_mcp_client() {
-    let root = unique_temp_dir("codebase-graph-rust-uninstall-agent-hooks");
-    fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "none",
-            "--agent-hooks",
-            "all",
-            "--instructions-target",
-            "skip",
-            "--no-fts",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
+    let root = service_repo("codebase-graph-rust-uninstall-agent-hooks");
+    install_hooks(&root, "install", "all", &mut Vec::new()).unwrap();
 
     let config_path = root.join(".codebaseGraph/config.json");
     let mut config: serde_json::Value =
@@ -964,20 +607,7 @@ fn uninstall_removes_recorded_hooks_independent_of_mcp_client() {
     )
     .unwrap();
     let mut output = Vec::new();
-    run(
-        [
-            "uninstall",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mcp-client",
-            "generic",
-            "--client-config-path",
-            client_config.to_str().unwrap(),
-            "--json",
-        ],
-        &mut output,
-    )
-    .unwrap();
+    uninstall_generic(&root, &client_config, false, &mut output).unwrap();
 
     for path in [
         root.join(".codex/hooks.json"),
@@ -991,5 +621,52 @@ fn uninstall_removes_recorded_hooks_independent_of_mcp_client() {
     }
     let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(value["agent_hooks"]["clients"].as_array().unwrap().len(), 3);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn install_restores_existing_files_when_mcp_registration_cannot_write() {
+    let root = unique_temp_dir("codebase-graph-install-registration-rollback");
+    let client_config = root.join("mcp.json");
+    let instructions = root.join("AGENTS.md");
+    let original_client_config = b"{ \"mcpServers\": {} }\n";
+    let original_instructions = b"# Project guidance\n";
+
+    // The configuration can be read during preflight. Its write fails when
+    // the file adapter tries to create the temporary replacement.
+    fs::create_dir_all(root.join("mcp.json.tmp")).unwrap();
+    fs::write(&client_config, original_client_config).unwrap();
+    fs::write(&instructions, original_instructions).unwrap();
+    fs::write(root.join("service.py"), "def hello():\n    return 1\n").unwrap();
+
+    let error = run(
+        [
+            "install",
+            "--repo-root",
+            root.to_str().unwrap(),
+            "--mode",
+            "full",
+            "--no-fts",
+            "--mcp-client",
+            "generic",
+            "--mcp-config-path",
+            client_config.to_str().unwrap(),
+            "--agent-hooks",
+            "none",
+            "--instructions-target",
+            "agents",
+            "--json",
+        ],
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+
+    assert!(
+        error.contains("failed to write temporary config"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&client_config).unwrap(), original_client_config);
+    assert_eq!(fs::read(&instructions).unwrap(), original_instructions);
+    assert!(!root.join(".codebaseGraph").exists());
     let _ = fs::remove_dir_all(root);
 }

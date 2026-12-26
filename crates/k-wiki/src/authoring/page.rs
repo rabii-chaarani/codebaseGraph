@@ -22,42 +22,40 @@ pub struct CreateBundleResult {
     pub content_hash: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct CreatePageRequest {
+// Creation accepts flat frontmatter, while population nests the same
+// fields. Preserve both the Rust struct literals and the JSON layout.
+macro_rules! page_fields {
+    ($name:ident, $derive:ident, { $($before:tt)* }, { $($after:tt)* }) => {
+        #[derive(Clone, Debug, $derive, PartialEq, Serialize, Deserialize)]
+        pub struct $name {
+            $($before)*
+            #[serde(rename = "type")]
+            pub concept_type: String,
+            pub title: Option<String>,
+            pub description: Option<String>,
+            pub resource: Option<String>,
+            #[serde(default)]
+            pub tags: Vec<String>,
+            pub timestamp: Option<String>,
+            #[serde(default)]
+            pub extensions: BTreeMap<String, YamlValue>,
+            $($after)*
+        }
+    };
+}
+page_fields!(CreatePageRequest, Eq, {
     pub bundle_id: String,
     pub page_path: String,
-    #[serde(rename = "type")]
-    pub concept_type: String,
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub resource: Option<String>,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    pub timestamp: Option<String>,
-    #[serde(default)]
-    pub extensions: BTreeMap<String, YamlValue>,
+}, {
     pub body_markdown: Option<String>,
-}
+});
+page_fields!(PageFrontmatter, Default, {}, {});
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CreatePageResult {
     pub bundle_id: String,
     pub source_path: String,
     pub content_hash: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct PageFrontmatter {
-    #[serde(rename = "type")]
-    pub concept_type: String,
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub resource: Option<String>,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    pub timestamp: Option<String>,
-    #[serde(default)]
-    pub extensions: BTreeMap<String, YamlValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

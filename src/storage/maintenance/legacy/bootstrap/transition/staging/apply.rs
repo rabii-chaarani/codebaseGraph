@@ -1,0 +1,3 @@
+mod effect;
+
+transition!(PreparedLegacyStagingScope);

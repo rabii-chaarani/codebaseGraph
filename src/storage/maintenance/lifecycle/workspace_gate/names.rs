@@ -1,0 +1,18 @@
+pub(super) const NAMES: [&[u8]; 16] = [
+    b".workspace.binding",
+    b"lease.lock",
+    b".workspace-writers.lock",
+    b".publication.binding",
+    b".publication.selector",
+    b".publication.data0",
+    b".publication.data1",
+    b".publication.stream",
+    b".workspace.domain.json",
+    b".workspace.parent.json",
+    b".reference-scope.json",
+    b"journal.json",
+    b"cleanup-barrier.json",
+    b".workspace-origins",
+    b"staging",
+    b"candidate",
+];

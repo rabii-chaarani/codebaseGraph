@@ -1,57 +1,91 @@
-use crate::protocol::LanguageProfile;
+use super::LanguageProfile;
 use tree_sitter_language::LanguageFn;
-
-pub(super) struct Grammar {
-    language: &'static str,
-    package: Option<&'static str>,
-    pub function: LanguageFn,
-    pub types: &'static str,
+pub(in crate::parser) struct Grammar {
+    pub language: LanguageFn,
+    pub nodes: &'static str,
 }
-
-macro_rules! grammar {
-    ($name:literal, $module:ident) => {
-        Grammar {
-            language: $name,
-            package: Some(stringify!($module)),
-            function: $module::LANGUAGE,
-            types: $module::NODE_TYPES,
-        }
-    };
-}
-
-// First match wins, including for profiles with conflicting package and language.
-const GRAMMARS: &[Grammar] = &[
-    grammar!("c", tree_sitter_c),
-    grammar!("cpp", tree_sitter_cpp),
-    grammar!("css", tree_sitter_css),
-    grammar!("fortran", tree_sitter_fortran),
-    grammar!("go", tree_sitter_go),
-    grammar!("html", tree_sitter_html),
-    grammar!("javascript", tree_sitter_javascript),
-    grammar!("python", tree_sitter_python),
-    grammar!("rust", tree_sitter_rust),
-    Grammar {
-        language: "tsx",
-        package: None,
-        function: tree_sitter_typescript::LANGUAGE_TSX,
-        types: tree_sitter_typescript::TSX_NODE_TYPES,
-    },
-    Grammar {
-        language: "typescript",
-        package: Some("tree_sitter_typescript"),
-        function: tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
-        types: tree_sitter_typescript::TYPESCRIPT_NODE_TYPES,
-    },
-    Grammar {
-        language: "webassembly",
-        package: Some("tree_sitter_wat"),
-        function: crate::parser::wat::LANGUAGE,
-        types: crate::parser::wat::NODE_TYPES,
-    },
+// Package and language aliases are checked in the original precedence order.
+// TSX must precede TypeScript because they share a grammar package.
+type Entry = (Option<&'static str>, &'static str, LanguageFn, &'static str);
+const GRAMMARS: [Entry; 12] = [
+    (
+        Some("tree_sitter_c"),
+        "c",
+        tree_sitter_c::LANGUAGE,
+        tree_sitter_c::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_cpp"),
+        "cpp",
+        tree_sitter_cpp::LANGUAGE,
+        tree_sitter_cpp::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_css"),
+        "css",
+        tree_sitter_css::LANGUAGE,
+        tree_sitter_css::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_fortran"),
+        "fortran",
+        tree_sitter_fortran::LANGUAGE,
+        tree_sitter_fortran::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_go"),
+        "go",
+        tree_sitter_go::LANGUAGE,
+        tree_sitter_go::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_html"),
+        "html",
+        tree_sitter_html::LANGUAGE,
+        tree_sitter_html::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_javascript"),
+        "javascript",
+        tree_sitter_javascript::LANGUAGE,
+        tree_sitter_javascript::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_python"),
+        "python",
+        tree_sitter_python::LANGUAGE,
+        tree_sitter_python::NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_rust"),
+        "rust",
+        tree_sitter_rust::LANGUAGE,
+        tree_sitter_rust::NODE_TYPES,
+    ),
+    (
+        None,
+        "tsx",
+        tree_sitter_typescript::LANGUAGE_TSX,
+        tree_sitter_typescript::TSX_NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_typescript"),
+        "typescript",
+        tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+        tree_sitter_typescript::TYPESCRIPT_NODE_TYPES,
+    ),
+    (
+        Some("tree_sitter_wat"),
+        "webassembly",
+        crate::parser::wat::LANGUAGE,
+        crate::parser::wat::NODE_TYPES,
+    ),
 ];
-
-pub(super) fn lookup(profile: &LanguageProfile) -> Option<&'static Grammar> {
-    GRAMMARS.iter().find(|g| {
-        g.language == profile.language || g.package == Some(profile.grammar_package.as_str())
-    })
+pub(in crate::parser) fn lookup(profile: &LanguageProfile) -> Option<Grammar> {
+    GRAMMARS
+        .into_iter()
+        .find(|(package, name, _, _)| {
+            *package == Some(profile.grammar_package.as_str()) || *name == profile.language
+        })
+        .map(|(_, _, language, nodes)| Grammar { language, nodes })
 }

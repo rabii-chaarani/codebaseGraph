@@ -42,21 +42,16 @@ external input
 | --- | --- | --- |
 | CLI | Parse product commands, map command options, choose stable exit codes, and write human or machine output. | Calls public operations; does not own graph or storage semantics. |
 | MCP stdio | Negotiate MCP messages and serve newline-delimited requests over standard streams. | Tool specifications derive from public operation metadata; the process routes repository operations to the elected owner. |
-| MCP HTTP | Serve MCP requests from one repository-scoped managed loopback daemon. | Every compatible local harness registers the same endpoint; the daemon uses the same MCP dispatch and repository coordinator as stdio. |
 | Embedded Rust API | Accept typed operation requests and return typed or block-form results. | Enters directly at the Public API Facade. |
 
 
 ## Agent-loop hook path
 
-Repository-local hooks are an adapter edge into the same managed MCP path. The Agent Hook Adapter translates Codex, Claude Code, GitHub Copilot CLI, and VS Code lifecycle events into bounded advisory health and semantic-search requests. `SessionStart` checks health; each non-empty prompt searches the graph; deeper `graph_context` remains an explicit agent operation. Hooks fail open within three seconds, never rebuild or own refresh, and reject repository identity mismatches. See [Agent-Loop Hooks](./agent-loop-hooks.md).
+The hook adapter translates host events into bounded health and search calls to the private coordinator. It does not require a running MCP client.
 
-## Managed local MCP daemon
+## Local MCP sessions
 
-`auto` selects one Streamable HTTP daemon per canonical repository for every loopback-capable harness. The daemon holds `mcp-daemon.lock` before it initializes the listener, API core, coordinator, or watcher, so concurrent starts cannot create duplicate owners. Setup persists its loopback URL, service ID, and transport version while retaining the stdio launch command for explicit compatibility mode.
-
-The daemon is supervised by launchd, a systemd user service, or Windows Task Scheduler with persistent, throttled restart policies. On macOS, launchd owns the configured IPv4 loopback listening socket and the daemon activates that inherited descriptor; a client connection therefore supplies real launch demand and recovers the daemon even when the GUI launchd domain is on-demand-only. Runtime state records its PID, repository fingerprint, endpoint, version, optional start timestamp, and a rotating control token in the repository state directory. A separate mode-0600 `mcp-daemon-failure.json` atomically retains only the latest bounded startup, runtime, or provisioning failure; it never records the control token. `mcp daemon status` combines endpoint health with best-effort service-manager state, manifest drift, controller/runtime version drift, the latest failure, and a directly executable recovery action. `mcp daemon start` is an idempotent reconciler: it returns unchanged only when the healthy runtime identity, endpoint, version, loaded service, and rendered manifest all match, otherwise it reprovisions the same repository service. Health is loopback-only and shutdown requires the control token. Intentional stop requests authenticated shutdown and immediately stops or unloads the supervisor before the bounded wait, preventing automatic restart from racing cleanup; a surviving same-repository process is then terminated through its process group and only dead matching state is removed.
-
-Codex, Claude Code, repository `.mcp.json`, GitHub Copilot/VS Code, LM Studio, Hermes, OpenClaw, and generic local adapters render their native HTTP form with the same URL and no command field. Registration is preflighted before mutation, only recognized managed stdio entries migrate automatically, and file-backed multi-client changes roll back together. Copilot Studio, Microsoft 365 Copilot, and other cloud-brokered connectors remain manual public-HTTPS targets; lifecycle code never exposes the loopback listener or provisions a tunnel.
+Local clients launch `codebase-graph mcp start`. Each process has independent stdio streams and an rmcp session. Repository graph ownership is shared across sessions.
 
 ## Repository coordinator path
 
@@ -86,7 +81,7 @@ Existing JSON requests and configuration files remain readable: their retired ke
 
 ## Graph read path
 
-Health, schema, helper catalogs, architecture catalogs, search, context, and raw query operations dispatch from the owner core to the Graph Read Service. For MCP, this makes Ladybug memory repository-central rather than client-local. Search uses a generation-owned disk BM25 sidecar when backend metadata is present; older generations fall back to native Ladybug FTS. Both paths apply deterministic lexical/entity ranking. Context expands selected relationship profiles. Raw statements are parameterized, single-statement, read-only, and result-bounded.
+Health, schema, helper catalogs, architecture catalogs, search, context, and raw query operations dispatch from the owner core to the Graph Read Service. The repository coordinator allows overlapping health, search, context and query calls from MCP and hooks. Each native reader gets its own connection to the current database. The owner keeps only a weak reference between calls. Legacy FTS extension loading uses separate serialized handles. Other operations enter exclusively. Search uses a generation-owned disk BM25 sidecar when backend metadata is present; older generations fall back to native Ladybug FTS. Both paths apply deterministic lexical/entity ranking. Context expands selected relationship profiles. Raw statements are parameterized, single-statement, read-only, and result-bounded.
 
 Health reports storage format, writability, active generation, reused and rebuilt artifacts, pending runs, cleanup status, physical/logical database sizes, and refresh ownership/coalescing/no-op state.
 
@@ -101,8 +96,7 @@ For schema-v1 state, search, context, query, and health remain available. Build,
 - Request-shape and operation-rule violations fail during preparation.
 - Repository selection and storage-format failures fail during runtime resolution.
 - A failed candidate build, memory-budget termination, coordinator death, orphan-worker reap, or publication failure preserves the active generation.
-- A managed daemon is registered only after its identity, repository fingerprint, initialization, and required tool schemas verify; failed provisioning removes a newly created service and restores changed registrations.
-- Daemon failure snapshots are bounded, atomically replaced, repository-owned, and advisory: inability to record diagnostics never hides the primary service failure.
+- Migration verifies v4 ownership before retiring a supervised service.
 - Structured memory failures report the phase, configured limit, accounted bytes, and observed RSS.
 - Cleanup errors are reported separately and never hide the primary build error.
 - Application failures are translated once into stable public errors.

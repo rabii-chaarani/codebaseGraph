@@ -1,5 +1,6 @@
+use crate::adapters::cli::output::write_api_response;
 use crate::adapters::cli::{
-    format::{materialize_help, plan_help},
+    format::materialize_help,
     materialization_input::{materialize_request, MaterializeOptions},
 };
 use crate::api::{CodebaseGraphApi, OperationRequest, OutputFormat};
@@ -19,46 +20,8 @@ pub(in crate::adapters::cli) fn run_materialize<W: Write>(
     let response = api
         .execute_operation(&OperationRequest::Materialize(request))
         .map_err(|error| error.message)?;
-    let output =
-        serde_json::to_string_pretty(&response.payload).map_err(|error| error.to_string())?;
-    writeln!(stdout, "{output}").map_err(|error| error.to_string())?;
-    Ok(())
+    write_api_response(stdout, &response.payload, true, true)
 }
 
-pub(in crate::adapters::cli) fn run_plan<W: Write>(
-    args: &[String],
-    stdout: &mut W,
-) -> Result<(), String> {
-    let options = MaterializeOptions::parse_with_command(args, "plan")?;
-    if options.help {
-        writeln!(stdout, "{}", plan_help()).map_err(|error| error.to_string())?;
-        return Ok(());
-    }
-    let api = CodebaseGraphApi::new();
-    let request = materialize_request(
-        &options,
-        if options.json_output {
-            OutputFormat::Typed
-        } else {
-            OutputFormat::Block
-        },
-    );
-    let response = api
-        .execute_operation(&OperationRequest::Plan(request))
-        .map_err(|error| error.message)?;
-    let payload = response.payload;
-    if options.json_output {
-        writeln!(
-            stdout,
-            "{}",
-            serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
-        )
-        .map_err(|error| error.to_string())
-    } else {
-        let text = payload
-            .get("text")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| "block response did not contain text".to_string())?;
-        write!(stdout, "{text}").map_err(|error| error.to_string())
-    }
-}
+mod plan;
+pub(in crate::adapters::cli) use plan::run_plan;

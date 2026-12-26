@@ -1,5 +1,15 @@
+fn random_hex() -> String {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).unwrap();
+    bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()
+}
+
 use super::*;
 use std::io::{BufRead, BufReader};
+use std::net::{TcpListener, TcpStream};
 
 fn wait_until(message: &str, mut predicate: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -35,7 +45,7 @@ fn alive(pid: u32) -> bool {
 }
 
 // These PIDs are captured from the current fixture's ready/start handshake,
-// never from legacy recovery metadata or a production daemon.
+// never from legacy recovery metadata or a production server.
 #[cfg(unix)]
 fn pause(pid: u32) {
     assert_eq!(
@@ -348,14 +358,7 @@ fn fixture_cleanup_accepts_only_unlocked_empty_preexecution_lease() {
     let lifecycle = root.join(".lifecycle-empty-startup");
     fs::create_dir(&lifecycle).unwrap();
     fs::write(lifecycle.join("lease"), b"").unwrap();
-    let live = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lifecycle.join("lease"))
-        .unwrap();
-    live.lock_exclusive().unwrap();
-    assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
-    drop(live);
+    assert_live_lease_blocks_cleanup(&root, &lifecycle);
     let foreign = lifecycle.join("foreign");
     fs::write(&foreign, b"must retain unknown startup evidence").unwrap();
     assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
@@ -380,7 +383,6 @@ fn fixture_cleanup_accepts_only_unlocked_empty_preexecution_lease() {
 
 #[test]
 fn fixture_cleanup_keeps_unproven_or_locked_containment() {
-    use fs2::FileExt;
     let root = temp_repo();
     let lifecycle = root.join(".lifecycle-unproven");
     fs::create_dir(&lifecycle).unwrap();
@@ -390,14 +392,7 @@ fn fixture_cleanup_keeps_unproven_or_locked_containment() {
     fs::write(lifecycle.join("retired"), b"invalid").unwrap();
     assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
     fs::write(lifecycle.join("retired"), b"retired-v2\n").unwrap();
-    let live = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lifecycle.join("lease"))
-        .unwrap();
-    live.lock_exclusive().unwrap();
-    assert!(!hold_finished_leases(&root, &mut Vec::new()).unwrap());
-    drop(live);
+    assert_live_lease_blocks_cleanup(&root, &lifecycle);
     let mut leases = Vec::new();
     assert!(hold_finished_leases(&root, &mut leases).unwrap());
     drop(leases);
@@ -405,25 +400,8 @@ fn fixture_cleanup_keeps_unproven_or_locked_containment() {
 }
 
 fn configured_repo() -> (PathBuf, PathBuf, Value) {
-    let root = temp_repo();
-    fs::write(
-        root.join("initial.py"),
-        "def initial_symbol():\n    return 1\n",
-    )
-    .unwrap();
-    let config = install(&root);
-    set_config(
-        &config,
-        ConfigSettings {
-            policy: "leader",
-            backend: "poll",
-            // Leave an observable quiescent window after completed recovery.
-            interval_ms: 5_000,
-            spill_chunk_mib: 32,
-            max_parallelism: 1,
-            exclude: &[],
-        },
-    );
+    // Leave a quiescent window after recovery.
+    let (root, config) = leader_repo(5_000);
     let previous =
         read_json_when_present(&root.join(".codebaseGraph/storage/active.json")).unwrap();
     fs::write(
@@ -448,14 +426,6 @@ fn verified_abandoned_guardian_is_terminated_before_automatic_refresh() {
     let lifecycle = workspace.join(".lifecycle-owned");
     fs::create_dir_all(&lifecycle).unwrap();
     fs::write(lifecycle.join("lease"), b"").unwrap();
-    let random_hex = || {
-        let mut bytes = [0_u8; 32];
-        getrandom::fill(&mut bytes).unwrap();
-        bytes
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    };
     let descriptor = json!({
         "version":2,"build_id":random_hex(),"lifecycle_dir":lifecycle,
         "endpoint":"","nonce":random_hex(),"worker_pid":0,"guardian_pid":0,
@@ -492,7 +462,7 @@ fn verified_abandoned_guardian_is_terminated_before_automatic_refresh() {
             });
         }
     }
-    let mut guardian = ChildGuard::plain(command.spawn().unwrap());
+    let mut guardian = ChildGuard(command.spawn().unwrap());
     // Keep owner authority alive deliberately: only authenticated recovery by
     // the new exclusive worker-lock holder may end this abandoned startup.
     let owner_pipe = guardian.0.stdin.take().unwrap();
@@ -513,8 +483,8 @@ fn verified_abandoned_guardian_is_terminated_before_automatic_refresh() {
     )
     .unwrap();
     assert_generation(&root, &previous);
-    let (daemon, port) = start_http_server(&config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
+
     wait_until("verified abandoned worker survived recovery", || {
         !alive(worker)
     });
@@ -527,7 +497,7 @@ fn verified_abandoned_guardian_is_terminated_before_automatic_refresh() {
     )
     .unwrap();
     wait_for_current_symbol(&mut session, "following_symbol", "follow_up.py");
-    drop(daemon);
+    drop(server);
     remove_quiescent_repo(&root);
 }
 
@@ -535,8 +505,8 @@ fn owner_exit_at_start_boundary(environment: &str, marker_name: &str, has_state:
     let (root, config, previous) = configured_repo();
     let barrier = root.join("start-barrier");
     fs::create_dir(&barrier).unwrap();
-    let (daemon, _) =
-        start_http_server_with_env(&config, &root, &[], &[(environment, barrier.as_path())]);
+    let (server, _session) =
+        start_stdio_with_env(&config, &root, &[], &[(environment, barrier.as_path())]);
     let mut marker = Value::Null;
     wait_until(
         "build did not reach its deterministic startup boundary",
@@ -572,14 +542,14 @@ fn owner_exit_at_start_boundary(environment: &str, marker_name: &str, has_state:
         "live startup lease was deleted before owner exit"
     );
     assert_generation(&root, &previous);
-    drop(daemon);
+    drop(server);
     wait_until("gated worker escaped after owner termination", || {
         !alive(worker)
     });
-    let (daemon, port) = start_http_server(&config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
+
     wait_for_current_symbol(&mut session, "pending_symbol", "pending.py");
-    drop(daemon);
+    drop(server);
     remove_quiescent_repo(&root);
 }
 
@@ -607,7 +577,7 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
     let barrier = root.join("standalone-barrier");
     fs::create_dir(&barrier).unwrap();
     let error_path = root.join("standalone.stderr");
-    let mut build = ChildGuard::plain(
+    let mut build = ChildGuard(
         Command::new(binary())
             .current_dir(&root)
             .args([
@@ -692,8 +662,8 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
     assert!(candidate_parent.is_dir());
     assert!(request_path.is_file());
 
-    let (daemon, port) = start_http_server(&config, &root, &[]);
-    let mut session = McpSession::start(port);
+    let (server, mut session) = start_stdio(&config, &root, &[]);
+
     let mut blocked = Value::Null;
     wait_until("automatic refresh did not retain its blocked work", || {
         blocked = session.health();
@@ -714,7 +684,7 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
         || !alive(phase_pid),
     );
     wait_for_current_symbol(&mut session, "pending_symbol", "pending.py");
-    drop(daemon);
+    drop(server);
     remove_quiescent_repo(&root);
 }
 
@@ -723,34 +693,30 @@ struct Fixture {
     config: PathBuf,
     barrier: PathBuf,
     previous_generation: Value,
-    daemon: Option<ChildGuard>,
+    server: Option<ChildGuard>,
     session: McpSession,
     descriptor: Value,
     phase_pid: u32,
     paused: Vec<u32>,
-    trace_drains: Vec<FixtureStderrDrain>,
 }
 
 impl Fixture {
-    fn new(timing: bool) -> Self {
-        let root = temp_repo();
-        fs::write(
-            root.join("initial.py"),
-            "def initial_symbol():\n    return 1\n",
-        )
-        .unwrap();
-        let config = install(&root);
-        set_config(
-            &config,
-            ConfigSettings {
-                policy: "leader",
-                backend: "poll",
-                interval_ms: 100,
-                spill_chunk_mib: 32,
-                max_parallelism: 1,
-                exclude: &[],
-            },
+    fn restart_server(&mut self) {
+        let (server, session) = start_stdio_with_env(
+            &self.config,
+            &self.root,
+            &[],
+            &[(
+                "CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR",
+                self.barrier.as_path(),
+            )],
         );
+        self.server = Some(server);
+        self.session = session;
+    }
+
+    fn new(timing: bool) -> Self {
+        let (root, config) = leader_repo(100);
         let previous_generation: Value = serde_json::from_slice(
             &fs::read(root.join(".codebaseGraph/storage/active.json")).unwrap(),
         )
@@ -762,8 +728,8 @@ impl Fixture {
         if timing {
             environment.push(("CODEBASE_GRAPH_PHASE_TIMING_DIR", timing_dir.as_path()));
         }
-        let (mut daemon, port) = start_http_server_with_env(&config, &root, &[], &environment);
-        let session = McpSession::start(port);
+        let (server, session) = start_stdio_with_env(&config, &root, &[], &environment);
+
         // Start the faulted build only after client setup is complete, so its
         // bounded native barrier cannot expire while MCP is initializing.
         fs::write(
@@ -800,25 +766,17 @@ impl Fixture {
         .unwrap();
         assert_eq!(descriptor["version"], 2);
         assert!(alive(phase_pid));
-        let trace_drains = daemon.retain_for_fixture().into_iter().collect();
         Self {
             root,
             config,
             barrier,
             previous_generation,
-            daemon: Some(daemon),
+            server: Some(server),
             session,
             descriptor,
             phase_pid,
             paused: Vec::new(),
-            trace_drains,
         }
-    }
-    fn set_daemon(&mut self, mut daemon: ChildGuard) {
-        if let Some(drain) = daemon.retain_for_fixture() {
-            self.trace_drains.push(drain);
-        }
-        self.daemon = Some(daemon);
     }
     fn worker(&self) -> u32 {
         self.descriptor["worker_pid"].as_u64().unwrap() as u32
@@ -858,52 +816,6 @@ impl Fixture {
     }
 }
 
-// Failure-only metadata for the fixture-owned roots. Never print state contents:
-// coordinator and worker records may contain capabilities or other secrets.
-fn report_fixture_state_metadata(root: &Path) {
-    fn directory(path: &Path) -> bool {
-        fs::symlink_metadata(path)
-            .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
-    }
-    fn report_file(label: &str, path: &Path) {
-        match fs::symlink_metadata(path) {
-            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
-                eprintln!("fixture {label}: regular file, {} bytes", metadata.len());
-            }
-            Ok(_) => eprintln!("fixture {label}: non-regular or symlink"),
-            Err(error) => eprintln!("fixture {label}: unavailable ({:?})", error.kind()),
-        }
-    }
-    if !directory(root) {
-        return;
-    }
-    let state = root.join(".codebaseGraph");
-    if !directory(&state) {
-        return;
-    }
-    let storage = state.join("storage");
-    if !directory(&storage) {
-        return;
-    }
-    for name in ["coordinator.json", "worker.json", "active.json"] {
-        report_file(name, &storage.join(name));
-    }
-    let workers = storage.join("workers");
-    if !directory(&workers) {
-        return;
-    }
-    if let Ok(entries) = fs::read_dir(workers) {
-        for (index, entry) in entries.take(8).enumerate() {
-            if let Ok(entry) = entry {
-                let path = entry.path();
-                if directory(&path) {
-                    report_file(&format!("worker[{index}].stderr"), &path.join("stderr.log"));
-                }
-            }
-        }
-    }
-}
-
 impl Drop for Fixture {
     fn drop(&mut self) {
         // Resuming a paused owned worker permits its parent-lifetime watchdog
@@ -911,11 +823,11 @@ impl Drop for Fixture {
         for pid in self.paused.drain(..) {
             resume(pid);
         }
-        if let Some(mut daemon) = self.daemon.take() {
+        if let Some(mut server) = self.server.take() {
             if thread::panicking() {
-                let _ = daemon.0.kill();
-                let _ = daemon.0.wait();
-                if let Some(stderr) = daemon.0.stderr.take() {
+                let _ = server.0.kill();
+                let _ = server.0.wait();
+                if let Some(stderr) = server.0.stderr.take() {
                     let mut diagnostics = String::new();
                     let _ = stderr.take(64 * 1024).read_to_string(&mut diagnostics);
                     eprintln!("failed lifecycle fixture HTTP stderr:\n{diagnostics}");
@@ -927,10 +839,6 @@ impl Drop for Fixture {
             thread::sleep(Duration::from_millis(25));
         }
         if thread::panicking() {
-            for drain in &self.trace_drains {
-                drain.report_after_child_exit();
-            }
-            report_fixture_state_metadata(&self.root);
             eprintln!("retained failed lifecycle fixture: {}", self.root.display());
         } else if !alive(self.phase_pid) {
             let _ = fs::remove_dir_all(&self.root);
@@ -1012,7 +920,7 @@ fn authenticated_cancellation_cleans_loader_and_retries_pending_edit() {
     let mut fixture = Fixture::new(false);
     fixture.pause(fixture.phase_pid);
     verify_bounded_control_channel(&fixture.descriptor);
-    let rejected = control(&fixture.descriptor, "CANCEL test", "incorrect-capability");
+    let rejected = control(&fixture.descriptor, "CANCEL test", &random_hex());
     assert_eq!(rejected.trim(), "ERR");
     assert!(alive(fixture.phase_pid));
     let reply = control(
@@ -1060,24 +968,14 @@ fn owner_exit_cleans_paused_worker_and_loader_before_recovery() {
     fixture.pause(fixture.phase_pid);
     fixture.pause(fixture.worker());
     let worker = fixture.worker();
-    fixture.daemon.take();
+    fixture.server.take();
     wait_until("owner exit did not clean its stopped build tree", || {
         !alive(worker) && !alive(fixture.phase_pid)
     });
     fixture.paused.clear();
     fixture.unchanged();
     fixture.release();
-    let (daemon, port) = start_http_server_with_env(
-        &fixture.config,
-        &fixture.root,
-        &[],
-        &[(
-            "CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR",
-            fixture.barrier.as_path(),
-        )],
-    );
-    fixture.set_daemon(daemon);
-    fixture.session = McpSession::start(port);
+    fixture.restart_server();
     fixture.verify_recovery();
 }
 
@@ -1087,18 +985,8 @@ fn unavailable_guardian_preserves_paused_tree_evidence_until_emptiness_is_proven
     fixture.pause(fixture.phase_pid);
     fixture.pause(fixture.worker());
     fixture.pause(fixture.guardian());
-    fixture.daemon.take();
-    let (daemon, port) = start_http_server_with_env(
-        &fixture.config,
-        &fixture.root,
-        &[],
-        &[(
-            "CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR",
-            fixture.barrier.as_path(),
-        )],
-    );
-    fixture.daemon = Some(daemon);
-    fixture.session = McpSession::start(port);
+    fixture.server.take();
+    fixture.restart_server();
     let mut blocked = Value::Null;
     wait_until("lost guardian did not expose unknown containment", || {
         blocked = fixture.session.health();
@@ -1156,4 +1044,16 @@ fn timing_wrapper_keeps_loader_in_build_containment() {
         .unwrap()
         .next()
         .is_some());
+}
+
+fn assert_live_lease_blocks_cleanup(root: &Path, lifecycle: &Path) {
+    use fs2::FileExt;
+    let live = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(lifecycle.join("lease"))
+        .unwrap();
+    live.lock_exclusive().unwrap();
+    assert!(!hold_finished_leases(root, &mut Vec::new()).unwrap());
+    drop(live);
 }

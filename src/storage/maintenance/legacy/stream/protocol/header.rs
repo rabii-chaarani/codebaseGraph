@@ -1,0 +1,10 @@
+mod access;
+mod cohort;
+pub(in crate::storage::maintenance::legacy::stream) mod extent;
+pub(in crate::storage::maintenance::legacy::stream) mod geometry;
+pub(in crate::storage::maintenance::legacy::stream) mod identity;
+pub(in crate::storage::maintenance::legacy::stream) mod intent;
+pub(in crate::storage::maintenance::legacy::stream) mod kind;
+pub(in crate::storage::maintenance::legacy::stream) mod phase;
+pub(in crate::storage::maintenance::legacy::stream) mod record;
+pub(in crate::storage::maintenance) mod wire;

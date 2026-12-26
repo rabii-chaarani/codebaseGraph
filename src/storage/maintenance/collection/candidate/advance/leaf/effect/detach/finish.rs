@@ -1,0 +1,24 @@
+use super::Effect;
+use crate::storage::{locks::FixedControlError, maintenance::collection::budget::MutationGrant};
+
+impl Effect<'_, '_> {
+    pub(super) fn finish_rename(
+        &mut self,
+        grant: &mut MutationGrant,
+    ) -> Result<(), FixedControlError> {
+        let leaf = self.plan.leaf;
+        let directory = &self.source.directory;
+        grant.check_time()?;
+        let moved = self.root.open_readonly_file(&leaf.tombstone())?;
+        self.plan.observe_rename(&moved)?;
+        grant.check_time()?;
+        directory.sync_namespace()?;
+        self.sync_root(grant)?;
+        #[cfg(all(test, debug_assertions))]
+        {
+            use crate::storage::maintenance::collection::candidate::CandidateFault;
+            CandidateFault::AfterDetach.reach(leaf.scope.root)?;
+        }
+        Ok(())
+    }
+}

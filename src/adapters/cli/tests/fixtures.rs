@@ -67,46 +67,6 @@ pub(super) fn assert_managed_generation_paths(
     );
 }
 
-pub(super) fn test_http_options(root: PathBuf, auth_token: Option<&str>) -> McpHttpOptions {
-    McpHttpOptions {
-        serve: McpServeOptions {
-            repo_root: Some(root),
-            config: None,
-            db: None,
-            manifest: None,
-            api: None,
-            refresh_policy: None,
-            refresh_backend: None,
-            spill_chunk_mib: None,
-            max_parallelism: None,
-        },
-        host: "127.0.0.1".to_string(),
-        port: 8765,
-        endpoint_path: "/mcp".to_string(),
-        allow_remote: false,
-        auth_token: auth_token.map(str::to_string),
-    }
-}
-
-pub(super) fn http_json_request(
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    payload: serde_json::Value,
-) -> HttpRequest {
-    let mut header_map = BTreeMap::new();
-    for (name, value) in headers {
-        header_map.insert(name.to_ascii_lowercase(), value.to_string());
-    }
-    HttpRequest {
-        method: method.to_string(),
-        path: path.to_string(),
-        headers: header_map,
-        body: serde_json::to_vec(&payload).unwrap(),
-        body_too_large: false,
-    }
-}
-
 pub(super) fn assert_json_array_contains(value: &serde_json::Value, expected: &str) {
     assert!(
         json_array_contains(value, expected),
@@ -168,26 +128,38 @@ pub(super) fn set_test_env(key: &str, value: &str) {
     env::set_var(key, value);
 }
 
-pub(super) fn unique_temp_dir(prefix: &str) -> PathBuf {
-    env::temp_dir().join(format!(
+fn unique_name(prefix: &str) -> String {
+    format!(
         "{prefix}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
-    ))
+    )
+}
+
+pub(super) fn unique_temp_dir(prefix: &str) -> PathBuf {
+    env::temp_dir().join(unique_name(prefix))
 }
 
 pub(super) fn unique_workspace_dir(prefix: &str) -> PathBuf {
-    env::current_dir().unwrap().join(format!(
-        ".{prefix}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
+    env::current_dir()
+        .unwrap()
+        .join(unique_name(&format!(".{prefix}")))
+}
+
+pub(super) fn run_json(args: &[&str]) -> serde_json::Value {
+    let mut output = Vec::new();
+    run(args.iter().copied().chain(["--json"]), &mut output).unwrap();
+    serde_json::from_slice(&output).unwrap()
+}
+
+pub(super) fn python_service(prefix: &str) -> PathBuf {
+    let root = unique_temp_dir(prefix);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
+    root
 }
 
 pub(super) fn json_path(path: &Path) -> String {
