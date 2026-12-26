@@ -8,6 +8,8 @@ Rebase the complete published `dev` first-parent sequence (`466d6faa6153fac24e1f
 
 The first isolated `git rebase --onto` trial stopped on `466d6fa` with 59 conflicts, primarily storage and runtime files. No conflict resolution was published; the trial was aborted. Directly accepting the old side would reinstate obsolete runtime and storage code, and old `dev` still includes the retired MCP HTTP daemon. Conflicts therefore require an explicit behavior disposition against current `main`, not bulk `ours` or `theirs` selection.
 
+The first old commit changes 119 files (6,479 insertions and 79,916 deletions); 36 source/test files are deleted, including `src/storage/maintenance.rs` and its supporting modules. Current `main` still contains the storage maintenance owner and eight `tests/support/storage_maintenance` files, while old `dev` contains neither. The isolated trial recorded 59 unresolved files and was aborted cleanly. This is a product-contract conflict, not merely a textual Git conflict.
+
 ## Scope and constraints
 
 - Reconcile the pre-collector restoration intent of `466d6fa` with the current `main` storage architecture and preservation contract. Retain current supported interfaces, data safety, recovery, platform support, dependency versions and unrelated post-fork changes. Any behavior that cannot be reconciled without changing current contracts is an open architecture decision, not an automatic replay.
@@ -27,4 +29,9 @@ The first isolated `git rebase --onto` trial stopped on `466d6fa` with 59 confli
 
 ## Open decisions and handoff
 
-Before resolving the 59 storage conflicts, approve the exact storage precedence and allowed behavior changes against current `main`; the user's full-rebase instruction establishes method but does not define those contracts. Before remote delivery, approve the exact protected-branch transition and recovery plan. Update the COD-165 Linear record with this revision, affected COD-136/COD-154 dependencies, conflict ledger and results. Obtain independent final and adversarial review on the complete rebased diff. Do not merge another syntax slice or update `dev` while these decisions remain open.
+Before resolving the 59 storage conflicts, choose the exact storage precedence and allowed behavior changes against current `main`:
+
+1. **Recommended for the syntax-only goal: retain current main storage.** Replay the old commit in sequence, document its obsolete storage hunks as intentionally not carried, and carry forward only compatible non-storage intent. This preserves current storage APIs and tests, but the old pre-collector restoration is historical rather than active behavior on rebased `dev`.
+2. **Restore pre-collector storage on rebased dev.** Port the collector removal and related public/runtime changes to current main, with new compatibility, migration, safety, performance and platform acceptance. This carries the old commit's core behavior but broadens COD-165 beyond syntax-only work and removes current 5.2 storage behavior.
+
+The user's full-rebase instruction establishes Git method but does not resolve this product choice. Before remote delivery, approve the exact protected-branch transition and recovery plan. Update the COD-165 Linear record with this revision, affected COD-136/COD-154 dependencies, conflict ledger and results. Obtain independent final and adversarial review on the complete rebased diff. Do not merge another syntax slice or update `dev` while these decisions remain open.
