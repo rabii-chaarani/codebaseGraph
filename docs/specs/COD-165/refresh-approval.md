@@ -1,0 +1,7 @@
+# COD-165 revision 0.2 decision record
+
+Engineering_decisions approved local candidate implementation and verification for [spec revision 0.2](spec.md) and [CI amendment revision 0.2](ci-amendment.md) at remotely available Git SHA `6dc0269f9d76c9991d5873dfe50f2e4b21a7b255`. The coordinator recorded the decision in [COD-165](https://linear.app/codebasegraph/issue/COD-165). It binds main `570d0cd234b8e3d8b3c20e4775965a7ae261b49e` and old dev `b4cc893f8c65b9c0a5ec7f5e3b7bb8f2c4793d4f`.
+
+Approved source scope on the final candidate is limited to `.github/workflows/ci.yml` (one dev PR branch entry), `crates/xtask/src/workflows/triggers.rs` (the shared exact main/dev base set and corresponding diagnostic), and `crates/xtask/src/tests/entrypoint.rs` (replace the main-only assertion with exact main/dev acceptance while retaining negative coverage). The pure two-parent alignment commit must retain the exact current-main tree. Evidence and approval documents stay on the separate COD-165 docs branch.
+
+The decision requires red/green policy tests, final three-file diff review, hosted required CI and independent review. It does **not** authorize changing a ruleset, bypassing a check, merging into dev, releasing or porting downstream syntax work. Dev's linear-history rule still blocks the two-parent ancestry; a one-time dev-only exception remains a separate explicit maintainer policy choice. Until that decision and all checks pass, remote dev remains unchanged.
