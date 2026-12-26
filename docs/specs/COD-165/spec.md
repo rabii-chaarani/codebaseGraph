@@ -1,5 +1,7 @@
 # COD-165 · Align 6.0 development with main
 
+The maintainer selected a full rebase in a later chat decision. [Revision 0.3 full-rebase amendment](full-rebase-amendment.md) is proposed and replaces the ancestry, tree and delivery method below only after approval of its committed revision. The revision 0.2 evidence and approval remain historical until then.
+
 Revision 0.2 · Status: proposed for refreshed baseline and CI policy scope · Owner: CBG-TREE-01 coordinator · Issue: [COD-165](https://linear.app/codebasegraph/issue/COD-165) under [COD-152](https://linear.app/codebasegraph/issue/COD-152).
 
 Revision 0.1 and its [approval](approval.md) remain historical. They bind the earlier main SHA and do not approve this revision.
