@@ -2961,14 +2961,15 @@ fn native_dependencies_use_optional_caches_without_skipping_builds() {
 }
 
 #[test]
-fn workflow_policy_requires_main_as_the_only_integration_base() {
-    let mut ci = valid_ci_workflow();
-    let branches = &mut ci["on"]["pull_request"]["branches"];
+fn workflow_policy_accepts_exact_main_and_dev_integration_bases() {
+    let ci = valid_ci_workflow();
+    let branches = &ci["on"]["pull_request"]["branches"];
     assert_eq!(
         *branches,
-        yaml_serde::from_str::<YamlValue>("[main]").unwrap()
+        yaml_serde::from_str::<YamlValue>("[main, dev]").unwrap()
     );
-    assert!(workflow_policy_issues_for_ci(&ci).is_empty());
+    let issues = workflow_policy_issues_for_ci(&ci);
+    assert!(issues.is_empty(), "{issues:?}");
 }
 
 #[test]
@@ -2994,6 +2995,7 @@ fn workflow_policy_rejects_unknown_stack_base_and_push_namespace() {
         ("pull_request", "cod103-stack/cod-110"),
         ("pull_request", "*"),
         ("push", "cod103-stack/cod-105"),
+        ("push", "dev"),
         ("push", "*"),
     ] {
         let mut ci = valid_ci_workflow();

@@ -1,11 +1,11 @@
 use super::*;
 pub(super) fn bases() -> BTreeSet<String> {
-    BTreeSet::from(["main".to_string()])
+    BTreeSet::from(["main".to_string(), "dev".to_string()])
 }
 pub(super) fn check(ci: &YamlValue, issues: &mut Vec<String>) {
     if !yaml_matches_string_set(yaml_path(ci, &["on", "pull_request", "branches"]), &bases()) {
         issues.push(
-            "FAIL: workflow-trigger-invalid: CI pull_request branches must contain only main."
+            "FAIL: workflow-trigger-invalid: CI pull_request branches must contain only main and dev."
                 .to_string(),
         );
     }
