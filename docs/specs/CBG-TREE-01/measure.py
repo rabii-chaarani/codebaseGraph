@@ -31,15 +31,19 @@ def measure(mode):
     started = time.monotonic()
     peak = initial = allocated()
     output = root.parent / f"{root.name}-{mode}.json"
-    with output.open("xb") as stream:
+    error_output = root.parent / f"{root.name}-{mode}.stderr"
+    with output.open("xb") as stream, error_output.open("xb") as error_stream:
         process = subprocess.Popen([
             str(cli), "build", "--repo-root", str(root), "--mode", mode,
             "--no-git", "--single-thread", "--json"
-        ], cwd=root, stdout=stream, stderr=subprocess.PIPE, text=True)
+        ], cwd=root, stdout=stream, stderr=error_stream)
         while process.poll() is None:
             peak = max(peak, allocated())
             time.sleep(0.05)
-        error = process.stderr.read()
+        process.wait()
+    with error_output.open("rb") as error_stream:
+        error_stream.seek(max(0, error_output.stat().st_size - 2000))
+        error = error_stream.read().decode("utf-8", errors="replace")
     final = allocated()
     print(json.dumps({
         "mode": mode, "exit": process.returncode,
