@@ -4,11 +4,13 @@ use crate::error::NativeError;
 use crate::normalize::SyntaxNode;
 use crate::protocol::LanguageProfile;
 use tree_sitter::Parser;
+use tree_sitter::Tree;
 
-pub(super) fn parse_tree_sitter_source(
-    source: &str,
-    profile: &LanguageProfile,
-) -> Result<ParseOutput, NativeError> {
+pub mod named;
+mod projection;
+mod traversal;
+
+fn native_tree(source: &str, profile: &LanguageProfile) -> Result<Tree, NativeError> {
     let Some(language) = grammar::lookup(profile) else {
         return Err(NativeError::Unsupported(format!(
             "Unsupported native grammar for language {} ({})",
@@ -19,10 +21,17 @@ pub(super) fn parse_tree_sitter_source(
     parser
         .set_language(&language.language.into())
         .map_err(|error| NativeError::Unsupported(error.to_string()))?;
+    parser
+        .parse(source.as_bytes(), None)
+        .ok_or_else(|| NativeError::InvalidInput("tree-sitter parser returned no tree".into()))
+}
+
+pub(super) fn parse_tree_sitter_source(
+    source: &str,
+    profile: &LanguageProfile,
+) -> Result<ParseOutput, NativeError> {
+    let tree = native_tree(source, profile)?;
     let source_bytes = source.as_bytes();
-    let tree = parser.parse(source_bytes, None).ok_or_else(|| {
-        NativeError::InvalidInput("tree-sitter parser returned no tree".to_string())
-    })?;
     let mut root = normalize::normalize_tree_sitter_node(tree.root_node(), source_bytes);
 
     let diagnostics = diagnostics(&root, profile);
@@ -50,3 +59,6 @@ mod normalize;
 pub(super) fn grammar_node_types(profile: &LanguageProfile) -> Option<&'static str> {
     grammar::lookup(profile).map(|entry| entry.nodes)
 }
+
+#[cfg(test)]
+mod tests;

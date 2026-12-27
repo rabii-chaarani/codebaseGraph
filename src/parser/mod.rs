@@ -1,7 +1,7 @@
 mod captures;
 mod fields;
 mod markdown;
-mod tree_sitter;
+pub(crate) mod tree_sitter;
 mod wat;
 
 use crate::error::NativeError;
