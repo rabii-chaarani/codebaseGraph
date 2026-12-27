@@ -1,0 +1,7 @@
+# COD-154 D02 decision record
+
+Engineering_decisions (`gpt-6.3-astra`/high) **approved** the exact remotely available [D02 brief at `9dd2c68825afd1cb88d5cf69ac0f64ca59b42b81`](https://github.com/rabii-chaarani/codebaseGraph/blob/9dd2c68825afd1cb88d5cf69ac0f64ca59b42b81/docs/specs/CBG-TREE-01/parser.md), based on main `09da569efb960db4086c1656e7b45ec812a588a6`. The [COD-154 decision comment](https://linear.app/codebasegraph/issue/COD-154#comment-005ee3df-251b-4a97-b2b9-2a86e974f866) records the full scope. The maintainer's current CBG-TREE-01 goal directs sequential reviewed PRs to main, engineering_decisions for exact-scope approvals and no dev rewrite, release or live-store deployment.
+
+The approval covers R2/A2.1–A2.4, the additive `parse_named_tree(&str, &LanguageProfile) -> Result<NamedTree, NativeError>` API and `NamedTree`, `NamedNode`, `MissingToken` values, with one writer on the brief's exact paths. The new API rejects conflicting profiles. Existing extraction and catalog lookup retain aliases and TSX precedence while both paths share the grammar registry. Preserve diagnostic flags and anonymous missing-token details from the parent contract.
+
+The decision does not waive the interrupted local baseline, pending postmerge main CI, red/green tests, final qualification or independent review. It does not approve scope expansion, merge, dev rewrite, release or live-store action. Record executed evidence separately in `parser-evidence.md` and seek a new decision before changing the approved scope or public contract.
