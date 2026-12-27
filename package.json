@@ -1,0 +1,10 @@
+{
+  "name": "codebasegraph-dev-tools",
+  "private": true,
+  "scripts": {
+    "check:duplicates": "jscpd"
+  },
+  "devDependencies": {
+    "jscpd": "5.4.3"
+  }
+}

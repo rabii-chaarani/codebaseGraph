@@ -1,0 +1,10 @@
+{
+  "format": ["rust", "markup", "css"],
+  "ignore": ["docs/**", "knowledge/**", "vendor/**"],
+  "mode": "mild",
+  "minLines": 5,
+  "minTokens": 50,
+  "failOnEmpty": true,
+  "reporters": ["html", "json"],
+  "output": ".cache/jscpd"
+}

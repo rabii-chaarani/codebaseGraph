@@ -17,6 +17,7 @@
 .vscode/
 
 # Local environment and generated artifacts
+/node_modules/
 /.env
 /.envrc
 /.cache/
