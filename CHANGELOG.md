@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.2.1](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.2.0...v5.2.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** patch ammonia advisory in main lockfile ([570d0cd](https://github.com/rabii-chaarani/codebaseGraph/commit/570d0cd234b8e3d8b3c20e4775965a7ae261b49e))
+
 ## [5.2.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.1.4...v5.2.0) (2026-12-21)
 
 
