@@ -1,6 +1,6 @@
 # Delivery brief · CBG-TREE-01
 
-[Contract](spec.md) · [Parent](https://linear.app/codebasegraph/issue/COD-152) · [Historical dev decision](https://github.com/rabii-chaarani/codebaseGraph/blob/70048a8310b085229bc80a3e6bb054584d42d6f4/docs/specs/CBG-TREE-01/approval.md)
+[Contract](spec.md) · [Parent](https://linear.app/codebasegraph/issue/COD-152) · [Historical dev decision](https://github.com/rabii-chaarani/codebaseGraph/blob/4bde8e78552887961d94bffe13c7064c434a701b/docs/specs/CBG-TREE-01/approval.md)
 
 Revision 1.1 proposal. The exact source and PR target are
 [main at 570d0cd234b8e3d8b3c20e4775965a7ae261b49e](https://github.com/rabii-chaarani/codebaseGraph/tree/570d0cd234b8e3d8b3c20e4775965a7ae261b49e),

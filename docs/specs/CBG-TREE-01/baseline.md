@@ -13,14 +13,14 @@ The post-COD-166 [main CI run 51885751789](https://github.com/rabii-chaarani/cod
 | Cold and one-edit disk control | Linux 6.18.64 x86-64, overlayfs, Python 3.12.14; `python3 docs/specs/CBG-TREE-01/measure.py /workspace/cod165-alignment-v2/target/debug/codebase-graph` | Both builds passed; measured values below |
 | Measurement failure path | `timeout 10s python3 docs/specs/CBG-TREE-01/measure.py /tmp/cod153-fail-cli`, where the executable wrote 1 MiB to stderr and exited 7 | Returned exit 7 promptly, recorded a bounded 2,000-byte stderr tail; no pipe deadlock |
 
-The local CLI binary SHA-256 was `2974a8bfdf0b5180bc6a35a6b6397232ea7fa1642b22ec436ff39e81cd90ef0a`. The fixture contained eight Rust files with 16 functions each; the second run appended one function to one file. The script samples allocated file blocks every 50 ms, counts hardlinks once and excludes directory metadata, external caches and report files. The observed peak is a lower bound. The fixture was `/tmp/cod153-main-control-oris2g81`; raw CLI JSON was saved alongside it as `-full.json` and `-changed.json`.
+The local CLI binary SHA-256 was `2974a8bfdf0b5180bc6a35a6b6397232ea7fa1642b22ec436ff39e81cd90ef0a`. The final cold/edit control was rerun with `measure.py` blob `c469f7aded8100efa0b5fba62ed8572a8def7b01` from approved spec SHA `d707799f22b5449bae458a3ceb5962b90cfd7b6c`. An earlier preliminary control used the pre-stderr-fix script at `33d7e27cd9acc41b009489d7a5fa814ec1ab054c`; its timings and edited final allocation are superseded by this table. The fixture contained eight Rust files with 16 functions each; the second run appended one function to one file. The script samples allocated file blocks every 50 ms, counts hardlinks once and excludes directory metadata, external caches and report files. The observed peak is a lower bound. The final fixture was `/tmp/cod153-main-control-7_y1_dd_`; raw CLI JSON and empty stderr files were saved alongside it as `-full` and `-changed` outputs.
 
 | Direct run | Wall seconds | Start bytes | Sampled peak bytes | Final bytes | Rebuilt / reused artifacts | Nodes / edges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cold | 41.408 | 0 | 48,648,192 | 48,648,192 | 8 / 0 | 2,234 / 4,393 |
-| One edit | 38.281 | 48,648,192 | 85,291,008 | 53,366,784 | 1 / 7 | 2,242 / 4,410 |
+| Cold | 37.328 | 0 | 48,648,192 | 48,648,192 | 8 / 0 | 2,234 / 4,393 |
+| One edit | 35.279 | 48,648,192 | 85,291,008 | 53,362,688 | 1 / 7 | 2,242 / 4,410 |
 
-The concurrent local run did not produce a final failure list because it was interrupted. Its observed failures included graph query/search and install/watch tests. Exact reruns of `adapters::cli::tests::graph::graph_query_reads_native_database` and `adapters::cli::tests::install::install_configures_selected_agent_hook_and_persists_advisory_ownership` each passed (1/1, 1,158 filtered out). No source change was made. This is an environment/concurrency limitation, not a qualification pass or an assertion that the full suite is healthy locally.
+The concurrent local run did not produce a final failure list because it was interrupted. Its observed failures included graph query/search and install/watch tests. Exact reruns of `adapters::cli::tests::graph::graph_query_reads_native_database` and `adapters::cli::tests::install::install_configures_selected_agent_hook_and_persists_advisory_ownership` each passed (1/1, 1,158 filtered out). No source change was made. The cause remains unresolved; this is a local suite limitation, not a qualification pass or an assertion that the full suite is healthy locally.
 
 ## Measurement protocol
 

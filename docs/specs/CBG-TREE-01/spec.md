@@ -4,7 +4,7 @@ Revision 1.1 proposal · [COD-152](https://linear.app/codebasegraph/issue/COD-15
 The maintainer owns aggregate acceptance, migration policy and release.
 The [execution brief](execution.md) pins the baseline and responsibilities.
 The [test inventory](tests.md) and [measurements](baseline.md) track evidence separately.
-The [historical D01 approval](https://github.com/rabii-chaarani/codebaseGraph/blob/70048a8310b085229bc80a3e6bb054584d42d6f4/docs/specs/CBG-TREE-01/approval.md) binds old `dev` and does not approve this revision. The maintainer later clarified that “new implementation” means exclusively AST-graph-based codebase search and authorized reviewed delivery directly to `main`. A separate approval record must bind the full Git SHA of this main-based revision before dependent implementation.
+The [historical D01 approval](https://github.com/rabii-chaarani/codebaseGraph/blob/4bde8e78552887961d94bffe13c7064c434a701b/docs/specs/CBG-TREE-01/approval.md) binds old `dev` and does not approve this revision. The maintainer later clarified that “new implementation” means exclusively AST-graph-based codebase search and authorized reviewed delivery directly to `main`. A separate approval record must bind the full Git SHA of this main-based revision before dependent implementation.
 
 ## Outcome
 
