@@ -1,3 +1,7 @@
+#[path = "support/syntax_generation.rs"]
+mod syntax_generation;
+use syntax_generation::generation;
+
 use serde_json::Value;
 use std::{
     fs,
@@ -108,7 +112,6 @@ fn install_managed_repo(repo: &Path) {
             "full",
             "--mcp-client",
             "none",
-            "--no-fts",
             "--json",
         ]),
         Stdio::null(),
@@ -123,45 +126,61 @@ fn direct_cli_watch_once_releases_existing_destination_before_refresh() {
     let repo = fixture.repo();
     fs::create_dir_all(&repo).unwrap();
     fs::write(repo.join("service.py"), "def helper():\n    return 1\n").unwrap();
-    let database = fixture.0.join("graph.db");
-    let manifest = fixture.0.join("manifest.json");
     let build = run_cli_with_stdout(
         &cli_args(&[
             "build",
             "--source-root",
             repo.to_str().unwrap(),
-            "--db",
-            database.to_str().unwrap(),
-            "--manifest",
-            manifest.to_str().unwrap(),
             "--mode",
             "full",
             "--no-git",
-            "--no-fts",
             "--json",
         ]),
         Stdio::null(),
         Duration::from_secs(90),
     );
     assert_success(&build);
+    let before = generation(&repo);
+    fs::write(repo.join("service.py"), "def changed():\n    return 2\n").unwrap();
 
     let watch = run_cli(
         &cli_args(&[
             "watch",
             "--source-root",
             repo.to_str().unwrap(),
-            "--db",
-            database.to_str().unwrap(),
-            "--manifest",
-            manifest.to_str().unwrap(),
             "--once",
             "--no-git",
-            "--no-fts",
         ]),
         Duration::from_secs(90),
     );
     assert_success(&watch);
+    assert_ne!(generation(&repo), before);
     assert!(String::from_utf8_lossy(&watch.stdout).contains("watch event=refreshed"));
+}
+
+// With no obsolete outputs a no-op correctly leaves the cursor untouched.
+// Give the controller an actual registered terminal worker before each watch.
+fn leave_terminal_worker(repo: &Path) {
+    let before = generation(repo);
+    let source = repo.join("invalid.rs");
+    fs::write(&source, [0xff]).unwrap();
+    let failed = run_cli(
+        &cli_args(&[
+            "build",
+            "--repo-root",
+            repo.to_str().unwrap(),
+            "--no-git",
+            "--json",
+        ]),
+        Duration::from_secs(90),
+    );
+    fs::remove_file(source).unwrap();
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("invalid.rs"));
+    assert_eq!(before, generation(repo));
+    assert!(fs::read_dir(repo.join(".codebaseGraph/storage/workers"))
+        .unwrap()
+        .any(|e| e.unwrap().path().join(".workspace.binding").is_file()));
 }
 
 #[test]
@@ -170,6 +189,7 @@ fn manual_watch_runs_maintenance_after_noop_and_failed_observer_attempts() {
     let repo = fixture.repo();
     install_managed_repo(&repo);
     let publication_selector = repo.join(".codebaseGraph/storage/artifacts/.publication.selector");
+    leave_terminal_worker(&repo);
     let before_noop = fs::read(&publication_selector).ok();
     let noop = run_cli(
         &cli_args(&[
@@ -178,7 +198,6 @@ fn manual_watch_runs_maintenance_after_noop_and_failed_observer_attempts() {
             repo.to_str().unwrap(),
             "--once",
             "--no-git",
-            "--no-fts",
         ]),
         Duration::from_secs(90),
     );
@@ -189,7 +208,9 @@ fn manual_watch_runs_maintenance_after_noop_and_failed_observer_attempts() {
         "manual no-op watch did not advance the maintenance publication selector"
     );
 
-    let before_failed_observer = after_noop;
+    assert!(String::from_utf8_lossy(&noop.stdout).contains("skipped=true"));
+    leave_terminal_worker(&repo);
+    let before_failed_observer = fs::read(&publication_selector).ok();
     let failed_observer = run_cli_with_closed_stdout(
         &cli_args(&[
             "watch",
@@ -197,7 +218,6 @@ fn manual_watch_runs_maintenance_after_noop_and_failed_observer_attempts() {
             repo.to_str().unwrap(),
             "--once",
             "--no-git",
-            "--no-fts",
         ]),
         Duration::from_secs(90),
     );
@@ -237,7 +257,6 @@ fn continuous_watch_does_not_retarget_maintenance_after_config_change() {
                 "--debounce-ms",
                 "75",
                 "--no-git",
-                "--no-fts",
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

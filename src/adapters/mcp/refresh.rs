@@ -5,15 +5,12 @@ use crate::api::{CoordinatorCodebaseGraphApi, RefreshServiceConfig};
 pub(in crate::adapters) fn start_configured_api(
     options: &McpServeOptions,
 ) -> Result<CoordinatorCodebaseGraphApi, String> {
-    if crate::api::syntax_v6() {
-        crate::api::syntax::check_selector(&options.repo_selector()).map_err(|e| e.message)?;
-    }
     let settings = options.runtime_settings()?;
     let refresh = match settings.refresh_policy {
         GraphRefreshPolicy::Off => None,
         GraphRefreshPolicy::Leader => Some(RefreshServiceConfig {
             policy: settings.refresh_policy,
-            include_fts: settings.include_fts,
+            include_fts: false,
             spill_chunk_mib: settings.spill_chunk_mib,
             max_parallelism: settings.max_parallelism,
             backend: settings.refresh_backend,

@@ -21,20 +21,29 @@ fn initialize(message: &Value, result: &Object) -> Result<(), String> {
     Ok(())
 }
 fn tools(message: &Value, result: &Object) -> Result<(), String> {
-    let has_graph_search = result
+    let expected = [
+        "graph_context",
+        "graph_health",
+        "graph_query",
+        "graph_query_helpers",
+        "graph_schema",
+        "graph_search",
+        "graph_syntax",
+    ];
+    let mut names = result
         .get("tools")
         .and_then(Value::as_array)
-        .is_some_and(|tools| {
-            tools.iter().any(|tool| {
-                tool.as_object()
-                    .and_then(|tool| tool.get("name"))
-                    .and_then(Value::as_str)
-                    == Some("graph_search")
-            })
-        });
-    if !has_graph_search {
+        .and_then(|tools| {
+            tools
+                .iter()
+                .map(|tool| tool["name"].as_str())
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| format!("invalid MCP tools/list response: {message}"))?;
+    names.sort_unstable();
+    if names != expected {
         return Err(format!(
-            "MCP tools/list response does not contain a graph_search tool: {message}"
+            "expected the seven syntax tools {expected:?}, got {names:?}"
         ));
     }
     Ok(())

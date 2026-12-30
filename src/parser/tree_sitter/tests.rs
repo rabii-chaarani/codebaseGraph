@@ -12,7 +12,6 @@ fn profile(language: &str) -> LanguageProfile {
         grammar_package: String::new(),
         grammar_version: String::new(),
         root_node_types: vec![],
-        capture_mappings: vec![],
     }
 }
 

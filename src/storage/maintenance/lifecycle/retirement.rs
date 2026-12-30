@@ -1,9 +1,11 @@
 //! Incarnation-bound Direct read and rebuild state.
 mod marker;
 mod observation;
+#[cfg(test)]
 mod rebuild;
 
 pub(crate) use self::observation::observe_direct;
+#[cfg(test)]
 pub(crate) use self::rebuild::mark_explicit_direct_rebuild_active;
 
 use crate::error::NativeError;
@@ -20,9 +22,12 @@ pub(crate) enum DirectDisposition {
     Unknown,
 }
 
-fn invalid(message: &str) -> NativeError {
+pub(super) fn invalid(message: &str) -> NativeError {
     NativeError::InvalidInput(message.to_owned())
 }
 
 #[cfg(test)]
 mod tests;
+
+mod pair;
+pub(super) use pair::Pair;

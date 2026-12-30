@@ -16,7 +16,9 @@ pub fn syntax_fingerprint(language: &str) -> Result<[u8; 32]> {
     crate::parser::tree_sitter::fingerprint::compiled(&profile(language)?).map_err(invalid)
 }
 fn languages() -> Vec<String> {
-    profiles().map(|p| p.language).collect()
+    let mut names: Vec<_> = profiles().map(|p| p.language).collect();
+    names.sort_unstable();
+    names
 }
 pub(super) fn catalog(id: &str, args: &Value) -> Result<Value> {
     match id {
@@ -117,3 +119,6 @@ fn context() -> Value {
     "node_id":{"type":"object","required":["path","tree_key","ordinal"],"additionalProperties":false,"properties":{"path":text(),"tree_key":text(),"ordinal":index}},
     "relation":{"type":"string","enum":["current","parent","ancestors","children","siblings"]}})
 }
+
+#[cfg(test)]
+mod tests;

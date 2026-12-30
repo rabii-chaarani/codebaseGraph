@@ -434,3 +434,12 @@ fn native_pre_tool_does_not_consume_the_post_tool_advisory() {
         true
     );
 }
+
+#[test]
+fn stale_syntax_sources_trigger_a_freshness_advisory() {
+    let stale = json!({"freshness":"stale_or_unavailable"});
+    assert!(freshness_advisory(&stale)
+        .unwrap()
+        .contains("stale_or_unavailable"));
+    assert!(freshness_advisory(&json!({"freshness":"indexed_sources_match"})).is_none());
+}

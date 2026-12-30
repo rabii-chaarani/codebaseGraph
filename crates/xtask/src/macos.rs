@@ -1,40 +1,14 @@
 use crate::support::run_command as run;
-mod archive;
-use archive::extract_verified_source;
 use std::path::Path;
 use std::process::Command;
 
-const OPENSSL_VERSION: &str = "3.6.2";
-const OPENSSL_SHA256: &str = "aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f";
-const OPENSSL_SOURCE_URL: &str =
-    "https://github.com/openssl/openssl/releases/download/openssl-3.6.2/openssl-3.6.2.tar.gz";
-const DEPLOYMENT_TARGET: &str = "13.3";
-const SOURCE_TOP: &str = "openssl-3.6.2";
-const SSL_SOURCE_NAME: &str = "libssl.3.dylib";
-const CRYPTO_SOURCE_NAME: &str = "libcrypto.3.dylib";
-
-pub const PAYLOAD_FILES: [&str; 3] = [
-    "libcodebasegraph-ssl-3.6.2.dylib",
-    "libcodebasegraph-crypto-3.6.2.dylib",
-    "openssl-3.6.2-LICENSE.txt",
-];
-
-mod load_commands;
-mod source;
-pub use source::prepare_openssl;
-
 mod audit;
-mod dependencies;
+mod load_commands;
 mod package;
-mod runtime;
+mod signing;
 #[cfg(test)]
 use load_commands::{parse_macos_minimum, parse_rpaths};
-pub use package::validate_package;
-pub use runtime::stage_runtime;
-
-fn is_apple_system_library(path: &str) -> bool {
-    path.starts_with("/System/Library/") || path.starts_with("/usr/lib/")
-}
+pub use package::{sign_package, validate_package};
 
 fn verify_signature(path: &Path) -> Result<(), String> {
     let mut command = Command::new("codesign");

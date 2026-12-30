@@ -1,53 +1,12 @@
 [
   {
-    "description": "Return architecture query catalog",
+    "description": "Navigate a node_id or locate the node enclosing a path and byte",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "group": {
-          "type": "string"
-        },
-        "include_structured_content": {
-          "default": false,
-          "description": "Include the MCP structuredContent payload alongside the text result.",
-          "type": "boolean"
-        },
-        "output_format": {
-          "default": "block",
-          "enum": [
-            "json",
-            "block"
-          ],
-          "type": "string"
-        }
-      },
-      "required": [],
-      "type": "object"
-    },
-    "name": "graph_architecture_queries"
-  },
-  {
-    "description": "Inspect likely change impact via incoming and outgoing semantic relationships. Supply query or both node_id and node_type. Results are candidates, not proof of breakage.",
-    "inputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "budget": {
-          "default": 600,
+        "byte": {
           "minimum": 0,
           "type": "integer"
-        },
-        "context_limit": {
-          "default": 3,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "detail": {
-          "default": "standard",
-          "enum": [
-            "standard",
-            "slim"
-          ],
-          "type": "string"
         },
         "include_structured_content": {
           "default": false,
@@ -55,19 +14,32 @@
           "type": "boolean"
         },
         "limit": {
-          "default": 3,
+          "maximum": 1000,
           "minimum": 1,
           "type": "integer"
         },
-        "max_depth": {
-          "minimum": 0,
-          "type": "integer"
-        },
         "node_id": {
-          "type": "string"
-        },
-        "node_type": {
-          "type": "string"
+          "additionalProperties": false,
+          "properties": {
+            "ordinal": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "tree_key": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "tree_key",
+            "ordinal"
+          ],
+          "type": "object"
         },
         "output_format": {
           "default": "block",
@@ -77,80 +49,18 @@
           ],
           "type": "string"
         },
-        "query": {
+        "path": {
+          "minLength": 1,
           "type": "string"
-        }
-      },
-      "required": [],
-      "type": "object"
-    },
-    "name": "graph_change_impact"
-  },
-  {
-    "description": "Return graph context for matches or explicit nodes",
-    "inputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "budget": {
-          "default": 600,
-          "minimum": 0,
-          "type": "integer"
         },
-        "context_limit": {
-          "default": 3,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "detail": {
-          "default": "standard",
+        "relation": {
           "enum": [
-            "standard",
-            "slim"
+            "current",
+            "parent",
+            "ancestors",
+            "children",
+            "siblings"
           ],
-          "type": "string"
-        },
-        "include_structured_content": {
-          "default": false,
-          "description": "Include the MCP structuredContent payload alongside the text result.",
-          "type": "boolean"
-        },
-        "layer": {
-          "default": "semantic",
-          "enum": [
-            "semantic",
-            "syntax",
-            "hybrid"
-          ],
-          "type": "string"
-        },
-        "limit": {
-          "default": 3,
-          "minimum": 1,
-          "type": "integer"
-        },
-        "max_depth": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "node_id": {
-          "type": "string"
-        },
-        "node_type": {
-          "type": "string"
-        },
-        "output_format": {
-          "default": "block",
-          "enum": [
-            "json",
-            "block"
-          ],
-          "type": "string"
-        },
-        "profile": {
-          "default": "brief",
-          "type": "string"
-        },
-        "query": {
           "type": "string"
         }
       },
@@ -160,15 +70,10 @@
     "name": "graph_context"
   },
   {
-    "description": "Check codebase graph and manifest availability",
+    "description": "Inspect syntax generation, diagnostics and source freshness",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "confirm_legacy_quiescence": {
-          "default": false,
-          "description": "Confirm all old daemons/helpers have been stopped and upgraded before this maintenance request. This operator precondition does not replace destination ownership checks.",
-          "type": "boolean"
-        },
         "include_structured_content": {
           "default": false,
           "description": "Include the MCP structuredContent payload alongside the text result.",
@@ -189,7 +94,7 @@
     "name": "graph_health"
   },
   {
-    "description": "Execute read-only graph query",
+    "description": "Run a native Tree-sitter pattern on verified source",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -198,8 +103,24 @@
           "description": "Include the MCP structuredContent payload alongside the text result.",
           "type": "boolean"
         },
+        "language": {
+          "enum": [
+            "c",
+            "cpp",
+            "css",
+            "fortran",
+            "go",
+            "html",
+            "javascript",
+            "python",
+            "rust",
+            "tsx",
+            "typescript",
+            "webassembly"
+          ],
+          "type": "string"
+        },
         "limit": {
-          "default": 100,
           "maximum": 1000,
           "minimum": 1,
           "type": "integer"
@@ -212,25 +133,25 @@
           ],
           "type": "string"
         },
-        "parameters": {
-          "type": "object"
-        },
-        "query": {
+        "path": {
+          "minLength": 1,
           "type": "string"
         },
-        "statement": {
+        "query": {
+          "minLength": 1,
           "type": "string"
         }
       },
       "required": [
-        "statement"
+        "language",
+        "query"
       ],
       "type": "object"
     },
     "name": "graph_query"
   },
   {
-    "description": "Return query helper catalog",
+    "description": "Show a native Tree-sitter pattern",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -254,7 +175,7 @@
     "name": "graph_query_helpers"
   },
   {
-    "description": "Return graph schema catalog",
+    "description": "List available grammars and syntax identity fields",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -278,49 +199,26 @@
     "name": "graph_schema"
   },
   {
-    "description": "Search for code graph entities",
+    "description": "Find indexed syntax by keyword or exact filters",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "budget": {
-          "default": 600,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "context_limit": {
-          "default": 3,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "detail": {
-          "default": "standard",
-          "enum": [
-            "standard",
-            "slim"
-          ],
-          "type": "string"
-        },
         "include_structured_content": {
           "default": false,
           "description": "Include the MCP structuredContent payload alongside the text result.",
           "type": "boolean"
         },
-        "layer": {
-          "default": "semantic",
-          "enum": [
-            "semantic",
-            "syntax",
-            "hybrid"
-          ],
+        "kind": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
           "type": "string"
         },
         "limit": {
-          "default": 3,
+          "maximum": 1000,
           "minimum": 1,
-          "type": "integer"
-        },
-        "max_depth": {
-          "minimum": 0,
           "type": "integer"
         },
         "output_format": {
@@ -331,23 +229,22 @@
           ],
           "type": "string"
         },
-        "profile": {
-          "default": "brief",
+        "path": {
+          "minLength": 1,
           "type": "string"
         },
         "query": {
+          "minLength": 1,
           "type": "string"
         }
       },
-      "required": [
-        "query"
-      ],
+      "required": [],
       "type": "object"
     },
     "name": "graph_search"
   },
   {
-    "description": "Return a language syntax catalog",
+    "description": "List native grammar node types",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -365,7 +262,6 @@
             "go",
             "html",
             "javascript",
-            "markdown",
             "python",
             "rust",
             "tsx",

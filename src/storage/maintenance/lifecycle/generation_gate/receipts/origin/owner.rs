@@ -2,6 +2,7 @@ use crate::storage::locks::FileIdentity;
 
 use crate::storage::maintenance::lifecycle::admission::RootOriginBinding;
 
+#[cfg(test)]
 mod access;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

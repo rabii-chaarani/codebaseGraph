@@ -1,15 +1,15 @@
 #![cfg(debug_assertions)]
 
-use codebase_graph::api::{
-    CodebaseGraphApi, OperationRequest, OutputFormat, QueryRequest, RepoSelector, SearchRequest,
-};
+use codebase_graph::api::SyntaxSnapshot;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -23,17 +23,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    fn read_only_database(&self) -> lbug::Database {
-        let (db_path, _) = self.paths();
-        lbug::Database::new(
-            &db_path,
-            lbug::SystemConfig::default()
-                .read_only(true)
-                .max_num_threads(1),
-        )
-        .unwrap()
-    }
-
     fn new(direct: bool) -> Self {
         let root = std::env::temp_dir().join(format!(
             "copy-phase-{}-{}",
@@ -50,19 +39,15 @@ impl Fixture {
                 serde_json::to_vec(&json!({"schema_version":2,"repo_root":root})).unwrap(),
             )
             .unwrap();
-        } else {
-            fs::create_dir(root.join("output")).unwrap();
         }
         Self { root, direct }
     }
 
-    fn selector(&self) -> RepoSelector {
-        RepoSelector {
-            repo_root: Some(self.root.clone()),
-            db_path: self.direct.then(|| self.root.join("output/graph.ldb")),
-            manifest_path: self.direct.then(|| self.root.join("output/manifest.json")),
-            ..RepoSelector::default()
-        }
+    fn store(&self) -> PathBuf {
+        self.root.join(".codebaseGraph/syntax-v6")
+    }
+    fn snapshot(&self) -> SyntaxSnapshot {
+        SyntaxSnapshot::open(&self.store()).unwrap()
     }
 
     fn source(&self, label: &str) {
@@ -73,10 +58,9 @@ impl Fixture {
         .unwrap();
     }
 
-    fn build(&self, trace: &Path, spill_mib: u64) -> Output {
-        let mut command = Command::new(binary());
-        command
-            .current_dir(&self.root)
+    fn build(&self, spill_mib: u64) -> Command {
+        let mut cmd = Command::new(binary());
+        cmd.current_dir(&self.root)
             .args(["build", "--repo-root"])
             .arg(&self.root)
             .args([
@@ -87,75 +71,87 @@ impl Fixture {
                 "--spill-chunk-mib",
             ])
             .arg(spill_mib.to_string())
-            .arg("--json")
-            .env("CODEBASE_GRAPH_TEST_COPY_RESULT_DIR", trace);
-        if self.direct {
-            command
-                .arg("--db")
-                .arg(self.root.join("output/graph.ldb"))
-                .arg("--manifest")
-                .arg(self.root.join("output/manifest.json"));
-        }
-        command.output().unwrap()
+            .arg("--json");
+        cmd
     }
 
-    fn paths(&self) -> (PathBuf, PathBuf) {
-        if self.direct {
-            return (
-                self.root.join("output/graph.ldb"),
-                self.root.join("output/manifest.json"),
-            );
-        }
-        let pointer: Value = serde_json::from_slice(
-            &fs::read(self.root.join(".codebaseGraph/storage/active.json")).unwrap(),
-        )
-        .unwrap();
-        let generation = self
-            .root
-            .join(".codebaseGraph/storage/generations")
-            .join(format!(
-                "gen-{}",
-                pointer["generation_id"].as_str().unwrap()
-            ));
-        (
-            generation.join("graph.ldb"),
-            generation.join("manifest.json"),
-        )
+    fn worker_record(&self) -> Value {
+        let state = self.root.join(".codebaseGraph");
+        let path = if self.direct {
+            fs::read_dir(&state)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .find(|path| {
+                    path.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with(".direct-worker-")
+                        && path.extension().is_some_and(|ext| ext == "json")
+                })
+                .unwrap()
+        } else {
+            state.join("storage/worker.json")
+        };
+        let state: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(state["version"], 2);
+        let instance = Sha256::digest(state["nonce"].as_str().unwrap().as_bytes());
+        json!({"pid":state["worker_pid"],"process_instance":format!("{instance:x}")})
     }
 
-    fn query(&self, statement: &str) -> Vec<Vec<Value>> {
-        let result = CodebaseGraphApi::new()
-            .execute_operation(&OperationRequest::Query(QueryRequest {
-                repo: self.selector(),
-                statement: statement.into(),
-                parameters: json!({}),
-                limit: 1000,
-                output_format: OutputFormat::Typed,
-            }))
+    fn observed_build(&self, label: &str, fail: bool) -> (Output, Value) {
+        let barrier = self.root.join(label);
+        let mut child = self
+            .build(32)
+            .env("CODEBASE_GRAPH_TEST_WORKER_START_BARRIER_DIR", &barrier)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .unwrap();
-        serde_json::from_value(result.payload["rows"].clone()).unwrap()
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !barrier.join("state-persisted.json").is_file() {
+            if child.try_wait().unwrap().is_some() || Instant::now() >= deadline {
+                let _ = child.kill();
+                panic!(
+                    "worker did not reach START: {:?}",
+                    child.wait_with_output().unwrap()
+                );
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let record = self.worker_record();
+        let pid = record["pid"].as_u64().unwrap();
+        // The worker creates a sibling with create_new only after syncing and
+        // validating the complete candidate. Never replace the existing active.
+        if fail {
+            for sequence in 0..32 {
+                fs::write(
+                    self.store().join(format!(".active.tmp.{pid}.{sequence}")),
+                    b"foreign",
+                )
+                .unwrap();
+            }
+        }
+        fs::write(barrier.join("CONTINUE"), b"continue").unwrap();
+        (child.wait_with_output().unwrap(), record)
     }
 
+    fn read(&self, args: &[&str]) -> Value {
+        let output = Command::new(binary())
+            .current_dir(&self.root)
+            .args(args)
+            .args(["--json", "--repo-root"])
+            .arg(&self.root)
+            .output()
+            .unwrap();
+        assert_success(&output);
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
     fn search(&self, label: &str) -> Vec<String> {
-        let result = CodebaseGraphApi::new()
-            .execute_operation(&OperationRequest::Search(SearchRequest {
-                repo: self.selector(),
-                query: label.into(),
-                layer: "semantic".into(),
-                profile: "brief".into(),
-                limit: 10,
-                budget: 0,
-                context_limit: 0,
-                max_depth: None,
-                detail: "slim".into(),
-                output_format: OutputFormat::Typed,
-            }))
-            .unwrap();
-        result.payload["results"]
+        self.read(&["codebase-search", "--label", label])["nodes"]
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(|row| row["label"].as_str().map(str::to_owned))
+            .map(|row| row["preview"].as_str().unwrap().to_owned())
             .collect()
     }
 }
@@ -167,15 +163,6 @@ fn assert_success(output: &Output) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-}
-
-fn traces(directory: &Path) -> Vec<Value> {
-    // The writer waits for each child; successful phase records append in execution order.
-    fs::read_to_string(directory.join("phases.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
 }
 
 fn process_instance(event: &Value) -> Result<&str, &'static str> {
@@ -239,357 +226,167 @@ fn phase_process_oracle_rejects_missing_or_invalid_evidence() {
     }
 }
 
-fn bundle_hashes(db: &Path, manifest: &Path) -> BTreeMap<PathBuf, String> {
-    let mut paths = vec![db.to_path_buf(), manifest.to_path_buf()];
-    let value: Value = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
-    if let Some(files) = value["search_backend"]["files"].as_object() {
-        paths.extend(
-            files
-                .keys()
-                .map(|suffix| PathBuf::from(format!("{}.{}", db.display(), suffix))),
-        );
-    }
-    paths
-        .into_iter()
+fn bundle_hashes(store: &Path) -> BTreeMap<PathBuf, String> {
+    fs::read_dir(store)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            name == "active" || name.starts_with("generation-") || name.starts_with("tree-")
+        })
         .map(|path| {
-            let digest = format!("{:x}", Sha256::digest(fs::read(&path).unwrap()));
-            (path, digest)
+            let hash = format!("{:x}", Sha256::digest(fs::read(&path).unwrap()));
+            (path, hash)
         })
         .collect()
 }
 
 #[test]
-fn native_copy_acknowledgement_failure_preserves_managed_and_direct_bundles() {
+fn syntax_publication_failure_preserves_managed_and_direct_bundles() {
     for direct in [false, true] {
         let fixture = Fixture::new(direct);
         fixture.source("stable_marker");
-        assert_success(&fixture.build(&fixture.root.join("initial-trace"), 32));
-        let (db, manifest) = fixture.paths();
-        let before = bundle_hashes(&db, &manifest);
-        assert!(fixture
-            .search("stable_marker")
-            .contains(&"stable_marker".to_owned()));
-
+        let (initial, first) = fixture.observed_build("initial", false);
+        assert_success(&initial);
+        let before = bundle_hashes(&fixture.store());
+        assert_eq!(before.len(), 3);
+        assert_eq!(fixture.search("stable_marker"), ["stable_marker"]);
         fixture.source("failed_marker");
-        let failed_trace = fixture.root.join("failed-trace");
-        fs::create_dir(&failed_trace).unwrap();
-        fs::write(
-            failed_trace.join("FAIL_AFTER_COPY"),
-            b"fault only after real COPY and checkpoint",
-        )
-        .unwrap();
-        let failed = fixture.build(&failed_trace, 32);
+        let (failed, second) = fixture.observed_build("failed", true);
         assert!(!failed.status.success());
-        let diagnostic = format!(
-            "{}{}",
-            String::from_utf8_lossy(&failed.stdout),
-            String::from_utf8_lossy(&failed.stderr)
-        );
+        let diagnostic = String::from_utf8_lossy(&failed.stderr);
+        let expected = std::io::Error::from_raw_os_error(if cfg!(windows) { 80 } else { 17 });
         assert!(
-            diagnostic.contains("COPY result acknowledgement failed"),
+            diagnostic.contains(&expected.to_string()) || diagnostic.contains("os error 183"),
             "{diagnostic}"
         );
-        assert!(
-            !diagnostic.contains("non-empty primary-key node table"),
-            "first error was replaced: {diagnostic}"
-        );
-        let events = traces(&failed_trace);
+        let after = bundle_hashes(&fixture.store());
         assert_eq!(
-            events
-                .iter()
-                .map(|event| event["phase_kind"].as_str().unwrap())
-                .collect::<Vec<_>>(),
-            ["schema", "copy"]
+            after.len(),
+            before.len() + 2,
+            "the full candidate was not staged"
         );
-        assert!(events.iter().all(|event| event["success"] == true));
-        assert_eq!(events[1]["copy_index"], 0);
-        assert!(events[1].get("buffer_pool_bytes").is_none());
-        assert!(events[1].get("worker_memory_bytes").is_none());
-        assert!(events[1]["staged_file_bytes"].as_u64().unwrap() > 0);
-        assert_eq!(distinct_phase_processes(&[&events[0], &events[1]]), Ok(()));
-        assert_eq!(fixture.paths(), (db.clone(), manifest.clone()));
-        assert_eq!(bundle_hashes(&db, &manifest), before);
-        assert!(fixture
-            .search("stable_marker")
-            .contains(&"stable_marker".to_owned()));
-        assert!(!fixture
-            .search("failed_marker")
-            .contains(&"failed_marker".to_owned()));
-
+        for (path, digest) in before {
+            assert_eq!(after[&path], digest);
+        }
+        assert_eq!(fixture.search("stable_marker"), ["stable_marker"]);
+        assert!(fixture.search("failed_marker").is_empty());
         fixture.source("recovered_marker");
-        let recovery_trace = fixture.root.join("recovery-trace");
-        assert_success(&fixture.build(&recovery_trace, 32));
-        assert!(fixture
-            .search("recovered_marker")
-            .contains(&"recovered_marker".to_owned()));
-        assert!(!fixture
-            .search("failed_marker")
-            .contains(&"failed_marker".to_owned()));
-        let recovered_events = traces(&recovery_trace);
-        assert_eq!(
-            distinct_phase_processes(&[&recovered_events[0], &events[0]]),
-            Ok(())
-        );
-        fs::remove_dir_all(&fixture.root).unwrap();
+        let (recovered, third) = fixture.observed_build("recovery", false);
+        assert_success(&recovered);
+        assert_eq!(distinct_phase_processes(&[&first, &second, &third]), Ok(()));
+        assert_eq!(fixture.search("recovered_marker"), ["recovered_marker"]);
+        assert!(fixture.search("failed_marker").is_empty());
+        assert!(!fixture.store().join("publication").exists());
+        fs::remove_dir_all(fixture.root).unwrap();
     }
 }
 
-fn string_rows(connection: &lbug::Connection<'_>, statement: &str) -> Vec<Vec<String>> {
-    connection
-        .query(statement)
-        .unwrap()
-        .map(|row| {
-            row.into_iter()
-                .map(|value| match value {
-                    lbug::Value::String(value) => value,
-                    other => panic!("expected string result, got {other:?}"),
-                })
-                .collect()
-        })
-        .collect()
-}
-
 #[test]
-fn jumbo_staged_row_survives_real_copy_and_fresh_process_read() {
+fn jumbo_span_survives_real_publication_and_fresh_process_read() {
     let fixture = Fixture::new(true);
     let padding = "x".repeat(2 * 1024 * 1024);
-    fs::write(
-        fixture.root.join("src/lib.rs"),
-        format!("/*{padding}*/\npub fn jumbo_record_marker() {{}}\n"),
-    )
-    .unwrap();
-    let trace = fixture.root.join("jumbo-trace");
-    assert_success(&fixture.build(&trace, 1));
-    assert!(traces(&trace)
+    let identifier = "long_name".repeat(32);
+    let body =
+        format!("/*{padding}*/\npub fn jumbo_record_marker() {{}}\nfn {identifier}() {{}}\n");
+    fs::write(fixture.root.join("src/lib.rs"), &body).unwrap();
+    assert_success(&fixture.build(1).output().unwrap());
+    let tree = fixture.snapshot().tree("src/lib.rs").unwrap();
+    let comment = tree
+        .tree
+        .nodes
         .iter()
-        .any(|event| event["phase_kind"] == "copy"
-            && event["staged_file_bytes"]
-                .as_u64()
-                .is_some_and(|bytes| bytes > 1024 * 1024)));
-    let database = fixture.read_only_database();
-    let connection = lbug::Connection::new(&database).unwrap();
-    let rows = string_rows(&connection, "MATCH (n:SyntaxCapture) WHERE n.tree_sitter_node_type='block_comment' RETURN CAST(n.metadata AS STRING)");
-    let metadata: Value = serde_json::from_str(&rows[0][0]).unwrap();
-    assert!(metadata["canonical_key"]
-        .as_str()
-        .unwrap()
-        .contains(&padding));
-    drop(connection);
-    drop(database);
-    assert!(fixture
-        .search("jumbo_record_marker")
-        .contains(&"jumbo_record_marker".to_owned()));
+        .find(|n| n.kind == "block_comment")
+        .unwrap();
+    assert_eq!(tree.source_len, body.len());
+    assert_eq!(comment.bytes, 0..padding.len() + 4);
+    // Anonymous delimiters make this a non-leaf in the Rust grammar.
+    assert_eq!(comment.preview, None);
+    let queried = fixture.read(&[
+        "graph-query",
+        "--language",
+        "rust",
+        "--query",
+        "(block_comment) @comment",
+    ]);
+    assert_eq!(queried["complete"], true);
+    let capture = &queried["matches"][0]["captures"][0];
+    assert_eq!(capture["id"]["path"], "src/lib.rs");
+    let range: std::ops::Range<usize> = serde_json::from_value(capture["bytes"].clone()).unwrap();
+    assert_eq!(range, comment.bytes);
+    assert_eq!(&body[range], format!("/*{padding}*/"));
+    assert_eq!(fixture.search(&identifier[..160]), [&identifier[..160]]);
+    assert_eq!(
+        fixture.search("jumbo_record_marker"),
+        ["jumbo_record_marker"]
+    );
     fs::remove_dir_all(fixture.root).unwrap();
-}
-
-fn logical_snapshot(connection: &lbug::Connection<'_>) -> BTreeMap<String, Vec<Vec<String>>> {
-    [
-        (
-            "node rows and JSON",
-            "MATCH (n) RETURN label(n), n.id, CAST(n AS STRING) ORDER BY label(n), n.id",
-        ),
-        (
-            "connectors",
-            "MATCH (a)-[r]->(b) RETURN label(r), a.id, b.id ORDER BY label(r), a.id, b.id",
-        ),
-    ]
-    .into_iter()
-    .map(|(name, statement)| (name.to_owned(), string_rows(connection, statement)))
-    .collect()
 }
 
 #[test]
-fn bounded_production_chunks_reopen_with_primary_keys_connectors_and_search() {
+fn large_tree_reopens_with_stable_identities_edges_and_search() {
     let fixture = Fixture::new(true);
     let mut body = String::new();
-    for index in 0..1400 {
-        body.push_str(&format!(
-            "pub fn chunk_symbol_{index:04}() -> usize {{ {index} }}\n"
-        ));
-    }
-    fs::write(fixture.root.join("src/lib.rs"), body).unwrap();
-    let trace = fixture.root.join("chunk-trace");
-    let built = fixture.build(&trace, 1);
+    let expected = (0..1400)
+        .map(|index| {
+            let name = format!("chunk_symbol_{index:04}");
+            body.push_str(&format!("pub fn {name}() -> usize {{ {index} }}\n"));
+            name
+        })
+        .collect::<Vec<_>>();
+    fs::write(fixture.root.join("src/lib.rs"), &body).unwrap();
+    let built = fixture.build(1).output().unwrap();
     assert_success(&built);
     let response: Value = serde_json::from_slice(&built.stdout).unwrap();
-    eprintln!(
-        "chunked native build resources: {}",
-        response["phase_high_water_marks"]
-    );
-    let events = traces(&trace);
-    let copies = events
-        .iter()
-        .filter(|event| event["phase_kind"] == "copy")
-        .collect::<Vec<_>>();
-    let mut repeated = BTreeMap::<String, Vec<usize>>::new();
-    for (position, event) in events.iter().enumerate() {
-        assert_eq!(event["max_num_threads"], 1);
-        if event["phase_kind"] != "copy" {
-            continue;
+    assert_eq!(response["artifacts_rebuilt"], 1);
+    let snapshot = fixture.snapshot();
+    let tree = snapshot.tree("src/lib.rs").unwrap().tree;
+    assert_eq!(tree.nodes[0].kind, "source_file");
+    assert_eq!(tree.nodes[0].subtree_end, tree.nodes.len());
+    let mut functions = BTreeMap::new();
+    for (ordinal, node) in tree.nodes.iter().enumerate() {
+        if let Some(parent) = node.parent {
+            assert!(parent < ordinal && tree.nodes[parent].subtree_end >= node.subtree_end);
+        } else {
+            assert_eq!(ordinal, 0);
         }
-        let target = event["target"]
-            .as_str()
-            .unwrap()
-            .trim_matches('`')
-            .to_owned();
-        let bytes = event["staged_file_bytes"].as_u64().unwrap();
-        assert!(bytes > 0 && bytes <= 1024 * 1024, "{event}");
-        assert!(
-            event["staged_file_path"]
-                .as_str()
-                .unwrap()
-                .ends_with(".json")
-                || event["staged_file_path"]
-                    .as_str()
-                    .unwrap()
-                    .ends_with(".csv")
-        );
-        if !target.starts_with("FROM_") && !target.starts_with("TO_") {
-            repeated.entry(target).or_default().push(position);
+        if node.kind == "identifier" && node.field == Some("name") {
+            let parent = node.parent.unwrap();
+            assert_eq!(tree.nodes[parent].kind, "function_item");
+            assert_eq!(tree.nodes[parent].parent, Some(0));
+            let label = node.preview.as_ref().unwrap();
+            assert_eq!(label, &body[node.bytes.clone()]);
+            assert!(functions.insert(label.clone(), parent).is_none());
         }
     }
-    assert!(
-        repeated
-            .values()
-            .filter(|positions| positions.len() >= 2)
-            .count()
-            >= 2,
-        "production must rotate multiple node/edge-node tables"
-    );
-    for (table, positions) in &repeated {
-        if positions.len() < 2 {
-            continue;
-        }
-        assert!(
-            events[positions[0] + 1..positions[1]]
-                .iter()
-                .any(|event| event["phase_kind"] == "index" && event["target"] == *table),
-            "no early PK index for {table}"
-        );
+    assert_eq!(functions.keys().cloned().collect::<Vec<_>>(), expected);
+    let query = fixture.read(&[
+        "graph-query",
+        "--language",
+        "rust",
+        "--query",
+        "(source_file (function_item)+ @item)",
+    ]);
+    assert_eq!(query["complete"], true);
+    let captures = query["matches"][0]["captures"].as_array().unwrap();
+    assert_eq!(captures.len(), 1400);
+    let mut ids = BTreeSet::new();
+    for (capture, ordinal) in captures.iter().zip(functions.values()) {
+        assert_eq!(capture["id"]["path"], "src/lib.rs");
+        assert_eq!(capture["id"]["ordinal"], *ordinal);
+        assert_eq!(capture["kind"], "function_item");
+        assert!(ids.insert(capture["id"].to_string()));
     }
-    let first_connector = events
-        .iter()
-        .position(|event| {
-            event["target"]
-                .as_str()
-                .is_some_and(|table| table.starts_with("`FROM_") || table.starts_with("`TO_"))
-        })
-        .unwrap();
-    assert!(!events[first_connector..]
-        .iter()
-        .any(|event| event["phase_kind"] == "index"));
-    assert_eq!(distinct_phase_processes(&copies), Ok(()));
-
-    let database = fixture.read_only_database();
-    let connection = lbug::Connection::new(&database).unwrap();
-    let functions = string_rows(
-        &connection,
-        "MATCH (n:Function) RETURN n.id, n.label ORDER BY n.label",
-    );
-    assert_eq!(functions.len(), 1400);
-    assert_eq!(
-        functions
-            .iter()
-            .map(|row| row[1].clone())
-            .collect::<BTreeSet<_>>(),
-        (0..1400)
-            .map(|index| format!("chunk_symbol_{index:04}"))
-            .collect()
-    );
-    let mut lookup = connection
-        .prepare("MATCH (n:Function {id:$id}) RETURN n.id, n.label")
-        .unwrap();
-    for expected in &functions {
-        let mut rows = connection
-            .execute(
-                &mut lookup,
-                vec![("id", lbug::Value::String(expected[0].clone()))],
-            )
-            .unwrap();
-        assert_eq!(
-            rows.next().unwrap(),
-            vec![
-                lbug::Value::String(expected[0].clone()),
-                lbug::Value::String(expected[1].clone())
-            ]
-        );
-        assert!(rows.next().is_none());
+    let control = Fixture::new(true);
+    fs::write(control.root.join("src/lib.rs"), &body).unwrap();
+    assert_success(&control.build(32).output().unwrap());
+    assert_eq!(control.snapshot().generation(), snapshot.generation());
+    assert_eq!(control.snapshot().tree("src/lib.rs").unwrap().tree, tree);
+    for label in ["chunk_symbol_0000", "chunk_symbol_1399"] {
+        assert_eq!(fixture.search(label), [label]);
+        assert_eq!(control.search(label), fixture.search(label));
     }
-    for (table, positions) in &repeated {
-        if positions.len() < 2 {
-            continue;
-        }
-        let ids = string_rows(
-            &connection,
-            &format!("MATCH (n:`{table}`) RETURN n.id ORDER BY n.id"),
-        );
-        assert!(!ids.is_empty());
-        assert_eq!(ids.iter().collect::<BTreeSet<_>>().len(), ids.len());
-        let mut keyed = connection
-            .prepare(&format!("MATCH (n:`{table}` {{id:$id}}) RETURN n.id"))
-            .unwrap();
-        for expected in ids {
-            let mut result = connection
-                .execute(
-                    &mut keyed,
-                    vec![("id", lbug::Value::String(expected[0].clone()))],
-                )
-                .unwrap();
-            assert_eq!(
-                result.next().unwrap(),
-                vec![lbug::Value::String(expected[0].clone())]
-            );
-            assert!(result.next().is_none());
-        }
-    }
-    let plan = format!(
-        "{:?}",
-        connection
-            .query("EXPLAIN MATCH (n:Function {id:'missing'}) RETURN n.id")
-            .unwrap()
-    );
-    eprintln!("PK lookup plan: {plan}");
-    assert!(
-        plan.contains("PRIMARY_KEY_SCAN_NODE_TABLE"),
-        "lookup did not use the primary-key operator: {plan}"
-    );
-    let endpoints = string_rows(&connection, "MATCH (m:Module)-[:FROM_Defines]->(e:Defines)-[:TO_Defines]->(f:Function) RETURN m.label, f.id, f.label ORDER BY f.label");
-    assert_eq!(endpoints.len(), 1400);
-    assert!(endpoints.iter().all(|row| row[0] == "src.lib"));
-    assert_eq!(
-        endpoints
-            .iter()
-            .map(|row| row[1..].to_vec())
-            .collect::<Vec<_>>(),
-        functions
-    );
-    let chunked_snapshot = logical_snapshot(&connection);
-    drop(lookup);
-    drop(connection);
-    drop(database);
-    let labels = ["chunk_symbol_0000", "chunk_symbol_1399"];
-    let chunked_search = labels
-        .iter()
-        .map(|label| fixture.search(label))
-        .collect::<Vec<_>>();
-    for (label, found) in labels.iter().zip(&chunked_search) {
-        assert!(found.contains(&(*label).to_owned()));
-    }
-    assert_eq!(
-        fixture.query("MATCH (n:Function) RETURN count(n)")[0][0],
-        1400
-    );
-
-    // Same source paths and content, fresh candidate, only the existing spill setting differs.
-    let control_trace = fixture.root.join("control-trace");
-    assert_success(&fixture.build(&control_trace, 32));
-    let control_database = fixture.read_only_database();
-    let control_connection = lbug::Connection::new(&control_database).unwrap();
-    assert_eq!(logical_snapshot(&control_connection), chunked_snapshot);
-    drop(control_connection);
-    drop(control_database);
-    for (label, expected) in labels.iter().zip(chunked_search) {
-        assert_eq!(fixture.search(label), expected);
-    }
+    drop(snapshot);
     fs::remove_dir_all(fixture.root).unwrap();
+    fs::remove_dir_all(control.root).unwrap();
 }

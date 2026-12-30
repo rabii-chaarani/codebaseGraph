@@ -5,4 +5,5 @@ pub(crate) mod generations;
 pub(crate) mod origin;
 pub(crate) mod ownership;
 pub(crate) mod retirement;
+pub(super) mod syntax_retirement;
 pub(crate) mod workspace_gate;

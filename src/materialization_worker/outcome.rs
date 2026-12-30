@@ -16,15 +16,26 @@ pub(super) fn finish(
         clear_worker_execution_state(
             &active.job.state_path,
             &active.descriptor.build_id,
-            &active.job.workspace,
             worker_pid,
         );
         return Err(materialization_cancelled_error());
     }
 
-    let outcome = read(&mut active.job, options, &supervision);
+    let result = read(&mut active.job, options, &supervision);
     remove_worker_state(&active.job.state_path, &active.descriptor.build_id);
-    finish_empty_worker_workspace(active.job.owner.take(), &active.job.workspace);
+    finish_workspace(&mut active.job, result, supervision.success)
+}
+fn finish_workspace(
+    job: &mut Job,
+    mut outcome: Result<NativeSyntaxMaterializationResponse, String>,
+    success: bool,
+) -> Result<NativeSyntaxMaterializationResponse, String> {
+    match (&mut outcome, job.owner.take()) {
+        (Ok(response), Some(owner)) if success => {
+            response.cleanup_pending |= !owner.collect_published();
+        }
+        (_, owner) => finish_empty_worker_workspace(owner, &job.workspace),
+    }
     outcome
 }
 fn read(

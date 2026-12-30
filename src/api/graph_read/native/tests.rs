@@ -30,7 +30,6 @@ fn fixture(paths: &[&str]) -> (PathBuf, SyntaxSnapshot) {
                 grammar_package: "tree_sitter_rust".into(),
                 suffixes: vec![],
                 root_node_types: vec![],
-                capture_mappings: vec![],
             },
         });
     }

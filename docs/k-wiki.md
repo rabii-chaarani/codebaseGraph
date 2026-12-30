@@ -14,7 +14,9 @@ read-only. Remote HTTP binding, arbitrary file editing, Git operations, and
 multi-user authorization are not part of this release.
 
 Graph context is optional. When enabled, the wiki calls only the public
-`CodebaseGraphApi` search, context, and health operations. Graph failures
+`CodebaseGraphApi` syntax search and parent context operations. The adapter
+uses the complete path-bound syntax ID and returns at most ten items.
+Markdown remains wiki source and is excluded from the syntax index. Graph failures
 degrade related context without blocking concept reading or publication.
 
 ## Source layout

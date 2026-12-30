@@ -454,3 +454,35 @@ fn registered_worker(
         drop((mutation, owner, anchor, fresh));
     })
 }
+
+#[test]
+fn worker_recovery_requires_exact_registered_incarnation_and_released_owner() {
+    use crate::storage::maintenance::lifecycle::{
+        admission::tests::Fixture,
+        controls::{WorkspaceRegistration, WorkspaceStartupBinding},
+    };
+    let f = Fixture::new();
+    let (root, owner) = registered_worker(&f);
+    let startup = WorkspaceStartupBinding::discover(&root).unwrap().unwrap();
+    assert!(!WorkspaceRegistration::recover_finished_worker(
+        &root, &f.domain, &startup
+    ));
+    drop(owner);
+    let (other, other_owner) = registered_worker(&f);
+    drop(other_owner);
+    assert!(!WorkspaceRegistration::recover_finished_worker(
+        &other, &f.domain, &startup
+    ));
+    assert!(other.exists());
+    let other_domain = Fixture::new();
+    assert!(!WorkspaceRegistration::recover_finished_worker(
+        &root,
+        &other_domain.domain,
+        &startup
+    ));
+    assert!(root.exists());
+    assert!(WorkspaceRegistration::recover_finished_worker(
+        &root, &f.domain, &startup
+    ));
+    assert!(!root.exists());
+}

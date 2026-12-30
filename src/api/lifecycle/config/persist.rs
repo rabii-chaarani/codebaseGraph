@@ -41,7 +41,7 @@ fn write(paths: &GraphStatePaths, payload: &serde_json::Value) -> Result<(), Str
 }
 
 fn preserve(payload: &mut serde_json::Value, previous: &serde_json::Value) {
-    if crate::api::syntax_v6() {
+    {
         for key in [
             "storage_root",
             "database_path",

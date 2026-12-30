@@ -1,6 +1,8 @@
 mod producer;
 
-use super::{DirectStore, DirectWriteSession};
+use super::DirectStore;
+#[cfg(test)]
+use super::DirectWriteSession;
 use crate::error::NativeError;
 
 impl DirectStore {
@@ -11,6 +13,9 @@ impl DirectStore {
         self.recover_with_lock()?;
         Ok(writer)
     }
+}
+#[cfg(test)]
+impl DirectStore {
     pub(crate) fn begin_write(&self) -> Result<DirectWriteSession, NativeError> {
         self.begin_write_with_rebuild(false)
     }

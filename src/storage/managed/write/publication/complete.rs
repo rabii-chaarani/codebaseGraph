@@ -14,8 +14,6 @@ impl ManagedWriteSession {
         if self.base_generation.is_some() {
             janitor.defer_generation_collection();
         }
-        #[cfg(test)]
-        crate::storage::managed::faults::run_post_publication_hook(workspace.root());
         // These are the same resolved publication's independent optional
         // finalization steps. A failed journal update does not invent an extant
         // run if actual disposal subsequently succeeds.

@@ -12,7 +12,7 @@ impl<'a> SetupPlan<'a> {
         let config_payload = setup_config_payload(&paths, source_root);
         let instructions_path = instruction_target_path(source_root, &options.instructions_target)?;
 
-        let (before, graph_state_existed) =
+        let before =
             SetupSnapshots::capture(options, source_root, &paths, instructions_path.as_deref())?;
         Ok(Self {
             options,
@@ -21,7 +21,6 @@ impl<'a> SetupPlan<'a> {
             materialize_options,
             config_payload,
             instructions_path,
-            graph_state_existed,
             before,
         })
     }

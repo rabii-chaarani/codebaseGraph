@@ -15,8 +15,9 @@ mod names;
 mod preparation;
 mod proof;
 mod proof_header;
+#[cfg(test)]
 mod publication;
-pub(crate) use publication::seal_verified_generation;
+
 pub(crate) mod removal;
 mod scope;
 mod writer;
@@ -33,3 +34,6 @@ pub(crate) mod tests;
 const PATH_BYTES: usize = 65536;
 #[cfg(not(windows))]
 const PATH_BYTES: usize = 4096;
+
+mod syntax_retirement;
+pub(super) use syntax_retirement::retire_managed;

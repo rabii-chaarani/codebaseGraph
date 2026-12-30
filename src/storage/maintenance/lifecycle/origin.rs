@@ -8,7 +8,5 @@ pub(crate) use artifact::*;
 pub(crate) use workspace::*;
 
 #[cfg(test)]
-pub(crate) use artifact::observe_artifact_origin;
-#[cfg(test)]
 #[path = "origin/tests/workspace_origin_tests.rs"]
 mod workspace_origin_tests;

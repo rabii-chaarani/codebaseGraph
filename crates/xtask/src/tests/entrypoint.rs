@@ -1,6 +1,5 @@
 use crate::args::validate_commit_sha;
 use crate::graph_smoke::validate_mcp_smoke_output;
-use crate::macos;
 use crate::native_artifacts::validate_native_artifact_set;
 use crate::native_artifacts::NativeProvenance;
 use crate::native_capture::native_test_capture_command;
@@ -226,7 +225,7 @@ fn valid_mcp_smoke_stdout() -> String {
     concat!(
         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{},"serverInfo":{"name":"codebase-graph","version":"4.0.3"}}}"#,
         "\n",
-        r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_search","description":"Search graph"}]}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_search"},{"name":"graph_health"},{"name":"graph_query"},{"name":"graph_syntax"},{"name":"graph_schema"},{"name":"graph_context"},{"name":"graph_query_helpers"}]}}"#,
     )
     .to_string()
 }
@@ -257,6 +256,8 @@ fn mcp_smoke_rejects_errors_missing_malformed_duplicate_and_decoy_responses() {
     let tools = valid.lines().nth(1).unwrap();
     let cases = [
         ("zero-status JSON-RPC error", format!("{initialize}\n{{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{{\"message\":\"graph_search failed\"}}}}")),
+        ("retired tool", valid.replace("graph_query_helpers", "graph_change_impact")),
+        ("duplicate tool", valid.replace("graph_query_helpers", "graph_query")),
         ("missing initialize", tools.to_string()),
         ("missing tools response", initialize.to_string()),
         ("malformed JSON", format!("{initialize}\n{{\"jsonrpc\":\"2.0\",")),
@@ -300,32 +301,29 @@ fn native_target_contract_maps_names_and_binaries() {
 }
 
 #[test]
-fn windows_native_tests_forward_bundled_extensions() {
-    let windows = native_test_command(NativeTarget::WindowsX86_64);
-    assert!(windows
-        .windows(2)
-        .any(|pair| pair == ["--profile", "native-tests"]));
-    assert!(!windows.contains(&"--release"));
-    assert!(windows
-        .contains(&"codebase-graph/bundled-windows-extensions,k-wiki/bundled-windows-extensions"));
-
-    let macos = native_test_command(NativeTarget::MacosArm64);
-    assert!(!macos.contains(&"--features"));
-    assert!(!macos.contains(&"--release"));
-    assert!(macos.contains(&"--profile"));
+fn native_tests_use_the_locked_workspace_without_extra_features() {
+    let args = native_test_command();
+    assert_eq!(
+        args,
+        [
+            "test",
+            "--workspace",
+            "--locked",
+            "--profile",
+            "native-tests"
+        ]
+    );
 }
 
 #[test]
 fn native_capture_reuses_the_exact_test_profile_and_features() {
-    for target in NATIVE_TARGETS {
-        let test = native_test_command(target);
-        let capture = native_test_capture_command(target);
-        assert_eq!(&capture[..test.len()], test);
-        assert_eq!(
-            &capture[test.len()..],
-            ["--no-run", "--message-format=json-render-diagnostics"]
-        );
-    }
+    let test = native_test_command();
+    let capture = native_test_capture_command();
+    assert_eq!(&capture[..test.len()], test);
+    assert_eq!(
+        &capture[test.len()..],
+        ["--no-run", "--message-format=json-render-diagnostics"]
+    );
 }
 
 #[test]
@@ -530,7 +528,8 @@ fn native_payload_integrity_covers_runtime_files_and_preserves_windows_inventory
     }
     write_internal_checksums(&temp, target).unwrap();
     validate_internal_checksums(&temp, target).unwrap();
-    for name in macos::PAYLOAD_FILES {
+    assert_eq!(target.payload_files(), ["codebase-graph", "k-wiki"]);
+    for name in target.payload_files() {
         fs::write(temp.join(name), b"corrupt").unwrap();
         assert!(validate_internal_checksums(&temp, target).is_err());
         fs::write(temp.join(name), name).unwrap();
@@ -575,11 +574,6 @@ fn write_test_artifact(root: &Path, target: NativeTarget, version: &str, commit_
     fs::write(package.join(wiki_name), b"wiki").unwrap();
     fs::write(package.join("install.sh"), b"installer").unwrap();
     fs::write(package.join("install.ps1"), b"installer").unwrap();
-    if target == NativeTarget::MacosArm64 {
-        for name in macos::PAYLOAD_FILES {
-            fs::write(package.join(name), name).unwrap();
-        }
-    }
     write_internal_checksums(&package, target).unwrap();
     let archive_name = target.archive_name(version);
     let archive_path = artifact_dir.join(&archive_name);
@@ -2922,13 +2916,15 @@ fn workflow_policy_rejects_mutated_purpose_and_preflight_consumers() {
 fn native_dependencies_use_optional_caches_without_skipping_builds() {
     let action = include_str!("../../../../.github/actions/setup-native/action.yml");
     assert!(!action.contains("VCPKG_BINARY_SOURCES"));
-    assert!(action.contains("vcpkg install"));
+    assert!(!action.contains("vcpkg install"));
+    assert!(!action.contains("LBUG_"));
+    assert!(action.contains("Validate target host"));
     let native = include_str!("../../../../.github/workflows/native.yml");
     let jobs = &yaml_serde::from_str::<YamlValue>(native).unwrap()["jobs"];
     let steps = jobs["tests"]["steps"].as_sequence().unwrap();
     assert_eq!(steps[0]["with"]["ref"].as_str(), Some("${{ github.sha }}"));
     let (tests, artifact) = native.split_once("  native:").unwrap();
-    assert!(tests.contains("VCPKG_BINARY_SOURCES"));
+    assert!(!tests.contains("VCPKG_BINARY_SOURCES"));
     assert!(tests.contains("github.sha != inputs.source-sha"));
     assert!(!artifact.contains("vcpkg-binaries"));
     assert!(!artifact.contains("Swatinem/"));

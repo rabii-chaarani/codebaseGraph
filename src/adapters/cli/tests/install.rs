@@ -19,7 +19,6 @@ fn full_install(root: &Path, command: &str, output: &mut Vec<u8>) -> Result<(), 
             "none",
             "--instructions-target",
             "skip",
-            "--no-fts",
             "--json",
         ],
         output,
@@ -43,7 +42,6 @@ fn install_hooks(
             hooks,
             "--instructions-target",
             "skip",
-            "--no-fts",
             "--json",
         ],
         output,
@@ -119,17 +117,15 @@ fn install_result(root: &Path, command: &str) -> serde_json::Value {
 }
 
 #[test]
-fn install_skips_materialization_when_graph_state_already_exists() {
+fn install_updates_changed_sources_and_skips_unchanged_generation() {
     let root = service_repo("codebase-graph-rust-install-idempotent");
     change_installed_service(&root);
     let value = install_result(&root, "install");
-    assert_eq!(value["database_written"], false);
-    assert_eq!(value["materialization"]["skipped"], true);
-    assert_eq!(
-        value["materialization"]["skip_reason"],
-        "existing_graph_state"
-    );
-    assert_eq!(value["storage_format"], "managed_v2");
+    assert_syntax_generation(&root, &value);
+    assert_eq!(value["materialization"]["rebuilt"], 1);
+    let same = install_result(&root, "install");
+    assert_eq!(same["active_generation"], value["active_generation"]);
+    assert_eq!(same["materialization"]["rebuilt"], 0);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -150,29 +146,20 @@ fn install_writes_schema_v3_managed_config_without_static_database_or_manifest_p
     assert!(config["mcp"].get("http").is_none());
     assert!(config.get("database_path").is_none());
     assert!(config.get("manifest_path").is_none());
-    let expected_storage_root =
-        fs::canonicalize(root.join(".codebaseGraph").join("storage")).unwrap();
-    let configured_storage_root = fs::canonicalize(
-        config["storage_root"]
-            .as_str()
-            .expect("config should contain storage_root"),
-    )
-    .unwrap();
-    assert_eq!(configured_storage_root, expected_storage_root);
-    assert_eq!(value["storage_format"], "managed_v2");
-    assert_eq!(value["writable"], true);
-    let response_storage_root = fs::canonicalize(
-        value["storage_root"]
-            .as_str()
-            .expect("response should contain storage_root"),
-    )
-    .unwrap();
-    assert_eq!(response_storage_root, expected_storage_root);
-    assert_managed_generation_paths(
-        &root,
-        &PathBuf::from(value["db_path"].as_str().unwrap()),
-        &PathBuf::from(value["manifest_path"].as_str().unwrap()),
+    let configured = PathBuf::from(config["storage_root"].as_str().unwrap());
+    assert_eq!(
+        configured,
+        root.canonicalize().unwrap().join(".codebaseGraph/storage")
     );
+    assert_eq!(value["writable"], true);
+    let installed = PathBuf::from(value["storage_root"].as_str().unwrap());
+    assert_eq!(
+        installed.canonicalize().unwrap(),
+        root.join(".codebaseGraph/syntax-v6")
+            .canonicalize()
+            .unwrap()
+    );
+    assert_syntax_generation(&root, &value);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -218,7 +205,6 @@ fn install_agent_hooks_needs_no_daemon_when_mcp_registration_is_skipped_or_stdio
             "codex",
             "--instructions-target",
             "skip",
-            "--no-fts",
         ];
         args.extend(extra);
         args.push("--json");
@@ -316,8 +302,7 @@ fn reinstall_recreates_graph_state_and_materializes_again() {
     let value = install_result(&root, "reinstall");
     assert_eq!(value["ok"], true);
     assert_eq!(value["state"]["action"], "backed_up");
-    assert_eq!(value["install"]["database_written"], true);
-    assert_eq!(value["install"]["storage_format"], "managed_v2");
+    assert_syntax_generation(&root, &value["install"]);
     assert!(root.join(".codebaseGraph").join("config.json").exists());
     let backup_path = PathBuf::from(value["state"]["backup_path"].as_str().unwrap());
     assert_eq!(
@@ -391,7 +376,6 @@ fn reinstall_rejects_custom_mcp_entry_without_changing_it() {
             client_config.to_str().unwrap(),
             "--instructions-target",
             "skip",
-            "--no-fts",
             "--json",
         ],
         &mut output,
@@ -423,7 +407,6 @@ fn mcp_install_writes_generic_client_config() {
             "full",
             "--mcp-client",
             "none",
-            "--no-fts",
             "--json",
         ],
         &mut Vec::new(),
@@ -646,7 +629,6 @@ fn install_restores_existing_files_when_mcp_registration_cannot_write() {
             root.to_str().unwrap(),
             "--mode",
             "full",
-            "--no-fts",
             "--mcp-client",
             "generic",
             "--mcp-config-path",

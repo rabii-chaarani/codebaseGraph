@@ -1,10 +1,14 @@
-use super::super::super::creation::{acquire, binding};
+#[cfg(test)]
+use super::super::super::creation::acquire;
+use super::super::super::creation::binding;
 use super::{RootedDirectory, WorkspaceCreatedDirectory, WorkspaceOutputLease};
 use crate::error::NativeError;
 use crate::storage::locks::set_created_file_nonce;
+#[cfg(test)]
 use std::path::Path;
 
 impl WorkspaceCreatedDirectory {
+    #[cfg(test)]
     pub(crate) fn create_new(path: &Path) -> Result<Option<Self>, NativeError> {
         let Some(destination) = acquire(path)? else {
             return Ok(None);

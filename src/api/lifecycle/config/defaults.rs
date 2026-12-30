@@ -16,7 +16,6 @@ pub(in crate::api::lifecycle) fn setup_config_payload(
         storage_root: Some(paths.state_dir.join("storage")),
         database_path: None,
         manifest_path: None,
-        ontology_version: Some("code_ontology_v1".to_string()),
         package_version: Some(env!("CARGO_PKG_VERSION").to_string()),
         materialization: GraphInstallMaterializationConfig::default(),
         refresh: GraphInstallRefreshConfig::default(),

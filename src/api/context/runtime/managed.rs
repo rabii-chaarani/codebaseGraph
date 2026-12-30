@@ -6,27 +6,18 @@ pub(super) fn resolve_managed_runtime(
     config: Option<&GraphInstallConfig>,
 ) -> Result<RepoRuntime, String> {
     let storage_root = root(config, &config_path, &paths.state_dir);
-    if crate::api::syntax_v6() {
-        validate_storage(&storage_root)?;
-        return Ok(build(
-            repo_root,
-            paths,
-            config_path,
-            storage_root,
-            None,
-            false,
-            0,
-        ));
-    }
-    let (snapshot, cleanup_pending, pending_runs) = status(&storage_root)?;
+    validate_storage(&storage_root)?;
+    let layout = ManagedLayout::new(&storage_root);
+    let pending = layout.active_pointer_path().try_exists().unwrap_or(true)
+        && super::cleanup::managed_cleanup_controls_pending(&layout);
     Ok(build(
         repo_root,
         paths,
         config_path,
         storage_root,
-        snapshot,
-        cleanup_pending,
-        pending_runs,
+        None,
+        pending,
+        0,
     ))
 }
 pub(super) fn root(
@@ -58,7 +49,6 @@ fn build(
     let active_generation = active_read.as_ref().map(|s| s.generation_id.clone());
     RepoRuntime {
         repo_root,
-        state_dir: paths.state_dir,
         db_path,
         manifest_path,
         config_path: Some(config_path),
@@ -81,19 +71,6 @@ fn locations(
         Some(s) => (s.db_path.clone(), s.manifest_path.clone()),
         None => (db, manifest),
     }
-}
-
-fn status(storage_root: &Path) -> Result<(Option<Arc<ManagedReadSnapshot>>, bool, usize), String> {
-    let store = GraphStorage::managed(storage_root.to_path_buf());
-    let (pending, pending_runs) = recovery::status(&store)?;
-    let snapshot = store
-        .read_snapshot(crate::api::graph_read::session::coordinated())
-        .map_err(|error| error.to_string())?
-        .map(Arc::new);
-    let cleanup_pending = pending
-        || (snapshot.is_some()
-            && managed_cleanup_controls_pending(&ManagedLayout::new(storage_root)));
-    Ok((snapshot, cleanup_pending, pending_runs))
 }
 
 fn validate_storage(root: &Path) -> Result<(), String> {

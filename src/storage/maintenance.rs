@@ -34,3 +34,10 @@ mod test_support;
 pub(crate) use test_support::observe_bytes_for_test;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) mod historical;
+#[cfg(test)]
+mod wire;
+
+pub(crate) use lifecycle::syntax_retirement::{retire_syntax_legacy, retirement_started};

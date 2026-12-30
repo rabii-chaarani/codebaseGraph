@@ -13,8 +13,28 @@ pub(super) struct Entry {
     pub path: String,
     pub key: String,
     pub source: Hash,
+    #[serde(serialize_with = "stored_profile")]
     pub profile: LanguageProfile,
     pub fingerprint: Hash,
+}
+
+// The canonical D08 inventory stores an empty final array in each profile.
+// Keep its bytes stable for the strict round-trip check and receipt digest.
+fn stored_profile<S: serde::Serializer>(
+    profile: &LanguageProfile,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    struct StoredProfile<'a> {
+        #[serde(flatten)]
+        profile: &'a LanguageProfile,
+        capture_mappings: [(); 0],
+    }
+    StoredProfile {
+        profile,
+        capture_mappings: [],
+    }
+    .serialize(serializer)
 }
 
 fn valid(path: &str) -> bool {
@@ -70,7 +90,6 @@ impl Inventory {
     fn index(&mut self, input: &SyntaxInput, key: String, source: Hash, kinds: &BTreeSet<&str>) {
         index_kinds(&mut self.kinds, self.files.len(), kinds);
         let mut profile = input.profile.clone();
-        profile.capture_mappings.clear();
         profile.root_node_types.clear();
         profile.suffixes.clear();
         self.files.push(Entry {

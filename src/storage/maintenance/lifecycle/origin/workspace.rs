@@ -1,9 +1,11 @@
+#[cfg(test)]
 mod completion;
 mod creation;
 mod facts;
 pub(super) mod frame;
 mod observe;
 
+#[cfg(test)]
 pub(crate) use completion::record_completed_workspace_output;
 pub(crate) use creation::*;
 pub(crate) use observe::decode_workspace_output_origin;

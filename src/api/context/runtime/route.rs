@@ -31,7 +31,7 @@ pub(super) fn resolve_runtime_with_rebuild(
 }
 
 fn check_root(root: &Path) -> Result<(), String> {
-    if crate::api::syntax_v6() {
+    {
         crate::api::syntax::store(root).map_err(|e| e.message)?;
     }
     Ok(())

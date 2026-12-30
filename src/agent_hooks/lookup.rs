@@ -24,35 +24,15 @@ pub(super) fn search(
     root: &Path,
     deadline: Instant,
     prompt: &str,
-    syntax: bool,
 ) -> Result<Value, String> {
-    call_session_with_budget(
-        session,
-        root,
-        "search",
-        search_arguments(prompt, syntax),
-        deadline,
-    )
+    call_session_with_budget(session, root, "search", search_arguments(prompt), deadline)
 }
 
-fn search_arguments(prompt: &str, syntax: bool) -> Value {
-    if syntax {
-        return json!({"query": prompt, "limit": 5});
-    }
-    json!({
-        "query": prompt,
-        "layer": "semantic",
-        "detail": "slim",
-        "context_limit": 1,
-        "limit": 5,
-    })
+fn search_arguments(prompt: &str) -> Value {
+    json!({"query":prompt,"limit":5})
 }
-
 #[test]
 fn syntax_adapter_search_is_bounded_and_literal() {
     let prompt = "x (λ)";
-    assert_eq!(
-        search_arguments(prompt, true),
-        json!({"query":prompt, "limit":5})
-    );
+    assert_eq!(search_arguments(prompt), json!({"query":prompt, "limit":5}));
 }

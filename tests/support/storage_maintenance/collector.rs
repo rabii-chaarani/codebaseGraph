@@ -2,8 +2,8 @@
 //! This module is compiled inside the product library to use its actual admission.
 use crate::api::context::RepositoryIdentity;
 use crate::api::{
-    CodebaseGraphApi, ContextRequest, HealthRequest, OperationRequest, OutputFormat, QueryRequest,
-    RepoSelector, RepositoryLifecycleRequest, SearchRequest,
+    CodebaseGraphApi, OperationInvocation, OperationRequest, OutputFormat, RepoSelector,
+    RepositoryLifecycleRequest,
 };
 use crate::coordinator::ExecutionDispatcher;
 use crate::protocol::{MaintenanceSummary, NativeManifest, NativeSyntaxMaterializationResponse};
@@ -82,9 +82,11 @@ impl Drop for FixtureRoot {
 use crate::api::test_request as request;
 #[path = "operations.rs"]
 mod operations;
-use operations::{
-    execute, health, install, materialize, materialize_selected, selector, BehaviorSnapshot,
-};
+use operations::{health, selector, BehaviorSnapshot};
+#[path = "publication.rs"]
+mod publication;
+use crate::storage::maintenance::historical;
+use publication::{install, materialize};
 
 fn collector_attempt(root: &FixtureRoot) -> MaintenanceSummary {
     let summary = collector_attempt_observed(root);
@@ -96,6 +98,9 @@ fn collector_attempt(root: &FixtureRoot) -> MaintenanceSummary {
 }
 
 fn collector_attempt_observed(root: &FixtureRoot) -> MaintenanceSummary {
+    controller_attempt(root, false)
+}
+fn controller_attempt(root: &FixtureRoot, confirmation: bool) -> MaintenanceSummary {
     let memory = CleanupMemory::new(MAINTENANCE_MEMORY_BYTES).unwrap();
     let baseline = memory.used();
     let target = RepositoryIdentity::capture(&selector(root))
@@ -109,7 +114,13 @@ fn collector_attempt_observed(root: &FixtureRoot) -> MaintenanceSummary {
         false,
     )
     .unwrap();
-    client.wait_for_first_attempt();
+    if confirmation {
+        // As in the former transient health entry, bind the confirmation to
+        // the actual source after the controller completes its startup pass.
+        assert!(client.confirm_and_wait(), "legacy request was not bound");
+    } else {
+        client.wait_for_first_attempt();
+    }
     runtime.stop_and_join();
     let projection = client.projection();
     let summary = projection.summary.clone();
@@ -145,14 +156,17 @@ fn collector_attempt_observed(root: &FixtureRoot) -> MaintenanceSummary {
 }
 
 fn committed(root: &FixtureRoot) -> (PathBuf, String, NativeManifest) {
-    let response = health(root).unwrap();
-    assert_eq!(response["graph_readable"], true);
-    // A count includes real closed producer roots retained for bounded GC.
-    // It alone cannot classify live/recovery authority or verified idleness.
-    let storage = fs::canonicalize(response["storage_root"].as_str().unwrap()).unwrap();
+    assert_eq!(health(root).unwrap()["graph_readable"], true);
+    let storage = fs::canonicalize(publication::storage(root)).unwrap();
     assert!(storage.starts_with(fs::canonicalize(root.path()).unwrap()));
-    let generation = response["active_generation"].as_str().unwrap().to_owned();
-    let manifest_path = fs::canonicalize(response["manifest_path"].as_str().unwrap()).unwrap();
+    let layout = ManagedLayout::new(&storage);
+    let generation = ManagedStore::new(layout.clone())
+        .read_active_generation()
+        .unwrap()
+        .unwrap()
+        .generation_id;
+    let manifest_path =
+        fs::canonicalize(layout.generation(&generation).unwrap().manifest_path()).unwrap();
     assert!(manifest_path.starts_with(&storage));
     let manifest = serde_json::from_slice(&fs::read(manifest_path).unwrap()).unwrap();
     (storage, generation, manifest)
@@ -510,7 +524,8 @@ fn dc_s5_twenty_updates_collect_without_source_edits_and_match_clean_control() {
     for revision in 1..=20 {
         churn.write_revision(revision);
         let result = materialize(&churn, "full").unwrap();
-        assert!(result.database_written);
+        assert!(!result.skipped && result.active_generation.is_some());
+        assert_eq!(result.storage_format, "syntax-v6");
         assert!(result.artifacts_reused >= 1);
         // Deliberately no subsequent source edit is used to unblock collection.
         drain(&churn);
@@ -745,46 +760,6 @@ fn dc_s5_publication_durability_failure_retains_real_evidence_and_recovers_witho
     BehaviorSnapshot::observe(&root, 1).unwrap();
 }
 
-/// Genuine current-producer leaves for both negative provenance checks and the
-/// later terminal-workspace test. This does not establish ownership of `path`.
-fn emitted_partition(root: &FixtureRoot) -> crate::partition_builder::GraphPartition {
-    use crate::partition_builder::GraphPartition;
-    let (storage, _, manifest) = committed(root);
-    let key = manifest.files["src/lib.rs"].artifact_key.as_ref().unwrap();
-    let envelope: Value = serde_json::from_slice(
-        &fs::read(
-            storage
-                .join("artifacts")
-                .join(&key[..2])
-                .join(key)
-                .join("partition.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let partition: GraphPartition = serde_json::from_value(envelope["partition"].clone()).unwrap();
-    partition.validate_raw_rows().unwrap();
-    partition
-}
-
-fn emit_many_staging_leaves(root: &FixtureRoot, path: &Path) -> usize {
-    emit_staging_partition(&emitted_partition(root), path)
-}
-
-fn emit_staging_partition(
-    partition: &crate::partition_builder::GraphPartition,
-    path: &Path,
-) -> usize {
-    use crate::staging_writer::StagingAccumulator;
-    let mut accumulator =
-        StagingAccumulator::with_limits(path.to_str().unwrap(), 256 * 1024, 1024).unwrap();
-    accumulator.add_partition(partition);
-    let staged = accumulator.finish().unwrap();
-    assert_eq!(staged.unique_node_count, partition.nodes.len());
-    assert_eq!(staged.unique_edge_count, partition.edges.len());
-    staged.copy_calls
-}
-
 fn observe_staging_files(root: &Path) -> std::collections::BTreeMap<PathBuf, FileObservation> {
     observe_regular_files(root, true)
 }
@@ -800,7 +775,7 @@ fn dc_s5_genuine_multileaf_staging_without_terminal_authority_is_preserved() {
         .join("unregistered-current-producer");
     fs::create_dir_all(&staging).unwrap();
     assert!(
-        emit_many_staging_leaves(&root, &staging) > 100,
+        publication::staging(&root, &staging, false) > 100,
         "fixture did not exercise a multigrant leafset"
     );
     let before = observe_staging_files(&staging);
@@ -822,26 +797,42 @@ fn dc_s5_former_default_direct_is_retired_and_explicit_rebuild_creates_fresh_inc
         crate::storage::maintenance::lifecycle::retirement::observe_direct,
         crate::storage::maintenance::lifecycle::retirement::DirectDisposition,
     };
-    let root = FixtureRoot::new();
+    let root = FixtureRoot {
+        path: historical::repository(),
+    };
     root.write_revision(0);
-    materialize(&root, "full").unwrap();
-    let direct_health = health(&root).unwrap();
+    let state = root.path().join(".codebaseGraph");
+    let database = state.join("repository_graph.ldb");
+    let manifest = state.join("manifest.json");
+    let layout = DirectLayout::new(&database, &manifest);
     assert!(
-        direct_health["storage_root"].is_null(),
-        "fixture did not create the unconfigured default Direct destination"
+        crate::storage::maintenance::lifecycle::ownership::initialize_fresh_direct_domain(&layout)
+            .unwrap()
     );
-    let database = PathBuf::from(direct_health["database_path"].as_str().unwrap());
-    let manifest = PathBuf::from(direct_health["manifest_path"].as_str().unwrap());
-    let layout = DirectLayout::new(database.clone(), manifest.clone());
+    let store = crate::storage::direct::DirectStore::new(layout.clone()).unwrap();
+    let rebuild = || {
+        let mut session = store.begin_write_explicit_rebuild().unwrap();
+        historical::install(
+            root.path(),
+            &layout.artifact_root_path(),
+            &session.db_candidate_path(),
+            &session.manifest_candidate_path(),
+        );
+        session.publish().unwrap();
+        assert!(session.take_retirement_issue().is_none());
+        session.finish();
+    };
+    rebuild();
+    assert!(RepositoryIdentity::capture(&selector(&root))
+        .unwrap()
+        .storage_root
+        .is_none());
     let lock_identity = crate::storage::locks::path_identity(&layout.writer_lock_path()).unwrap();
     assert!(database.starts_with(root.path().join(".codebaseGraph")));
     assert_eq!(observe_direct(&layout).unwrap(), DirectDisposition::Active);
     install(&root).unwrap();
     let (storage, _, _) = committed(&root);
-    assert_ne!(
-        PathBuf::from(health(&root).unwrap()["database_path"].as_str().unwrap()),
-        database
-    );
+    assert_ne!(storage, database.parent().unwrap());
     let mut retired = false;
     for _ in 0..256 {
         collector_attempt(&root);
@@ -864,25 +855,12 @@ fn dc_s5_former_default_direct_is_retired_and_explicit_rebuild_creates_fresh_inc
         lock_identity
     );
     BehaviorSnapshot::observe(&root, 0).unwrap();
-    let direct = RepoSelector {
-        repo_root: Some(root.path().to_owned()),
-        db_path: Some(database.clone()),
-        manifest_path: Some(manifest),
-        ..RepoSelector::default()
-    };
-    let error = execute(OperationRequest::Query(QueryRequest {
-        repo: direct.clone(),
-        statement: "MATCH (n:Function) RETURN count(n)".into(),
-        parameters: json!({}),
-        limit: 10,
-        output_format: OutputFormat::Typed,
-    }))
-    .unwrap_err();
+    let error = store.begin_read().unwrap_err().to_string();
     assert!(
         error.contains("rebuild required"),
         "retired destination did not give explicit remediation: {error}"
     );
-    materialize_selected(direct, "full").unwrap();
+    rebuild();
     assert_eq!(observe_direct(&layout).unwrap(), DirectDisposition::Active);
     assert!(database.is_file());
     assert!(storage.exists());
@@ -1179,10 +1157,6 @@ struct CanonicalFixture {
 }
 impl CanonicalFixture {
     fn new() -> Self {
-        use crate::artifact_store::{
-            artifact_key, ArtifactKeyInput, ArtifactStore, ArtifactWriteOutcome,
-        };
-        use crate::partition_builder::GraphPartition;
         let root = FixtureRoot::new();
         root.write_revision(0);
         install(&root).unwrap();
@@ -1193,56 +1167,15 @@ impl CanonicalFixture {
         );
         prepare_canonical_fixture_registry(&storage, &active);
         let behavior = BehaviorSnapshot::observe(&root, 0).unwrap();
-        let health = health(&root).unwrap();
-        let database = fs::canonicalize(health["database_path"].as_str().unwrap()).unwrap();
-        let manifest = fs::canonicalize(health["manifest_path"].as_str().unwrap()).unwrap();
+        let generation = ManagedLayout::new(&storage).generation(&active).unwrap();
+        let database = fs::canonicalize(generation.db_path()).unwrap();
+        let manifest = fs::canonicalize(generation.manifest_path()).unwrap();
         let database_before = observe_file(&database);
         let manifest_before = fs::read(&manifest).unwrap();
         let artifact_root = fs::canonicalize(storage.join("artifacts")).unwrap();
-        let source_key = manifest_data.files["src/lib.rs"]
-            .artifact_key
-            .as_ref()
-            .unwrap();
-        let envelope: Value = serde_json::from_slice(
-            &fs::read(
-                artifact_root
-                    .join(&source_key[..2])
-                    .join(source_key)
-                    .join("partition.json"),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let mut partition: GraphPartition =
-            serde_json::from_value(envelope["partition"].clone()).unwrap();
-        // The real key builder and real artifact producer are used. A distinct
-        // parser-version input makes an extra valid cache entry; no graph or
-        // generation manifest is edited to introduce/remove a reference.
-        let parser_version = format!(
-            "{}-canonical-qualification-spare",
-            manifest_data.parser_version
-        );
-        let ontology_schema = crate::protocol::OntologySchema::default();
-        let key = artifact_key(&ArtifactKeyInput {
-            source_root: root.path().to_str().unwrap(),
-            repository_label: "repository",
-            relative_path: &partition.entry.path,
-            content_hash: &partition.entry.content_hash,
-            language: &partition.entry.language,
-            parser_version: &parser_version,
-            profile: None,
-            ontology: &manifest_data.ontology,
-            ontology_schema: &ontology_schema,
-        })
-        .unwrap();
+        let key = format!("{:x}", Sha256::digest(b"canonical-qualification-spare"));
         assert!(!referenced_keys(&manifest_data).contains(&key));
-        partition.set_artifact_key(key.clone());
-        assert_eq!(
-            ArtifactStore::new(artifact_root.clone())
-                .store_partition(&key, &partition)
-                .unwrap(),
-            ArtifactWriteOutcome::Written
-        );
+        publication::register(&artifact_root, &key, false);
         let directory = artifact_root.join(&key[..2]).join(&key);
         if !active_origin_matches_payload(&directory, &key) {
             let diagnostics = capture_receipt_diagnostics(&root, &artifact_root, &key);
@@ -1437,12 +1370,7 @@ fn dc_s5_canonical_only_payload_unlink_interruption_resumes_without_source_edit(
 }
 
 fn all_function_rows(root: &FixtureRoot) -> Vec<Value> {
-    let query = execute(OperationRequest::Query(QueryRequest {
-        repo: selector(root), statement: "MATCH (n:Function) RETURN n.label, n.path, n.line_start, n.line_end, n.summary ORDER BY n.path, n.line_start, n.label".into(),
-        parameters: json!({}), limit: 1000, output_format: OutputFormat::Typed,
-    })).unwrap();
-    assert_eq!(query["truncated"], false);
-    let rows = query["rows"].as_array().unwrap().clone();
+    let rows = operations::functions(root, false).unwrap();
     let mut actual = rows
         .iter()
         .map(|row| row[0].as_str().unwrap().to_owned())
@@ -1506,11 +1434,11 @@ fn dc_s5_real_terminal_multigrant_outputs_resume_across_controller_restarts_with
     let root = installed_multileaf_fixture();
     let (storage, _, _) = committed(&root);
     let before = all_function_rows(&root);
-    let partition = emitted_partition(&root);
+
     let run = scoped_run(&storage);
     let run_root = run.root().to_owned();
     let staging = run.staging_root();
-    let copy_calls = emit_staging_partition(&partition, &staging);
+    let copy_calls = publication::staging(&root, &staging, true);
     let payloads = observe_staging_files(&staging);
     assert!(
         copy_calls > 100 && payloads.len() > 100,
@@ -1729,7 +1657,15 @@ fn dc_s5_real_containment_fifo_retires_with_pin_receipt_and_terminal_root() {
     let run_root = run.root().to_owned();
     let executable = std::env::var_os("CARGO_BIN_EXE_codebase-graph")
         .map(PathBuf::from)
-        .expect("real containment qualification requires the captured shipping executable");
+        .unwrap_or_else(|| {
+            std::env::current_exe()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("codebase-graph")
+        });
     let mut child = PreparedChild::prepare(SpawnSpec {
         program: PathBuf::from("/bin/sh"),
         guardian_executable: Some(executable),
@@ -1815,16 +1751,8 @@ fn dc_s5_real_containment_fifo_retires_with_pin_receipt_and_terminal_root() {
 
 #[test]
 fn dc_s5_real_producer_prepared_temporary_is_collected_without_source_edit() {
-    use crate::artifact_store::{leave_prepared_temporary_for_test, ArtifactStore};
     let mut fixture = CanonicalFixture::new();
-    let mut partition = emitted_partition(fixture.root());
-    partition.set_artifact_key(fixture.key.clone());
-    leave_prepared_temporary_for_test(
-        &ArtifactStore::new(fixture.artifact_root.clone()),
-        &fixture.key,
-        &partition,
-    )
-    .unwrap();
+    publication::register(&fixture.artifact_root, &fixture.key, true);
     let prefix = format!(".tmp-{}-", fixture.key);
     let temporaries = fs::read_dir(&fixture.artifact_root)
         .unwrap()
@@ -1884,9 +1812,12 @@ struct ReferencedBackupFixture {
 }
 impl ReferencedBackupFixture {
     fn new() -> Self {
-        let root = FixtureRoot::new();
+        let root = FixtureRoot {
+            path: historical::repository(),
+        };
         root.write_revision(0);
-        install(&root).unwrap();
+        operations::install(&root).unwrap();
+        publication::historical_generation(&root);
         let (storage, active, manifest) = committed(&root);
         // Initial fixture preparation uses the established terminal-run
         // recovery path; this case qualifies backup restoration. Dedicated
@@ -2129,7 +2060,7 @@ fn query_through_same_owner_mcp_path(root: &Path, revision: usize) {
     let messages = [
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"dc-s5-preparation","version":"1"}}}),
         json!({"jsonrpc":"2.0","method":"notifications/initialized","params":{}}),
-        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"graph_query","arguments":{"statement":"MATCH (n:Function) RETURN n.label ORDER BY n.label","limit":100,"include_structured_content":true}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"graph_query","arguments":{"language":"rust","query":"(function_item name: (identifier) @name)","limit":100,"include_structured_content":true}}}),
     ];
     let replies = exchange(&options, &messages, |_, _| false);
     let response = replies
@@ -2142,12 +2073,24 @@ fn query_through_same_owner_mcp_path(root: &Path, revision: usize) {
     );
     let query = &response["result"]["structuredContent"];
     assert_eq!(query["truncated"], false);
-    let actual = query["rows"]
+    assert_eq!(query["complete"], true);
+    let mut actual = query["matches"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|row| row[0].as_str().unwrap().to_owned())
+        .map(|row| {
+            let capture = &row["captures"][0];
+            assert_eq!(capture["kind"], "identifier");
+            assert_eq!(capture["capture"], "name");
+            let path = row["path"].as_str().unwrap();
+            assert!(matches!(path, "src/lib.rs" | "src/stable.rs"));
+            let source = fs::read_to_string(root.join(path)).unwrap();
+            source[capture["bytes"]["start"].as_u64().unwrap() as usize
+                ..capture["bytes"]["end"].as_u64().unwrap() as usize]
+                .to_owned()
+        })
         .collect::<Vec<_>>();
+    actual.sort();
     let mut expected = vec![format!("revision_{revision}"), "stable_helper".into()];
     expected.sort();
     assert_eq!(actual, expected);
@@ -2177,41 +2120,10 @@ fn coordinator_health(client: &crate::coordinator::CoordinatorClient, root: &Fix
 }
 
 fn create_genuine_future_cache(root: &FixtureRoot, storage: &Path) -> (String, String) {
-    use crate::api::{build_materialization_request_for_test as build_request, MaterializeOptions};
-    use crate::artifact_store::{ArtifactStore, ArtifactWriteOutcome};
-    let request = build_request(&MaterializeOptions {
-        source_root: Some(root.path().to_owned()),
-        storage_root: Some(storage.to_owned()),
-        config: Some(root.path().join(".codebaseGraph/config.json")),
-        mode: "full".into(),
-        use_git: false,
-        parallel: false,
-        max_parallelism: Some(1),
-        ..MaterializeOptions::default()
-    })
-    .unwrap();
     let source = "mod stable;\npub use stable::stable_helper;\npub fn revision_1() -> usize { stable_helper() + 1 }\n".to_owned();
-    let snapshot = crate::protocol::SourceSnapshot {
-        path: "src/lib.rs".into(),
-        absolute_path: root.path().join("src/lib.rs").to_str().unwrap().into(),
-        content_hash: format!("{:x}", Sha256::digest(source.as_bytes())),
-        language: Some("rust".into()),
-        byte_len: source.len() as u64,
-        source: Some(source.clone()),
-    };
-    let profiles = crate::profiles::ProfileSet::new(&request.profiles);
-    let profile = profiles.profile_for_language("rust").unwrap();
-    let parse = crate::parser::parse_file(&snapshot, profile).unwrap();
-    let mut partition =
-        crate::partition_builder::build_partition(&request, &snapshot, parse).unwrap();
-    let key = ArtifactStore::key_for_request(&request, &snapshot, Some(profile)).unwrap();
-    partition.set_artifact_key(key.clone());
-    assert_eq!(
-        ArtifactStore::new(storage.join("artifacts"))
-            .store_partition(&key, &partition)
-            .unwrap(),
-        ArtifactWriteOutcome::Written
-    );
+    let key = format!("{:x}", Sha256::digest(source.as_bytes()));
+    assert_eq!(storage, publication::storage(root));
+    publication::register(&storage.join("artifacts"), &key, false);
     assert!(active_origin_matches_payload(
         &storage.join("artifacts").join(&key[..2]).join(&key),
         &key
@@ -2254,7 +2166,6 @@ fn dc_s5_real_mcp_and_writer_progress_during_preparation_and_changed_epoch_block
     // Reproduce the CI startup race deterministically: the first real cleanup
     // attempt must defer while a genuine producer keeps reference activity live.
     let startup_activity = ReferenceMutation::begin_in_domain(&domain).unwrap();
-    let guard = arm_preparation_pause(&artifact_root).unwrap();
     let refresh = crate::api::RefreshServiceConfig {
         backend: crate::api::context::GraphRefreshBackend::Poll,
         max_parallelism: 1,
@@ -2276,10 +2187,14 @@ fn dc_s5_real_mcp_and_writer_progress_during_preparation_and_changed_epoch_block
         Some(refresh),
     ))
     .unwrap();
+    let guard = arm_preparation_pause(&artifact_root).unwrap();
     let startup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         let health = coordinator_health(&owner, &root);
-        if health["maintenance"]["last_attempt"]["status"] == "deferred" {
+        if health["maintenance"]["last_attempt"]["status"] == "deferred"
+            && health["refresh"]["last_successful_reconciliation_unix_ms"].is_number()
+            && health["refresh"]["refreshing"] == false
+        {
             assert!(!guard.reached());
             break;
         }
@@ -2301,10 +2216,37 @@ fn dc_s5_real_mcp_and_writer_progress_during_preparation_and_changed_epoch_block
         .as_u64()
         .unwrap();
     query_through_same_owner_mcp(&root, 0);
+    let protected = ManagedStore::new(layout.clone()).open_read().unwrap();
+    // The syntax writer also requests postcommit maintenance. Make that
+    // independent attempt defer before it can enter the same root-scoped hook.
+    let writing = ReferenceMutation::begin_in_domain(&domain).unwrap();
     fs::write(root.path().join("src/lib.rs"), future_source).unwrap();
-    // The held owner's actual refresh service performs the native write.
-    // Observe its committed manifest while the owner's cleanup stays paused.
+    // Hold a real reader while the owner's syntax writer publishes. Use a
+    // separate historical transaction to invalidate the advisory reference set.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
+    loop {
+        let health = coordinator_health(&owner, &root);
+        if health["freshness"] == "indexed_sources_match"
+            && health["refresh"]["refreshing"] == false
+            && health["refresh"]["pending"] == false
+            && health["refresh"]["last_successful_reconciliation_unix_ms"]
+                .as_u64()
+                .unwrap()
+                > preparing["refresh"]["last_successful_reconciliation_unix_ms"]
+                    .as_u64()
+                    .unwrap()
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "syntax refresh stalled: {health}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    publication::publish(&root).unwrap();
+    drop(writing);
+    drop(protected);
     loop {
         let active: crate::storage::managed::ActiveGeneration =
             serde_json::from_slice(&fs::read(storage.join("active.json")).unwrap()).unwrap();
@@ -2464,29 +2406,24 @@ fn assert_root_migration_accepted(root: &FixtureRoot) {
 }
 
 fn public_maintenance(root: &FixtureRoot, confirm_legacy_quiescence: bool) -> Value {
-    execute(OperationRequest::Health(HealthRequest {
-        repo: selector(root),
-        confirm_legacy_quiescence,
-        refresh_status: None,
-        output_format: OutputFormat::Typed,
-    }))
-    .unwrap()
+    json!({"maintenance":controller_attempt(root,confirm_legacy_quiescence)})
 }
 
 fn copy_actual_legacy_orphan(
     root: &FixtureRoot,
 ) -> crate::storage::maintenance::legacy::staging::CopiedOrphanStagingFixture {
     root.write_revision(0);
-    install(root).unwrap();
-    // Copy immediately after the actual public producer, before extra health
-    // entries can advance modern terminal GC. Only real public COPY/JSON files
-    // are copied; the helper creates no DB, compact manifest or modern receipt.
-    let storage = root.path().join(".codebaseGraph/storage");
+    operations::install(root).unwrap();
+    publication::historical_generation(root);
+    let storage = publication::storage(root);
+    let run = scoped_run(&storage);
+    publication::staging_files(root, &run.staging_root(), true);
     let copied = crate::storage::maintenance::legacy::staging::copy_public_orphan_staging_fixture(
         root.path(),
         &storage,
     )
     .unwrap();
+    run.finish().unwrap();
     assert!(!copied.payloads.is_empty());
     assert!(!copied.directory.join("manifest.json").exists());
     assert!(!copied.directory.join(".workspace.binding").exists());
@@ -2585,10 +2522,13 @@ fn assert_copied_native_payloads_unchanged(
 #[test]
 fn dc_s5_existing_old_current_managed_store_requires_one_confirmation_then_retires_old_generation()
 {
-    let root = FixtureRoot::new();
+    let root = FixtureRoot {
+        path: historical::repository(),
+    };
     let archive = FixtureRoot::new();
     root.write_revision(0);
-    install(&root).unwrap();
+    operations::install(&root).unwrap();
+    publication::historical_generation(&root);
     let (storage, old_id, old_manifest) = committed(&root);
     let layout = ManagedLayout::new(storage.clone());
     let old_name = format!("gen-{old_id}");
@@ -2612,7 +2552,10 @@ fn dc_s5_existing_old_current_managed_store_requires_one_confirmation_then_retir
         .unwrap();
     }
     root.write_revision(1);
-    materialize(&root, "changed").unwrap();
+    let protected = ManagedStore::new(layout.clone()).open_read().unwrap();
+    operations::materialize(&root, "changed").unwrap();
+    publication::historical_generation(&root);
+    drop(protected);
     let (_, active, active_manifest) = committed(&root);
     assert_ne!(active, old_id);
     let behavior_before = BehaviorSnapshot::observe(&root, 1).unwrap();
@@ -2620,6 +2563,7 @@ fn dc_s5_existing_old_current_managed_store_requires_one_confirmation_then_retir
     let saved_modern = archive.path().join("modern-state");
     fs::rename(&state, &saved_modern).unwrap();
     fs::create_dir(&state).unwrap();
+    fs::rename(saved_modern.join("syntax-v6"), state.join("syntax-v6")).unwrap();
     fs::copy(saved_modern.join("config.json"), state.join("config.json")).unwrap();
     fs::create_dir_all(storage.join("generations")).unwrap();
     for directory in ["runs", "phases", "artifacts"] {
@@ -2665,6 +2609,11 @@ fn dc_s5_existing_old_current_managed_store_requires_one_confirmation_then_retir
             path.display()
         );
     }
+    // Syntax health no longer opens a managed read. Resolve the copied
+    // pointer through the actual reader, including its state and use leases.
+    let snapshot = ManagedStore::new(layout.clone()).open_read().unwrap();
+    assert_eq!(snapshot.generation_id, active);
+    drop(snapshot);
     let active_before = legacy_regular_files_without_following_links(&active_root);
     let historical_before = legacy_regular_files_without_following_links(&historical);
     let cache_before = referenced_keys(&active_manifest)
@@ -2738,7 +2687,9 @@ fn dc_s5_existing_old_current_managed_store_requires_one_confirmation_then_retir
 
 #[test]
 fn dc_s5_real_copied_orphan_staging_requires_confirmation_then_retires_without_source_edit() {
-    let root = FixtureRoot::new();
+    let root = FixtureRoot {
+        path: historical::repository(),
+    };
     let copied = copy_actual_legacy_orphan(&root);
     let before = BehaviorSnapshot::observe(&root, 0).unwrap();
     let payload_before = copied
@@ -2866,7 +2817,9 @@ fn dc_s5_real_copied_orphan_staging_requires_confirmation_then_retires_without_s
 
 #[test]
 fn dc_s5_incomplete_copied_orphan_staging_is_preserved_even_with_confirmation() {
-    let root = FixtureRoot::new();
+    let root = FixtureRoot {
+        path: historical::repository(),
+    };
     let copied = copy_actual_legacy_orphan(&root);
     let before = BehaviorSnapshot::observe(&root, 0).unwrap();
     let invalid = copied
@@ -3009,4 +2962,78 @@ fn scoped_run(storage: &Path) -> crate::storage::run_workspace::RunWorkspace {
     let layout = ManagedLayout::new(storage);
     let domain = ReferenceDomain::managed(&layout).unwrap();
     RunWorkspace::create_scoped(layout.runs_root(), &domain, None).unwrap()
+}
+
+#[test]
+fn dc_s5_unavailable_maintenance_health_never_invents_measurements() {
+    use crate::storage::maintenance::collection::scheduler::DriverError;
+    let root = FixtureRoot::new();
+    root.write_revision(20);
+    let core = crate::api::core::ApiCore::for_coordinator_with_maintenance(
+        None,
+        None,
+        Some(DriverError::ResourceLimit),
+    );
+    let payload = core
+        .execute_invocation(
+            "health",
+            &OperationInvocation {
+                repo: selector(&root),
+                arguments: json!({}),
+                output_format: OutputFormat::Typed,
+            },
+        )
+        .unwrap()
+        .payload;
+    assert!(payload["maintenance"]["observed_at_unix_ms"].is_null());
+    let summary = &payload["maintenance"];
+    assert!(
+        summary.is_object(),
+        "additive maintenance summary is required"
+    );
+    assert!(summary["requested"].is_boolean());
+    assert!(summary["running"].is_boolean());
+    assert!(summary["pending"].is_boolean());
+    assert!(summary["reasons"].is_array());
+    assert!(summary["errors"].is_array());
+
+    // A later real collector may supply an observation. The unobserved branch
+    // must never turn unavailable measurements into fabricated zero bytes.
+    if summary["observed_at_unix_ms"].is_null() {
+        assert_eq!(summary["measurement_complete"], false);
+        assert_eq!(summary["observation_complete"], false);
+        assert!(summary["observation_age_ms"].is_null());
+        assert!(summary["inventory_status"].is_null());
+        for disposition in [
+            "total",
+            "retained",
+            "potential_reclamation",
+            "deferred",
+            "unknown",
+        ] {
+            assert_unknown_bucket(&summary["bytes"][disposition]);
+        }
+        for category in [
+            "active_graph",
+            "active_cache",
+            "leased_generation",
+            "live_run",
+            "recovery_evidence",
+            "artifact_temporary",
+            "legacy_staging",
+            "retired_direct",
+            "coordination",
+            "unknown",
+        ] {
+            assert_unknown_bucket(&summary["bytes"]["by_category"][category]);
+        }
+    }
+}
+
+fn assert_unknown_bucket(bucket: &Value) {
+    let object = bucket.as_object().expect("each fixed byte bucket exists");
+    assert!(object.contains_key("logical_bytes"));
+    assert!(object.contains_key("allocated_bytes"));
+    assert!(bucket["logical_bytes"].is_null());
+    assert!(bucket["allocated_bytes"].is_null());
 }

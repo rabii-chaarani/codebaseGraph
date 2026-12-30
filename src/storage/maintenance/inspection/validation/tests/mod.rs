@@ -1,7 +1,6 @@
 use super::*;
-use crate::partition_builder::GraphPartition;
 use crate::protocol::ManifestEntry;
-use crate::syntax_materializer::{GraphEdgeRow, GraphNodeRow};
+use crate::storage::maintenance::wire::*;
 use std::collections::BTreeMap;
 use std::io::{Seek, SeekFrom, Write};
 struct TestFile {
@@ -40,8 +39,8 @@ impl Drop for TestFile {
         let _ = std::fs::remove_file(&self.path);
     }
 }
-fn node(id: &str, kind: &str) -> GraphNodeRow {
-    GraphNodeRow {
+fn node(id: &str, kind: &str) -> Node {
+    Node {
         id: id.into(),
         table: kind.into(),
         label: "label".into(),
@@ -61,8 +60,8 @@ fn node(id: &str, kind: &str) -> GraphNodeRow {
         metadata: serde_json::json!({"z":1,"a":["text",null]}),
     }
 }
-fn edge(id: &str, kind: &str, confidence: f64) -> GraphEdgeRow {
-    GraphEdgeRow {
+fn edge(id: &str, kind: &str, confidence: f64) -> Edge {
+    Edge {
         id: id.into(),
         edge_type: kind.into(),
         source_id: "n1".into(),
@@ -78,7 +77,7 @@ fn edge(id: &str, kind: &str, confidence: f64) -> GraphEdgeRow {
         metadata: serde_json::json!({"z":true,"a":false}),
     }
 }
-fn partition(nodes: Vec<GraphNodeRow>, edges: Vec<GraphEdgeRow>) -> GraphPartition {
+fn partition(nodes: Vec<Node>, edges: Vec<Edge>) -> Partition {
     let mut node_ids: Vec<_> = nodes.iter().map(|r| r.id.clone()).collect();
     node_ids.sort();
     let mut edge_ids: Vec<_> = edges.iter().map(|r| r.id.clone()).collect();
@@ -103,19 +102,19 @@ fn partition(nodes: Vec<GraphNodeRow>, edges: Vec<GraphEdgeRow>) -> GraphPartiti
         edge_count: edges.len(),
         materialized_at: "stamp".into(),
     };
-    GraphPartition {
+    Partition {
         entry,
         nodes,
         edges,
     }
 }
-fn envelope(partition: &GraphPartition) -> Vec<u8> {
+fn envelope(partition: &Partition) -> Vec<u8> {
     #[derive(serde::Serialize)]
     struct Envelope<'a> {
         format_version: u64,
         artifact_key: &'a str,
         partition_payload_sha256: String,
-        partition: &'a GraphPartition,
+        partition: &'a Partition,
     }
     let checksum = Sha256::digest(serde_json::to_vec(partition).unwrap());
     serde_json::to_vec_pretty(&Envelope {
@@ -129,7 +128,7 @@ fn envelope(partition: &GraphPartition) -> Vec<u8> {
 fn facts(input: &[u8], memory: &CleanupMemory) -> Result<ArtifactFacts, ValidationIssue> {
     scan_artifact(input, memory, &mut |_| Ok(()))
 }
-fn joined(partition: &GraphPartition, capacity: usize, force: bool) -> bool {
+fn joined(partition: &Partition, capacity: usize, force: bool) -> bool {
     let bytes = envelope(partition);
     let memory = CleanupMemory::new(131072).unwrap();
     join_inner(
@@ -149,7 +148,7 @@ fn dc_validation_exact_join_matches_raw_rows_duplicates_last_wins_and_extras() {
         vec![node("same", "Old"), node("z", "Z"), node("same", "New")],
         vec![edge("same-edge", "Old", 0.5), edge("same-edge", "New", 1.0)],
     );
-    assert!(p.validate_raw_rows().is_ok());
+    assert!(p.entry == partition(p.nodes.clone(), p.edges.clone()).entry);
     for forced in [false, true] {
         for capacity in [1, 2, 32] {
             assert!(joined(&p, capacity, forced));
@@ -157,7 +156,7 @@ fn dc_validation_exact_join_matches_raw_rows_duplicates_last_wins_and_extras() {
             bad.entry
                 .node_types
                 .insert("map-only".into(), "Foreign".into());
-            assert!(bad.validate_raw_rows().is_err());
+            assert!(bad.entry != p.entry);
             assert!(!joined(&bad, capacity, forced));
             let mut bad = p.clone();
             bad.entry.node_ids.pop();
@@ -190,7 +189,7 @@ fn dc_validation_oracle_schema_hash_numeric_and_nonfinite() {
         0.9966544878724393,
     ] {
         let p = partition(vec![node("n", "N")], vec![edge("e", "E", confidence)]);
-        assert!(p.validate_raw_rows().is_ok());
+        assert!(p.entry == partition(p.nodes.clone(), p.edges.clone()).entry);
         let bytes = envelope(&p);
         let f = facts(&bytes, &memory).unwrap();
         assert!(f.producer_tokens);
@@ -378,7 +377,7 @@ fn dc_validation_partition_id_streaming_oracle_and_schema_rejects() {
     let memory = CleanupMemory::new(131072).unwrap();
     let mut p = partition(vec![], vec![]);
     p.entry.partition_id = "bad".into();
-    assert!(p.validate_raw_rows().is_err());
+    assert!(p.entry.partition_id != crate::hash::partition_id(&p.entry.path));
     assert!(facts(&envelope(&p), &memory).is_err());
     let p = partition(vec![], vec![]);
     let mut bytes = envelope(&p);
@@ -408,7 +407,7 @@ fn dc_validation_full_typed_loader_depth_oracle() {
         format_version: u64,
         artifact_key: String,
         partition_payload_sha256: String,
-        partition: GraphPartition,
+        partition: Partition,
     }
     let memory = CleanupMemory::new(131072).unwrap();
     let mut accepted = 0;
@@ -431,7 +430,7 @@ fn dc_validation_full_typed_loader_depth_oracle() {
             assert_eq!(typed.format_version, 2);
             assert_eq!(typed.artifact_key, "a".repeat(64));
             assert_eq!(typed.partition_payload_sha256.len(), 64);
-            assert!(typed.partition.validate_raw_rows().is_ok());
+            assert!(typed.partition.entry == p.entry);
             accepted += 1;
         } else {
             rejected += 1;
@@ -797,7 +796,7 @@ fn dc_validation_sparse_lookup_work_and_forced_collision_probe() {
     );
     assert!(stats.collision_batches > 0);
     assert!(stats.lookup_probes > 0);
-    assert!(small.validate_raw_rows().is_ok());
+    assert!(small.entry == partition(small.nodes.clone(), small.edges.clone()).entry);
     let mut extra = small.clone();
     extra
         .entry

@@ -1,8 +1,7 @@
-use super::{Cohort, NativeTarget, Value};
+use super::{Cohort, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn selected(
-    target: NativeTarget,
     selected: Cohort,
     inventory: &[Value],
     base: Vec<String>,
@@ -14,10 +13,6 @@ pub(super) fn selected(
             .filter(|s| *s != "--workspace")
             .cloned()
             .collect();
-        if target == NativeTarget::WindowsX86_64 {
-            let features = command.iter().position(|s| s == "--features").unwrap() + 1;
-            command[features] = format!("{package}/bundled-windows-extensions");
-        }
         command.extend(["--package".into(), package]);
         for test in tests {
             command.extend(["--test".into(), test]);

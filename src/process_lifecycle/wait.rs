@@ -1,5 +1,6 @@
 use super::*;
 impl PreparedChild {
+    #[cfg(test)]
     pub fn wait(&mut self) -> Result<ExitOutcome, String> {
         loop {
             if let Some(o) = self.try_wait()? {

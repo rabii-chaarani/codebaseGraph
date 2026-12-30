@@ -32,3 +32,22 @@ impl WorkspaceRegistration {
         &self.domain
     }
 }
+
+impl WorkspaceRegistration {
+    pub(in crate::storage::maintenance) fn finished_worker(&self) -> Option<&std::path::Path> {
+        (self.startup.scope.kind == 2
+            && self.revalidate().ok()?
+            && self.terminal_complete().ok()?)
+        .then_some(&self.startup.root)
+    }
+
+    pub(in crate::storage::maintenance) fn owns_terminal(
+        &self,
+        terminal: &super::terminal::PreparedTerminalWorkspace,
+    ) -> bool {
+        let scope = terminal.origin_scope();
+        scope.root == self.startup.scope.root
+            && scope.incarnation == self.startup.scope.nonce
+            && scope.registration == self.startup.scope_file
+    }
+}

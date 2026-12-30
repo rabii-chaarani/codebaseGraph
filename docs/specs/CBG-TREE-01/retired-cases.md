@@ -285,3 +285,7 @@ syntax_contract's mixed process case uses a real stale protocol marker in
 place of the removed mode switch. Rejected typed legacy health inputs map
 to deserialization rejection. The environment bypass has its own negative
 case in tests/retirement.rs.
+
+src/api/lifecycle/tests/mod.rs managed_instruction_block_replaces_stale_guidance_and_preserves_surrounding_text
+moves semantic and hybrid examples to negative assertions and verifies supported
+syntax commands, hooks, updates and surrounding text. Coordinator owns it.

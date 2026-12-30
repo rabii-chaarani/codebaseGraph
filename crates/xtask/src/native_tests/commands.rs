@@ -32,7 +32,7 @@ pub(super) fn commands(
     selected: Cohort,
     inventory: &[Value],
 ) -> Vec<Vec<String>> {
-    let base: Vec<String> = native_test_command(target)
+    let base: Vec<String> = native_test_command()
         .into_iter()
         .map(str::to_owned)
         .collect();
@@ -52,7 +52,7 @@ pub(super) fn commands(
             command.extend(["--lib", "--bins", "--examples"].map(str::to_owned));
             commands.push(command);
         }
-        _ => commands.extend(packages::selected(target, selected, inventory, base)),
+        _ => commands.extend(packages::selected(selected, inventory, base)),
     }
     commands
 }

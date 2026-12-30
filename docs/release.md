@@ -177,9 +177,9 @@ Cargo's package verification compiles the extracted source package with the `dev
 not a distributed binary. The native GitHub Release archives are built separately with `cargo build --release`, and
 crates.io distributes source for downstream users to compile with the profile they select.
 
-Bundled Ladybug extensions are stored as lossless XZ streams in the source package and decompressed before the runtime
-cache is seeded. This keeps the publishable `.crate` below the registry limit without changing the extension bytes or
-the optimized native archive contract.
+The v6 source package contains the syntax indexer and native grammars.
+Reject database runtimes, bundled extensions and extension downloads in
+the package and installed smoke checks.
 
 If the release pull request merge fails CI, later successful commits cannot publish its stale tag. A corrected release
 must be represented by a new release pull request whose own merge commit passes CI, preserving the exact-run artifact
@@ -238,38 +238,18 @@ not sufficient. Generated `.kwiki/` state is never included in an archive.
 
 ## Windows Cargo source installs
 
-For Windows x86_64, ordinary `cargo install codebase-graph` uses the default
-`bundled-windows-extensions` feature. The binary carries the existing Ladybug
-0.19.0 JSON and FTS extension bytes; no extension feature flag or runtime
-extension download is needed. Explicit `--no-default-features` opts out of these
-bytes. The workspace `k-wiki` build inherits the root dependency's defaults;
-`k-wiki` is not published as a separate crates.io package.
+Windows x86_64 source builds require Rust and the MSVC C/C++ build
+environment with the Windows SDK for native grammars. The workspace
+`k-wiki` binary is distributed in native archives only.
 
-Cargo is still a native source build, not a self-contained Windows distribution.
-It needs Rust and an MSVC C/C++ build environment, including the Windows SDK,
-for the vendored grammar. Ladybug's source-build fallback additionally uses
-CMake and Ninja and needs compatible native headers/libraries. The final
-native link needs OpenSSL libraries; runtime extension loading needs compatible
-OpenSSL 3 (`libssl-3-x64.dll`, `libcrypto-3-x64.dll`) and the required Visual C++
-runtime libraries. Bundled extension bytes do not supply those DLLs. Missing
-compiler, native-library or DLL prerequisites are errors, not permission to
-download extensions or switch installation routes silently.
+For source-install qualification, run the plain Cargo install on a documented
+Windows 11 x86_64 environment. Record the exact package, compiler, SDK and
+runtime prerequisites. Verify a syntax build, reopen and search, the seven
+MCP tools and rejection of retired options. The hosted Windows Server build
+alone cannot establish Windows 11 qualification. Keep prebuilt runtime and
+clean-consumer qualification separate.
 
-The default-feature change is tracked by [COD-53](https://linear.app/codebasegraph/issue/COD-53)
-under [CBG-PLAT-01 revision 0.10, R02/A16](https://github.com/rabii-chaarani/codebaseGraph/blob/1a9db7b558b60248888408daa6268a3b45f2f0df/docs/specs/CBG-PLAT-01/spec.md#a16).
-Before claiming source-install qualification, execute the plain install on a
-documented supported Windows 11 x86_64 build environment. Record the exact
-source/package, compiler, native-library and DLL prerequisites. Then use an
-isolated empty extension cache with runtime extension downloads disabled and
-verify real JSON/FTS loading, graph build, reopen and search. A prepared Windows
-Server CI build or a feature-selection check alone is not this qualification.
-
-Prefer the official prebuilt route if you do not want a native build environment.
-The separate D01 prebuilt-runtime work remains gated on permitted compatible
-runtime supply and controlled loading. This source-install guidance neither
-replaces that policy nor claims that the current prebuilt archive is qualified.
-No exact Windows source-build recipe or clean-consumer execution is claimed by
-the default-feature change alone.
+## Native archive contents
 
 Each native archive must contain:
 
@@ -279,20 +259,11 @@ Each native archive must contain:
 - `install.sh`
 - `install.ps1`
 
-The macOS ARM64 archive additionally includes the version-qualified
-`libcodebasegraph-ssl-3.6.2.dylib`, `libcodebasegraph-crypto-3.6.2.dylib`, and
-`openssl-3.6.2-LICENSE.txt`. These three files are covered by `checksums.txt`
-and installed beside both binaries. Do not copy a binary without its matching
-runtime payload. Windows archive contents are unchanged by this macOS repair.
-
-The macOS artifact builder verifies the official OpenSSL 3.6.2 source archive
-SHA-256, source-builds its dynamic libraries for ARM64 with deployment target
-13.3, and uses that library directory for both release builds. Packaging rewrites
-the binary imports to executable-relative names and the SSL-to-crypto import
-to a loader-relative name. It rejects unexpected non-system imports, runpaths,
-architectures or minimum-OS metadata above 13.3. After load-command edits it
-renews and verifies ad-hoc code signatures, then hashes the final files. This
-is not Developer ID signing or notarization.
+The macOS ARM64 builder targets 13.3. The audit rejects non-system
+dependencies, retained runpaths, other architectures and minimum-OS
+metadata above 13.3. After load-command edits the builder renews and
+verifies ad-hoc signatures, then hashes both executables. Developer ID
+signing and notarization require separate qualification.
 
 Qualification covers only the current stable macOS release on Apple Silicon.
 The exact installed archive must run on that release without relying on
@@ -332,22 +303,19 @@ changes can enter the next release PR. Repeating the same target reconciles a pa
 accepted writes are not retried automatically. A failed upload or readback leaves a draft unpublished and blocks crate
 publication and finalization. A published mutable release retains assets-only repair; a frozen release is verify-only.
 
-The macOS installer validates the exact five-file payload and every checksum,
-then probes `codebase-graph --help` and `k-wiki --version` without inherited
-runtime-library overrides. All validation precedes destination writes. Missing,
-corrupt or incompatible runtime files fail without replacing the existing
-installation. Dry run writes no destination. Real installation copies the two
-dylibs and license before the binaries, using a temporary file and rename for
-each file; this is not an all-file transaction or rollback guarantee. Older
-version-qualified runtime files are retained. Windows installer behavior is
-unchanged by this slice.
+The macOS installer validates the exact two-binary checksum inventory and
+probes `codebase-graph --help` and `k-wiki --version` with a clean environment
+before changing the destination. Dry run writes no destination. Installation
+uses a temporary file and rename per executable. Failure during a later
+copy can leave a mixed installation. Reinstall both from one verified
+archive. Unrelated files and older sidecars remain untouched.
 
-The macOS artifact smoke performs a real install into a relocated directory
-with spaces. Every runtime child receives an isolated home, no inherited
-`DYLD_*` or OpenSSL configuration overrides, and a system-only PATH. It checks
-graph build/reopen/search, bundled JSON/FTS bytes, wiki/MCP and invalid runtime
-preflight while preserving an installed payload. These are local/native checks,
-not, by themselves, proof of the required current-release runtime isolation.
+The macOS smoke performs a real install into a directory with spaces.
+It checks syntax build, reopen, literal search, retired-option rejection,
+absence of the old extension cache, wiki and MCP. It also tests missing,
+corrupt and incompatible executables against an existing installation.
+Use an isolated home and system-only PATH without inherited loader overrides.
+Current-release platform qualification requires separate evidence.
 
 After upgrading from a release archive:
 

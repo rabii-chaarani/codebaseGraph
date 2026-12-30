@@ -1,5 +1,5 @@
-use super::super::super::graph::MetadataOutputOptions;
-use super::super::response::{output_format, write_metadata};
+use super::super::graph::MetadataOutputOptions;
+use super::response::{output_format, write_metadata};
 use crate::api::{CodebaseGraphApi, OperationInvocation, RepoSelector};
 use serde_json::{Map, Value};
 use std::io::Write;
@@ -162,5 +162,60 @@ mod tests {
             let values: Vec<_> = args.split_whitespace().map(String::from).collect();
             assert!(run(command, &values, &mut Vec::new()).is_err(), "{args}");
         }
+    }
+
+    #[test]
+    fn syntax_parser_retains_search_values_and_rejects_legacy_aliases() {
+        let args = ["needle", "--limit", "7", "--json"].map(str::to_owned);
+        let (request, options) = parse("search", &args).unwrap();
+        assert_eq!(
+            request.arguments,
+            serde_json::json!({"query":"needle","limit":7})
+        );
+        assert_eq!(request.output_format, crate::api::OutputFormat::Typed);
+        assert_eq!(options.format, "json");
+    }
+    #[test]
+    fn rejects_missing_values() {
+        for (id, flags, expected) in [
+            (
+                "search",
+                vec!["--format", "--json"],
+                "--format requires a value",
+            ),
+            (
+                "search",
+                vec!["--repo-root"],
+                "--repo-root requires a value",
+            ),
+        ] {
+            assert_rejected(id, flags, expected);
+        }
+    }
+    #[test]
+    fn rejects_retired_aliases() {
+        for (id, flags, expected) in [
+            (
+                "search",
+                vec!["--source-root"],
+                "unknown search option: --source-root",
+            ),
+            (
+                "health",
+                vec!["--source-root"],
+                "unknown health option: --source-root",
+            ),
+            (
+                "health",
+                vec!["--confirm-legacy-quiescence=true"],
+                "unknown health option: --confirm-legacy-quiescence=true",
+            ),
+        ] {
+            assert_rejected(id, flags, expected);
+        }
+    }
+    fn assert_rejected(id: &str, flags: Vec<&str>, expected: &str) {
+        let flags = flags.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(parse(id, &flags).unwrap_err(), expected);
     }
 }

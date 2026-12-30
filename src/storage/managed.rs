@@ -16,12 +16,11 @@ mod faults;
 mod transaction_janitor_tests;
 
 #[cfg(test)]
-pub(crate) use faults::{
-    inject_managed_fault, inject_scoped_managed_sync_fault, set_managed_cleanup_hook, ManagedFault,
-};
+pub(crate) use faults::{inject_managed_fault, inject_scoped_managed_sync_fault, ManagedFault};
 pub(crate) use generation::{ActiveGeneration, GenerationMetadata, GenerationRetirement};
 pub(crate) use read::ManagedReadSnapshot;
-pub(crate) use reports::ManagedJanitorReport;
+
+#[cfg(test)]
 pub(crate) use write::ManagedWriteSession;
 
 use crate::error::NativeError;
@@ -46,6 +45,7 @@ impl ManagedStore {
         Self { layout }
     }
 
+    #[cfg(test)]
     pub(crate) fn layout(&self) -> &ManagedLayout {
         &self.layout
     }
@@ -64,6 +64,7 @@ impl ManagedStore {
         open_locked(self.layout.writer_lock_path(), LockMode::Exclusive)
     }
 
+    #[cfg(test)]
     fn read_active_with_shared_lock(&self) -> Result<Option<ActiveGeneration>, NativeError> {
         let _lease = self.open_state_lock(LockMode::Shared)?;
         self.read_active_generation()

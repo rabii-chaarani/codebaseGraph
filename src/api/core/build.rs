@@ -6,12 +6,7 @@ impl ApiCore {
 
     #[cfg(test)]
     pub(crate) fn for_coordinator(refresh: Option<Arc<RefreshState>>) -> Self {
-        Self {
-            refresh,
-            isolate_materialization: true,
-            maintenance: None,
-            maintenance_unavailable: None,
-        }
+        Self::for_coordinator_with_maintenance(refresh, None, None)
     }
 
     pub(crate) fn for_coordinator_with_maintenance(
@@ -25,7 +20,6 @@ impl ApiCore {
     ) -> Self {
         Self {
             refresh,
-            isolate_materialization: true,
             maintenance,
             maintenance_unavailable: unavailable,
         }

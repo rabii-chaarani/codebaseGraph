@@ -1,4 +1,5 @@
 use super::*;
+use crate::scan::syntax::collect;
 #[test]
 fn stale_worker_may_not_publish_after_schema_change() {
     for version in [1, 100] {

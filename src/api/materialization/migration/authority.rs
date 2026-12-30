@@ -48,6 +48,11 @@ fn needs_direct(owner: &RepositoryIdentity, layout: &DirectLayout) -> Result<boo
     Ok(owner.storage_root.is_none() || pending(layout)? || present(&journal)?)
 }
 impl Authority {
+    pub(super) fn release_recovery_guards(&mut self) {
+        for lease in &mut self._leases {
+            lease.release_recovery_guards();
+        }
+    }
     pub(super) fn writer<'a>(&self, dir: &'a Path, managed: bool) -> Result<Writer<'a>> {
         let writer = Writer::acquire(dir)?;
         if managed && self._leases.len() == 2 {
@@ -57,6 +62,11 @@ impl Authority {
     }
     pub(super) fn validate(&self, owner: &RepositoryIdentity) -> Result<()> {
         owner.validate().map_err(invalid)?;
+        for lease in &self._leases {
+            if !lease.is_current()? {
+                return Err(invalid("destination writer lease changed"));
+            }
+        }
         if path_identity(&parent(owner))? != self.parent || observe(owner)? != self.base {
             return Err(invalid("legacy publication changed during migration"));
         }
@@ -74,7 +84,9 @@ fn pending(layout: &DirectLayout) -> Result<bool> {
 }
 fn observe(owner: &RepositoryIdentity) -> Result<(Option<Base>, Option<Base>)> {
     let (db, manifest) = owner.direct_pair();
-    let direct = if present(&db)? || present(&manifest)? {
+    let interrupted =
+        crate::storage::maintenance::retirement_started(&owner.repo_root, &db, &manifest)?;
+    let direct = if !interrupted && (present(&db)? || present(&manifest)?) {
         Some(inspect(db, manifest)?)
     } else {
         None

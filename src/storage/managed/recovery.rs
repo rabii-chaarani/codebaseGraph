@@ -6,7 +6,9 @@ use super::{
     reports::{ManagedJanitorReport, ManagedReconciliation, ManagedRecoveryReport},
     ManagedStore,
 };
+#[cfg(test)]
 use crate::error::NativeError;
+#[cfg(test)]
 use crate::storage::locks::{try_open_locked, LockMode};
 
 #[derive(Clone, Copy)]
@@ -38,6 +40,7 @@ impl ManagedStore {
         Self::deferred_required_report(reason, true, false)
     }
 
+    #[cfg(test)]
     pub(crate) fn recover_for_read(&self) -> Result<ManagedReconciliation, NativeError> {
         if !self.has_existing_run_work()? {
             return Ok(Self::deferred_required_report(

@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod confirm;
 mod lease;
 mod pointer;
@@ -15,14 +16,14 @@ pub(crate) struct ManagedReadSnapshot {
     pub generation_id: String,
     pub db_path: PathBuf,
     pub manifest_path: PathBuf,
+    #[cfg(test)]
     pub published_at_ms: u64,
     _lease: Arc<GenerationLease>,
     _publication: Option<crate::storage::locks::StateLease>,
-    pub logical_size_bytes: u64,
-    pub physical_size_bytes: u64,
 }
 
 impl ManagedStore {
+    #[cfg(test)]
     pub(crate) fn open_read(&self) -> Result<ManagedReadSnapshot, NativeError> {
         self.resolve_active_read()?.ok_or_else(|| {
             NativeError::InvalidInput(

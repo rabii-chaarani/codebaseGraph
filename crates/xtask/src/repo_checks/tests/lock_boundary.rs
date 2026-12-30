@@ -68,19 +68,15 @@ fn permits_the_fixed_lock_wrapper_definition() {
 fn migrated_capabilities_have_portable_callers() {
     use std::path::Path;
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src");
+    for retired in ["db_writer", "db_writer.rs"] {
+        assert!(!src.join(retired).try_exists().unwrap(), "{retired}");
+    }
     for relative in [
-        "db_writer/phase/command.rs",
-        "db_writer/phase/launch.rs",
+        "materialization_worker/spawn.rs",
         "client_process/launch.rs",
         "client_config.rs",
         "client_config/paths.rs",
         "client_process/discovery.rs",
-        "db_writer/access/path.rs",
-        "db_writer/access/open.rs",
-        "db_writer/extensions/environment.rs",
-        "db_writer/extensions.rs",
-        "db_writer/extensions/seed.rs",
-        "db_writer/rss.rs",
         "process_lifecycle/launch.rs",
         "process_lifecycle/report.rs",
         "process_lifecycle/workdir.rs",

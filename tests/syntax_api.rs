@@ -1,7 +1,6 @@
 use codebase_graph::api::*;
 #[test]
 fn syntax_contract() {
-    std::env::set_var("CODEBASE_GRAPH_AST_V6", "1");
     let api = CodebaseGraphApi::new();
     let tools: Vec<_> = api
         .operation_descriptors()
@@ -90,7 +89,6 @@ fn seed(root: &Path, source: &str) {
             grammar_package: "tree_sitter_rust".into(),
             grammar_version: "tree_sitter_rust@0.24.2".into(),
             suffixes: vec![],
-            capture_mappings: vec![],
             root_node_types: vec![],
         },
     };
@@ -250,16 +248,18 @@ fn reject_legacy_follower(root: &Path) {
         })
         .unwrap();
     let before = fs::read(&state).unwrap();
-    let mut other = server(root)
-        .env("CODEBASE_GRAPH_AST_V6", "0")
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut legacy: Value = serde_json::from_slice(&before).unwrap();
+    assert_eq!(legacy["version"], 2);
+    legacy["version"] = json!(1);
+    let old = serde_json::to_vec(&legacy).unwrap();
+    fs::write(&state, &old).unwrap();
+    let mut other = server(root).stderr(Stdio::piped()).spawn().unwrap();
     let request = json!({"jsonrpc":"2.0","method":"initialize","id":1,"params":{"clientInfo":{"name":"legacy","version":"5"},"capabilities":{},"protocolVersion":"2025-11-25"}});
     writeln!(other.stdin.take().unwrap(), "{request}").unwrap();
     let output = other.wait_with_output().unwrap();
     assert!(!output.status.success() && output.stdout.is_empty());
-    assert_eq!(fs::read(state).unwrap(), before);
+    assert_eq!(fs::read(&state).unwrap(), old);
+    fs::write(state, before).unwrap();
 }
 fn rejected_overrides(root: &Path) {
     let api = CodebaseGraphApi::new();
@@ -268,16 +268,7 @@ fn rejected_overrides(root: &Path) {
         db_path: Some(root.join("old.ldb")),
         ..Default::default()
     };
-    let health = OperationRequest::Health(HealthRequest {
-        repo: repo.clone(),
-        confirm_legacy_quiescence: true,
-        refresh_status: None,
-        output_format: OutputFormat::Typed,
-    });
-    assert_eq!(
-        api.execute_operation(&health).unwrap_err().code,
-        "unsupported_operation"
-    );
+    assert!(serde_json::from_value::<OperationRequest>(json!({"operation":"Health","request":{"repo":repo,"confirm_legacy_quiescence":true,"output_format":"Typed"}})).is_err());
     assert!(!root.join(".codebaseGraph").exists());
     let inv = OperationInvocation {
         repo,

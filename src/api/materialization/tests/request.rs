@@ -64,7 +64,7 @@ fn public_materialization_request_preserves_transport_fields_without_preparation
 }
 
 #[test]
-fn build_request_reads_manifest_and_merges_config_rules() {
+fn build_request_ignores_legacy_manifest_and_merges_config_rules() {
     let root = unique_temp_dir("codebase-graph-api-build-request");
     let state_dir = root.join(".codebaseGraph");
     fs::create_dir_all(&state_dir).expect("state directory should exist");
@@ -113,7 +113,17 @@ fn build_request_reads_manifest_and_merges_config_rules() {
             .and_then(|value| value.to_str())
             .expect("temp root should have a file name")
     );
-    assert!(request.previous_manifest.is_some());
+    let payload = serde_json::to_value(&request).unwrap();
+    for retired in [
+        "previous_manifest",
+        "ontology",
+        "ontology_schema",
+        "staging_dir",
+        "schema_statements",
+        "artifact_root",
+    ] {
+        assert!(payload.get(retired).is_none());
+    }
     assert_eq!(
         request.include_patterns,
         vec!["src/**/*.rs".to_string(), "tests/**/*.rs".to_string()]

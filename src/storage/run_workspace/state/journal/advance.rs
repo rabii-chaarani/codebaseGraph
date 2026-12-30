@@ -2,6 +2,7 @@ use crate::error::NativeError;
 use crate::storage::run_workspace::{RunPhase, RunWorkspace};
 
 impl RunWorkspace {
+    #[cfg(test)]
     pub(crate) fn mark_candidate_ready(&self) -> Result<(), NativeError> {
         let mut journal = self.journal()?;
         if journal.candidate_generation_id.is_none() {

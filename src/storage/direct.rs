@@ -7,10 +7,12 @@ mod publication;
 mod read;
 mod recovery;
 mod residue;
+#[cfg(test)]
 mod session;
 
 #[cfg(test)]
 pub(crate) use journal::{DirectPublishJournal, DirectPublishPhase};
+#[cfg(test)]
 pub(crate) use session::DirectWriteSession;
 
 use crate::error::NativeError;

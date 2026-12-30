@@ -14,16 +14,12 @@ impl ApiCore {
                 )
             })?;
         let runtime = runtime::resolve(&request)?;
-        let response = if self.isolate_materialization {
-            match (&request, runtime.as_ref()) {
-                (OperationRequest::Materialize(request), Some(runtime)) => {
-                    execute_isolated_materialization(request, runtime, self.refresh.as_deref())?
-                }
-                _ => dispatch_operation(&request, &operation, runtime.as_ref())?,
+        match &request {
+            OperationRequest::Materialize(build) => {
+                let runtime = handlers::required_runtime("materialize", runtime.as_ref())?;
+                execute_isolated_materialization(build, runtime, self.refresh.as_deref())
             }
-        } else {
-            dispatch_operation(&request, &operation, runtime.as_ref())?
-        };
-        Ok(response)
+            _ => dispatch_operation(&request, &operation, runtime.as_ref()),
+        }
     }
 }

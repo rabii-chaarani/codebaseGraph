@@ -1,6 +1,7 @@
 use super::ManifestEntry;
 
 impl ManifestEntry {
+    #[cfg(test)]
     pub(crate) fn compact(mut self) -> Self {
         if self.node_count == 0 {
             self.node_count = self.node_ids.len();

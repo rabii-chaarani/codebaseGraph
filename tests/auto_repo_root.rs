@@ -1,3 +1,7 @@
+#[path = "support/syntax_generation.rs"]
+mod syntax_generation;
+use syntax_generation::generation;
+
 use serde_json::json;
 use std::{
     fs,
@@ -63,30 +67,35 @@ fn graph_commands_auto_detect_installed_repo_root_from_nested_directory() {
     );
     assert_success(&search);
     let search_value: serde_json::Value = serde_json::from_slice(&search.stdout).unwrap();
-    assert_eq!(search_value["results"][0]["label"], "SampleService");
+    assert_eq!(search_value["nodes"][0]["preview"], "SampleService");
 
     let health = run_cli(&nested, ["check-health", "--json"]);
     assert_success(&health);
     let health_value: serde_json::Value = serde_json::from_slice(&health.stdout).unwrap();
-    assert_eq!(health_value["ok"], true);
-    assert_eq!(
-        canonical_path(PathBuf::from(health_value["repo_root"].as_str().unwrap())),
-        canonical_path(&root)
-    );
+    assert_eq!(health_value["graph_readable"], true);
+    assert_eq!(health_value["generation"], generation(&root));
 
     let query = run_cli(
         &nested,
         [
             "graph-query",
-            "MATCH (n) WHERE n.path = $path RETURN n.path LIMIT 1",
-            "--parameters",
-            r#"{"path":"service.py"}"#,
+            "--language",
+            "python",
+            "--query",
+            "(class_definition name: (identifier) @name)",
+            "--path",
+            "service.py",
+            "--limit",
+            "1",
             "--json",
         ],
     );
     assert_success(&query);
     let query_value: serde_json::Value = serde_json::from_slice(&query.stdout).unwrap();
-    assert_eq!(query_value["rows"][0][0], "service.py");
+    assert_eq!(
+        query_value["matches"][0]["captures"][0]["id"]["path"],
+        "service.py"
+    );
 
     let _ = fs::remove_dir_all(root);
 }
@@ -97,12 +106,12 @@ fn build_and_plan_auto_detect_git_root_from_nested_directory() {
         return;
     }
     let (root, nested) = nested_git_repo("codebase-graph-auto-root-build");
-    let build = run_cli(
-        &nested,
-        ["build", "--mode", "full", "--no-git", "--no-fts", "--json"],
-    );
+    let build = run_cli(&nested, ["build", "--mode", "full", "--no-git", "--json"]);
     assert_success(&build);
-    assert!(root.join(".codebaseGraph").join("manifest.json").exists());
+    assert!(root
+        .join(".codebaseGraph")
+        .join("syntax-v6/active")
+        .exists());
     assert!(!nested.join(".codebaseGraph").exists());
 
     fs::write(root.join("new.py"), "def new():\n    return 2\n").unwrap();
@@ -134,7 +143,6 @@ fn install_auto_detects_git_root_from_nested_directory() {
             "none",
             "--instructions-target",
             "skip",
-            "--no-fts",
             "--json",
         ],
     );
@@ -224,7 +232,14 @@ fn mcp_commands_auto_detect_installed_repo_root_from_nested_directory() {
         .find(|response| response["id"] == 2)
         .expect("graph_health response should be present");
     assert_eq!(response["result"]["isError"], false);
-    assert_eq!(response["result"]["structuredContent"]["ok"], true);
+    assert_eq!(
+        response["result"]["structuredContent"]["graph_readable"],
+        true
+    );
+    assert_eq!(
+        response["result"]["structuredContent"]["generation"],
+        generation(&root)
+    );
 
     let _ = fs::remove_dir_all(root);
 }

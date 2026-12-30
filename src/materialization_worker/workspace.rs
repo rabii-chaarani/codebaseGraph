@@ -24,7 +24,7 @@ pub(super) fn create_worker_workspace(
     Ok((workspace, worker_owner))
 }
 
-fn domain(options: &MaterializeOptions) -> Option<ReferenceDomain> {
+pub(super) fn domain(options: &MaterializeOptions) -> Option<ReferenceDomain> {
     match options.storage_root.as_ref() {
         Some(storage) => ReferenceDomain::managed(&ManagedLayout::new(storage)).ok(),
         None => options

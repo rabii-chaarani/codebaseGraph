@@ -17,6 +17,7 @@ pub(crate) fn safe_name(value: &str) -> String {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn stage_file_stem(name: &str) -> String {
     let stem = name
         .chars()

@@ -1,12 +1,12 @@
-use super::super::{
-    checksum::{checked, finish},
-    identity::{identity, put_identity},
-};
+use super::super::{checksum::checked, identity::identity};
+#[cfg(test)]
+use super::super::{checksum::finish, identity::put_identity};
 
 use super::{Header, BLOCK};
 
 const HEADER_MAGIC: &[u8; 8] = b"CGDRTH02";
 
+#[cfg(test)]
 pub(in crate::storage::maintenance::lifecycle::retirement) fn encode_header(
     header: Header,
 ) -> [u8; BLOCK] {

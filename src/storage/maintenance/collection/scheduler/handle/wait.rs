@@ -1,7 +1,11 @@
+#[cfg(test)]
 use crate::storage::maintenance::collection::budget::MemoryBox;
+#[cfg(test)]
 use crate::storage::maintenance::lifecycle::admission::PreparedLegacyConfirmationSource;
 
-use super::super::{DriverSnapshot, RequestDisposition, TargetBinding, Trigger};
+use super::super::DriverSnapshot;
+#[cfg(test)]
+use super::super::{RequestDisposition, TargetBinding, Trigger};
 use super::MaintenanceHandle;
 
 mod joined;
@@ -18,6 +22,7 @@ impl<A> MaintenanceHandle<A> {
         joined::wait(&self.shared.mailbox.wake, control, 0)
     }
 
+    #[cfg(test)]
     pub(crate) fn request_and_wait(
         &self,
         trigger: Trigger,
@@ -26,6 +31,7 @@ impl<A> MaintenanceHandle<A> {
         self.request_and_wait_with_source(trigger, confirmation, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn request_and_wait_with_source(
         &self,
         trigger: Trigger,

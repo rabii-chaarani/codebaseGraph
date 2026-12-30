@@ -6,13 +6,7 @@ fn fixture(check: impl FnOnce(&Path, NativeSyntaxMaterializationRequest)) {
     let space = unique_temp_dir("syntax-selection");
     let root = space.join("repo");
     fs::create_dir_all(&root).unwrap();
-    let request = crate::protocol::test_request(
-        &root,
-        &root.join("state"),
-        &root.join("objects"),
-        None,
-        vec!["a.rs".into()],
-    );
+    let request = crate::protocol::test_request(&root, vec!["a.rs".into()]);
     check(&root, request);
     fs::remove_dir_all(space).unwrap();
 }
@@ -33,7 +27,10 @@ fn complete_refresh_keeps_exact_source_and_grammar_despite_hints() {
         assert_eq!(files[1].path, "a/例.TSX");
         assert_eq!(files[1].profile.language, "tsx");
         assert_eq!(files[1].source, text);
-        assert!(files.iter().all(|f| f.profile.capture_mappings.is_empty()));
+        assert!(files.iter().all(|f| serde_json::to_value(&f.profile)
+            .unwrap()
+            .get("capture_mappings")
+            .is_none()));
         assert!(!root.join("state").exists());
     });
 }

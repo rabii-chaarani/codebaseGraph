@@ -1,13 +1,10 @@
 use crate::api::context::RepoRuntime;
 use crate::api::contracts::{ApiError, OperationRequest, OperationResponse, OutputFormat};
 mod errors;
-use errors::*;
-mod read;
-pub(super) use read::*;
+use errors::invalid_request;
+pub(super) use errors::required_runtime;
 mod materialize;
 pub(super) use materialize::*;
-mod catalog;
-pub(super) use catalog::*;
 mod setup;
 pub(super) use setup::*;
 mod remove;

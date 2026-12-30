@@ -5,12 +5,21 @@ pub(super) struct WorkerWorkspaceOwner {
     mutation: ReferenceMutation<'static>,
 }
 impl WorkerWorkspaceOwner {
-    fn finish_if_empty(self) {
-        let _ = self.registration.terminal(
+    pub(super) fn collect_published(self) -> bool {
+        self.finish_if_empty(true)
+    }
+    fn finish_if_empty(self, collect: bool) -> bool {
+        let terminal = self.registration.terminal(
             &self.owner,
             &self.mutation,
             WorkspaceDisposition::PublishedConsumed,
         );
+        drop(self.owner);
+        drop(self.mutation);
+        if collect && terminal.is_ok() {
+            return self.registration.collect_finished_worker();
+        }
+        terminal.is_ok()
     }
 }
 
@@ -18,9 +27,10 @@ impl WorkerWorkspaceOwner {
 /// proof. Unknown teardown paths deliberately retain their Building control.
 pub(super) fn finish_empty_worker_workspace(owner: Option<WorkerWorkspaceOwner>, workspace: &Path) {
     if let Some(owner) = owner {
-        owner.finish_if_empty();
+        owner.finish_if_empty(false);
+    } else {
+        cleanup_worker_workspace(workspace);
     }
-    cleanup_worker_workspace(workspace);
 }
 
 pub(super) fn register(

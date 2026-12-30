@@ -14,7 +14,7 @@ pub(in crate::storage::maintenance::lifecycle::retirement) enum Phase {
     Retiring = 2,
     Retired = 3,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::storage::maintenance::lifecycle::retirement) struct Record {
     pub(in crate::storage::maintenance::lifecycle::retirement) phase: Phase,
     pub(in crate::storage::maintenance::lifecycle::retirement) generation: u64,

@@ -1,6 +1,6 @@
 ## Stdio compatibility check
 
-The eight original entries in `tools.json` were captured from v4.2.4. The ninth tool, `graph_change_impact`, reuses the semantic context contract.
+The seven AST tools in `tools.json` were captured with `tools/list` over stdio for CBG-TREE-01 D09.
 Run `cargo test --locked --lib mcp_stdio_serves_tools_and_tool_errors`
 to compare the SDK response to the full catalog, including input schemas.
 

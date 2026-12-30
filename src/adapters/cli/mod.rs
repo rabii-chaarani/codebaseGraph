@@ -10,7 +10,7 @@ mod output;
 pub(crate) mod reinstall;
 pub(crate) mod setup;
 pub(crate) mod uninstall;
-mod util;
+
 mod watch;
 
 pub use dispatch::{error_exit_code, run};

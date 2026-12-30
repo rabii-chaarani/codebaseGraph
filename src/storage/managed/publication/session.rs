@@ -1,11 +1,18 @@
-use super::{transaction::PublicationMode, PublicationFailure};
+#[cfg(test)]
+use super::transaction::PublicationMode;
+use super::PublicationFailure;
 use crate::error::NativeError;
 use crate::storage::containment::ensure_registry_empty;
+#[cfg(test)]
 use crate::storage::locks::LockMode;
-use crate::storage::managed::{reports::ManagedJanitorReport, ManagedStore};
+#[cfg(test)]
+use crate::storage::managed::reports::ManagedJanitorReport;
+use crate::storage::managed::ManagedStore;
+#[cfg(test)]
 use crate::storage::run_workspace::RunWorkspace;
 
 impl ManagedStore {
+    #[cfg(test)]
     pub(in crate::storage::managed) fn publish_candidate_inner_typed(
         &self,
         workspace: &RunWorkspace,

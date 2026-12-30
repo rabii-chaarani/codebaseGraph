@@ -14,7 +14,6 @@ pub(super) fn failed(
             clear_worker_execution_state(
                 &active.job.state_path,
                 &active.descriptor.build_id,
-                &active.job.workspace,
                 worker_pid,
             );
 
@@ -35,10 +34,8 @@ pub(super) fn join_progress(progress: Option<thread::JoinHandle<ProgressDrainSta
 pub(super) fn clear_worker_execution_state(
     state_path: &Path,
     build_id: &str,
-    workspace: &Path,
     worker_pid: &mut impl FnMut(Option<u32>),
 ) {
     worker_pid(None);
     remove_worker_state(state_path, build_id);
-    cleanup_worker_workspace(workspace);
 }

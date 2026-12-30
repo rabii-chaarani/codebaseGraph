@@ -6,10 +6,7 @@ impl MetadataOutputOptions {
         while index < args.len() {
             let Some(step) = options.consume(args, index)? else {
                 let other = &args[index];
-                return Err(format!(
-                    "unknown {command_name} option: {other}\n\n{}",
-                    metadata_help(command_name)
-                ));
+                return Err(format!("unknown {command_name} option: {other}"));
             };
             index += step;
         }

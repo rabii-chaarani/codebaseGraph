@@ -34,7 +34,6 @@ impl SetupOptions {
         Self {
             repo_root: None,
             mode: String::new(),
-            include_fts: true,
             mcp_client: "codex".to_string(),
             agent_hooks: "auto".to_string(),
             mcp_config_path: None,

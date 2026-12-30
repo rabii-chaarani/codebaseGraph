@@ -61,7 +61,6 @@ impl Pattern {
             grammar_package: String::new(),
             grammar_version: String::new(),
             suffixes: vec![],
-            capture_mappings: vec![],
             root_node_types: vec![],
         };
         let (_, language) = super::syntax_grammar(&profile)?;

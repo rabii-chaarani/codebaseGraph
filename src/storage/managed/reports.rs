@@ -1,4 +1,6 @@
+#[cfg(test)]
 mod generation;
+#[cfg(test)]
 mod merge;
 mod reconciliation;
 mod stage;
@@ -17,9 +19,11 @@ pub(crate) struct ManagedCleanupReport {
     pub run_recovery: RunWorkspaceRecovery,
     #[cfg(test)]
     pub retired_deleted: usize,
+    #[cfg(test)]
     pub retired_pending: usize,
     #[cfg(test)]
     pub retired_generations_deleted: usize,
+    #[cfg(test)]
     pub retired_generations_pending: usize,
 }
 
@@ -38,6 +42,7 @@ pub(crate) struct ManagedJanitorReport {
     pub deferred_reason: Option<&'static str>,
 }
 impl ManagedJanitorReport {
+    #[cfg(test)]
     pub(super) fn complete() -> Self {
         // A complete pass can replace the pending status from an older pass.
         Self {
@@ -55,6 +60,7 @@ impl ManagedJanitorReport {
     }
 }
 
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct ManagedPublication {
     pub generation_id: String,

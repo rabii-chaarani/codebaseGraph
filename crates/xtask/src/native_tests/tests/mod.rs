@@ -33,8 +33,15 @@ fn windows_regressions_precede_the_complete_unfiltered_suite() {
         json!({"package":"codebase-graph","target":"generation_storage","kind":"test","cohort":"generation"}),
     ];
     let generation = super::commands(NativeTarget::WindowsX86_64, Cohort::Generation, &inventory);
-    assert!(generation[0].contains(&"codebase-graph/bundled-windows-extensions".into()));
-    assert!(!generation[0].iter().any(|s| s.contains("k-wiki/bundled")));
+    assert_eq!(generation.len(), 1);
+    assert!(generation[0]
+        .windows(2)
+        .any(|pair| pair == ["--package", "codebase-graph"]));
+    assert!(generation[0]
+        .windows(2)
+        .any(|pair| pair == ["--test", "generation_storage"]));
+    assert!(!generation[0].contains(&"--features".into()));
+    assert!(!generation[0].iter().any(|s| s.contains("k-wiki")));
 }
 #[test]
 fn partitions_every_test_target_and_keeps_new_integration_targets() {

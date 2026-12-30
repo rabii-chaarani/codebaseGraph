@@ -587,7 +587,7 @@ fn prompt_hook_uses_repository_graph_without_a_daemon() {
     let repo = TempRepo::new("coordinator-search");
     fs::write(
         repo.path.join("search.py"),
-        "def semantic_hook_result():\n    return 1\n",
+        "def syntax_hook_result():\n    return 1\n",
     )
     .unwrap();
     let build = run(&repo, &["build", "--repo-root", ".", "--mode", "full"]);
@@ -604,13 +604,13 @@ fn prompt_hook_uses_repository_graph_without_a_daemon() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"hook_event_name":"UserPromptSubmit","session_id":"loopback","cwd":".","prompt":"semantic_hook_result"}"#,
+        br#"{"hook_event_name":"UserPromptSubmit","session_id":"loopback","cwd":".","prompt":"syntax_hook_result"}"#,
     );
     let payload = json_stdout(&output);
     assert!(payload["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap()
-        .contains("semantic_hook_result"));
+        .contains("syntax_hook_result"));
     assert!(payload["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap()
@@ -668,7 +668,7 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_graph_inputs() {
         .unwrap()
         .contains("1 MiB bound"));
 
-    let missing_daemon = run_with_stdin(
+    let missing_graph = run_with_stdin(
         &repo,
         &[
             "agent-hooks",
@@ -680,9 +680,9 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_graph_inputs() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"hook_event_name":"UserPromptSubmit","prompt":"semantic_hook_result","session_id":"runner-test"}"#,
+        br#"{"hook_event_name":"UserPromptSubmit","prompt":"syntax_hook_result","session_id":"runner-test"}"#,
     );
-    let missing_json = json_stdout(&missing_daemon);
+    let missing_json = json_stdout(&missing_graph);
     assert_eq!(missing_json["advisory"], true);
     assert!(missing_json["hookSpecificOutput"]["additionalContext"]
         .as_str()
@@ -701,7 +701,7 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_graph_inputs() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"sessionId":"copilot-native","cwd":".","prompt":"semantic_hook_result"}"#,
+        br#"{"sessionId":"copilot-native","cwd":".","prompt":"syntax_hook_result"}"#,
     );
     let copilot_json = json_stdout(&copilot_native);
     assert_eq!(copilot_json["advisory"], true);

@@ -1,9 +1,14 @@
 mod committed;
 
-use super::{filesystem::remove_if_safe_if_present, DirectStore};
+#[cfg(test)]
+use super::filesystem::remove_if_safe_if_present;
+use super::DirectStore;
+#[cfg(test)]
 use crate::error::NativeError;
+#[cfg(test)]
 use crate::storage::containment::ensure_registry_empty;
 use std::fs;
+#[cfg(test)]
 use {
     crate::storage::maintenance::lifecycle::ownership::ReferenceDomain,
     crate::storage::maintenance::lifecycle::ownership::ReferenceMutation,
@@ -18,6 +23,7 @@ impl DirectStore {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn cleanup_candidate_set(&self) -> Result<(), NativeError> {
         let candidates = self.layout.candidate_paths();
         if !candidates

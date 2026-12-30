@@ -67,20 +67,18 @@ fn dc_legacy_fixed_certificate_rejects_reserved_and_torn_frames() {
     std::fs::remove_dir_all(root).unwrap();
 }
 #[test]
-fn dc_legacy_streaming_native_schema_matches_current_assets() {
-    let value: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../../../assets/graph_schema.json")).unwrap();
-    let mut nodes = std::collections::BTreeSet::new();
-    for node in value["node_types"].as_array().unwrap() {
-        nodes.insert(node["name"].as_str().unwrap());
-    }
-    for relation in value["relation_types"].as_array().unwrap() {
-        for field in ["source_types", "target_types"] {
-            for n in relation[field].as_array().unwrap() {
-                nodes.insert(n.as_str().unwrap());
-            }
-        }
-    }
-    assert_eq!(nodes.into_iter().collect::<Vec<_>>(), TABLE_NAMES[..37]);
+fn dc_legacy_streaming_native_schema_matches_historical_catalog() {
+    // Table set projected from the last pre-retirement catalog (7ec50e9).
+    let historical = "APIEndpoint Assignment CallExpression Class ClassAttribute
+Component Constant ControlFlowBlock Decorator Dependency
+DocumentationChunk DocumentationSource ExceptionFlow ExportDeclaration Expression
+File Function ImportDeclaration InstanceAttribute Literal
+Method Module Parameter Property Query
+Reference Repository ReturnType Route Scope
+SecretRef SourceRoot Symbol SyntaxCapture TypeAlias
+TypeAnnotation Variable"
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>();
+    assert_eq!(historical, TABLE_NAMES[..37]);
     assert_eq!(ENDPOINTS.len(), 396);
 }

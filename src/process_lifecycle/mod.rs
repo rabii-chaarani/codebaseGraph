@@ -92,7 +92,7 @@ pub(crate) struct PreparedChild {
 mod child;
 mod launch;
 mod prepare;
-mod ready;
+pub(crate) mod ready;
 mod resolve;
 mod workdir;
 
@@ -106,11 +106,9 @@ pub(crate) use internal::run_internal;
 pub(crate) fn recover_descriptor(d: &BuildDescriptorV2) -> Result<RecoveryOutcome, String> {
     recover::resolve(d)
 }
+#[cfg(debug_assertions)]
 pub(crate) fn configure_inherited_command(command: &mut Command) -> Result<(), String> {
     platform::configure_inherited_command(command)
-}
-pub(crate) fn inherited_containment() -> Result<bool, String> {
-    platform::validate_inherited()
 }
 pub(crate) fn validate_inherited_containment() -> Result<(), String> {
     if platform::validate_inherited()? {
@@ -139,6 +137,7 @@ mod listener;
 mod owner;
 mod poll;
 mod report;
+mod rss;
 mod sample;
 mod supervise;
 use guardian::run_guardian;

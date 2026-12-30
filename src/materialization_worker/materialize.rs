@@ -1,7 +1,8 @@
 use super::*;
 pub(super) fn process(
-    request: MaterializationWorkerRequest,
+    mut request: MaterializationWorkerRequest,
 ) -> Result<Result<NativeSyntaxMaterializationResponse, String>, String> {
+    request.options.supervised = true;
     let refresh_result = request.candidate_paths.is_some();
     let mut outcome = match request.candidate_paths {
         Some(candidate_paths) => {

@@ -41,7 +41,7 @@ impl SetupOptions {
             instructions_target: Some(self.instructions_target.clone()),
             skip_mcp_config: self.skip_mcp_config,
             mode: self.mode.clone(),
-            include_fts: self.include_fts,
+            include_fts: false,
         }
     }
 }

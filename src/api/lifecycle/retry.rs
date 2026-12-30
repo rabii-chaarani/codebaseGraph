@@ -9,8 +9,8 @@ pub(crate) fn is_retryable_refresh_failure(error: &str) -> bool {
                 .map(str::to_string)
         })
         .is_some_and(|kind| kind == "source_changed");
-    crate::db_writer::is_transient_database_error(error)
-        || source_changed
+    source_changed
+        || normalized.contains("syntax sources or selection changed")
         || normalized.contains("managed_state_busy")
         || error == "managed_refresh_snapshot_unconfirmed"
         || normalized.contains("materialization worker exited")

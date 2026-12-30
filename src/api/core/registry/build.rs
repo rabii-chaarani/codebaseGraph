@@ -4,18 +4,8 @@ pub(in crate::api::core) fn build_registry(
 ) -> OperationRegistry {
     let mut by_id = BTreeMap::new();
     for descriptor in descriptors {
-        let handler = resolve::handler(descriptor.id);
         validate(&descriptor);
-        if by_id
-            .insert(
-                descriptor.id,
-                RegisteredOperation {
-                    descriptor,
-                    handler,
-                },
-            )
-            .is_some()
-        {
+        if by_id.insert(descriptor.id, descriptor).is_some() {
             panic!("duplicate operation registration: {}", descriptor.id);
         }
     }

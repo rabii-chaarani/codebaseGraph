@@ -1,24 +1,27 @@
 mod codec;
 mod files;
 mod history;
+#[cfg(test)]
 mod lease_scope;
 mod observe;
 mod phase;
+#[cfg(test)]
 mod restore;
 mod scope;
 mod scope_observation;
+#[cfg(test)]
 mod writer;
+#[cfg(test)]
+pub(crate) use writer::OriginWriter;
 
 use {crate::storage::locks::FileIdentity, crate::storage::locks::FixedFileStamp};
 
 pub(crate) use files::hash::hash_payload;
-#[cfg(test)]
-pub(crate) use observe::observe_artifact_origin;
+
 pub(crate) use observe::{observe_artifact_origin_checked, ArtifactAddress};
 pub(crate) use phase::OriginPhase;
-pub(crate) use restore::observe_published_origin_without_payload;
+
 pub(crate) use scope_observation::observe_artifact_root_scope;
-pub(crate) use writer::OriginWriter;
 
 pub(crate) const ORIGIN_NAME: &[u8] = b".entry-origin";
 pub(crate) const PAYLOAD_NAME: &[u8] = b"partition.json";

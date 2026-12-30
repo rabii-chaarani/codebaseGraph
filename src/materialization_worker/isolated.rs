@@ -7,10 +7,8 @@ pub(super) fn execute_isolated_worker(
     wait_for_lock: bool,
     executable: &Path,
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
-    let _lease = reservation::reserve(options, wait_for_lock, &should_cancel)?;
-    if let Some(response) = probe::current(options, &candidate_paths, &should_cancel)? {
-        return Ok(response);
-    }
+    let identity = crate::api::context::RepositoryIdentity::capture(&options.selector())?;
+    let lease = reservation::reserve(options, wait_for_lock, &should_cancel)?;
     let mut job = setup::setup(options, candidate_paths, &should_cancel)?;
 
     let child = spawn::prepare(&mut job, executable)?;
@@ -22,5 +20,10 @@ pub(super) fn execute_isolated_worker(
         active.pid,
     )
     .map_err(|error| teardown::failed(&mut active, &mut worker_pid, error))?;
-    outcome::finish(&mut active, supervision, &mut worker_pid, options)
+    let mut response = outcome::finish(&mut active, supervision, &mut worker_pid, options)?;
+    drop(lease);
+    if !should_cancel() {
+        crate::api::complete_maintenance(&identity, &mut response);
+    }
+    Ok(response)
 }

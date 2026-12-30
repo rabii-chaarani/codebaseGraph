@@ -6,6 +6,7 @@ use std::path::Path;
 
 mod admit;
 mod scope;
+mod worker;
 
 impl WorkspaceRegistration {
     /// Reacquire a run registration with its live owner and reference mutation.
@@ -25,7 +26,7 @@ impl WorkspaceRegistration {
             file_identity(&observed.file)?,
         );
         let registration = Self::new(startup, domain);
-        admit::verify(&registration, domain, owner, mutation)?;
+        admit::verify(&registration, domain, owner, mutation, 1)?;
         Ok(Some(registration))
     }
 }

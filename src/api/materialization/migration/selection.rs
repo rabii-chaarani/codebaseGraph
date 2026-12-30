@@ -16,7 +16,7 @@ pub(super) fn snapshot(inputs: &[SyntaxInput]) -> Vec<Stamp> {
 pub(super) fn validate(options: &MaterializeOptions, expected: &[Stamp]) -> Result<()> {
     crate::api::cancel::check().map_err(invalid)?;
     let current = build_request(options).map_err(invalid)?;
-    if snapshot(&collect(&current)?) != expected {
+    if snapshot(&crate::scan::syntax::collect(&current)?) != expected {
         return Err(invalid(
             "syntax sources or selection changed during publication",
         ));
