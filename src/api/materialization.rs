@@ -2,6 +2,8 @@ mod execution;
 mod idle;
 pub(crate) use idle::idle_refresh;
 mod manifest;
+mod migration;
+pub(crate) use migration::destination::check_receipt;
 mod options;
 mod publication;
 mod report;

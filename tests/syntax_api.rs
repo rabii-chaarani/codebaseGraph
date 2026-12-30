@@ -251,7 +251,7 @@ fn reject_legacy_follower(root: &Path) {
         .unwrap();
     let before = fs::read(&state).unwrap();
     let mut other = server(root)
-        .env_remove("CODEBASE_GRAPH_AST_V6")
+        .env("CODEBASE_GRAPH_AST_V6", "0")
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();

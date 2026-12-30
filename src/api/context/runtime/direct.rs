@@ -8,7 +8,7 @@ pub(super) fn resolve_direct_runtime(
     explicit_rebuild: bool,
 ) -> Result<RepoRuntime, String> {
     let (db_path, manifest_path) = locations(selector, config, &config_path, &paths);
-    let direct_read = (!explicit_rebuild)
+    let direct_read = (!explicit_rebuild && !crate::api::syntax_v6())
         .then(|| resolve_direct_read(&db_path, &manifest_path))
         .transpose()?
         .flatten();

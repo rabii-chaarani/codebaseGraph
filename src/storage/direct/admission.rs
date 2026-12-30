@@ -4,6 +4,13 @@ use super::{DirectStore, DirectWriteSession};
 use crate::error::NativeError;
 
 impl DirectStore {
+    pub(crate) fn syntax_authority(
+        &self,
+    ) -> Result<crate::storage::locks::WriterLease, NativeError> {
+        let writer = self.prepare_producer(false)?;
+        self.recover_with_lock()?;
+        Ok(writer)
+    }
     pub(crate) fn begin_write(&self) -> Result<DirectWriteSession, NativeError> {
         self.begin_write_with_rebuild(false)
     }

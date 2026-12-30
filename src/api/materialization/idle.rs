@@ -8,6 +8,12 @@ type Probe = Result<Option<NativeSyntaxMaterializationResponse>, String>;
 /// Reconcile without staging run and worker directories on an unchanged graph.
 /// Any change still follows normal writer admission and isolated execution.
 pub(crate) fn idle_refresh(options: &MaterializeOptions, cancelled: &impl Fn() -> bool) -> Probe {
+    if crate::api::syntax_v6() {
+        return Ok(None);
+    }
+    legacy(options, cancelled)
+}
+fn legacy(options: &MaterializeOptions, cancelled: &impl Fn() -> bool) -> Probe {
     let Some(root) = &options.storage_root else {
         return Ok(None);
     };

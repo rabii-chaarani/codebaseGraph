@@ -2,6 +2,7 @@ use super::*;
 use crate::storage::locks::{path_identity, RootedDirectory};
 use std::io::{ErrorKind, Read, Write};
 
+pub(super) const LOCK: &[u8] = b"syntax-writer.lock";
 pub(super) const LIMIT: usize = 64 << 20;
 pub(super) struct Files(pub RootedDirectory);
 
@@ -15,9 +16,8 @@ impl Files {
         }))
     }
     pub fn writer(&self) -> Result<File> {
-        let name = b"syntax-writer.lock";
-        let file = match self.0.create_new(name) {
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => self.0.open_existing(name)?,
+        let file = match self.0.create_new(LOCK) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => self.0.open_existing(LOCK)?,
             result => result?,
         };
         file.lock()?;
@@ -92,7 +92,7 @@ impl Files {
     }
 }
 
-fn read(mut file: impl Read, limit: usize) -> Result<Vec<u8>> {
+pub(super) fn read(mut file: impl Read, limit: usize) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     (&mut file).take(limit as u64 + 1).read_to_end(&mut bytes)?;
     require(bytes.len() <= limit)?;

@@ -40,6 +40,15 @@ impl Inventory {
         }
         Ok(())
     }
+    pub fn verify(&self, files: &Files) -> Result<()> {
+        let mut keys = BTreeSet::new();
+        let mut postings = BTreeMap::new();
+        for (i, entry) in self.files.iter().enumerate() {
+            keys.insert(&entry.key);
+            index_kinds(&mut postings, i, &kinds(&self.tree(files, &entry.path)?));
+        }
+        require(keys.len() == self.frames.len() && self.kinds == postings)
+    }
     pub fn entry(&self, path: &str) -> Result<&Entry> {
         let index = self
             .files
@@ -56,12 +65,7 @@ impl Inventory {
     }
 
     fn index(&mut self, input: &SyntaxInput, key: String, source: Hash, kinds: &BTreeSet<&str>) {
-        for kind in kinds.iter() {
-            self.kinds
-                .entry((*kind).into())
-                .or_default()
-                .push(self.files.len());
-        }
+        index_kinds(&mut self.kinds, self.files.len(), kinds);
         let mut profile = input.profile.clone();
         profile.capture_mappings.clear();
         profile.root_node_types.clear();
@@ -111,18 +115,35 @@ impl Inventory {
                     let (frame, tree) =
                         materialize(files, codec, source, &input.source, previous, &mut parsed)?;
                     inventory.frames.insert(key.clone(), frame);
-                    e.insert(
-                        tree.tree
-                            .nodes
-                            .iter()
-                            .map(|n| n.kind)
-                            .collect::<BTreeSet<_>>(),
-                    )
+                    e.insert(kinds(&tree))
                 }
             };
             inventory.index(input, key, source, kinds);
         }
         Ok((inventory, parsed))
+    }
+}
+
+fn kinds(tree: &DecodedTree) -> BTreeSet<&'static str> {
+    tree.tree.nodes.iter().map(|n| n.kind).collect()
+}
+
+fn index_kinds(postings: &mut BTreeMap<String, Vec<usize>>, i: usize, kinds: &BTreeSet<&str>) {
+    for &kind in kinds {
+        postings.entry(kind.into()).or_default().push(i);
+    }
+}
+
+fn reuse(
+    files: &Files,
+    codec: &TreeCodec<'_>,
+    source: Hash,
+    frame: Reference,
+) -> Result<Option<DecodedTree>> {
+    match files.frame(frame) {
+        Ok(bytes) => Ok(codec.decode(&bytes, source, frame.digest).ok()),
+        Err(e) if recoverable(&e) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
@@ -135,18 +156,13 @@ fn materialize(
     parsed: &mut usize,
 ) -> Result<(Reference, DecodedTree)> {
     if let Some(frame) = previous {
-        match files.frame(frame) {
-            Ok(bytes) => {
-                if let Ok(tree) = codec.decode(&bytes, source, frame.digest) {
-                    return Ok((frame, tree));
-                }
-            }
-            Err(e) if recoverable(&e) => {}
-            Err(e) => return Err(e),
+        if let Some(tree) = reuse(files, codec, source, frame)? {
+            return Ok((frame, tree));
         }
     }
     let built = codec.build(text)?;
     *parsed += 1;
-    let tree = codec.decode(&built.bytes, source, built.checksum)?;
-    Ok((files.install("tree", &built.bytes, previous)?, tree))
+    let frame = files.install("tree", &built.bytes, previous)?;
+    let tree = codec.decode(&files.frame(frame)?, source, built.checksum)?;
+    Ok((frame, tree))
 }

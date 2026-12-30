@@ -1,6 +1,5 @@
 use super::*;
 use crate::{parser::grammar_node_types, profiles::built_in_profiles, protocol::LanguageProfile};
-use sha2::{Digest, Sha256};
 
 fn profiles() -> impl Iterator<Item = LanguageProfile> {
     built_in_profiles()
@@ -14,18 +13,7 @@ fn profile(language: &str) -> Result<LanguageProfile> {
 }
 /// Identity shared by the syntax writer and native query consumer.
 pub fn syntax_fingerprint(language: &str) -> Result<[u8; 32]> {
-    let p = profile(language)?;
-    let mut h = Sha256::new();
-    for part in [
-        "syntax-v6/default",
-        language,
-        &p.grammar_version,
-        grammar_node_types(&p).unwrap(),
-    ] {
-        h.update((part.len() as u64).to_le_bytes());
-        h.update(part);
-    }
-    Ok(h.finalize().into())
+    crate::parser::tree_sitter::fingerprint::compiled(&profile(language)?).map_err(invalid)
 }
 fn languages() -> Vec<String> {
     profiles().map(|p| p.language).collect()

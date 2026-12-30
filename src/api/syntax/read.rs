@@ -3,7 +3,7 @@ use crate::{error::NativeError, scan::confined::Sources};
 fn failure(error: NativeError) -> ApiError {
     ApiError::new("syntax_read_failed", error.to_string())
 }
-fn store(root: &Path) -> Result<PathBuf> {
+pub(crate) fn store(root: &Path) -> Result<PathBuf> {
     let path = root.join(".codebaseGraph/syntax-v6");
     for dir in [path.parent().unwrap(), path.as_path()] {
         match dir.symlink_metadata() {
@@ -16,6 +16,7 @@ fn store(root: &Path) -> Result<PathBuf> {
 }
 pub(super) fn run(id: &str, args: &Value, root: &Path) -> Result<Value> {
     let dir = store(root)?;
+    crate::api::materialization::check_receipt(root, &dir).map_err(failure)?;
     if !dir.join("active").try_exists().map_err(invalid)? {
         if id == "health" {
             return Ok(

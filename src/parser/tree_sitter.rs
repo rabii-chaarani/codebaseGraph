@@ -76,4 +76,5 @@ pub(crate) fn syntax_grammar(
             ))
         })
 }
+pub(crate) mod fingerprint;
 pub(crate) mod pattern;

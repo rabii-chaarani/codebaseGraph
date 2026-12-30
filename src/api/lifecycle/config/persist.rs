@@ -7,6 +7,7 @@ pub(in crate::api::lifecycle) fn write_setup_config(
     let mut action = "created";
     if paths.config_path.exists() {
         let previous = read_json_file(&paths.config_path)?;
+        preserve(&mut payload, &previous);
         // Keep the prior ownership record long enough for lifecycle
         // reconciliation to remove deselected managed handlers. The
         // reconciler then writes the desired replacement set atomically.
@@ -37,4 +38,21 @@ fn write(paths: &GraphStatePaths, payload: &serde_json::Value) -> Result<(), Str
         )
     })?;
     Ok(())
+}
+
+fn preserve(payload: &mut serde_json::Value, previous: &serde_json::Value) {
+    if crate::api::syntax_v6() {
+        for key in [
+            "storage_root",
+            "database_path",
+            "manifest_path",
+            "materialization",
+            "refresh",
+            "query_execution",
+        ] {
+            if let Some(value) = previous.get(key) {
+                payload[key] = value.clone();
+            }
+        }
+    }
 }
