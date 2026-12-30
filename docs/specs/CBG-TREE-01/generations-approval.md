@@ -14,3 +14,9 @@ of [generations.md at c271b926f157295b59bcf7ce15a73f34f23e8fdd](https://github.c
 Only aggregate complexity and maintainability for files.rs, inventory.rs and
 mod.rs under src/storage/syntax and aggregate logical length in tests.rs
 qualify. Require independent review and reasoning per finding.
+
+Under the same authority and baseline, engineering_decisions_d04
+[approved revision 1.2](https://linear.app/codebasegraph/issue/COD-156#comment-931e6667-9337-46da-a131-64981d39eb9e)
+of [generations.md at 219441b1e856e85ebb210f9a4c8738f097bdfa6d](https://github.com/rabii-chaarani/codebaseGraph/blob/219441b1e856e85ebb210f9a4c8738f097bdfa6d/docs/specs/CBG-TREE-01/generations.md).
+The extension covers test aggregate complexity and storage registration
+only. Preserve the codec metrics and verify failed repair isolation.
