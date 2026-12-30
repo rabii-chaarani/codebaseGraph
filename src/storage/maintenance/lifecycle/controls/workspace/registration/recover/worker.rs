@@ -84,12 +84,8 @@ impl WorkspaceRegistration {
         else {
             return Ok(false);
         };
-        if !recorded.same_scope(domain)
-            || recorded.artifact_root() != domain.artifact_root()
-            || !recorded.revalidate()?
-        {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(recorded.same_scope(domain)
+            && recorded.artifact_root() == domain.artifact_root()
+            && recorded.revalidate()?)
     }
 }
