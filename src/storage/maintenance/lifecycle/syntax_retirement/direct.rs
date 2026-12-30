@@ -106,10 +106,6 @@ pub(super) fn retire(
     }
     writer.verify()?;
     guard.finish(&mutation)?;
-    #[cfg(test)]
-    if let Some(path) = REPLACE_AFTER_PAIR.take() {
-        std::fs::write(path, b"changed after retirement")?;
-    }
     if let Some(proof) = database {
         guard.retire_partitions(&proof, writer, &mutation)?;
     }

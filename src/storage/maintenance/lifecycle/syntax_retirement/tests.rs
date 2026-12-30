@@ -478,13 +478,7 @@ fn direct_companions_preserved_and_only_validated_partitions_retire() {
     fs::write(&other, "unrelated").unwrap();
     fs::create_dir(repo.join(".codebaseGraph/syntax-v6")).unwrap();
     publish(&repo, true);
-    for path in &paths[4..9] {
-        fs::write(path, "search").unwrap();
-    }
-    assert!(retire(&repo, None));
-    assert!(layout.db_path().exists());
-    fs::write(&paths[9], "search").unwrap();
-    reject_unproven_companions(&repo, &paths);
+    prepare_companions(&repo, &paths);
     assert!(!retire(&repo, None));
     assert!(!layout.db_path().exists() && !layout.manifest_path().exists());
     assert!(leaves.iter().all(|p| !p.exists()));
@@ -493,6 +487,16 @@ fn direct_companions_preserved_and_only_validated_partitions_retire() {
         assert_eq!(fs::read(path).unwrap(), b"search");
     }
     assert!(!retire(&repo, None));
+}
+
+fn prepare_companions(repo: &Path, paths: &[PathBuf]) {
+    for path in &paths[4..9] {
+        fs::write(path, "search").unwrap();
+    }
+    assert!(retire(repo, None));
+    assert!(paths[0].exists());
+    fs::write(&paths[9], "search").unwrap();
+    reject_unproven_companions(repo, paths);
 }
 
 fn reject_unproven_companions(repo: &Path, paths: &[PathBuf]) {

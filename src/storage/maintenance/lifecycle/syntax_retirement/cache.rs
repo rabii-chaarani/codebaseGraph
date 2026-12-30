@@ -14,6 +14,10 @@ impl DirectRetirement<'_> {
         writer: &mut Disposal<'_>,
         mutation: &ReferenceMutation<'_>,
     ) -> Result<()> {
+        #[cfg(test)]
+        if let Some(path) = super::REPLACE_AFTER_PAIR.take() {
+            std::fs::write(path, b"changed after retirement")?;
+        }
         let root = RootedDirectory::open(
             self.domain.artifact_root(),
             proof.association.artifact_root_identity(),
