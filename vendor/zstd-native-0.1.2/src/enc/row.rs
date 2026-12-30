@@ -87,20 +87,20 @@ impl MatchBuffer {
 /// `p..p + 8` must be readable.
 #[allow(unsafe_code)]
 #[inline(always)]
-pub(crate) unsafe fn hash_salted<const MLS: u32>(p: *const u8, h_bits: u32, salt: u64) -> u32 {
+pub(crate) unsafe fn seeded_hash<const MLS: u32>(p: *const u8, h_bits: u32, seed: u64) -> u32 {
     debug_assert!(h_bits <= 32 && h_bits > 0);
     // SAFETY: per the caller.
     unsafe {
         match MLS {
             5 => {
-                ((((read_le64(p) << (64 - 40)).wrapping_mul(PRIME5BYTES)) ^ salt) >> (64 - h_bits))
+                ((((read_le64(p) << (64 - 40)).wrapping_mul(PRIME5BYTES)) ^ seed) >> (64 - h_bits))
                     as u32
             }
             6 => {
-                ((((read_le64(p) << (64 - 48)).wrapping_mul(PRIME6BYTES)) ^ salt) >> (64 - h_bits))
+                ((((read_le64(p) << (64 - 48)).wrapping_mul(PRIME6BYTES)) ^ seed) >> (64 - h_bits))
                     as u32
             }
-            _ => ((read_le32(p).wrapping_mul(PRIME4BYTES)) ^ salt as u32) >> (32 - h_bits),
+            _ => ((read_le32(p).wrapping_mul(PRIME4BYTES)) ^ seed as u32) >> (32 - h_bits),
         }
     }
 }
@@ -182,7 +182,7 @@ pub(super) unsafe fn fill_hash_cache<const MLS: u32, const ROW_LOG: u32>(
         s.chk(p, 8);
         // SAFETY: `p <= ilimit`, readable for 8 bytes per the caller.
         let hash =
-            unsafe { hash_salted::<MLS>(p, s.row_hash_log + ROW_HASH_TAG_BITS, s.hash_salt) };
+            unsafe { seeded_hash::<MLS>(p, s.row_hash_log + ROW_HASH_TAG_BITS, s.row_hash_seed) };
         let row = (hash >> ROW_HASH_TAG_BITS) << ROW_LOG;
         row_prefetch::<ROW_LOG>(s.hash_table, s.tag_table, row);
         s.hash_cache[(i & ROW_HASH_CACHE_MASK) as usize] = hash;
@@ -201,7 +201,7 @@ unsafe fn next_cached_hash<const MLS: u32, const ROW_LOG: u32>(s: &mut Searcher,
     s.chk(p, 8);
     // SAFETY: per the caller.
     let new_hash =
-        unsafe { hash_salted::<MLS>(p, s.row_hash_log + ROW_HASH_TAG_BITS, s.hash_salt) };
+        unsafe { seeded_hash::<MLS>(p, s.row_hash_log + ROW_HASH_TAG_BITS, s.row_hash_seed) };
     let row = (new_hash >> ROW_HASH_TAG_BITS) << ROW_LOG;
     row_prefetch::<ROW_LOG>(s.hash_table, s.tag_table, row);
     let slot = &mut s.hash_cache[(idx & ROW_HASH_CACHE_MASK) as usize];
@@ -249,7 +249,7 @@ unsafe fn update_internal_impl<const MLS: u32, const ROW_LOG: u32>(
         loop {
             debug_assert_eq!(
                 hash,
-                hash_salted::<MLS>(s.pos(idx), s.row_hash_log + ROW_HASH_TAG_BITS, s.hash_salt)
+                seeded_hash::<MLS>(s.pos(idx), s.row_hash_log + ROW_HASH_TAG_BITS, s.row_hash_seed)
             );
             let tag_row = s.tag_table.add(rel_row);
             let pos = next_index(head, row_mask);
@@ -437,7 +437,7 @@ pub(super) unsafe fn row_find_best_match<
         let (dms_tag, dms_rel_row) = if DMS {
             s.chk(ip, 8);
             let d = s.dms;
-            let dms_hash = hash_salted::<MLS>(ip, d.row_hash_log + ROW_HASH_TAG_BITS, 0);
+            let dms_hash = seeded_hash::<MLS>(ip, d.row_hash_log + ROW_HASH_TAG_BITS, 0);
             let dms_rel_row = (dms_hash >> ROW_HASH_TAG_BITS) << ROW_LOG;
             row_prefetch::<ROW_LOG>(d.hash_table, d.tag_table, dms_rel_row);
             (dms_hash as u8, dms_rel_row as usize)
@@ -453,11 +453,11 @@ pub(super) unsafe fn row_find_best_match<
             // Stop inserting every position when in the lazy skipping
             // mode. The hash cache is also not kept up to date then.
             s.chk(ip, 8);
-            let h = hash_salted::<MLS>(ip, s.row_hash_log + ROW_HASH_TAG_BITS, s.hash_salt);
+            let h = seeded_hash::<MLS>(ip, s.row_hash_log + ROW_HASH_TAG_BITS, s.row_hash_seed);
             s.next_to_update = curr;
             h
         };
-        s.hash_salt_entropy = s.hash_salt_entropy.wrapping_add(hash); // collect salt entropy
+        s.row_hash_accumulator = s.row_hash_accumulator.wrapping_add(hash); // collect salt entropy
 
         // Get the hash for ip, compute the appropriate row
         let rel_row = ((hash >> ROW_HASH_TAG_BITS) << ROW_LOG) as usize;

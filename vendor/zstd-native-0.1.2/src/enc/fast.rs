@@ -392,9 +392,9 @@ pub(crate) struct MatchState {
     pub(crate) row_hash_log: u32,
     /// `hashSalt`: salts the row hashes; advanced on every reset that uses
     /// the row match finder.
-    pub(crate) hash_salt: u64,
+    pub(crate) row_hash_seed: u64,
     /// `hashSaltEntropy`: sum of the row hashes searched, for the next salt.
-    pub(crate) hash_salt_entropy: u32,
+    pub(crate) row_hash_accumulator: u32,
     /// `lazySkipping`
     pub(crate) lazy_skipping: bool,
     /// `hashLog3`: `min(ZSTD_HASHLOG3_MAX, windowLog)` for the optimal
@@ -445,8 +445,8 @@ impl MatchState {
             tag_table: super::table::Table::new(),
             hash_cache: [0; super::row::ROW_HASH_CACHE_SIZE],
             row_hash_log: 0,
-            hash_salt: 0,
-            hash_salt_entropy: 0,
+            row_hash_seed: 0,
+            row_hash_accumulator: 0,
             lazy_skipping: false,
             hash_log3: 0,
             hash_table3: super::table::Table::new(),
@@ -547,12 +547,12 @@ impl MatchState {
         if use_row {
             if for_cdict {
                 self.tag_table.reset_zeroed(h_size);
-                self.hash_salt = 0;
+                self.row_hash_seed = 0;
             } else {
                 // The tag table is "init once" (see its docs): new bytes are
                 // zeroed, existing ones are kept.
                 self.tag_table.resize(h_size);
-                self.advance_hash_salt();
+                self.advance_row_seed();
             }
             let row_log = cparams.search_log.clamp(4, 6);
             debug_assert!(cparams.hash_log >= row_log);
@@ -567,15 +567,15 @@ impl MatchState {
     }
 
     /// `ZSTD_advanceHashSalt()`: mixes the collected entropy into the salt.
-    fn advance_hash_salt(&mut self) {
-        self.hash_salt = bitmix(self.hash_salt, 8) ^ bitmix(u64::from(self.hash_salt_entropy), 4);
+    fn advance_row_seed(&mut self) {
+        self.row_hash_seed = bitmix(self.row_hash_seed, 8) ^ bitmix(u64::from(self.row_hash_accumulator), 4);
     }
 
     /// Forgets the hash salt history, as for a newly created libzstd
     /// context (`hashSalt` and `hashSaltEntropy` start at 0).
-    pub(crate) fn clear_hash_salt(&mut self) {
-        self.hash_salt = 0;
-        self.hash_salt_entropy = 0;
+    pub(crate) fn clear_row_seed(&mut self) {
+        self.row_hash_seed = 0;
+        self.row_hash_accumulator = 0;
     }
 
     /// `ZSTD_invalidateMatchState()`.

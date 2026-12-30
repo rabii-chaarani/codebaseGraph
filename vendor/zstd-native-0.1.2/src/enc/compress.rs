@@ -642,7 +642,7 @@ impl FrameCompressor {
                 )));
                 // a new context: its one reset below must advance the hash
                 // salt from 0
-                f.ms.clear_hash_salt();
+                f.ms.clear_row_seed();
                 f
             }
         };
@@ -745,7 +745,7 @@ impl FrameCompressor {
         copy(&mut ms.chain_table, &src.chain_table);
         if cd.use_row {
             ms.tag_table.copy_from_slice(&src.tag_table);
-            ms.hash_salt = src.hash_salt;
+            ms.row_hash_seed = src.row_hash_seed;
         }
         // copy dictionary offsets (the window is in the CDict's buffer)
         ms.window = src.window;
@@ -1091,7 +1091,7 @@ pub(crate) fn compress_to_slice_with(
     let fc = match fc {
         Some(f) => {
             if fresh {
-                f.ms.clear_hash_salt();
+                f.ms.clear_row_seed();
             }
             f.reset(level, src.len());
             f
@@ -1132,7 +1132,7 @@ pub(crate) fn compress_dict_to_slice_with(
     let pledged = Some(src.len() as u64);
     let frame_cp = frame_cparams(level, cd.as_deref(), pledged, 0, false);
     if let Some(f) = fc.as_deref_mut().filter(|_| fresh) {
-        f.ms.clear_hash_salt();
+        f.ms.clear_row_seed();
     }
     let ldm = ldm_enabled(&frame_cp);
     let fc = FrameCompressor::start_frame(fc, frame_cp, cd.as_ref(), pledged, ldm);

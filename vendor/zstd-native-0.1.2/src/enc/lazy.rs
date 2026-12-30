@@ -81,11 +81,11 @@ pub(super) struct Searcher {
     /// `window.lowLimit`
     pub(super) low_limit: u32,
     pub(super) loaded_dict_end: u32,
-    pub(super) hash_salt: u64,
+    pub(super) row_hash_seed: u64,
     pub(super) next_to_update: u32,
     pub(super) lazy_skipping: bool,
     pub(super) hash_cache: [u32; ROW_HASH_CACHE_SIZE],
-    pub(super) hash_salt_entropy: u32,
+    pub(super) row_hash_accumulator: u32,
     /// The window start (the prefix start with an extDict) and the block
     /// end: every read is in between, or in the extDict (debug-checked by
     /// [`Searcher::chk`]).
@@ -1119,12 +1119,12 @@ fn lazy_generic<
         window_log: cparams.window_log,
         low_limit: ms.window.low_limit,
         loaded_dict_end: ms.loaded_dict_end,
-        hash_salt: ms.hash_salt,
+        row_hash_seed: ms.row_hash_seed,
         next_to_update: ms.next_to_update,
         // Reset the lazy skipping state
         lazy_skipping: false,
         hash_cache: ms.hash_cache,
-        hash_salt_entropy: ms.hash_salt_entropy,
+        row_hash_accumulator: ms.row_hash_accumulator,
         lowest,
         iend,
         dict_base: base,
@@ -1366,7 +1366,7 @@ fn lazy_generic<
     ms.next_to_update = s.next_to_update;
     ms.lazy_skipping = s.lazy_skipping;
     ms.hash_cache = s.hash_cache;
-    ms.hash_salt_entropy = s.hash_salt_entropy;
+    ms.row_hash_accumulator = s.row_hash_accumulator;
 
     // If offset_1 started invalid (offset_saved1 != 0) and became valid
     // (offset_1 != 0), rotate the saved offsets (see `fast`).
@@ -1592,12 +1592,12 @@ fn dms_generic<
         window_log: cparams.window_log,
         low_limit: ms.window.low_limit,
         loaded_dict_end: ms.loaded_dict_end,
-        hash_salt: ms.hash_salt,
+        row_hash_seed: ms.row_hash_seed,
         next_to_update: ms.next_to_update,
         // Reset the lazy skipping state
         lazy_skipping: false,
         hash_cache: ms.hash_cache,
-        hash_salt_entropy: ms.hash_salt_entropy,
+        row_hash_accumulator: ms.row_hash_accumulator,
         lowest: bp.wrapping_add(window_start),
         iend,
         dict_base,
@@ -1855,7 +1855,7 @@ fn dms_generic<
     ms.next_to_update = s.next_to_update;
     ms.lazy_skipping = s.lazy_skipping;
     ms.hash_cache = s.hash_cache;
-    ms.hash_salt_entropy = s.hash_salt_entropy;
+    ms.row_hash_accumulator = s.row_hash_accumulator;
 
     // save reps for next block (offsets are never 0 here: nothing to
     // restore)
@@ -2058,12 +2058,12 @@ fn ext_generic<
         window_log,
         low_limit,
         loaded_dict_end: ms.loaded_dict_end,
-        hash_salt: ms.hash_salt,
+        row_hash_seed: ms.row_hash_seed,
         next_to_update: ms.next_to_update,
         // Reset the lazy skipping state
         lazy_skipping: false,
         hash_cache: ms.hash_cache,
-        hash_salt_entropy: ms.hash_salt_entropy,
+        row_hash_accumulator: ms.row_hash_accumulator,
         lowest: prefix_start,
         iend,
         dict_base,
@@ -2315,7 +2315,7 @@ fn ext_generic<
     ms.next_to_update = s.next_to_update;
     ms.lazy_skipping = s.lazy_skipping;
     ms.hash_cache = s.hash_cache;
-    ms.hash_salt_entropy = s.hash_salt_entropy;
+    ms.row_hash_accumulator = s.row_hash_accumulator;
 
     // Save reps for next block
     rep[0] = offset_1;
@@ -2465,9 +2465,9 @@ mod tests {
             // Tags of an earlier frame with the same salt.
             let mut ms = MatchState::new(cp);
             sequences(&mut ms, &other);
-            let salt = ms.hash_salt;
+            let seed = ms.row_hash_seed;
             ms.reset(cp);
-            ms.hash_salt = salt;
+            ms.row_hash_seed = seed;
             assert_eq!(sequences(&mut ms, &src), want, "L{level} stale tags");
         }
     }
@@ -2477,21 +2477,21 @@ mod tests {
         let src = texty(100_000, 13);
         let cp = one_shot_cparams(6, src.len() as u64);
         let mut ms = MatchState::new(cp);
-        let first = ms.hash_salt;
+        let first = ms.row_hash_seed;
         assert_ne!(first, 0);
         sequences(&mut ms, &src);
-        assert_ne!(ms.hash_salt_entropy, 0);
+        assert_ne!(ms.row_hash_accumulator, 0);
         ms.reset(cp);
-        assert_ne!(ms.hash_salt, first);
-        ms.clear_hash_salt();
+        assert_ne!(ms.row_hash_seed, first);
+        ms.clear_row_seed();
         ms.reset(cp);
-        assert_eq!(ms.hash_salt, first);
+        assert_eq!(ms.row_hash_seed, first);
         // The hash chain leaves the salt alone.
         let small = one_shot_cparams(6, 10_000);
-        let salt = ms.hash_salt;
+        let seed = ms.row_hash_seed;
         ms.reset(small);
         assert!(!ms.use_row_match_finder);
-        assert_eq!(ms.hash_salt, salt);
+        assert_eq!(ms.row_hash_seed, seed);
     }
 
     #[test]

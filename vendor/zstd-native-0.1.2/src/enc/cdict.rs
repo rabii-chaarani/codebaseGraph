@@ -509,11 +509,11 @@ fn row_update_for_dict(ms: &mut MatchState, buf: &[u8], target: usize) {
     let row_mask = (1u32 << row_log) - 1;
     let mls = cp.min_match.min(6);
     let h_bits = ms.row_hash_log + super::row::ROW_HASH_TAG_BITS;
-    let salt = ms.hash_salt;
+    let seed = ms.row_hash_seed;
     let target = ms.window.index(target);
     for idx in ms.next_to_update..target {
         let p = ms.window.pos(idx);
-        let hash = hash_salted_at(buf, p, h_bits, mls, salt);
+        let hash = seeded_hash_at(buf, p, h_bits, mls, seed);
         let rel_row = ((hash >> super::row::ROW_HASH_TAG_BITS) << row_log) as usize;
         // ZSTD_row_nextIndex: the row's head moves backwards, skipping 0
         let head = &mut ms.tag_table[rel_row];
@@ -530,13 +530,13 @@ fn row_update_for_dict(ms: &mut MatchState, buf: &[u8], target: usize) {
 
 /// `ZSTD_hashPtrSalted()` on a buffer position (reads 8 bytes; `mls` 5
 /// and 6, else 4).
-fn hash_salted_at(buf: &[u8], pos: usize, h_bits: u32, mls: u32, salt: u64) -> u32 {
+fn seeded_hash_at(buf: &[u8], pos: usize, h_bits: u32, mls: u32, seed: u64) -> u32 {
     use super::seq_store::{PRIME4BYTES, PRIME5BYTES, PRIME6BYTES};
     let v = u64::from_le_bytes(buf[pos..pos + 8].try_into().unwrap());
     match mls {
-        5 => (((v << (64 - 40)).wrapping_mul(PRIME5BYTES) ^ salt) >> (64 - h_bits)) as u32,
-        6 => (((v << (64 - 48)).wrapping_mul(PRIME6BYTES) ^ salt) >> (64 - h_bits)) as u32,
-        _ => ((v as u32).wrapping_mul(PRIME4BYTES) ^ salt as u32) >> (32 - h_bits),
+        5 => (((v << (64 - 40)).wrapping_mul(PRIME5BYTES) ^ seed) >> (64 - h_bits)) as u32,
+        6 => (((v << (64 - 48)).wrapping_mul(PRIME6BYTES) ^ seed) >> (64 - h_bits)) as u32,
+        _ => ((v as u32).wrapping_mul(PRIME4BYTES) ^ seed as u32) >> (32 - h_bits),
     }
 }
 

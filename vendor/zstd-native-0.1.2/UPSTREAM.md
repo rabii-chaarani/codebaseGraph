@@ -37,3 +37,10 @@ The exact commands and sequences are retained in the COD-155 evidence. See
 
 The main port removes the redundant module-local `extern crate alloc;`.
 The containing crate imports alloc at its root for the encoder and decoder.
+
+The row match finder uses a deterministic lookup seed. In enc/{fast,lazy,
+compress,cdict,row}.rs, upstream hash_salt and hash_salt_entropy are named
+row_hash_seed and row_hash_accumulator. The advance/clear methods use
+row_seed, hash_salted and hash_salted_at become seeded_hash and
+seeded_hash_at, and the local salt arguments are called seed. The original
+comments retain the upstream terms. Dictionary lookup still uses zero.
