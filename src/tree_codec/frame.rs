@@ -1,6 +1,6 @@
 use super::*;
 use std::io::Write;
-const COMPRESSED: usize = 64 << 20;
+pub(crate) const COMPRESSED: usize = 64 << 20;
 pub(super) const RAW: usize = 128 << 20;
 pub(super) fn compress(raw: &[u8]) -> Result<Vec<u8>> {
     require(raw.len() <= RAW)?;

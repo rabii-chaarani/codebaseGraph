@@ -3,6 +3,7 @@ mod decode;
 mod dictionary;
 mod encode;
 mod frame;
+pub(crate) use frame::COMPRESSED;
 mod identity;
 mod reader;
 mod records;
