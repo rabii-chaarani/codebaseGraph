@@ -299,9 +299,9 @@ fn managed_build_refuses_unbound_external_config_retirement() {
 fn managed_build_only_verified_prior_counts_as_control() {
     let (options, db) = managed_build(false);
     // The historical producer leaves a real terminal run. Finish its independent
-    // bounded grants before testing the two steady-state receipt observations.
+    // bounded grants before testing steady-state receipt observations.
     finish_historical_run(&options, &db);
-    for _ in 0..2 {
+    for _ in 0..80 {
         let (_, response) = crate::api::execute_materialization(&options).unwrap();
         assert!(!db.exists(), "{response:?}");
         assert!(!response.cleanup_pending, "{response:?}");

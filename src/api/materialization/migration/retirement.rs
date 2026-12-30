@@ -1,8 +1,5 @@
 use super::*;
-use crate::storage::maintenance::{
-    self,
-    collection::{budget::CleanupMemory, scheduler::Trigger},
-};
+use crate::storage::maintenance::{self, collection::budget::CleanupMemory};
 use std::sync::Arc;
 
 const UNVERIFIED_PRIOR: &str = "unverified managed prior";
@@ -87,7 +84,7 @@ fn collect_obsolete(owner: &RepositoryIdentity, response: &mut Response) -> Resu
     let (mut runtime, controller) =
         maintenance::start_controller(target, memory, dispatcher, false)
             .map_err(|_| invalid("maintenance unavailable"))?;
-    controller.request(Trigger::Completion, false);
+    // Startup already queues this pass. A second request can outlive the one-shot controller.
     controller.wait_for_first_attempt();
     runtime.stop_and_join();
     let result = controller.projection();
