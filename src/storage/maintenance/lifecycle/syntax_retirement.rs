@@ -46,14 +46,27 @@ pub(crate) fn retire_syntax_legacy(
         return Ok(true);
     }
     let syntax = repo.join(".codebaseGraph/syntax-v6");
-    let mut guard = Disposal::open(&syntax, generation, target, memory)?;
+    let guard = Disposal::open(&syntax, generation, target, memory);
+    #[cfg(test)]
+    if let Err(error) = &guard {
+        eprintln!("retirement guard: {error:?}");
+    }
+    let mut guard = guard?;
     let mut pending = direct
         && (!direct_authorized
-            || direct::retire(repo, &layout, &mut guard, memory).unwrap_or(true));
+            || cleanup_pending(direct::retire(repo, &layout, &mut guard, memory)));
     if let Some(root) = managed {
-        pending |= retire_managed(root, &mut guard, memory).unwrap_or(true);
+        pending |= cleanup_pending(retire_managed(root, &mut guard, memory));
     }
     Ok(pending)
+}
+
+fn cleanup_pending(result: Result<bool>) -> bool {
+    #[cfg(test)]
+    if let Err(error) = &result {
+        eprintln!("retirement deferred: {error:?}");
+    }
+    result.unwrap_or(true)
 }
 
 pub(super) struct Disposal<'a> {

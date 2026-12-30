@@ -515,6 +515,7 @@ fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
 
     let root = unique_temp_dir("drreal");
     fs::create_dir_all(root.join("src")).unwrap();
+    let root = root.canonicalize().unwrap();
     let source_path = root.join("src/lib.rs");
     let paths = RepoPaths::derive(&root);
     let layout = DirectLayout::new(paths.db_path, paths.manifest_path);

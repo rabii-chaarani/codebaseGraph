@@ -131,6 +131,8 @@ pub(crate) fn cache_bytes() -> Vec<u8> {
 fn write_catalog(db: &Path, edits: &[(String, String)]) {
     let mut bytes =
         crate::zstd_native::decompress(include_bytes!("historical/catalog43.zst")).unwrap();
+    let (old_root, new_root) = edits.last().unwrap();
+    rebind_metadata(&mut bytes, old_root, new_root);
     for (old, new) in edits {
         let mut rest = bytes.as_mut_slice();
         while let Some(pos) = rest
@@ -142,4 +144,56 @@ fn write_catalog(db: &Path, edits: &[(String, String)]) {
         }
     }
     fs::write(db, bytes).unwrap();
+}
+
+// In catalog43, the four raw path columns are fixed-width, but page 174
+// contains one JSON object. Escaping a separator grows only that dictionary.
+fn rebind_metadata(bytes: &mut [u8], old: &str, new: &str) {
+    const PAGE: u32 = 174;
+    const SIZE: usize = 4096;
+    let object = |root: &str| serde_json::json!({"canonical_key":root}).to_string();
+    let before = object(old);
+    let after = object(new);
+    if before.len() == after.len() {
+        return;
+    }
+    let start = PAGE as usize * SIZE;
+    let data = &mut bytes[start..start + SIZE];
+    assert_eq!(&data[..before.len()], before.as_bytes());
+    assert!(data[before.len()..].iter().all(|b| *b == 0));
+    data[..after.len()].copy_from_slice(after.as_bytes());
+
+    // All seven snapshots describe the same single-page byte column.
+    let mut header = [0; 16];
+    header[..4].copy_from_slice(&PAGE.to_le_bytes());
+    header[4..8].copy_from_slice(&1u32.to_le_bytes());
+    header[8..].copy_from_slice(&(before.len() as u64).to_le_bytes());
+    let offsets: Vec<_> = bytes
+        .windows(header.len())
+        .enumerate()
+        .filter_map(|(i, v)| (v == header).then_some(i))
+        .collect();
+    assert_eq!(offsets.len(), 7);
+    for offset in offsets {
+        bytes[offset + 8..offset + 16].copy_from_slice(&(after.len() as u64).to_le_bytes());
+    }
+}
+
+#[test]
+fn catalog_escapes_the_root_inside_json_only() {
+    let old = load().root;
+    let root = format!(
+        r"\\?\D:\fixture\{:x<width$}",
+        "",
+        width = old.len() - r"\\?\D:\fixture\".len()
+    );
+    let db = crate::test_paths::unique_temp_dir("catalog-escape");
+    write_catalog(&db, &substitutions(&old, Path::new(&root)));
+    let catalog = fs::read(&db).unwrap();
+    fs::remove_file(db).unwrap();
+    let data = &catalog[174 * 4096..175 * 4096];
+    let end = data.iter().position(|b| *b == 0).unwrap();
+    let row: serde_json::Value = serde_json::from_slice(&data[..end]).unwrap();
+    assert_eq!(row["canonical_key"], root);
+    assert_eq!(&catalog[169 * 4096..][..root.len()], root.as_bytes());
 }
