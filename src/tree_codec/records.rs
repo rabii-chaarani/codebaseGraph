@@ -76,10 +76,9 @@ fn flags_for(
 ) -> Result<(bool, bool, bool)> {
     let (missing, error, has_error) = (flags & 1 != 0, flags & 2 != 0, flags & 4 != 0);
     require(flags < 8 && error == (kind == "ERROR"))?;
-    require(!missing || (width == 0 && !error && children == 0))?;
+    require(!missing || (width == 0 && !error && children == 0 && has_error))?;
     // Tree-sitter tests ERROR by symbol but has_error by recovery cost.
     // A skipped input leaf can have the ERROR symbol and zero cost.
     require(!error || children == 0 || has_error)?;
-    require(!missing || has_error)?;
     Ok((missing, error, has_error))
 }
