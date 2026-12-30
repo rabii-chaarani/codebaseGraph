@@ -10,3 +10,11 @@ for internal request-scoped token access. Verify propagation and isolation.
 Preserve controls, ownership and all stated gates. Any aggregate drift
 requires per-file justification. D08 switches unconditionally, D09 removes
 selection before promotion. No live changes or release.
+
+The same delegate approved an additive isolation fix for mixed coordinator
+processes. Select protocol 2 in v6 and 1 otherwise at state and wire boundaries
+in src/coordinator.rs and src/coordinator/{owner/endpoint,state,server/request,transport/request}.rs.
+Permit import-only cleanup in src/coordinator/{server,transport}.rs.
+Preserve framing, admission, retries, shared lock and lifecycle. Verify with
+tests/syntax_api.rs that a conflicting client fails without takeover or
+downgrade and the original owner stays usable with unchanged state.
