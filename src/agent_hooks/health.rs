@@ -36,7 +36,10 @@ pub(super) fn freshness_advisory(value: &Value) -> Option<String> {
         })
         .unwrap_or("unknown");
     let normalized = candidate.to_ascii_lowercase();
-    if matches!(normalized.as_str(), "pending" | "overdue" | "unknown") {
+    if matches!(
+        normalized.as_str(),
+        "pending" | "overdue" | "unknown" | "stale_or_unavailable"
+    ) {
         Some(format!(
             "Graph freshness advisory: {candidate}; treat results as provisional."
         ))

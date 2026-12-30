@@ -1,7 +1,9 @@
-# Graph Search Output Token Comparison
+# Historical graph search output token comparison
+
+These measurements and recommendations describe the retired semantic output. They do not apply to v6 syntax results.
 
 ## Method
-- Raw format: compact JSON emitted by the current graph-search payload serializer, counted from the exact serialized JSON text with sorted keys and compact separators.
+- Raw format: compact JSON emitted by the original graph-search payload serializer, counted from the exact serialized JSON text with sorted keys and compact separators.
 - Ontology-preserving block format: grouped `file path` blocks with readable `Class`, `Method`, `Scope`, relation, `label`, `span`, `id`, and `rank_score` terms left literal.
 - Tokenizer/model: encoding `o200k_base`.
 - Count method: payload-only tokens using `len(encoding.encode(text))`; chat-message wrapper tokens were not included.

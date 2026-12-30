@@ -4,7 +4,9 @@ pub(super) mod shadow;
 mod sidecars;
 
 pub(super) use promote::promote_database_bundle;
-pub(super) use sidecars::{sidecar_checksums, validate_sidecar_checksums};
+#[cfg(test)]
+pub(super) use sidecars::sidecar_checksums;
+pub(super) use sidecars::validate_sidecar_checksums;
 
 use std::path::{Path, PathBuf};
 

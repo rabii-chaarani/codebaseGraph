@@ -211,19 +211,18 @@ fn mcp_tools_leave_product_request_and_refresh_policy_in_the_api() {
 }
 
 #[test]
-fn only_graph_writer_submits_database_updates() {
-    let graph_writer = module_source("src/staging_writer/writer");
-    assert!(graph_writer.contains(&["write", "_database_with_metrics("].concat()));
-
-    let other_materialization_modules = [
-        module_source("src/execution/run"),
-        module_source("src/execution/plan"),
-        module_source("src/execution/parallel"),
-        module_source("src/adapters/cli/materialization/command"),
-        module_source("src/api/materialization"),
-    ];
-    for source in other_materialization_modules {
-        assert!(!source.contains(&["write", "_database_with_metrics("].concat()));
+fn no_database_writer_remains() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for name in ["staging_writer", "db_writer"] {
+        assert!(!root.join(name).with_extension("rs").exists());
+        assert!(!root.join(name).join("mod.rs").exists());
+    }
+    for (path, source) in sources(root, false) {
+        assert!(
+            !source.contains(&["write", "_database_with_metrics("].concat()),
+            "{}",
+            path.display()
+        );
     }
 }
 #[test]

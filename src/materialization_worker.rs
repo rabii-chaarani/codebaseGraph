@@ -1,15 +1,12 @@
 use crate::api::context::{resolve_runtime, RepoRuntime};
 use crate::api::{
-    execute_candidate_materialization, execute_materialization, read_manifest, MaterializeOptions,
-    RepoSelector,
+    execute_candidate_materialization, execute_materialization, MaterializeOptions, RepoSelector,
 };
 use crate::hash::sha256_file;
 use crate::process_lifecycle::{
     self, BuildDescriptorV2, ExitOutcome, OutputMode, PreparedChild, RecoveryOutcome, SpawnSpec,
 };
-use crate::protocol::{
-    GraphSummary, ManifestDiff, NativeSyntaxMaterializationResponse, ProgressEvent,
-};
+use crate::protocol::{ManifestDiff, NativeSyntaxMaterializationResponse, ProgressEvent};
 #[cfg(any(debug_assertions, test))]
 use crate::storage::atomic::write_json_atomically;
 use crate::storage::layout::{direct::DirectLayout, managed::ManagedLayout, managed_generation_id};
@@ -94,7 +91,7 @@ pub(crate) fn execute_explicit_worker(
     options: &MaterializeOptions,
     worker_pid: impl FnMut(Option<u32>),
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
-    execute_worker(options, None, worker_pid, || false, false)
+    execute_worker(options, None, worker_pid, || false, true)
 }
 
 fn execute_worker(

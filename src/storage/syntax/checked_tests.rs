@@ -230,3 +230,14 @@ fn remove_new_inventory(dir: &Path, before: &[PathBuf]) -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn cleanup_probe_never_creates_a_writer_lock() {
+    let repo = crate::test_paths::unique_temp_dir("cleanup-probe");
+    let syntax = repo.join(".codebaseGraph/syntax-v6");
+    assert!(!super::ready_for_cleanup(&syntax));
+    assert!(!syntax.exists());
+    std::fs::create_dir_all(&syntax).unwrap();
+    assert!(!super::ready_for_cleanup(&syntax));
+    assert_eq!(std::fs::read_dir(&syntax).unwrap().count(), 0);
+}

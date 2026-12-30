@@ -1,4 +1,4 @@
-use crate::api::NativeVerifiedGeneration;
+use super::FixturePublication;
 use crate::error::NativeError;
 use crate::storage::locks::LockMode;
 use crate::storage::maintenance::lifecycle::controls::try_begin_root_publication;
@@ -10,14 +10,18 @@ use {
 
 use super::locked;
 
-/// The API owns this unforgeable token's construction after full native
-/// verification, required recovery and a fresh CURRENT check, under its actual
-/// retained writer and actual new-generation read lease.
-pub(crate) fn seal_verified_generation(
-    verified: &NativeVerifiedGeneration<'_>,
+pub(in crate::storage) fn seal_fixture(
+    layout: &crate::storage::layout::managed::ManagedLayout,
+    session: &crate::storage::managed::ManagedWriteSession,
+    generation: &str,
 ) -> Result<(), NativeError> {
-    let layout = verified.layout();
-    let writer = verified.writer();
+    let verified = &FixturePublication {
+        layout,
+        session,
+        generation,
+    };
+    let layout = verified.layout;
+    let writer = verified.session.writer_lease()?;
     if !writer.verifies(&layout.writer_lock_path(), LockMode::Exclusive)? {
         return Err(invalid("generation_writer_changed"));
     }

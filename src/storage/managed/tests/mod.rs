@@ -57,6 +57,10 @@ fn managed_absent_read_probe_preserves_genuine_first_producer_root_creation() {
 
 fn prepared(store: &ManagedStore) -> ManagedWriteSession {
     let mut session = store.begin_write().unwrap();
+    assert_eq!(
+        session.phase_workspace_root(),
+        store.layout().phase_workspace_root()
+    );
     fs::write(session.candidate_db_path(), b"storage ABI fixture").unwrap();
     fs::write(session.candidate_manifest_path(), b"{}").unwrap();
     session
@@ -75,6 +79,7 @@ fn managed_snapshot_confirmation_requires_idle_unchanged_generation() {
     first.finish_without_cleanup();
 
     let snapshot = store.open_read().unwrap();
+    assert!(snapshot.published_at_ms > 0);
     assert!(store.confirm_unchanged(&snapshot).unwrap());
 
     let mut second = prepared(&store);
@@ -647,6 +652,7 @@ fn managed_snapshot_confirmation_preserves_unscoped_legacy_runs() {
     fs::create_dir(&legacy).unwrap();
     fs::write(legacy.join("lease.lock"), b"").unwrap();
     let snapshot = store.open_read().unwrap();
+    assert!(snapshot.published_at_ms > 0);
     assert!(store.confirm_unchanged(&snapshot).unwrap());
     drop(store.begin_refresh().unwrap());
     assert!(legacy.join("lease.lock").exists());

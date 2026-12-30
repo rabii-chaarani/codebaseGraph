@@ -4,14 +4,11 @@ use super::hooks::{
     preserve_agent_hooks_config, reconcile_agent_hooks_for_lifecycle, snapshot_agent_hook_files,
 };
 use super::instructions::{instruction_target_path, upsert_instruction_block};
-use super::materialization::{
-    dry_run_materialization_payload, existing_graph_materialization_payload,
-    materialization_payload,
-};
+use super::materialization::{dry_run_materialization_payload, materialization_payload};
 use super::repository_mcp::{setup_mcp_config, snapshot_mcp_registration_files};
 use super::state::{
-    active_db_path, active_generation_id, active_manifest_path, managed_install_exists,
-    reject_state_dir_root, remove_partial_state_tree, resolved_install_runtime, GraphStatePaths,
+    active_db_path, active_generation_id, active_manifest_path, reject_state_dir_root,
+    resolved_install_runtime, GraphStatePaths,
 };
 use super::LifecycleOptions;
 use crate::api::contracts::RepositoryLifecycleRequest;
@@ -47,12 +44,10 @@ struct SetupPlan<'a> {
     materialize_options: MaterializeOptions,
     config_payload: Value,
     instructions_path: Option<PathBuf>,
-    graph_state_existed: bool,
     before: SetupSnapshots,
 }
 
 struct SetupSnapshots {
-    state_dir_existed: bool,
     config: Option<Vec<u8>>,
     instructions: Option<(PathBuf, Option<Vec<u8>>)>,
     hooks: FileSnapshots,

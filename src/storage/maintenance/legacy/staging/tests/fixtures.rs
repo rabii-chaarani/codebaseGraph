@@ -77,11 +77,16 @@ pub(crate) fn observe_accepted_staging_job(
     else {
         return Ok(None);
     };
+    let repository = locks::path_identity(repository).map_err(|e| e.to_string())?;
+    if awaiting_first_publication(&root, &state, repository)
+        .map_err(|e| format!("staging enrollment: {e:?}"))?
+    {
+        return Ok(None);
+    }
     let observed = observe_publication(&root, &gate, &state)
         .map_err(|e| format!("actual staging source observation: {e:?}"))?;
     if observed.binding.kind != guard::LegacyScopeKind::NativeStaging
-        || observed.binding.repository
-            != locks::path_identity(repository).map_err(|e| e.to_string())?
+        || observed.binding.repository != repository
         || observed.record.database.is_some()
         || observed.record.manifest.is_some()
     {
@@ -99,6 +104,37 @@ pub(crate) fn observe_accepted_staging_job(
         version: observed.record.version,
         job: observed.record.job,
     }))
+}
+
+// The first bounded enrollment pass can sync the owner-created capsule
+// before publishing any slot. It is not yet an accepted job. A nonempty
+// prefix must still pass the ordinary publication and interruption checks.
+fn awaiting_first_publication(
+    root: &RootedDirectory,
+    state: &File,
+    repository: FileIdentity,
+) -> Result<bool, locks::FixedControlError> {
+    use crate::storage::maintenance::legacy::guard;
+    if state.metadata()?.len() != guard::SOURCE_CAPSULE_STATE_BYTES {
+        return Ok(false);
+    }
+    let mut prefix = [0; guard::STATE_BYTES as usize];
+    locks::read_fixed_range(state, 0, &mut prefix)?;
+    if prefix.iter().any(|&byte| byte != 0) {
+        return Ok(false);
+    }
+    let Some(enrollment) = guard::read_creation_capsule(root, state)? else {
+        return Ok(false);
+    };
+    let permission = enrollment.permission;
+    Ok(
+        enrollment.template.kind == guard::LegacyScopeKind::NativeStaging
+            && enrollment.template.repository == repository
+            && permission.database.is_none()
+            && permission.manifest.is_none()
+            && permission.member == root.open_directory_readonly(b"native-staging")?.identity()
+            && locks::created_file_nonce(state)? == Some(permission.job),
+    )
 }
 
 // A bounded maintenance attempt can leave an intent before publishing its slot

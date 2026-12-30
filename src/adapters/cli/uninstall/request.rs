@@ -21,6 +21,6 @@ pub(super) fn build(options: &UninstallOptions) -> RepositoryLifecycleRequest {
         instructions_target: None,
         skip_mcp_config: false,
         mode: "changed".to_string(),
-        include_fts: true,
+        include_fts: false,
     }
 }

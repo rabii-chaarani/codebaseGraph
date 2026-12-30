@@ -212,8 +212,12 @@ fn dc_s2_workspace_terminal_admission_preserves_local_source_with_unrelated_prod
         control::WorkspaceOutputFile::create_new(&run.staging_root().join("owned.csv"))
             .unwrap()
             .expect("genuine registered output");
+    crate::storage::maintenance::lifecycle::origin::record_created_workspace_output(&output)
+        .unwrap();
     output.write_all(b"a,b\n1,2\n").unwrap();
     let completed = output.finish().unwrap();
+    crate::storage::maintenance::lifecycle::origin::record_completed_workspace_output(&completed)
+        .unwrap();
     assert_eq!(completed.len(), 8);
     assert_eq!(
         completed.digest(),

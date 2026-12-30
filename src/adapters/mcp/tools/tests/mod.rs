@@ -27,8 +27,6 @@ fn mcp_specs_are_generated_from_registered_operation_metadata() {
     assert_eq!(
         names,
         vec![
-            "graph_architecture_queries",
-            "graph_change_impact",
             "graph_context",
             "graph_health",
             "graph_query",
@@ -42,27 +40,23 @@ fn mcp_specs_are_generated_from_registered_operation_metadata() {
         .iter()
         .find(|tool| tool["name"] == "graph_search")
         .expect("search tool should be advertised");
+    let fields = &search["inputSchema"]["properties"];
+    for key in ["detail", "profile", "layer", "context_limit"] {
+        assert!(fields.get(key).is_none());
+    }
+    for key in ["kind", "path", "query", "label"] {
+        assert_eq!(fields[key]["type"], "string");
+    }
+    assert_eq!(fields["limit"]["maximum"], 1000);
+    assert_eq!(search["inputSchema"]["required"], json!([]));
+    let context = tools.iter().find(|t| t["name"] == "graph_context").unwrap();
     assert_eq!(
-        search["inputSchema"]["properties"]["detail"]["enum"],
-        json!(["standard", "slim"])
+        context["inputSchema"]["properties"]["node_id"]["required"],
+        json!(["path", "tree_key", "ordinal"])
     );
     assert_eq!(
-        search["inputSchema"]["properties"]["profile"]["default"],
-        "brief"
-    );
-    assert_eq!(search["inputSchema"]["properties"]["limit"]["default"], 3);
-    assert_eq!(
-        search["inputSchema"]["properties"]["layer"],
-        json!({"type":"string","enum":["semantic","syntax","hybrid"],"default":"semantic"})
-    );
-    assert_eq!(search["inputSchema"]["required"], json!(["query"]));
-    let context = tools
-        .iter()
-        .find(|tool| tool["name"] == "graph_context")
-        .expect("context tool should be advertised");
-    assert_eq!(
-        context["inputSchema"]["properties"]["layer"],
-        json!({"type":"string","enum":["semantic","syntax","hybrid"],"default":"semantic"})
+        context["inputSchema"]["properties"]["relation"]["enum"],
+        json!(["current", "parent", "ancestors", "children", "siblings"])
     );
     let syntax = tools
         .iter()
@@ -79,7 +73,6 @@ fn mcp_specs_are_generated_from_registered_operation_metadata() {
             "go",
             "html",
             "javascript",
-            "markdown",
             "python",
             "rust",
             "tsx",
@@ -97,21 +90,21 @@ fn typed_content_is_opt_in() {
 }
 
 #[test]
-fn change_impact_catalog_has_only_semantic_context_options() {
+fn public_tools_reject_additional_properties_and_retired_operations() {
     let specs = generate_mcp_specs().unwrap();
-    let item = specs["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["name"] == "graph_change_impact")
-        .unwrap();
-    let schema = &item["inputSchema"];
-    assert_eq!(schema["additionalProperties"], false);
-    let properties = &schema["properties"];
-    for key in ["profile", "layer"] {
-        assert!(properties.get(key).is_none());
-    }
-    for key in ["query", "node_id", "node_type", "max_depth"] {
-        assert!(properties.get(key).is_some());
+    for item in specs["tools"].as_array().unwrap() {
+        assert_ne!(item["name"], "graph_change_impact");
+        assert_ne!(item["name"], "graph_architecture_queries");
+        assert_eq!(item["inputSchema"]["additionalProperties"], false);
+        for key in [
+            "profile",
+            "layer",
+            "statement",
+            "parameters",
+            "node_type",
+            "max_depth",
+        ] {
+            assert!(item["inputSchema"]["properties"].get(key).is_none());
+        }
     }
 }

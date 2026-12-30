@@ -10,35 +10,25 @@
 
 **A local code graph for developers and AI coding agents.**
 
-codebaseGraph turns your repository into a searchable map of symbols and their
-relationships. Find where behavior lives, trace what connects to it, and inspect
-likely change impact through a native CLI or MCP tools. The managed service
-refreshes the graph as your code changes.
-
-**Find the starting point.** Locate definitions, symbols, and architectural
-entry points in unfamiliar code.
-
-**Follow the connections.** Explore dependencies, callers, and runtime paths
-around the code you are working on.
-
-**Bring back focused context.** Retrieve compact graph results to guide further
-inspection before making a change.
+codebaseGraph indexes your repository with Tree-sitter. Search identifiers,
+locate the syntax around a byte offset, or match a grammar pattern from the
+CLI or an MCP client. The watcher refreshes the index as your code changes.
 
 [Get started](#quick-start) · [See a query](#a-first-query) ·
 [Connect your agent](#connect-an-mcp-client)
 
 ## A first query
 
-After setup, search for a symbol or concept from your repository:
+After setup, try these commands in a Rust repository.
 
-```text
-$ codebase-graph codebase-search "run_refresh_leader" --repo-root .
-q run_refresh_leader layer=semantic
-file path src/api/refresh.rs
-- Function run_refresh_leader L2392-L2519 rank_score=0.97
+```bash
+codebase-graph codebase-search --kind function_item --repo-root . --json
+codebase-graph graph-query --language rust --query '(function_item name: (identifier) @name)' --repo-root . --json
 ```
 
-This is illustrative compact block output; exact matches depend on the graph.
+Search returns indexed function nodes even when source files are offline.
+The pattern captures function names from files that still match the index.
+Check `complete` and `issues` before treating a query result as exhaustive.
 
 ## Quick start
 
@@ -46,32 +36,25 @@ The supported platform scope is the current stable macOS release on Apple
 Silicon (ARM64) and Windows x86_64. Older macOS releases are not part of the
 qualification matrix. Linux and Intel macOS are no longer supported.
 
-Install from crates.io with Cargo (Rust 1.90 or newer) from the repository you
-want to index:
+For the v6 contract described here, build this checkout with Rust 1.90 or
+newer. Check the version of any [published release](https://github.com/rabii-chaarani/codebaseGraph/releases)
+before following the examples. The v5 interface is different.
 
 ```bash
-cargo install codebase-graph
+cargo install --locked --path . --bin codebase-graph
+```
+
+In the repository you want to index, run the following commands.
+
+```bash
 codebase-graph install
-codebase-graph check-health --repo-root .
+codebase-graph check-health --repo-root . --json
 ```
 
-Prefer a prebuilt archive? Download it from [GitHub
-Releases](https://github.com/rabii-chaarani/codebaseGraph/releases) and extract it.
-On Apple Silicon macOS, run the included `install.sh` to install both binaries
-and their bundled OpenSSL libraries together; copying only `codebase-graph`
-is not sufficient. The libraries resolve beside the installed binaries, so
-Homebrew or a separate OpenSSL installation is not required. Then run the
-same `install` and health commands. See the [release guide](docs/release.md)
-for archive verification and qualification limits.
-For development from this checkout:
-
-```bash
-cargo install --path . --bin codebase-graph
-```
-
-Setup is ready when the first health line includes `health ok=true`. The managed
-MCP service refreshes the graph as the repository changes; do not rerun
-`install` just to refresh. Use the managed service or an explicit `watch`/`build`.
+Look for `format` equal to `syntax-v6`, a generation ID, and
+`graph_readable` set to `true`. Check `freshness` and `diagnostics` before
+relying on the snapshot. See the [release guide](docs/release.md) for
+archive verification and platform qualification limits.
 
 ### What setup changes
 
@@ -109,17 +92,27 @@ state; do not edit either directory as source.
 
 | Goal | Command |
 | --- | --- |
-| Check health | `codebase-graph check-health --repo-root .` |
-| Search a symbol or concept | `codebase-graph codebase-search "SampleService" --repo-root .` |
-| Fetch focused context | `codebase-graph codebase-context SampleService --repo-root . --profile definitions` |
-| Preview a rebuild | `codebase-graph plan --repo-root . --json` |
+| Check health | `codebase-graph check-health --repo-root . --json` |
+| Find a literal label | `codebase-graph codebase-search --label SampleService --repo-root . --json` |
+| Locate the enclosing node | `codebase-graph codebase-context --path src/lib.rs --byte 20 --repo-root . --json` |
 | Watch explicitly | `codebase-graph watch --repo-root . --debounce-ms 250` |
-| Rebuild explicitly | `codebase-graph build --repo-root . --mode full --json` |
-| Run a bounded read-only query | `codebase-graph graph-query "MATCH (n) RETURN count(n) AS total_nodes LIMIT 1" --repo-root .` |
+| Rebuild explicitly | `codebase-graph build --repo-root . --json` |
 
-Retrieval commands emit compact block output by default. Add `--json --pretty`
-or `--format json` for structured output. Profiles include `definitions`,
-`dependencies`, `callgraph`, `docs`, `runtime`, and `change_impact`.
+## Upgrading to v6
+
+The syntax index replaces the v5 database. Stop old processes and preserve
+a compatible backup before upgrading. A permitted build, install or managed
+refresh rebuilds from source. Reads alone cannot migrate a repository.
+See [migration and recovery](docs/troubleshooting.md#upgrading-an-existing-index).
+
+Remove semantic layers, profiles and Cypher statements from scripts and
+agent instructions. The change-impact and architecture tools have been
+removed. Syntax matches describe source structure and cannot establish
+which function a call resolves to. Rust consumers should use
+`CodebaseGraphApi::execute_invocation` with an `OperationInvocation` and the
+[syntax operation IDs and arguments](docs/mcp.md#available-graph-tools).
+Replace old semantic request types and result decoders. Search and context
+return `nodes` with path-bound IDs. Native queries return `matches`.
 
 ## Connect an MCP client
 
@@ -161,10 +154,8 @@ project-local configuration:
 | GitHub Copilot CLI and VS Code | `.github/hooks/codebase-graph.json` |
 
 On `SessionStart`, a hook checks graph health and reports the repository
-identity and freshness. On every non-empty prompt, it performs a bounded,
-semantic `graph_search` and adds compact advisory context. For likely impact, call
-`graph_change_impact` with a query or the node ID and type from search. Use
-`graph_context` for dependencies, call graphs, runtime behavior, or documentation.
+identity and freshness. On a non-empty prompt, it requests up to five
+literal syntax matches and supplies advisory context.
 
 Hooks fail open within three seconds. An unavailable graph, a repository
 mismatch, a malformed event, or a disabled host hook produces a
@@ -180,26 +171,24 @@ The graph exposes these read-oriented tools:
 
 | Tool | What it answers |
 | --- | --- |
-| `graph_health` | Is the graph and manifest healthy? |
-| `graph_search` | Which entities match this symbol or concept? |
-| `graph_change_impact` | Which related symbols and evidence should I inspect before editing a symbol? |
-| `graph_context` | What are the definitions, dependencies, callers, docs, runtime paths, or likely change impact? |
-| `graph_schema` | What ontology and indexes are available? |
-| `graph_query_helpers` | Which named query helpers can I use? |
-| `graph_architecture_queries` | Which architecture-oriented queries are available? |
-| `graph_syntax` | Which syntax does a language profile support? |
-| `graph_query` | What does one bounded, read-only graph statement return? |
+| `graph_health` | Which generation is active and how fresh is it? |
+| `graph_search` | Which nodes match a keyword, kind, label or path? |
+| `graph_context` | What encloses this byte, or which nodes surround a known node? |
+| `graph_schema` | Which languages and node identity fields are available? |
+| `graph_query_helpers` | What does a native query look like? |
+| `graph_syntax` | Which node types does this grammar define? |
+| `graph_query` | Which verified source spans match a Tree-sitter pattern? |
 
 ### Local-first safety
 
-MCP uses local stdio. Graph queries accept one bounded read-only statement
-and reject write operations. Register only trusted executables. See
+MCP uses local stdio. Native patterns are bounded and read-only. Register only trusted executables. See
 [SECURITY.md](SECURITY.md) for the security boundary and reporting policy.
 
 ## Supported languages
 
 The default parser profiles cover Python, Rust, Go, C, C++, Fortran, CSS, HTML,
-JavaScript, JSX, TypeScript, TSX, WebAssembly Text, Markdown, and MDX. Use
+JavaScript, JSX, TypeScript, TSX, and WebAssembly Text. Markdown and MDX are
+skipped during discovery and rejected as explicit syntax languages. Use
 `.codebaseGraphignore`, `--include`, `--exclude`, or the repository config to
 tune discovery; Git discovery respects `.gitignore` by default.
 

@@ -25,12 +25,6 @@ pub(crate) struct ManagedCandidate {
     pub paths: GenerationPaths,
 }
 
-impl ManagedCandidate {
-    pub(crate) fn paths(&self) -> &GenerationPaths {
-        &self.paths
-    }
-}
-
 impl ManagedWriteSession {
     pub(crate) fn mark_ready_with_stats<S: GenerationStats>(
         &mut self,

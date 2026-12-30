@@ -18,6 +18,7 @@ pub(in crate::storage) trait PublicationRootAuthority {
     fn root_identity(&self) -> FileIdentity;
     fn coordination_identity(&self) -> FileIdentity;
     fn incarnation(&self) -> [u8; 32];
+    #[cfg(test)]
     fn cohort_identity(&self) -> FileIdentity;
     fn revalidate(&self) -> Result<bool, NativeError>;
 }

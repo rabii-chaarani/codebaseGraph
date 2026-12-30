@@ -19,7 +19,6 @@ fn input(path: &str, source: &str) -> SyntaxInput {
             grammar_version: "tree_sitter_rust@0.24.2".into(),
             suffixes: vec![],
             root_node_types: vec!["source_file".into()],
-            capture_mappings: vec![],
         },
     }
 }
@@ -205,4 +204,56 @@ fn check_links(s: &SyntaxSnapshot, direct: &NamedTree, hits: &[SyntaxHit], i: us
         syntax_context(s, &hit.id, Parent, 1).unwrap().nodes.first(),
         parent
     );
+}
+
+#[test]
+fn concurrent_readers_retain_independent_pinned_generations() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+    let (dir, initial) = fixture(vec![input("a.rs", "fn alpha(){}")]);
+    let (ready, ready_rx) = channel();
+    std::thread::scope(|scope| {
+        let mut releases = Vec::new();
+        for _ in 0..4 {
+            let (release, released) = channel();
+            releases.push(release);
+            let ready = ready.clone();
+            let dir = &dir;
+            let generation = initial.generation();
+            scope.spawn(move || {
+                check_reader(dir, generation, ready, released);
+            });
+        }
+        for _ in 0..4 {
+            ready_rx.recv_timeout(Duration::from_secs(30)).unwrap();
+        }
+        publish(&dir, vec![input("a.rs", "fn beta(){}")]);
+        for release in releases {
+            release.send(()).unwrap();
+        }
+    });
+}
+
+fn check_reader(
+    dir: &std::path::Path,
+    generation: [u8; 32],
+    ready: std::sync::mpsc::Sender<()>,
+    released: std::sync::mpsc::Receiver<()>,
+) {
+    use std::time::Duration;
+    let old = SyntaxSnapshot::open(dir).unwrap();
+    assert_eq!(old.generation(), generation);
+    let query = SyntaxSearch {
+        label: Some("alpha"),
+        ..all("a.rs")
+    };
+    let first = syntax_search(&old, query, 1).unwrap().nodes;
+    assert_eq!(first.len(), 1);
+    ready.send(()).unwrap();
+    released.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert_eq!(syntax_search(&old, query, 1).unwrap().nodes, first);
+    drop(old);
+    let new = SyntaxSnapshot::open(dir).unwrap();
+    assert_ne!(new.generation(), generation);
+    assert!(syntax_search(&new, query, 1).unwrap().nodes.is_empty());
 }

@@ -18,7 +18,6 @@ path = "src/bin/k-wiki.rs"
 [features]
 default = []
 graph-context = []
-bundled-windows-extensions = ["codebase-graph/bundled-windows-extensions"]
 
 [dependencies]
 # The patched 4.1 backport preserves the workspace's Rust 1.90 MSRV.

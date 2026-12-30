@@ -62,6 +62,7 @@ pub(crate) enum RequestDisposition {
 pub(crate) enum Trigger {
     Startup = 1,
     Completion = 2,
+    #[cfg(test)]
     Health = 4,
     Continuation = 8,
 }

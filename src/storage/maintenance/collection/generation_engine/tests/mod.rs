@@ -7,7 +7,7 @@ use crate::storage::{
         collection::budget::{CleanupMemory, MutationGrant},
         lifecycle::{
             admission::{self, RootOriginBinding},
-            generations::tests::{configured_target, generation_options},
+            generations::tests::configured_target,
             ownership::ReferenceDomain,
         },
         MaintenanceCursor,
@@ -52,7 +52,6 @@ fn generation_role_control_rejects_foreign_or_noncanonical_fields() {
 
 #[test]
 fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations() {
-    use crate::api::execute_materialization;
     let mut nonce = [0; 16];
     getrandom::fill(&mut nonce).unwrap();
     let base = std::env::temp_dir().join(format!(
@@ -63,9 +62,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
     let base = std::fs::canonicalize(base).unwrap();
     let storage = base.join(".codebaseGraph/storage");
     std::fs::write(base.join("src/lib.rs"), "pub fn original_generation() {}\n").unwrap();
-    let options = generation_options(&base, &storage);
-    let (_, first) = execute_materialization(&options).unwrap();
-    let first = first.active_generation.unwrap();
+    let first = crate::storage::publish_fixture(&storage);
     let layout = crate::storage::layout::managed::ManagedLayout::new(&storage);
     let store = crate::storage::managed::ManagedStore::new(layout.clone());
     let old_reader = store.open_read().unwrap();
@@ -74,8 +71,7 @@ fn dc_generation_engine_actual_cold_progress_preserves_both_reader_generations()
         "pub fn replacement_generation() { let _value = 2; }\n",
     )
     .unwrap();
-    let (_, second) = execute_materialization(&options).unwrap();
-    let second = second.active_generation.unwrap();
+    let second = crate::storage::publish_fixture(&storage);
     assert_ne!(first, second);
     let target = configured_target(&base, &storage);
     let domain = ReferenceDomain::managed(&layout).unwrap();

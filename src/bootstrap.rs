@@ -5,7 +5,6 @@ use crate::adapters::cli::run;
 use std::{env, io};
 pub fn run_from_env() -> Result<(), String> {
     if let Ok(executable) = env::current_exe() {
-        crate::db_writer::register_phase_worker_executable(executable.clone());
         crate::materialization_worker::register_worker_executable(executable);
     }
     let args: Vec<String> = env::args().skip(1).collect();

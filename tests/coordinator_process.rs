@@ -1,3 +1,6 @@
+#[path = "support/syntax_generation.rs"]
+mod syntax_generation;
+
 use serde_json::json;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -28,6 +31,11 @@ fn twenty_mcp_clients_share_one_coordinator_worker_and_take_over() {
     // deadline when auto backend selection falls back to polling.
     write_config_with_policy_and_interval(&repo, &storage, "leader", 32, Some(1_000));
 
+    // Keep the first execution observable while all followers initialize.
+    let barrier = state.join("start-observation");
+    if cfg!(debug_assertions) {
+        fs::create_dir(&barrier).unwrap();
+    }
     let mut clients = ClientGroup::default();
     for index in 0..20 {
         clients.push(McpClient::start(&repo, index));
@@ -46,7 +54,7 @@ fn twenty_mcp_clients_share_one_coordinator_worker_and_take_over() {
     );
 
     let workers_root = storage.join("workers");
-    let active_path = storage.join("active.json");
+    let active_path = state.join("syntax-v6/active");
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut maximum_workers = 0_usize;
     let mut owner_min_rss = u64::MAX;
@@ -63,6 +71,9 @@ fn twenty_mcp_clients_share_one_coordinator_worker_and_take_over() {
         if let Some(pid) = active_worker_pid(&storage.join("worker.json")) {
             if let Ok(rss) = sample_process_rss(pid) {
                 worker_peak_rss = worker_peak_rss.max(rss);
+                if barrier.is_dir() && !barrier.join("CONTINUE").exists() {
+                    fs::write(barrier.join("CONTINUE"), b"observed").unwrap();
+                }
             }
         }
         if artifact_observation.is_none() {
@@ -179,7 +190,7 @@ fn twenty_mcp_clients_share_one_coordinator_worker_and_take_over() {
                 }
             }),
         );
-        if search["result"]["structuredContent"]["results"]
+        if search["result"]["structuredContent"]["nodes"]
             .as_array()
             .is_some_and(|results| !results.is_empty())
         {
@@ -371,7 +382,12 @@ struct McpClient {
 
 impl McpClient {
     fn start(repo: &Path, index: usize) -> Self {
-        let mut child = Command::new(binary())
+        let mut command = Command::new(binary());
+        let barrier = repo.join(".codebaseGraph/start-observation");
+        if barrier.is_dir() {
+            command.env("CODEBASE_GRAPH_TEST_WORKER_START_BARRIER_DIR", barrier);
+        }
+        let mut child = command
             .arg("mcp")
             .arg("start")
             .arg("--repo-root")
@@ -692,8 +708,7 @@ fn directory_count(path: &Path) -> usize {
 }
 
 fn active_generation_id(path: &Path) -> String {
-    let value: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    value["generation_id"].as_str().unwrap().to_string()
+    syntax_generation::generation(path.ancestors().nth(3).unwrap())
 }
 
 fn wait_for_active_generation_change(path: &Path, previous: &str, timeout: Duration) -> String {

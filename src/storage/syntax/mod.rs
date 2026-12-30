@@ -5,6 +5,8 @@ mod checked_tests;
 mod files;
 mod inventory;
 mod journal;
+mod owner;
+pub(crate) use owner::{owner_receipt, verify_owner};
 #[cfg(test)]
 mod tests;
 
@@ -117,10 +119,27 @@ pub(crate) struct Writer<'a> {
     lease: File,
     base: Option<Reference>,
 }
+pub(crate) fn ready_for_cleanup(path: &Path) -> bool {
+    Writer::for_cleanup(path)
+        .and_then(|writer| writer.retirement_ready())
+        .is_ok()
+}
+
 impl<'a> Writer<'a> {
+    pub(in crate::storage) fn for_cleanup(root: &'a Path) -> Result<Self> {
+        require(crate::storage::inventory::real_path(root))?;
+        let files = Files::open(root, true)?;
+        let lease = files.0.open_existing(files::LOCK)?;
+        lease.try_lock().map_err(|_| invalid())?;
+        Self::locked(root, files, lease)
+    }
+
     pub(crate) fn acquire(root: &'a Path) -> Result<Self> {
         let files = Files::open(root, true)?;
         let lease = files.writer()?;
+        Self::locked(root, files, lease)
+    }
+    fn locked(root: &'a Path, files: Files, lease: File) -> Result<Self> {
         let base = files.active()?;
         Ok(Self {
             root,

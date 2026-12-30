@@ -5,7 +5,6 @@ impl SetupOptions {
             "-h" | "--help" => self.help = true,
             "--skip-mcp-config" => self.skip_mcp_config = true,
             "--dry-run" => self.dry_run = true,
-            "--no-fts" => self.include_fts = false,
             "--json" => {}
             _ => return false,
         }

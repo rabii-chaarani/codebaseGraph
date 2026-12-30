@@ -1,9 +1,13 @@
+#[cfg(test)]
 mod prepared;
 mod replay;
 
+#[cfg(test)]
 use super::DirectStore;
+#[cfg(test)]
 use crate::error::NativeError;
 
+#[cfg(test)]
 impl DirectStore {
     pub(super) fn publish_candidate_with_lock(&self) -> Result<(), NativeError> {
         self.layout.ensure_parents()?;

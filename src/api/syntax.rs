@@ -13,23 +13,6 @@ pub(crate) use catalog::descriptors;
 pub use catalog::syntax_fingerprint;
 type Result<T> = std::result::Result<T, ApiError>;
 
-/// Only isolated legacy regression controls explicitly select v5 through D09.
-pub fn syntax_v6() -> bool {
-    std::env::var_os("CODEBASE_GRAPH_AST_V6").as_deref() != Some(std::ffi::OsStr::new("0"))
-}
-pub(crate) fn handles(id: &str) -> bool {
-    syntax_v6()
-        && !matches!(
-            id,
-            "setup"
-                | "reinstall"
-                | "uninstall"
-                | "refresh"
-                | "mcp-install"
-                | "materialize"
-                | "plan"
-        )
-}
 fn invalid(reason: impl std::fmt::Display) -> ApiError {
     ApiError::new("invalid_syntax_request", reason.to_string())
 }
@@ -52,20 +35,31 @@ fn repo(selector: &RepoSelector) -> Result<PathBuf> {
         .repo_root
         .ok_or_else(|| invalid("missing repository"))
 }
-pub(crate) fn execute(id: &str, inv: &OperationInvocation) -> Result<OperationResponse> {
+pub(crate) fn execute(
+    id: &str,
+    inv: &OperationInvocation,
+    attach_health: impl FnOnce(&mut Value),
+) -> Result<OperationResponse> {
     check_selector(&inv.repo)?;
     validate::request(id, &inv.arguments)?;
-    graph_read::session::watch::syntax(|| dispatch(id, inv))
+    graph_read::session::watch::syntax(|| dispatch(id, inv, attach_health))
 }
-fn dispatch(id: &str, inv: &OperationInvocation) -> Result<OperationResponse> {
+fn dispatch(
+    id: &str,
+    inv: &OperationInvocation,
+    attach_health: impl FnOnce(&mut Value),
+) -> Result<OperationResponse> {
     let args = &inv.arguments;
 
     cancel::check().map_err(invalid)?;
-    let payload = match id {
+    let mut payload = match id {
         "schema" | "syntax" | "query-helpers" => catalog::catalog(id, args)?,
         _ => read::run(id, args, &repo(&inv.repo)?)?,
     };
     cancel::check().map_err(invalid)?;
+    if id == "health" {
+        attach_health(&mut payload);
+    }
     present(id, inv.output_format, payload)
 }
 
@@ -112,5 +106,31 @@ fn bounded_even_when_block_text_needs_escaping() {
     for format in [OutputFormat::Typed, OutputFormat::Block] {
         let err = present("query", format, json!(format!("{text}x"))).unwrap_err();
         assert_eq!(err.code, "response_too_large");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn syntax_blocks_preserve_status_errors_and_truncation() {
+    for (operation, payload) in [
+        (
+            "health",
+            json!({"generation":null,"refresh":{"state":"blocked","last_error":"permission denied\nwhile scanning"},"graph_readable":false}),
+        ),
+        ("context", json!({"nodes":[],"truncated":false})),
+        (
+            "query",
+            json!({"matches":[],"complete":false,"truncated":true}),
+        ),
+    ] {
+        let result = present(operation, OutputFormat::Block, payload.clone()).unwrap();
+        assert_eq!(result.payload["structured"], payload);
+        let (name, data) = result.payload["text"]
+            .as_str()
+            .unwrap()
+            .split_once('\n')
+            .unwrap();
+        assert_eq!(name, operation);
+        assert_eq!(serde_json::from_str::<Value>(data).unwrap(), payload);
     }
 }

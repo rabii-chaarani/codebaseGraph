@@ -10,61 +10,11 @@ pub(super) fn setup_fixture_repo(root: &Path) {
             "full",
             "--mcp-client",
             "none",
-            "--no-fts",
             "--json",
         ],
         &mut Vec::new(),
     )
     .unwrap();
-}
-
-pub(super) fn setup_search_fixture_repo(root: &Path) {
-    run(
-        [
-            "install",
-            "--repo-root",
-            root.to_str().unwrap(),
-            "--mode",
-            "full",
-            "--mcp-client",
-            "none",
-            "--json",
-        ],
-        &mut Vec::new(),
-    )
-    .unwrap();
-}
-
-pub(super) fn managed_active_manifest_path(root: &Path) -> PathBuf {
-    let storage_root = root.join(".codebaseGraph/storage");
-    let active: serde_json::Value = serde_json::from_slice(
-        &fs::read(storage_root.join("active.json")).expect("managed active pointer should exist"),
-    )
-    .expect("managed active pointer should parse");
-    let generation_id = active["generation_id"]
-        .as_str()
-        .expect("managed active pointer should contain generation_id");
-    storage_root
-        .join("generations")
-        .join(format!("gen-{generation_id}"))
-        .join("manifest.json")
-}
-
-pub(super) fn assert_managed_generation_paths(
-    root: &Path,
-    database_path: &Path,
-    manifest_path: &Path,
-) {
-    let expected_manifest_path = managed_active_manifest_path(root);
-    let expected_database_path = expected_manifest_path.with_file_name("graph.ldb");
-    assert_eq!(
-        fs::canonicalize(manifest_path).unwrap(),
-        fs::canonicalize(expected_manifest_path).unwrap()
-    );
-    assert_eq!(
-        fs::canonicalize(database_path).unwrap(),
-        fs::canonicalize(expected_database_path).unwrap()
-    );
 }
 
 pub(super) fn assert_json_array_contains(value: &serde_json::Value, expected: &str) {
@@ -162,8 +112,16 @@ pub(super) fn python_service(prefix: &str) -> PathBuf {
     root
 }
 
-pub(super) fn json_path(path: &Path) -> String {
-    path.to_string_lossy()
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
+pub(super) fn assert_syntax_generation(root: &Path, response: &serde_json::Value) {
+    let dir = root.join(".codebaseGraph/syntax-v6");
+    let snapshot = crate::api::SyntaxSnapshot::open(&dir).unwrap();
+    assert_eq!(response["storage_format"], "syntax-v6");
+    assert_eq!(response["database_written"], false);
+    assert_eq!(
+        response["active_generation"],
+        crate::hash::hex_lower(&snapshot.generation())
+    );
+    for key in ["db_path", "database_path", "manifest_path"] {
+        assert!(response.get(key).is_none(), "{key} in {response}");
+    }
 }

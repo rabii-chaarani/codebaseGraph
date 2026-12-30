@@ -1,4 +1,5 @@
 use super::{File, LockMode, LockedFile};
+#[cfg(test)]
 use crate::storage::locks::native_lock;
 use crate::{
     error::NativeError,
@@ -35,6 +36,7 @@ impl LockedFile {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn finish_direct_read(mut self) -> Result<Self, NativeError> {
         let file = self.file.as_ref().ok_or_else(|| {
             NativeError::InvalidInput(format!(
@@ -44,5 +46,13 @@ impl LockedFile {
         })?;
         self.mode = native_lock::finish_direct_read(file)?;
         Ok(self)
+    }
+}
+
+impl LockedFile {
+    /// Recovery has finished. Keep the destination writer, but do not
+    /// mistake its own temporary shared reader guards for old processes.
+    pub(crate) fn release_recovery_guards(&mut self) {
+        self.companions.clear();
     }
 }

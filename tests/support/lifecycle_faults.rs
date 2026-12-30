@@ -24,6 +24,12 @@ fn wait_until(message: &str, mut predicate: impl FnMut() -> bool) {
 
 #[cfg(unix)]
 fn alive(pid: u32) -> bool {
+    // A container's PID 1 may never reap orphans. Only reap a known fixture
+    // descendant after it has actually exited and been adopted by this test.
+    #[cfg(target_os = "linux")]
+    if unsafe { libc::waitpid(pid as i32, std::ptr::null_mut(), libc::WNOHANG) } == pid as i32 {
+        return false;
+    }
     unsafe { libc::kill(pid as i32, 0) == 0 }
 }
 
@@ -399,11 +405,10 @@ fn fixture_cleanup_keeps_unproven_or_locked_containment() {
     remove_quiescent_repo(&root);
 }
 
-fn configured_repo() -> (PathBuf, PathBuf, Value) {
+fn configured_repo() -> (PathBuf, PathBuf, String) {
     // Leave a quiescent window after recovery.
     let (root, config) = leader_repo(5_000);
-    let previous =
-        read_json_when_present(&root.join(".codebaseGraph/storage/active.json")).unwrap();
+    let previous = generation(&root);
     fs::write(
         root.join("pending.py"),
         "def pending_symbol():\n    return 2\n",
@@ -412,9 +417,9 @@ fn configured_repo() -> (PathBuf, PathBuf, Value) {
     (root, config, previous)
 }
 
-fn assert_generation(root: &Path, previous: &Value) {
-    let active = read_json_when_present(&root.join(".codebaseGraph/storage/active.json")).unwrap();
-    assert_eq!(active["generation_id"], previous["generation_id"]);
+fn assert_generation(root: &Path, previous: &str) {
+    let active = generation(root);
+    assert_eq!(active, previous);
 }
 
 #[test]
@@ -589,6 +594,10 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
                 "--json",
             ])
             .env("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR", &barrier)
+            .env(
+                "CODEBASE_GRAPH_TEST_PHASE_EXE",
+                std::env::current_exe().unwrap(),
+            )
             .stdout(Stdio::null())
             .stderr(Stdio::from(fs::File::create(&error_path).unwrap()))
             .spawn()
@@ -608,10 +617,13 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
     });
     let request_path = PathBuf::from(phase["request_path"].as_str().unwrap());
     let request = read_json_when_present(&request_path).unwrap();
-    let candidate_parent = Path::new(request["db_path"].as_str().unwrap())
-        .parent()
-        .unwrap()
-        .to_path_buf();
+    assert_eq!(request["version"], 2);
+    let candidate_parent = request_path.parent().unwrap().to_path_buf();
+    assert!(candidate_parent.starts_with(
+        root.canonicalize()
+            .unwrap()
+            .join(".codebaseGraph/storage/workers")
+    ));
     let phase_pid = phase["pid"].as_u64().unwrap() as u32;
     struct ResumeOwned(Vec<u32>);
     impl Drop for ResumeOwned {
@@ -621,8 +633,7 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
             }
         }
     }
-    let (_, descriptor) =
-        find_json(&root.join(".codebaseGraph/storage/phases"), "ready.json").unwrap();
+    let (_, descriptor) = find_json(&candidate_parent, "ready.json").unwrap();
     let lifecycle = PathBuf::from(descriptor["lifecycle_dir"].as_str().unwrap());
     let guardian_pid = descriptor["guardian_pid"].as_u64().unwrap() as u32;
     let mut paused = ResumeOwned(Vec::new());
@@ -692,7 +703,7 @@ struct Fixture {
     root: PathBuf,
     config: PathBuf,
     barrier: PathBuf,
-    previous_generation: Value,
+    previous_generation: String,
     server: Option<ChildGuard>,
     session: McpSession,
     descriptor: Value,
@@ -717,10 +728,7 @@ impl Fixture {
 
     fn new(timing: bool) -> Self {
         let (root, config) = leader_repo(100);
-        let previous_generation: Value = serde_json::from_slice(
-            &fs::read(root.join(".codebaseGraph/storage/active.json")).unwrap(),
-        )
-        .unwrap();
+        let previous_generation = generation(&root);
         let barrier = root.join("phase-barrier");
         fs::create_dir(&barrier).unwrap();
         let timing_dir = root.join("phase-timing");
@@ -739,7 +747,7 @@ impl Fixture {
         .unwrap();
         let mut phase_pid = 0;
         wait_until(
-            "native database phase did not reach its ready barrier",
+            "contained worker descendant did not reach its ready barrier",
             || {
                 for entry in fs::read_dir(&barrier).unwrap() {
                     let path = entry.unwrap().path();
@@ -766,6 +774,7 @@ impl Fixture {
         .unwrap();
         assert_eq!(descriptor["version"], 2);
         assert!(alive(phase_pid));
+        assert_ne!(descriptor["worker_pid"], phase_pid);
         Self {
             root,
             config,
@@ -784,19 +793,19 @@ impl Fixture {
     fn guardian(&self) -> u32 {
         self.descriptor["guardian_pid"].as_u64().unwrap() as u32
     }
+    fn recovery_evidence(&self) -> (PathBuf, Vec<u8>, PathBuf) {
+        let state = self.root.join(".codebaseGraph/storage/worker.json");
+        let descriptor = fs::read(&state).unwrap();
+        let lifecycle = Path::new(self.descriptor["lifecycle_dir"].as_str().unwrap());
+        (state, descriptor, lifecycle.parent().unwrap().to_path_buf())
+    }
     fn pause(&mut self, pid: u32) {
         pause(pid);
         self.paused.push(pid);
     }
     fn unchanged(&self) {
-        let active: Value = serde_json::from_slice(
-            &fs::read(self.root.join(".codebaseGraph/storage/active.json")).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            active["generation_id"],
-            self.previous_generation["generation_id"]
-        );
+        let active = generation(&self.root);
+        assert_eq!(active, self.previous_generation);
     }
     fn release(&self) {
         fs::write(self.barrier.join("CONTINUE"), b"continue\n").unwrap();
@@ -830,7 +839,7 @@ impl Drop for Fixture {
                 if let Some(stderr) = server.0.stderr.take() {
                     let mut diagnostics = String::new();
                     let _ = stderr.take(64 * 1024).read_to_string(&mut diagnostics);
-                    eprintln!("failed lifecycle fixture HTTP stderr:\n{diagnostics}");
+                    eprintln!("failed lifecycle fixture stdio stderr:\n{diagnostics}");
                 }
             }
         }
@@ -877,7 +886,7 @@ fn manual_publication_waits_for_failed_phase_tree_to_exit() {
     let mut released = false;
     let mut published = false;
     let mut manual_finished = false;
-    let mut last_active = Value::Null;
+    let mut last_active = String::new();
     while Instant::now() < deadline {
         if !released && !alive(fixture.phase_pid) {
             fixture.paused.clear();
@@ -886,11 +895,9 @@ fn manual_publication_waits_for_failed_phase_tree_to_exit() {
             fixture.release();
             released = true;
         }
-        if let Some(active) =
-            read_json_when_present(&fixture.root.join(".codebaseGraph/storage/active.json"))
         {
-            last_active = active;
-            if last_active["generation_id"] != fixture.previous_generation["generation_id"] {
+            last_active = generation(&fixture.root);
+            if last_active != fixture.previous_generation {
                 assert!(!alive(fixture.phase_pid),
                     "publication preceded failed phase exit; phase_pid={}, active={last_active}, {}",
                     fixture.phase_pid, manual.diagnostics());
@@ -977,6 +984,73 @@ fn owner_exit_cleans_paused_worker_and_loader_before_recovery() {
     fixture.release();
     fixture.restart_server();
     fixture.verify_recovery();
+}
+
+#[test]
+fn interrupted_worker_keeps_descriptor_until_workspace_lease_is_released() {
+    use fs2::FileExt;
+    let mut fixture = Fixture::new(false);
+    let worker = fixture.worker();
+    fixture.server.take();
+    wait_until("owner exit did not empty worker containment", || {
+        !alive(worker) && !alive(fixture.phase_pid)
+    });
+    let (state, descriptor, workspace) = fixture.recovery_evidence();
+    let lease = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(workspace.join("lease.lock"))
+        .unwrap();
+    lease.try_lock_exclusive().unwrap();
+    let retry = Command::new(binary())
+        .current_dir(&fixture.root)
+        .args([
+            "build",
+            "--repo-root",
+            fixture.root.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !retry.status.success(),
+        "replacement bypassed the busy workspace"
+    );
+    assert!(String::from_utf8_lossy(&retry.stderr).contains("worker workspace recovery pending"));
+    assert_eq!(fs::read(&state).unwrap(), descriptor);
+    assert!(workspace.join("request.json").is_file());
+    fixture.unchanged();
+    drop(lease);
+    fixture.release();
+    fixture.restart_server();
+    fixture.verify_recovery();
+    assert!(!workspace.exists(), "interrupted workspace was stranded");
+}
+
+#[test]
+fn completed_worker_keeps_descriptor_through_startup_gate_contention() {
+    let mut fixture = Fixture::new(false);
+    let storage = fixture.root.join(".codebaseGraph/storage");
+    let gate = fs::File::open(storage.join(".workspace-startup.lock")).unwrap();
+    fs2::FileExt::try_lock_shared(&gate).unwrap();
+    let (state, descriptor, workspace) = fixture.recovery_evidence();
+    fixture.release();
+    let health = wait_for_current_symbol(&mut fixture.session, "pending_symbol", "pending.py");
+    assert_recovered_refresh(&health);
+    assert_eq!(fs::read(&state).unwrap(), descriptor);
+    let mut retry = ManualBuild::start(&fixture.root);
+    wait_until("busy gate blocked the retry indefinitely", || {
+        retry.poll().is_some()
+    });
+    assert!(!retry.poll().unwrap().success(), "{}", retry.diagnostics());
+    assert!(retry
+        .diagnostics()
+        .contains("worker workspace recovery pending"));
+    assert_eq!(fs::read(&state).unwrap(), descriptor);
+    assert!(workspace.join("request.json").is_file());
+    drop(gate);
+    fixture.verify_recovery();
+    assert!(!workspace.exists(), "completed workspace was stranded");
 }
 
 #[test]

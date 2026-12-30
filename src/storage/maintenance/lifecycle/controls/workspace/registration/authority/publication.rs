@@ -17,6 +17,7 @@ impl PublicationRootAuthority for WorkspaceOwnerCapability<'_, '_> {
     fn incarnation(&self) -> [u8; 32] {
         self.registration.startup.scope.nonce
     }
+    #[cfg(test)]
     fn cohort_identity(&self) -> FileIdentity {
         self.registration.startup.scope_file
     }

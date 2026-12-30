@@ -5,7 +5,6 @@
 //! and MCP adapters, so validation, runtime selection, errors, and presentation
 //! remain consistent across surfaces.
 
-pub mod catalog;
 pub mod context;
 pub mod contracts;
 pub mod core;
@@ -15,8 +14,6 @@ pub(crate) mod graph_read;
 mod json_file;
 pub mod lifecycle;
 mod materialization;
-#[cfg(all(test, debug_assertions))]
-pub(crate) use materialization::build_request as build_materialization_request_for_test;
 mod normalization;
 pub mod presenter;
 mod refresh;
@@ -24,10 +21,10 @@ mod refresh;
 pub use crate::parser::tree_sitter::named::{parse_named_tree, MissingToken, NamedNode, NamedTree};
 pub use crate::tree_codec::{DecodedTree, TreeArtifact, TreeCodec};
 pub use contracts::{
-    ApiError, ContextRequest, HealthRequest, MaterializationRequest, McpInstallRequest,
-    OperationInvocation, OperationRequest, OperationResponse, OutputFormat, QueryRequest,
-    RefreshBackend, RefreshLoopConfig, RefreshRequest, RefreshWatchConfig, RefreshWatchObserver,
-    RefreshWatchSummary, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
+    ApiError, MaterializationRequest, McpInstallRequest, OperationInvocation, OperationRequest,
+    OperationResponse, OutputFormat, RefreshBackend, RefreshLoopConfig, RefreshRequest,
+    RefreshWatchConfig, RefreshWatchObserver, RefreshWatchSummary, RepoSelector,
+    RepositoryLifecycleRequest,
 };
 pub use core::OperationDescriptor;
 pub(crate) use execution_context::{
@@ -43,8 +40,8 @@ pub use lifecycle::{
     McpTargetLocality, ResolvedMcpTarget,
 };
 pub(crate) use materialization::{
-    execute_candidate_materialization, execute_materialization, idle_refresh, read_manifest,
-    MaterializeOptions, NativeVerifiedGeneration,
+    complete_supervised, execute_candidate_materialization, execute_materialization,
+    observe_before_dispatch, MaterializeOptions,
 };
 pub(crate) use refresh::{
     RefreshCancellation, RefreshConfigOverrides, RefreshRuntime, RefreshServiceConfig, RefreshState,
@@ -75,4 +72,4 @@ pub use graph_read::offline::{
     SyntaxResults, SyntaxSearch,
 };
 pub(crate) mod syntax;
-pub use syntax::{syntax_fingerprint, syntax_v6};
+pub use syntax::syntax_fingerprint;

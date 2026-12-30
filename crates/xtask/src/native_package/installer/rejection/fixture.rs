@@ -1,6 +1,5 @@
 use crate::{
-    macos, native_package::write_internal_checksums, native_target::NativeTarget,
-    support::copy_file,
+    native_package::write_internal_checksums, native_target::NativeTarget, support::copy_file,
 };
 use std::{
     fs,
@@ -18,11 +17,11 @@ pub(super) fn build(
     for (name, _) in target.package_files() {
         copy_file(source.join(name), broken.join(name))?;
     }
-    let library = broken.join(macos::PAYLOAD_FILES[0]);
+    let executable = broken.join(target.binary_names().0);
     if failure == "missing" {
-        fs::remove_file(&library).map_err(|error| error.to_string())?;
+        fs::remove_file(&executable).map_err(|error| error.to_string())?;
     } else {
-        fs::write(&library, b"not a compatible Mach-O library\n")
+        fs::write(&executable, b"not a compatible Mach-O executable\n")
             .map_err(|error| error.to_string())?;
         if failure == "incompatible" {
             write_internal_checksums(&broken, target)?;

@@ -1,7 +1,4 @@
-use super::captures::mark_captures;
-use super::ParseOutput;
 use crate::error::NativeError;
-use crate::normalize::SyntaxNode;
 use crate::protocol::LanguageProfile;
 use tree_sitter::Parser;
 use tree_sitter::Tree;
@@ -26,37 +23,8 @@ fn native_tree(source: &str, profile: &LanguageProfile) -> Result<Tree, NativeEr
         .ok_or_else(|| NativeError::InvalidInput("tree-sitter parser returned no tree".into()))
 }
 
-pub(super) fn parse_tree_sitter_source(
-    source: &str,
-    profile: &LanguageProfile,
-) -> Result<ParseOutput, NativeError> {
-    let tree = native_tree(source, profile)?;
-    let source_bytes = source.as_bytes();
-    let mut root = normalize::normalize_tree_sitter_node(tree.root_node(), source_bytes);
-
-    let diagnostics = diagnostics(&root, profile);
-    mark_captures(&mut root, profile, &[]);
-    Ok(ParseOutput { root, diagnostics })
-}
-
-fn diagnostics(root: &SyntaxNode, profile: &LanguageProfile) -> Vec<String> {
-    let mut diagnostics = Vec::new();
-    if !profile.root_node_types.is_empty()
-        && !profile
-            .root_node_types
-            .iter()
-            .any(|node_type| node_type == &root.node_type)
-    {
-        diagnostics.push(format!(
-            "Unexpected root node {} for {}",
-            root.node_type, profile.language
-        ));
-    }
-    diagnostics
-}
 pub(super) mod grammar;
-mod normalize;
-pub(super) fn grammar_node_types(profile: &LanguageProfile) -> Option<&'static str> {
+pub(crate) fn grammar_node_types(profile: &LanguageProfile) -> Option<&'static str> {
     grammar::lookup(profile).map(|entry| entry.nodes)
 }
 

@@ -23,22 +23,32 @@ impl GraphClient for FakeClient {
 
 #[test]
 fn public_results_are_bounded_and_path_safe() {
+    let node = json!({
+        "id": {"path":"src/lib.rs", "tree_key":"abc", "ordinal":2},
+        "kind":"identifier",
+        "preview":"λ".repeat(300),
+        "summary":"not exposed",
+        "raw":"not exposed"
+    });
+    let mut unsafe_node = node.clone();
+    unsafe_node["id"]["path"] = json!("/secret/repo/src.rs");
     let adapter = GraphContextAdapter::new(FakeClient(Ok(json!({
-        "results": [{
-            "id": "n1",
-            "type": "Function",
-            "label": "handler",
-            "path": "/secret/repo/src.rs",
-            "summary": "x".repeat(300),
-            "raw": "not exposed"
-        }]
-    }))));
+        "nodes": [unsafe_node, node, node]
+    }))))
+    .with_result_limit(2);
     let result = adapter.search(Path::new("."), "handler");
 
     assert_eq!(result.status, GraphContextStatus::Available);
     assert_eq!(result.items.len(), 1);
-    assert_eq!(result.items[0].path, None);
-    assert!(result.items[0].summary.as_ref().unwrap().ends_with('…'));
+    assert_eq!(result.items[0].path.as_deref(), Some("src/lib.rs"));
+    assert_eq!(result.items[0].summary, None);
+    assert_eq!(result.items[0].label, "λ".repeat(160));
+    assert_eq!(
+        adapter
+            .context(Path::new("."), &result.items[0].id, "identifier")
+            .items,
+        result.items
+    );
 }
 
 #[test]
@@ -69,9 +79,18 @@ fn graph_failures_degrade_without_propagating_raw_errors() {
     assert!(result.items.is_empty());
 }
 #[test]
-fn results_take_priority_even_when_malformed() {
-    let payload = json!({"results":null,"context":[{"id":"a","label":"A"}]});
-    assert!(translation::context(&payload, 1).is_empty());
-    let fallback = json!({"context":[{"id":"a","label":"A"}]});
-    assert_eq!(translation::context(&fallback, 1).len(), 1);
+fn malformed_or_absent_nodes_never_fall_back_to_legacy_results() {
+    let legacy = json!([{"id":"a","label":"A"}]);
+    for payload in [
+        json!({"nodes":null, "results":legacy,"context":legacy}),
+        json!({"context":legacy}),
+        json!({"results":legacy}),
+    ] {
+        let adapter = GraphContextAdapter::new(FakeClient(Ok(payload)));
+        assert!(adapter
+            .context(Path::new("."), "a", "Function")
+            .items
+            .is_empty());
+        assert!(adapter.search(Path::new("."), "handler").items.is_empty());
+    }
 }

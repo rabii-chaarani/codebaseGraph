@@ -1,7 +1,6 @@
 use crate::api::lifecycle::hooks::persist_agent_hooks_config;
 use crate::api::lifecycle::instructions::{instruction_block, upsert_instruction_text};
 use crate::api::lifecycle::is_retryable_refresh_failure;
-use crate::api::lifecycle::materialization::language_for_path;
 use crate::api::lifecycle::mcp::formats::codex::{codex_toml_block, parse_toml_stdio_entry};
 use crate::api::lifecycle::mcp::formats::hermes::{hermes_yaml_block_from_entries, yaml_scalar};
 use crate::api::lifecycle::mcp::formats::hermes_syntax::parse_hermes_managed_entries;
@@ -35,7 +34,11 @@ fn refresh_failure_classifier_retries_source_changes_and_worker_exit() {
     assert!(is_retryable_refresh_failure(
         "materialization worker exited with exit status: 1"
     ));
-    assert!(is_retryable_refresh_failure("database is locked"));
+    assert!(!is_retryable_refresh_failure("database is locked"));
+    assert!(!is_retryable_refresh_failure(
+        "IO exception: Could not set lock on file"
+    ));
+    assert!(is_retryable_refresh_failure("managed_state_busy"));
     assert!(!is_retryable_refresh_failure(
         "invalid refresh configuration"
     ));
@@ -105,13 +108,15 @@ impl Drop for TestDir {
 
 #[test]
 fn dry_run_language_detection_recognizes_webassembly_case_insensitively() {
+    let profiles = crate::profiles::ProfileSet::new(&[]);
+    let language_for_path = |path: &Path| profiles.language_for_path(path);
     assert_eq!(
         language_for_path(Path::new("module.wat")),
-        Some("webassembly")
+        Some("webassembly".to_string())
     );
     assert_eq!(
         language_for_path(Path::new("MODULE.WAT")),
-        Some("webassembly")
+        Some("webassembly".to_string())
     );
     assert_eq!(language_for_path(Path::new("module.wast")), None);
     assert_eq!(language_for_path(Path::new("module.wasm")), None);
@@ -150,23 +155,31 @@ fn managed_instruction_block_replaces_stale_guidance_and_preserves_surrounding_t
     assert!(updated.contains("before"));
     assert!(updated.contains("after"));
     assert!(!updated.contains("old semantic-only guidance"));
+    for removed in [
+        "graph_change_impact",
+        "graph_architecture_queries",
+        "--layer",
+        "SyntaxCapture",
+        "change_impact",
+        "semantic",
+        "hybrid",
+    ] {
+        assert!(!updated.contains(removed), "{removed}");
+    }
     for expected in [
         "graph_syntax",
-        "graph_change_impact",
-        "layer: \"semantic\"",
-        "layer: \"syntax\"",
-        "layer: \"hybrid\"",
-        "node_type: \"SyntaxCapture\"",
-        "field_name",
-        "child_index",
+        "graph_health",
+        "graph_search",
+        "graph_context",
+        "graph_query",
+        "graph_query_helpers",
+        "graph_schema",
+        "--language rust",
+        "--node-id",
         "syntax <language>",
-        "--layer syntax",
-        "--layer hybrid",
-        "--node-type SyntaxCapture",
         "agent hooks may inject bounded `graph_health`",
         "hook failures fail open",
         "Automatic hook context is only orientation",
-        "`change_impact`",
     ] {
         assert!(updated.contains(expected), "missing {expected}");
     }

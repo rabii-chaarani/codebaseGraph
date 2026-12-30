@@ -21,7 +21,6 @@ fn input(path: &str, source: &str) -> SyntaxInput {
             grammar_version: String::new(),
             suffixes: vec![],
             root_node_types: vec![],
-            capture_mappings: vec![],
         },
     }
 }
@@ -212,4 +211,28 @@ fn missing_inventory_recovery_reserves_the_previous_reference() {
     check(&dir, vec![a], 1, true);
     assert!(!path.exists());
     assert!(SyntaxSnapshot::open(&dir).unwrap().tree("a.rs").is_ok());
+}
+
+#[test]
+fn d08_syntax_receipts_open_offline_without_a_refresh() {
+    // Verbatim 7ec50e9 publication of prior.rs containing "fn legacy() {}\n".
+    let path = root();
+    fs::write(
+        path.join("active"),
+        include_bytes!("fixtures/d08-active.bin"),
+    )
+    .unwrap();
+    fs::write(
+        path.join("generation-5def3d8a157094400d428f780ce3e23ec79c56ea90a2a7a9e429077d4b045fe4-0"),
+        include_bytes!("fixtures/d08-inventory.json"),
+    )
+    .unwrap();
+    fs::write(
+        path.join("tree-8c9edcc84bc64c3102123a16b3f573c3af51b3400173e219d4c84bcd2f328058-0"),
+        include_bytes!("fixtures/d08-tree.bin"),
+    )
+    .unwrap();
+    let snapshot = SyntaxSnapshot::open(&path).unwrap();
+    assert_eq!(snapshot.paths().collect::<Vec<_>>(), ["prior.rs"]);
+    snapshot.tree("prior.rs").unwrap();
 }

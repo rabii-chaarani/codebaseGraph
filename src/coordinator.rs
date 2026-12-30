@@ -12,14 +12,9 @@ pub(crate) use dispatch::ExecutionDispatcher;
 
 use std::time::Duration;
 
-const COORDINATOR_PROTOCOL_VERSION: u64 = 1;
-// A legacy owner otherwise accepts syntax searches with semantic defaults.
+const COORDINATOR_PROTOCOL_VERSION: u64 = 2;
 fn protocol_version() -> u64 {
-    if crate::api::syntax_v6() {
-        2
-    } else {
-        COORDINATOR_PROTOCOL_VERSION
-    }
+    COORDINATOR_PROTOCOL_VERSION
 }
 const COORDINATOR_AUTHENTICATION_FAILED: &str = "coordinator_authentication_failed";
 const COORDINATOR_REQUEST_RECEIVE_FAILED: &str = "coordinator_request_receive_failed";

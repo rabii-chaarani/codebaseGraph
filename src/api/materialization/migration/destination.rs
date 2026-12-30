@@ -1,5 +1,6 @@
 use super::*;
-use std::io::{Read, Write};
+use crate::storage::syntax::{owner_receipt as receipt, verify_owner as verify};
+use std::io::Write;
 
 const OWNER: &[u8] = b"syntax-owner";
 pub(super) struct Destination {
@@ -70,23 +71,6 @@ pub(crate) fn check_receipt(root: &Path, path: &Path) -> Result<()> {
         &RootedDirectory::open(path, path_identity(path)?)?,
         path_identity(root)?,
     )
-}
-fn verify(store: &RootedDirectory, repo: FileIdentity) -> Result<()> {
-    let mut record = Vec::new();
-    store
-        .open_readonly_file(OWNER)?
-        .take(512)
-        .read_to_end(&mut record)?;
-    if record != receipt(repo, store.identity())? {
-        return Err(invalid(
-            "syntax destination changed or is not owned by this repository",
-        ));
-    }
-    Ok(())
-}
-
-fn receipt(repo: FileIdentity, store: FileIdentity) -> Result<Vec<u8>> {
-    Ok(serde_json::to_vec(&("syntax-v6", repo, store))?)
 }
 fn bootstrap(state: &RootedDirectory, repo: FileIdentity) -> Result<RootedDirectory> {
     use crate::storage::locks::FixedControlKind;

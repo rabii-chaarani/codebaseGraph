@@ -1,12 +1,7 @@
-mod catalog;
 mod commands;
-mod context;
 mod exit;
-mod graph_commands;
-mod health;
-mod query;
 mod response;
-mod search;
+mod syntax;
 use super::format::top_level_help;
 pub use exit::error_exit_code;
 use std::io::Write;
@@ -24,18 +19,7 @@ where
         _ => writeln!(stdout, "{}", top_level_help()).map_err(|error| error.to_string()),
     }
 }
-use crate::api::{CodebaseGraphApi, OperationRequest, OperationResponse};
-fn execute_api_request(request: OperationRequest) -> Result<OperationResponse, String> {
-    CodebaseGraphApi::new()
-        .execute_operation(&request)
-        .map_err(|error| error.message)
-}
-#[cfg(test)]
-#[test]
-fn blank_context_query_is_omitted() {
-    assert_eq!(context::optional_query("   ".into()), None);
-    assert_eq!(
-        context::optional_query(" term ".into()).as_deref(),
-        Some(" term ")
-    );
+
+fn unknown_command(command: &str) -> String {
+    format!("unknown command: {command}\n\n{}", top_level_help())
 }

@@ -19,6 +19,7 @@ impl PublicationRootAuthority for ArtifactRootProducerCapability<'_> {
     fn incarnation(&self) -> [u8; 32] {
         ArtifactRootProducerCapability::incarnation(self)
     }
+    #[cfg(test)]
     fn cohort_identity(&self) -> FileIdentity {
         ArtifactRootProducerCapability::cohort_identity(self)
     }

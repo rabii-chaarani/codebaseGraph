@@ -1,9 +1,6 @@
-use super::manifest::read_manifest;
 use super::options::{resolved_source_root, MaterializeOptions};
 use crate::api::context::RepoPaths;
-use crate::protocol::{
-    NativeSyntaxMaterializationRequest, MATERIALIZATION_MANIFEST_SCHEMA_VERSION,
-};
+use crate::protocol::NativeSyntaxMaterializationRequest;
 use std::fs;
 use std::path::Path;
 #[cfg(test)]
@@ -67,13 +64,6 @@ pub(crate) fn request_manifest_path(options: &MaterializeOptions) -> Option<Path
             .clone()
             .unwrap_or_else(|| RepoPaths::derive(&source_root).manifest_path),
     )
-}
-
-pub(crate) fn read_request(path: &Path) -> Result<NativeSyntaxMaterializationRequest, String> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| format!("failed to read native request {}: {error}", path.display()))?;
-    serde_json::from_str(&text)
-        .map_err(|error| format!("failed to parse native request {}: {error}", path.display()))
 }
 
 #[cfg(test)]

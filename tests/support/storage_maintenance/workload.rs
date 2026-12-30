@@ -6,10 +6,10 @@
 
 use super::{observe_small_tree, FixtureRoot, ObservedEntry, ObservedKind};
 use codebase_graph::api::{
-    CodebaseGraphApi, ContextRequest, HealthRequest, MaterializationRequest, OperationRequest,
-    OutputFormat, QueryRequest, RepoSelector, RepositoryLifecycleRequest, SearchRequest,
+    CodebaseGraphApi, MaterializationRequest, OperationInvocation, OperationRequest, OutputFormat,
+    RepoSelector, RepositoryLifecycleRequest,
 };
-use codebase_graph::protocol::{NativeManifest, NativeSyntaxMaterializationResponse};
+use codebase_graph::protocol::NativeSyntaxMaterializationResponse;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -134,6 +134,10 @@ mod operations;
 #[path = "request.rs"]
 mod request;
 pub use operations::health;
+#[cfg(debug_assertions)]
+pub fn pending_snapshot(root: &FixtureRoot, revision: usize) -> Result<BehaviorSnapshot, String> {
+    BehaviorSnapshot::observe_generation(root, revision, true)
+}
 pub use operations::{install, materialize, BehaviorSnapshot};
 
 /// Exercise the public refresh-intent path. Explicit Materialize operations
@@ -141,7 +145,7 @@ pub use operations::{install, materialize, BehaviorSnapshot};
 /// substitute for this CLI watch-once opportunity.
 pub fn unchanged_refresh(root: &FixtureRoot) -> Result<String, String> {
     let before = health(root)?;
-    let generation = before["active_generation"]
+    let generation = before["generation"]
         .as_str()
         .ok_or("missing active generation before refresh")?;
     let binary = std::env::var_os("CARGO_BIN_EXE_codebase-graph")
@@ -200,7 +204,7 @@ pub fn unchanged_refresh(root: &FixtureRoot) -> Result<String, String> {
         }
     }
     let after = health(root)?;
-    if after["active_generation"].as_str() != Some(generation) {
+    if after["generation"].as_str() != Some(generation) {
         return Err("unchanged refresh published another generation".into());
     }
     Ok(events[0].into())
@@ -214,65 +218,70 @@ pub struct StableArtifact {
 }
 
 impl StableArtifact {
-    /// Observe only an actual published producer manifest and its referenced
-    /// cache payload. This is a reuse oracle, never deletion authority.
+    /// Follow the verified active inventory to the stable frame. Compare its
+    /// actual bytes and metadata, independently of the reuse counter.
     pub fn observe(root: &FixtureRoot) -> Result<Self, String> {
+        use codebase_graph::api::SyntaxSnapshot;
+        use sha2::{Digest, Sha256};
         let health = health(root)?;
-        if health["graph_readable"] != true {
-            return Err("fixture has no readable committed graph".into());
+        let fixture = fs::canonicalize(root.path()).map_err(|e| e.to_string())?;
+        let dir = fs::canonicalize(root.path().join(".codebaseGraph/syntax-v6"))
+            .map_err(|e| e.to_string())?;
+        if !dir.starts_with(&fixture) {
+            return Err("syntax storage escaped fixture".into());
         }
-        let path = health["manifest_path"]
-            .as_str()
-            .ok_or("missing manifest path")?;
-        let path = fs::canonicalize(path).map_err(|error| error.to_string())?;
-        let fixture = fs::canonicalize(root.path()).map_err(|error| error.to_string())?;
-        if !path.starts_with(&fixture) {
-            return Err("published manifest escaped fixture".into());
-        }
-        let manifest: NativeManifest =
-            serde_json::from_slice(&fs::read(path).map_err(|error| error.to_string())?)
-                .map_err(|error| error.to_string())?;
-        if manifest.files.len() != 2 || !manifest.files.contains_key("src/lib.rs") {
-            return Err("producer manifest must contain exactly the two fixture sources".into());
-        }
-        let entry = manifest
-            .files
-            .get(STABLE_PATH)
-            .ok_or("stable source absent from manifest")?;
-        let key = entry
-            .artifact_key
-            .as_deref()
-            .ok_or("stable source has no artifact key")?;
-        if key.len() != 64 || !key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err("producer returned an invalid artifact key".into());
-        }
-        if entry.path != STABLE_PATH || entry.language != "rust" || entry.content_hash.is_empty() {
-            return Err("stable source manifest identity is incomplete".into());
-        }
-        let storage = health["storage_root"]
-            .as_str()
-            .ok_or("fixture producer did not publish a managed storage root")?;
-        let storage = fs::canonicalize(storage).map_err(|error| error.to_string())?;
-        if !storage.starts_with(&fixture) {
-            return Err("managed storage root escaped fixture".into());
-        }
-        let directory = storage.join("artifacts").join(&key[..2]).join(key);
-        let physical = fs::canonicalize(&directory).map_err(|error| error.to_string())?;
-        if !physical.starts_with(&storage) {
-            return Err("referenced artifact escaped managed storage".into());
-        }
-        let observations = observe_small_tree(&directory).map_err(|error| error.to_string())?;
-        if !observations
-            .get(&PathBuf::from("partition.json"))
-            .is_some_and(|entry| matches!(entry.kind, ObservedKind::File(_)))
-            || observations
-                .values()
-                .any(|entry| matches!(entry.kind, ObservedKind::Symlink(_)))
+        let snapshot = SyntaxSnapshot::open(&dir).map_err(|e| e.to_string())?;
+        let hex = |hash: &[u8]| hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let generation = hex(&snapshot.generation());
+        if health["graph_readable"] != true
+            || health["generation"] != generation
+            || snapshot.paths().collect::<Vec<_>>() != ["src/lib.rs", STABLE_PATH]
         {
-            return Err("referenced producer artifact is absent or contains a symlink".into());
+            return Err(format!(
+                "active syntax inventory changed or incomplete: {health}"
+            ));
+        }
+        let active = fs::read(dir.join("active")).map_err(|e| e.to_string())?;
+        if active.len() != 72 || active[4..36] != snapshot.generation() {
+            return Err("active pointer changed".into());
+        }
+        let slot = u32::from_le_bytes(active[36..40].try_into().unwrap());
+        let inventory = fs::read(dir.join(format!("generation-{generation}-{slot}")))
+            .map_err(|e| e.to_string())?;
+        if hex(&Sha256::digest(&inventory)) != generation {
+            return Err("generation digest mismatch".into());
+        }
+        let index: serde_json::Value =
+            serde_json::from_slice(&inventory).map_err(|e| e.to_string())?;
+        let entry = &index["files"][1];
+        let key = entry["key"].as_str().ok_or("missing stable syntax key")?;
+        let source = fs::read(root.path().join(STABLE_PATH)).map_err(|e| e.to_string())?;
+        let hash = Sha256::digest(source);
+        if key.len() != 64
+            || !key.bytes().all(|b| b.is_ascii_hexdigit())
+            || entry["path"] != STABLE_PATH
+            || entry["profile"]["language"] != "rust"
+            || entry["source"] != json!(hash[..])
+        {
+            return Err("invalid stable source identity".into());
+        }
+        let frame = &index["frames"][key];
+        let digest: [u8; 32] =
+            serde_json::from_value(frame["digest"].clone()).map_err(|e| e.to_string())?;
+        let file = dir.join(format!(
+            "tree-{}-{}",
+            hex(&digest),
+            frame["slot"].as_u64().ok_or("missing frame slot")?
+        ));
+        snapshot.tree(STABLE_PATH).map_err(|e| e.to_string())?;
+        let observations = observe_small_tree(&file).map_err(|e| e.to_string())?;
+        if !observations.get(&PathBuf::new()).is_some_and(
+            |e| matches!(&e.kind,ObservedKind::File(bytes) if Sha256::digest(bytes)[..]==digest),
+        ) {
+            return Err("missing, linked, or corrupt stable frame".into());
         }
         Ok(Self {
-            content_hash: entry.content_hash.clone(),
+            content_hash: hex(&hash),
             artifact_key: key.into(),
             observations,
         })
@@ -280,7 +289,9 @@ impl StableArtifact {
 
     pub fn assert_reused(&self, current: &Self, response: &NativeSyntaxMaterializationResponse) {
         assert!(
-            response.database_written,
+            !response.skipped
+                && response.storage_format == "syntax-v6"
+                && response.active_generation.is_some(),
             "source update must actually publish"
         );
         assert!(
@@ -389,28 +400,27 @@ mod tests {
         }
     }
 
+    fn hit() -> serde_json::Value {
+        json!({"id":{"path":"src/lib.rs","tree_key":"stable-key","ordinal":4},"kind":"identifier","language":"rust","field":"name","bytes":{"start":2,"end":13},"lines":{"start":1,"end":1},"preview":"revision_20","child_count":0,"missing":false,"error":false,"has_error":false})
+    }
+
     #[test]
-    fn search_oracle_omits_only_incarnation_ids_and_keeps_rank_spans_and_content() {
-        let original = json!({"id":"churn-id", "type":"Function", "label":"revision_20",
-            "layer":"semantic", "path":"src/lib.rs", "rank_score":1.0,
-            "span":{"line_start":4,"line_end":4}, "summary":"stable_helper() + 20"});
-        let mut other_incarnation = original.clone();
-        other_incarnation["id"] = json!("clean-control-id");
-        assert_eq!(
-            project_search(std::slice::from_ref(&original)).unwrap(),
-            project_search(std::slice::from_ref(&other_incarnation)).unwrap()
-        );
+    fn search_oracle_preserves_syntax_identity_rank_spans_and_content() {
+        let original = hit();
         for (field, changed) in [
-            ("rank_score", json!(0.2)),
-            ("path", json!("foreign.rs")),
-            ("span", json!({"line_start":5,"line_end":5})),
-            ("summary", json!("wrong body")),
+            (
+                "id",
+                json!({"path":"other.rs","tree_key":"other","ordinal":4}),
+            ),
+            ("bytes", json!({"start":4,"end":15})),
+            ("lines", json!({"start":2,"end":2})),
+            ("preview", json!("other")),
         ] {
-            let mut changed_row = other_incarnation.clone();
-            changed_row[field] = changed;
+            let mut other = original.clone();
+            other[field] = changed;
             assert_ne!(
-                project_search(std::slice::from_ref(&original)).unwrap(),
-                project_search(&[changed_row]).unwrap()
+                project_search(&[original.clone(), other.clone()]).unwrap(),
+                project_search(&[other, original.clone()]).unwrap()
             );
         }
     }
@@ -418,14 +428,13 @@ mod tests {
     #[test]
     fn oracle_rejects_missing_response_fields_and_preserves_context_multiplicity() {
         assert!(project_search(&[json!({"label":"revision_20"})]).is_err());
-        let row = json!({"type":"Scope", "label":"scope", "layer":"semantic", "path":"src/lib.rs",
-            "direction":"out", "relation":"HasScope", "id":"incarnation-id"});
+        let row = hit();
         let projected = project_context(&row).unwrap();
         let one = vec![projected.clone()];
         let duplicate = vec![projected.clone(), projected];
         assert_ne!(one, duplicate);
         let mut changed_relation = row.clone();
-        changed_relation["relation"] = json!("Defines");
+        changed_relation["field"] = json!("body");
         assert_ne!(
             project_context(&row).unwrap(),
             project_context(&changed_relation).unwrap()

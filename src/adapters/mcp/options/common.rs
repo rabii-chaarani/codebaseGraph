@@ -10,8 +10,6 @@ impl McpServeOptions {
         let field = match flag {
             "--repo-root" => &mut self.repo_root,
             "--config" => &mut self.config,
-            "--db" => &mut self.db,
-            "--manifest" => &mut self.manifest,
             _ => return self.parse_refresh(args, index),
         };
         *field = Some(PathBuf::from(required_arg(args, index, flag)?));

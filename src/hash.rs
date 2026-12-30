@@ -12,10 +12,12 @@ pub fn sha256_file(path: &std::path::Path) -> Result<String, std::io::Error> {
     digest_file(File::open(path)?, &|| false)
 }
 
+#[cfg(test)]
 pub fn partition_id(path: &str) -> String {
     sha1_prefix_hex(path.as_bytes())
 }
 
+#[cfg(test)]
 pub(crate) fn sha1_prefix_hex(bytes: &[u8]) -> String {
     let digest = sha1::digest(bytes);
     hex_lower(&digest[..10])

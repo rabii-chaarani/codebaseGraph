@@ -1,11 +1,14 @@
 use super::*;
 fn skipped(response: &NativeSyntaxMaterializationResponse) -> Vec<String> {
-    response
-        .snapshots
-        .iter()
-        .filter(|(_, snapshot)| snapshot.language.is_none())
-        .map(|(path, _)| path.clone())
-        .collect::<Vec<_>>()
+    let mut paths = response.diff.unchanged.clone();
+    paths.extend(
+        response
+            .diagnostics
+            .iter()
+            .filter_map(|s| s.strip_prefix("Skipped file: ").map(str::to_owned)),
+    );
+    paths.sort();
+    paths
 }
 pub(super) fn ignored(diagnostics: &[String]) -> Vec<String> {
     diagnostics

@@ -31,6 +31,9 @@ pub(crate) struct MaterializeOptions {
     pub(crate) progress: bool,
     pub(crate) plan_only: bool,
     pub(crate) intent: MaterializationIntent,
+    // The parent owns worker.lock, which maintenance needs to reacquire.
+    #[serde(skip)]
+    pub(crate) supervised: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]

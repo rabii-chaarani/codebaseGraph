@@ -3,7 +3,7 @@ mod files;
 mod profile;
 mod rebuild;
 
-pub use profile::{CaptureMapping, LanguageProfile};
+pub use profile::LanguageProfile;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

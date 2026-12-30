@@ -11,7 +11,6 @@ use crate::{
         NativeSyntaxMaterializationRequest as Request,
         NativeSyntaxMaterializationResponse as Response,
     },
-    scan::syntax::collect,
     storage::{
         locks::{path_identity, FileIdentity, RootedDirectory, WriterLease},
         syntax::{SyntaxInput, SyntaxRefresh, Writer},
@@ -24,7 +23,9 @@ use std::{
 };
 mod authority;
 pub(crate) mod destination;
+mod retirement;
 mod selection;
+pub(crate) use retirement::{complete_supervised, observe_before_dispatch};
 
 type Result<T> = std::result::Result<T, NativeError>;
 fn invalid(reason: impl ToString) -> NativeError {
@@ -42,7 +43,12 @@ pub(super) fn run(
     writable(options, owner)?;
     let path = syntax::store(&owner.repo_root).map_err(|e| e.message)?;
     let authority = authority::acquire(owner).map_err(|e| e.to_string())?;
-    publish(options, owner, request, path, authority).map_err(|e| e.to_string())
+    let mut response =
+        publish(options, owner, request, path, &authority).map_err(|e| e.to_string())?;
+    if !options.supervised {
+        retirement::finish(owner, authority, &mut response);
+    }
+    Ok(response)
 }
 
 fn publish(
@@ -50,25 +56,25 @@ fn publish(
     owner: &RepositoryIdentity,
     request: &Request,
     path: PathBuf,
-    authority: authority::Authority,
+    authority: &authority::Authority,
 ) -> Result<Response> {
     let destination = destination::Destination::open(&owner.repo_root, path)?;
     let writer = authority.writer(&destination.path, owner.storage_root.is_some())?;
-    let inputs = collect(request)?;
+    let mut diagnostics = Vec::new();
+    let inputs = crate::scan::syntax::collect_report(request, &mut diagnostics)?;
     let before = selection::snapshot(&inputs);
     selection::preflight(&destination.path, &inputs)?;
-    let diff = selection::changes(
-        crate::api::SyntaxSnapshot::open(&destination.path)
-            .ok()
-            .as_ref(),
-        &before,
-    );
+    let existing = crate::api::SyntaxSnapshot::open(&destination.path).ok();
+    let diff = selection::changes(existing.as_ref(), &before);
+    drop(existing);
     let outcome = writer.publish_checked(inputs, owner.storage_root.is_none(), || {
-        revalidate(options, owner, &authority, &destination, &before)
+        revalidate(options, owner, authority, &destination, &before)
     })?;
+    let report = report(outcome, before.len(), options.progress);
     Ok(Response {
         diff,
-        ..report(outcome, before.len(), authority.has_legacy())
+        diagnostics,
+        ..report
     })
 }
 
@@ -113,12 +119,22 @@ fn check_mode(
     }
     Ok(())
 }
-fn report(outcome: SyntaxRefresh, count: usize, legacy: bool) -> Response {
+fn report(outcome: SyntaxRefresh, count: usize, progress: bool) -> Response {
     Response {
         active_generation: Some(crate::hash::hex_lower(&outcome.generation)),
         storage_format: "syntax-v6".into(),
         skipped: !outcome.published,
-        cleanup_pending: legacy,
+        cleanup_pending: false,
+        progress_events: if progress {
+            vec![crate::protocol::ProgressEvent {
+                phase: "parsed".into(),
+                current: outcome.parsed,
+                total: outcome.parsed,
+                path: None,
+            }]
+        } else {
+            vec![]
+        },
         artifacts_rebuilt: outcome.parsed,
         artifacts_reused: count.saturating_sub(outcome.parsed),
         ..Response::default()
@@ -130,7 +146,8 @@ mod tests;
 pub(crate) fn syntax_plan(request: &Request) -> Result<Response> {
     let dir =
         syntax::checked_store(Path::new(&request.source_root)).map_err(|e| invalid(e.message))?;
-    let inputs = collect(request)?;
+    let mut diagnostics = Vec::new();
+    let inputs = crate::scan::syntax::collect_report(request, &mut diagnostics)?;
     let active = dir
         .join("active")
         .try_exists()?
@@ -139,6 +156,7 @@ pub(crate) fn syntax_plan(request: &Request) -> Result<Response> {
     let diff = selection::changes(active.as_ref(), &selection::snapshot(&inputs));
     let active_generation = active.map(|snapshot| crate::hash::hex_lower(&snapshot.generation()));
     Ok(Response {
+        diagnostics,
         artifacts_rebuilt: diff.rebuild_paths().len(),
         artifacts_reused: diff.unchanged.len(),
         diff,

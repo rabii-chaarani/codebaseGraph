@@ -1,7 +1,7 @@
 pub(super) mod fixtures;
 
 use super::*;
-use crate::api::{execute_materialization, MaterializeOptions};
+use crate::storage::maintenance::historical;
 struct FixtureReplay(Vec<StagingReplayEvent>);
 impl ReplayStagingCertificates for FixtureReplay {
     fn replay(
@@ -16,20 +16,9 @@ impl ReplayStagingCertificates for FixtureReplay {
 }
 #[test]
 fn dc_staging_actual_public_copy_json_csv_profiles_and_streamed_certificates() {
-    let base = crate::test_paths::unique_temp_dir("dc-staging-actual");
-    std::fs::create_dir_all(base.join("src")).unwrap();
-    let base = std::fs::canonicalize(base).unwrap();
-    std::fs::write(base.join("src/lib.rs"), "pub fn alpha(x:i64)->i64{x+1}\n").unwrap();
+    let base = historical::repository();
     let storage = base.join(".codebaseGraph/storage");
-    let options = MaterializeOptions {
-        source_root: Some(base.clone()),
-        storage_root: Some(storage.clone()),
-        mode: "full".into(),
-        parallel: false,
-        use_git: false,
-        ..MaterializeOptions::default()
-    };
-    execute_materialization(&options).unwrap();
+    historical::staging(&base, &storage.join("runs/fixture/staging"));
     let copied = copy_public_orphan_staging_fixture(&base, &storage).unwrap();
     let legacy = copied.directory;
     let count = copied.payloads.len() as u64;

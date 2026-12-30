@@ -23,6 +23,12 @@ mod tests;
 pub(crate) fn collect(
     request: &NativeSyntaxMaterializationRequest,
 ) -> Result<Vec<SyntaxInput>, NativeError> {
+    collect_report(request, &mut Vec::new())
+}
+pub(crate) fn collect_report(
+    request: &NativeSyntaxMaterializationRequest,
+    diagnostics: &mut Vec<String>,
+) -> Result<Vec<SyntaxInput>, NativeError> {
     let root = Path::new(&request.source_root);
     let anchor = RootedDirectory::open_readonly_root(root, path_identity(root)?)?;
     let parts = request.excluded_parts.iter().cloned().collect();
@@ -32,7 +38,7 @@ pub(crate) fn collect(
         &request.exclude_patterns,
         &request.ignore_patterns,
     );
-    let mut files = discover(root, &anchor, &selection)?;
+    let mut files = discover(root, &anchor, &selection, diagnostics)?;
     if path_identity(root)? != anchor.identity() {
         return Err(NativeError::SourceChanged {
             path: request.source_root.clone(),
@@ -46,6 +52,7 @@ fn discover(
     root: &Path,
     anchor: &RootedDirectory,
     selection: &SourceSelection<'_>,
+    diagnostics: &mut Vec<String>,
 ) -> Result<Vec<SyntaxInput>, NativeError> {
     let mut entries = WalkDir::new(root)
         .follow_root_links(false)
@@ -56,7 +63,7 @@ fn discover(
     while let Some(entry) = entries.next() {
         let entry = entry.map_err(|e| NativeError::InvalidInput(e.to_string()))?;
         if entry.file_type().is_file() {
-            files.extend(grammars.input(root, anchor, selection, entry.path())?);
+            files.extend(grammars.input(root, anchor, selection, entry.path(), diagnostics)?);
         } else if entry.file_type().is_dir()
             && !selection.should_descend(&relative(root, entry.path())?)
         {
@@ -100,14 +107,17 @@ impl Grammars {
         anchor: &RootedDirectory,
         selection: &SourceSelection<'_>,
         file: &Path,
+        diagnostics: &mut Vec<String>,
     ) -> Result<Option<SyntaxInput>, NativeError> {
-        let Some((profile, fingerprint)) = self.lookup(file)? else {
-            return Ok(None);
-        };
         let path = relative(root, file)?;
         if !selection.includes_file(&path) {
+            diagnostics.push(format!("Ignored file: {path}"));
             return Ok(None);
         }
+        let Some((profile, fingerprint)) = self.lookup(file)? else {
+            diagnostics.push(format!("Skipped file: {path}"));
+            return Ok(None);
+        };
         let source = read_source(anchor, &path)?;
         Ok(Some(SyntaxInput {
             path,
@@ -131,8 +141,7 @@ impl Grammars {
                 else {
                     return Ok(None);
                 };
-                let mut profile = profile.clone();
-                profile.capture_mappings.clear();
+                let profile = profile.clone();
                 let fingerprint = compiled(&profile)?;
                 entry.insert((profile, fingerprint))
             }

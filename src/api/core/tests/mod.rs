@@ -46,35 +46,17 @@ fn syntax_operation_publishes_the_selected_language_catalog() {
 
     assert_eq!(response.operation, "syntax");
     assert_eq!(response.payload["language"], "python");
-    assert_eq!(
-        response.payload["grammar_version"],
-        "tree_sitter_python@0.25.0"
-    );
-}
-
-#[test]
-fn health_schema_documents_explicit_default_false_quiescence() {
-    let descriptor = ApiCore::new()
-        .operations()
-        .into_iter()
-        .find(|descriptor| descriptor.id == "health")
-        .unwrap();
-    let schema = (descriptor.request_schema)();
-    assert_eq!(schema["confirm_legacy_quiescence"]["type"], "boolean");
-    assert_eq!(schema["confirm_legacy_quiescence"]["default"], false);
-    assert!(schema["confirm_legacy_quiescence"]["description"]
-        .as_str()
+    assert!(response.payload["nodes"]
+        .as_array()
         .unwrap()
-        .contains("stopped and upgraded"));
-    let payload =
-        super::health::maintenance_health_payload(&crate::protocol::MaintenanceSummary::default());
-    assert!(payload["bytes"]["total"]["allocated_bytes"].is_null());
-    assert_eq!(
-        payload["reasons"],
-        serde_json::json!(["maintenance_not_observed"])
-    );
+        .iter()
+        .any(|n| n["type"] == "function_definition"));
 }
-
+#[test]
+fn health_schema_excludes_legacy_confirmation() {
+    let descriptor = ApiCore::new().resolve_operation("health").unwrap();
+    assert_eq!((descriptor.request_schema)(), json!({}));
+}
 #[test]
 fn duplicate_operations_are_rejected_in_registration() {
     let core = ApiCore::new();
@@ -91,13 +73,15 @@ fn duplicate_operations_are_rejected_in_registration() {
 #[test]
 fn unknown_operation_request_is_rejected() {
     let core = ApiCore::new();
-    let unsupported = OperationRequest::Catalog {
-        kind: "_missing_".to_string(),
-        group: None,
-        output_format: crate::api::contracts::OutputFormat::Typed,
-    };
     let error = core
-        .execute(&unsupported)
+        .execute_invocation(
+            "_missing_",
+            &OperationInvocation {
+                repo: RepoSelector::default(),
+                arguments: json!({}),
+                output_format: OutputFormat::Typed,
+            },
+        )
         .expect_err("unknown operation should be rejected");
     assert_eq!(error.code, "unsupported_operation");
     assert!(!error.retryable);
@@ -178,16 +162,17 @@ fn resolve_operation_returns_registered_descriptor_and_handler() {
     let operation = core
         .resolve_operation("schema")
         .expect("schema should be registered");
-    assert_eq!(operation.descriptor.id, "schema");
-    let response = (operation.handler)(
-        &OperationRequest::Catalog {
-            kind: "schema".to_string(),
-            group: None,
-            output_format: crate::api::contracts::OutputFormat::Typed,
-        },
-        None,
-    )
-    .expect("registered schema handler should execute");
+    assert_eq!(operation.id, "schema");
+    let response = core
+        .execute_invocation(
+            operation.id,
+            &OperationInvocation {
+                repo: RepoSelector::default(),
+                arguments: json!({}),
+                output_format: OutputFormat::Typed,
+            },
+        )
+        .expect("registered schema handler should execute");
     assert_eq!(response.operation, "schema");
 }
 
@@ -334,38 +319,6 @@ fn refresh_health_classification_requires_live_acknowledged_reconciliation() {
     assert_eq!(summary["freshness"], "unknown");
 }
 
-#[test]
-fn maintenance_projection_keeps_publication_errors_and_replaces_the_deferred_reason() {
-    use super::maintenance::attach_maintenance_projection;
-    use crate::api::contracts::OperationResponse;
-    use crate::protocol::MaintenanceSummary;
-
-    let mut response = OperationResponse::from_payload(
-        "materialize",
-        OutputFormat::Typed,
-        json!({
-            "maintenance": {
-                "errors": ["publication cleanup error"],
-                "reasons": ["artifact_collection_requires_owned_maintenance", "publication pending"]
-            }
-        }),
-    );
-    let summary = MaintenanceSummary {
-        errors: vec!["maintenance error".into()],
-        reasons: vec!["maintenance pending".into()],
-        ..MaintenanceSummary::default()
-    };
-    attach_maintenance_projection(&mut response, &summary);
-    assert_eq!(
-        response.payload["maintenance"]["errors"],
-        json!(["publication cleanup error", "maintenance error"])
-    );
-    assert_eq!(
-        response.payload["maintenance"]["reasons"],
-        json!(["publication pending", "maintenance pending"])
-    );
-}
-
 fn unrelated_client(root: &std::path::Path) -> PathBuf {
     let client_config = root.join("client").join("mcp.json");
     fs::create_dir_all(client_config.parent().unwrap()).unwrap();
@@ -387,4 +340,26 @@ fn preserved_config(client_config: &std::path::Path) -> serde_json::Value {
         serde_json::from_str(&fs::read_to_string(client_config).unwrap()).unwrap();
     assert_eq!(payload["mcpServers"]["unrelated"]["command"], "keep");
     payload
+}
+
+#[test]
+fn typed_writes_reject_extension_and_native_request_controls_before_resolution() {
+    let core = ApiCore::new();
+    let repo = RepoSelector::default();
+    let mut request = crate::api::test_request::materialization(repo, "full", false, None);
+    request.include_fts = true;
+    assert_eq!(
+        core.execute(&OperationRequest::Materialize(request.clone()))
+            .unwrap_err()
+            .code,
+        "unsupported_operation"
+    );
+    request.include_fts = false;
+    request.native_request_path = Some("legacy.json".into());
+    assert_eq!(
+        core.execute(&OperationRequest::Plan(request))
+            .unwrap_err()
+            .code,
+        "unsupported_operation"
+    );
 }

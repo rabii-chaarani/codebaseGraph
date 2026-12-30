@@ -13,8 +13,4 @@ impl NativeTarget {
             _ => ("codebase-graph", "k-wiki"),
         }
     }
-
-    pub(crate) fn uses_windows_extensions(self) -> bool {
-        self == Self::WindowsX86_64
-    }
 }

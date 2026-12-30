@@ -1,11 +1,12 @@
-use super::{
-    checksum::{sha256_path, validate_checksum},
-    sidecar_path,
-};
+#[cfg(test)]
+use super::checksum::sha256_path;
+use super::{checksum::validate_checksum, sidecar_path};
 use crate::error::NativeError;
+#[cfg(test)]
 use crate::storage::layout::sidecars::DIRECT_DB_SIDECAR_SUFFIXES;
 use std::{collections::BTreeMap, path::Path};
 
+#[cfg(test)]
 pub(in crate::storage::direct) fn sidecar_checksums(
     db_candidate_path: &Path,
 ) -> Result<BTreeMap<String, String>, NativeError> {

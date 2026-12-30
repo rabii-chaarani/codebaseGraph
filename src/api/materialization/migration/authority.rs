@@ -3,8 +3,22 @@ use crate::storage::{direct::DirectStore, layout::direct::DirectLayout, managed:
 
 pub(super) struct Authority {
     _leases: Vec<WriterLease>,
-    base: (Option<Base>, Option<Base>),
+    base: Predecessor,
     parent: FileIdentity,
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Predecessor {
+    managed: Option<Base>,
+    direct: Option<Base>,
+    interrupted: Option<(FileIdentity, [u8; 32])>,
+    prior: Prior,
+}
+#[derive(PartialEq)]
+enum Prior {
+    Absent,
+    Observed(FileIdentity, std::time::SystemTime, u64),
+    Unverified,
 }
 
 #[derive(PartialEq)]
@@ -48,6 +62,11 @@ fn needs_direct(owner: &RepositoryIdentity, layout: &DirectLayout) -> Result<boo
     Ok(owner.storage_root.is_none() || pending(layout)? || present(&journal)?)
 }
 impl Authority {
+    pub(super) fn release_recovery_guards(&mut self) {
+        for lease in &mut self._leases {
+            lease.release_recovery_guards();
+        }
+    }
     pub(super) fn writer<'a>(&self, dir: &'a Path, managed: bool) -> Result<Writer<'a>> {
         let writer = Writer::acquire(dir)?;
         if managed && self._leases.len() == 2 {
@@ -57,13 +76,25 @@ impl Authority {
     }
     pub(super) fn validate(&self, owner: &RepositoryIdentity) -> Result<()> {
         owner.validate().map_err(invalid)?;
+        for lease in &self._leases {
+            if !lease.is_current()? {
+                return Err(invalid("destination writer lease changed"));
+            }
+        }
         if path_identity(&parent(owner))? != self.parent || observe(owner)? != self.base {
             return Err(invalid("legacy publication changed during migration"));
         }
         Ok(())
     }
-    pub(super) fn has_legacy(&self) -> bool {
-        self.base.0.is_some() || self.base.1.is_some()
+    pub(super) fn verified_prior(&self) -> bool {
+        self.base.prior != Prior::Unverified
+    }
+    pub(super) fn admitted_direct(&self, owner: &RepositoryIdentity) -> bool {
+        (self.base.direct.is_some() || self.base.interrupted.is_some())
+            && self._leases.len() > usize::from(owner.storage_root.is_some())
+    }
+    pub(super) fn matches(&self, before: &Predecessor) -> bool {
+        self.verified_prior() && &self.base == before
     }
 }
 
@@ -72,14 +103,46 @@ fn pending(layout: &DirectLayout) -> Result<bool> {
         || present(layout.manifest_path())?
         || present(&layout.journal_path())?)
 }
-fn observe(owner: &RepositoryIdentity) -> Result<(Option<Base>, Option<Base>)> {
+pub(crate) fn observe(owner: &RepositoryIdentity) -> Result<Predecessor> {
     let (db, manifest) = owner.direct_pair();
-    let direct = if present(&db)? || present(&manifest)? {
-        Some(inspect(db, manifest)?)
+    let interrupted =
+        crate::storage::maintenance::retirement_started(&owner.repo_root, &db, &manifest)?;
+    let direct = if !interrupted && (present(&db)? || present(&manifest)?) {
+        Some(inspect(db, manifest.clone())?)
     } else {
         None
     };
-    Ok((managed(owner)?, direct))
+    let interrupted = if interrupted {
+        Some((
+            path_identity(&manifest)?,
+            Sha256::digest(fs::read(manifest)?).into(),
+        ))
+    } else {
+        None
+    };
+    Ok(Predecessor {
+        managed: managed(owner)?,
+        direct,
+        interrupted,
+        prior: prior(owner).unwrap_or(Prior::Unverified),
+    })
+}
+fn prior(owner: &RepositoryIdentity) -> Result<Prior> {
+    let Some(root) = &owner.storage_root else {
+        return Ok(Prior::Absent);
+    };
+    let name = crate::storage::maintenance::MANAGED_PRIOR;
+    if !present(&root.join(name))? {
+        return Ok(Prior::Absent);
+    }
+    let dir = RootedDirectory::open_readonly_root(root, path_identity(root)?)?;
+    let file = dir.open_metadata_file(name.as_bytes())?;
+    let metadata = file.metadata()?;
+    Ok(Prior::Observed(
+        crate::storage::locks::file_identity(&file)?,
+        metadata.modified()?,
+        metadata.len(),
+    ))
 }
 fn managed(owner: &RepositoryIdentity) -> Result<Option<Base>> {
     if let Some(root) = &owner.storage_root {

@@ -18,6 +18,6 @@ pub(super) fn run<W: Write>(command: &str, args: &[String], stdout: &mut W) -> R
         "watch" => run_watch(args, stdout),
         "mcp" => run_mcp_command(args, stdout),
         "agent-hooks" => run_agent_hooks_command(args, stdout),
-        _ => super::graph_commands::run(command, args, stdout),
+        _ => super::syntax::run(command, args, stdout),
     }
 }

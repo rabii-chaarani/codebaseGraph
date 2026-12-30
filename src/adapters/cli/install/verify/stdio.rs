@@ -56,7 +56,7 @@ pub(super) fn payload(descriptor_name: &str) -> String {
         ),
         stdio_json_rpc_message(
             "tools/call",
-            json!({"name": "graph_query", "arguments": {"statement": "MATCH (n) DELETE n"}}),
+            json!({"name": "graph_query", "arguments": {"language":"rust","query":"(identifier)","limit":0}}),
             5,
         ),
     ]

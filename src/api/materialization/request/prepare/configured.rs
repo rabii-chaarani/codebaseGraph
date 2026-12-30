@@ -2,17 +2,7 @@ use super::*;
 pub(super) fn resolve(
     options: &MaterializeOptions,
     paths: &RepoPaths,
-) -> Result<(Option<NativeManifest>, ConfigScanRules), String> {
-    let manifest_path = options
-        .manifest
-        .clone()
-        .unwrap_or_else(|| paths.manifest_path.clone());
-    let previous_manifest =
-        if options.plan_only && !crate::api::syntax_v6() && manifest_path.exists() {
-            Some(read_manifest(&manifest_path)?)
-        } else {
-            None
-        };
+) -> Result<ConfigScanRules, String> {
     let config_path = options
         .config
         .clone()
@@ -24,5 +14,5 @@ pub(super) fn resolve(
     rules
         .exclude_patterns
         .extend(options.exclude_patterns.clone());
-    Ok((previous_manifest, rules))
+    Ok(rules)
 }

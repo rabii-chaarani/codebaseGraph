@@ -68,7 +68,12 @@ fn mcp_options_resolve_config_defaults_and_cli_overrides() {
 
 #[test]
 fn mcp_options_reject_removed_memory_flags() {
-    for option in ["--worker-memory-mib", "--rust-memory-mib"] {
+    for option in [
+        "--worker-memory-mib",
+        "--rust-memory-mib",
+        "--db",
+        "--manifest",
+    ] {
         let error =
             McpServeOptions::parse(&[option.into(), "1".into()], format::mcp_help()).unwrap_err();
         assert!(error.contains("unknown mcp start option"));
@@ -76,7 +81,7 @@ fn mcp_options_reject_removed_memory_flags() {
 }
 
 #[test]
-fn mcp_graph_query_binds_json_parameters() {
+fn mcp_graph_query_rejects_json_parameters() {
     let root = unique_temp_dir("codebase-graph-rust-mcp-query-params");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
@@ -98,12 +103,12 @@ fn mcp_graph_query_binds_json_parameters() {
     )
     .unwrap();
 
-    assert_eq!(result["isError"], false);
-    assert_eq!(result["structuredContent"]["row_count"], 1);
-    assert_eq!(result["structuredContent"]["rows"][0][0], "service.py");
+    assert_eq!(result["isError"], true);
+    let error = &result["structuredContent"]["error"];
+    assert_eq!(error["code"], "invalid_syntax_request");
     let text_payload: serde_json::Value =
         serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(text_payload["rows"][0][0], "service.py");
+    assert_eq!(text_payload["error"], *error);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -160,7 +165,7 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
         "class SampleService:\n    def helper(self):\n        return 1\n",
     )
     .unwrap();
-    setup_search_fixture_repo(&root);
+    setup_fixture_repo(&root);
 
     let [initialize, initialized] = handshake();
     let requests = [
@@ -247,7 +252,10 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
         "unexpected graph_health MCP response: {}",
         serde_json::to_string_pretty(&responses[2]).unwrap()
     );
-    assert_eq!(responses[2]["result"]["structuredContent"]["ok"], true);
+    assert_eq!(
+        responses[2]["result"]["structuredContent"]["graph_readable"],
+        true
+    );
     assert_eq!(
         responses[2]["result"]["structuredContent"]["refresh"]["enabled"],
         true
@@ -256,17 +264,17 @@ fn mcp_stdio_serves_tools_and_tool_errors() {
     assert!(responses[2]["result"]["content"][0]["text"]
         .as_str()
         .unwrap()
-        .starts_with("health ok=true"));
+        .starts_with("health\n"));
 
     let search_text = responses[3]["result"]["content"][0]["text"]
         .as_str()
         .unwrap();
     let search_payload: serde_json::Value = serde_json::from_str(search_text).unwrap();
-    assert!(search_payload["results"]
+    assert!(search_payload["nodes"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|hit| hit["label"] == "SampleService"));
+        .any(|hit| hit["preview"] == "SampleService"));
 
     assert_eq!(responses[4]["result"]["isError"], true);
     assert_eq!(
@@ -325,7 +333,7 @@ fn handshake() -> [serde_json::Value; 2] {
 }
 
 #[test]
-fn change_impact_stdio_matches_profile_and_recovers_from_invalid_input() {
+fn stdio_rejects_retired_tools_and_recovers_from_invalid_input() {
     let root = unique_temp_dir("impact-stdio");
     fs::create_dir_all(&root).unwrap();
     fs::write(
@@ -338,7 +346,7 @@ fn change_impact_stdio_matches_profile_and_recovers_from_invalid_input() {
         ),
     )
     .unwrap();
-    setup_search_fixture_repo(&root);
+    setup_fixture_repo(&root);
     let options = McpServeOptions {
         repo_root: Some(root.clone()),
         ..Default::default()
@@ -348,95 +356,83 @@ fn change_impact_stdio_matches_profile_and_recovers_from_invalid_input() {
         json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}})
     };
     let [init, ready] = handshake();
-    let tool = "graph_change_impact";
-    let mut query = json!({"query":"invoice","output_format":"json","context_limit":12});
-    let search = call(2, tool, query.clone());
-    query["profile"] = json!("change_impact");
-    query["layer"] = json!("semantic");
     let results = exchange(
         &options,
         &[
             init,
             ready,
-            search,
-            call(3, "graph_context", query),
-            call(4, tool, json!({"query":"invoice","profile":"brief"})),
+            call(2, "graph_change_impact", json!({"query":"invoice"})),
+            call(
+                3,
+                "graph_context",
+                json!({"query":"invoice","profile":"change_impact","layer":"semantic"}),
+            ),
+            call(4, "graph_architecture_queries", json!({"group":"overview"})),
             json!({"jsonrpc":"2.0","id":5,"method":"ping"}),
+            call(
+                6,
+                "graph_search",
+                json!({"label":"invoice","output_format":"json"}),
+            ),
         ],
         mcp_test_graph_busy,
     );
-    let payload = &results[1]["result"]["structuredContent"];
-    assert_eq!(payload["profile"], "change_impact", "{results:?}");
-    assert_eq!(payload, &results[2]["result"]["structuredContent"]);
-    assert_eq!(results[3]["result"]["isError"], true);
+    assert_eq!(results[1]["error"]["code"], -32602);
+    assert_eq!(results[2]["result"]["isError"], true);
     assert_eq!(
-        results[3]["result"]["structuredContent"]["error"]["tool"],
-        tool
+        results[2]["result"]["structuredContent"]["error"]["tool"],
+        "graph_context"
     );
+    assert_eq!(results[3]["error"]["code"], -32602);
+    assert_eq!(results[4]["result"], json!({}));
+    let payload = &results[5]["result"]["structuredContent"];
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(
-            results[1]["result"]["content"][0]["text"].as_str().unwrap()
+            results[5]["result"]["content"][0]["text"].as_str().unwrap()
         )
         .unwrap(),
         *payload
     );
-    assert_eq!(results[4]["result"], json!({}));
-    let target = payload["results"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|hit| hit["label"] == "invoice" && hit["type"] == "Function")
-        .unwrap();
+    let id = &payload["nodes"][0]["id"];
     let [init, ready] = handshake();
-    let mut node =
-        json!({"node_id":target["id"],"node_type":"Function","max_depth":1,"context_limit":20});
-    let explicit = call(2, tool, node.clone());
-    node["profile"] = json!("change_impact");
     let results = exchange(
         &options,
         &[
             init,
             ready,
-            explicit,
-            call(3, "graph_context", node),
-            call(4, tool, json!({"query":"missingxyzabc"})),
+            call(2, "graph_change_impact", json!({"node_id":id})),
+            call(
+                3,
+                "graph_context",
+                json!({"node_id":id,"relation":"ancestors","limit":1}),
+            ),
+            call(4, "graph_search", json!({"query":"missingxyzabc"})),
             call(
                 5,
-                tool,
-                json!({"node_id":target["id"],"node_type":"Function","context_limit":1}),
+                "graph_context",
+                json!({"node_id":id,"node_type":"Function","max_depth":0}),
             ),
             call(
                 6,
-                tool,
-                json!({"node_id":target["id"],"node_type":"Function","max_depth":0}),
+                "graph_context",
+                json!({"node_id":id,"relation":"parent"}),
             ),
         ],
         mcp_test_graph_busy,
     );
-    assert_eq!(results[1]["result"], results[2]["result"]);
-    let rows = results[1]["result"]["structuredContent"]["context"]
-        .as_array()
-        .unwrap();
-    assert!(
-        rows.iter()
-            .any(|r| r["direction"] == "incoming" && r["relation"] == "Defines"),
-        "{rows:?}"
-    );
-    assert!(rows.iter().all(|r| r["label"] != "unrelated"));
+    assert_eq!(results[1]["error"]["code"], -32602);
+    let context = &results[2]["result"]["structuredContent"];
+    assert_eq!(context["nodes"].as_array().unwrap().len(), 1);
+    assert_eq!(context["nodes"][0]["kind"], "function_definition");
+    assert_eq!(context["truncated"], true);
     assert_eq!(
-        results[4]["result"]["structuredContent"]["context"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    assert_eq!(
-        results[5]["result"]["structuredContent"]["context"],
+        results[3]["result"]["structuredContent"]["nodes"],
         json!([])
     );
+    assert_eq!(results[4]["result"]["isError"], true);
     assert_eq!(
-        results[3]["result"]["structuredContent"]["results"],
-        json!([])
+        results[5]["result"]["structuredContent"]["nodes"],
+        context["nodes"]
     );
     fs::remove_dir_all(root).unwrap();
 }

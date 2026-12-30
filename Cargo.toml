@@ -14,8 +14,6 @@ include = [
     "src/**",
     "!src/**/.DS_Store",
     "tests/**",
-    "assets/*.json",
-    "assets/ladybug-extensions/0.19.0/**/*.xz",
     "vendor/tree-sitter-wat/**",
     "vendor/zstd-native-0.1.2/**",
     "build.rs",
@@ -43,19 +41,14 @@ panic = "unwind"
 [lib]
 name = "codebase_graph"
 
-[features]
-default = ["bundled-windows-extensions"]
-bundled-windows-extensions = []
 
 [dependencies]
 rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "io-std", "io-util", "process"] }
 fs2 = "0.4.3"
 getrandom = "0.3.4"
-lbug = "0.19.0"
 libc = "0.2"
 libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
-lzma-rs = "0.3.0"
 mimalloc = { version = "0.1.52", features = ["extended"] }
 notify = "8.2"
 serde = { version = "1", features = ["derive"] }

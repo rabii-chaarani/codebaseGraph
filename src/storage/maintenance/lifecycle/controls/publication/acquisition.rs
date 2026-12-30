@@ -1,10 +1,9 @@
 use super::RootPublicationLease;
 use crate::error::NativeError;
-use {
-    crate::storage::maintenance::lifecycle::ownership::ArtifactRootProducerCapability,
-    crate::storage::maintenance::lifecycle::ownership::PublicationRootAuthority,
-};
+use crate::storage::maintenance::lifecycle::ownership::PublicationRootAuthority;
 
+#[cfg(test)]
+use crate::storage::maintenance::lifecycle::ownership::ArtifactRootProducerCapability;
 mod admitted;
 mod binding;
 mod committed;
@@ -12,6 +11,7 @@ mod selector;
 
 /// Open an existing committed publication under a producer capability.
 /// Incomplete controls leave the caller's untracked publication available.
+#[cfg(test)]
 pub(crate) fn try_begin_root_publication<'a, 'root>(
     capability: &'a mut ArtifactRootProducerCapability<'root>,
 ) -> Result<Option<RootPublicationLease<'a, 'root>>, NativeError> {

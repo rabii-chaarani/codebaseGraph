@@ -1,6 +1,6 @@
 use super::*;
 impl MaterializeOptions {
-    pub(in crate::api::materialization) fn selector(&self) -> RepoSelector {
+    pub(crate) fn selector(&self) -> RepoSelector {
         // Resolved generation paths are snapshot data. Forwarding them as
         // explicit overrides would open a Direct store inside that generation.
         let direct = self.storage_root.is_none();

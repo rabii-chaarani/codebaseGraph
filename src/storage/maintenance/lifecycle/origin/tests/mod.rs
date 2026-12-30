@@ -45,6 +45,7 @@ fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
             ..
         })
     ));
+    assert_eq!(writer.receipt_identity(), writer.facts.receipt);
     writer.writing().unwrap();
     payload
         .write_all(b"actual accepted producer bytes")
@@ -78,7 +79,11 @@ fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
     assert!(matches!(observe(&payload), OriginObservation::Unknown(_)));
     writer.file.set_len(3 * FRAME as u64).unwrap();
     writer.file.seek(SeekFrom::End(0)).unwrap();
-    writer.published(&lease, &directory).unwrap();
+    writer
+        .into_publication()
+        .unwrap()
+        .published(&lease, &directory)
+        .unwrap();
     assert!(matches!(
         observe(&payload),
         OriginObservation::Observed(OriginFacts {
@@ -93,10 +98,15 @@ fn dc_origin_actual_creation_frames_interrupted_publication_and_torn_prefix() {
         observe(&payload),
         OriginObservation::Unknown("origin_payload_integrity_changed")
     );
-    // Consume this non-owning proof before releasing or checking its lender.
-    #[allow(clippy::drop_non_drop)]
-    drop(writer);
+    let id = crate::storage::locks::file_identity(&payload).unwrap();
     drop(payload);
+    directory.unlink_file(PAYLOAD_NAME, id).unwrap();
+    assert!(
+        super::super::restore::observe_published_origin_without_payload(
+            &lease, root, &directory, key
+        )
+        .unwrap()
+    );
     drop(directory);
     drop(lease);
     // Consume this non-owning proof before releasing or checking its lender.

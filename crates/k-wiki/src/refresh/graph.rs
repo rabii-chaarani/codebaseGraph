@@ -22,7 +22,7 @@ impl GraphRefreshConsumer for PublicGraphRefreshConsumer {
                 },
                 paths: changed_paths.to_vec(),
                 mode: "changed".to_string(),
-                include_fts: true,
+                include_fts: false,
                 parallel: true,
                 progress: false,
                 output_format: OutputFormat::Typed,

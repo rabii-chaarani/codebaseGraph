@@ -1,4 +1,4 @@
-use super::*;
+use std::{cell::RefCell, sync::Arc};
 use std::{
     net::TcpStream,
     sync::mpsc,
@@ -18,8 +18,6 @@ impl Drop for Guard {
 pub(crate) fn install(deadline: Option<Instant>, peer: TcpStream) -> Guard {
     Guard(CURRENT.replace(Some(Arc::new(Budget { deadline, peer }))))
 }
-mod native;
-pub(in crate::api::graph_read) use native::run;
 
 fn monitor<T>(budget: Arc<Budget>, interrupt: impl Fn() + Send, f: impl FnOnce() -> T) -> T {
     std::thread::scope(|scope| {
@@ -61,9 +59,7 @@ pub(in crate::api) fn syntax<T>(f: impl FnOnce() -> T) -> T {
 #[cfg(test)]
 #[test]
 fn syntax_interrupts_on_disconnect_and_restores_worker() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let (peer, _) = listener.accept().unwrap();
+    let (client, peer) = connection();
     peer.set_nonblocking(true).unwrap();
     let guard = install(None, peer);
     syntax(|| {
@@ -77,4 +73,29 @@ fn syntax_interrupts_on_disconnect_and_restores_worker() {
     });
     drop(guard);
     syntax(crate::api::cancel::check).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn closed_peer_and_expired_deadline_stop_syntax_before_execution() {
+    for expired in [false, true] {
+        let (client, peer) = connection();
+        if !expired {
+            drop(client);
+            assert_eq!(peer.peek(&mut [0]).unwrap(), 0);
+        }
+        peer.set_nonblocking(true).unwrap();
+        let guard = install(expired.then(Instant::now), peer);
+        assert!(syntax(crate::api::cancel::check).is_err());
+        drop(guard);
+        syntax(crate::api::cancel::check).unwrap();
+    }
+}
+
+#[cfg(test)]
+fn connection() -> (TcpStream, TcpStream) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (peer, _) = listener.accept().unwrap();
+    (client, peer)
 }

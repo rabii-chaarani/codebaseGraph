@@ -10,10 +10,6 @@ pub(crate) const DEFAULT_SPILL_CHUNK_MIB: u64 = 32;
 pub(crate) const DEFAULT_MAX_PARALLELISM: usize = 2;
 pub(crate) const DEFAULT_RECONCILE_INTERVAL_MS: u64 = 30_000;
 
-const fn default_true() -> bool {
-    true
-}
-
 const fn default_spill_chunk_mib() -> u64 {
     DEFAULT_SPILL_CHUNK_MIB
 }
@@ -32,7 +28,7 @@ pub(crate) struct GraphInstallMaterializationConfig {
     pub include: Vec<String>,
     #[serde(default)]
     pub exclude: Vec<String>,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub include_fts: bool,
     #[serde(default = "default_spill_chunk_mib")]
     pub spill_chunk_mib: u64,
@@ -45,7 +41,7 @@ impl Default for GraphInstallMaterializationConfig {
         Self {
             include: Vec::new(),
             exclude: Vec::new(),
-            include_fts: true,
+            include_fts: false,
             spill_chunk_mib: DEFAULT_SPILL_CHUNK_MIB,
             max_parallelism: DEFAULT_MAX_PARALLELISM,
         }
@@ -119,8 +115,6 @@ pub(crate) struct GraphInstallConfig {
     pub database_path: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manifest_path: Option<PathBuf>,
-    #[serde(default)]
-    pub ontology_version: Option<String>,
     #[serde(default)]
     pub package_version: Option<String>,
     #[serde(default)]

@@ -11,10 +11,12 @@ use crate::error::NativeError;
 use crate::storage::run_workspace::{RunPhase, RunWorkspace};
 
 impl RunWorkspace {
+    #[cfg(test)]
     pub(crate) fn finish(mut self) -> Result<(), NativeError> {
         self.finish_inner(None)
     }
 
+    #[cfg(test)]
     pub(crate) fn abort(mut self, error: Option<String>) -> Result<(), NativeError> {
         self.finish_inner(error)
     }

@@ -53,15 +53,7 @@ during any active operation, set the read limit to 1 and queue count to 0.
 A full or expired queue returns retryable `graph_busy` while the caller's
 deadline still permits a reply. The MCP budget is 120 seconds including
 local waits. Hook calls retain their shorter deadline of at most 900 ms.
-Cancellation interrupts the affected native connection on a best-effort
-basis. Running work retains its slot until it exits.
-
-Inspect structured health output under `query_execution` for limits, active
-and queued work, queued bytes, live shared handles and owner-lifetime counts.
-Completed work includes operations that finished after cancellation. Queue
-wait and execution p50 and p95 use the latest 256 samples in milliseconds.
-The health call itself occupies one slot. Fewer active reads can reduce
-resident memory on constrained hosts.
+Cancellation is cooperative. Running work retains its slot until it exits.
 
 ## Upgrade from v4
 
@@ -72,7 +64,7 @@ cannot launch a local stdio process and are skipped by aggregate installation.
 The separate Knowledge Wiki preview is unaffected.
 
 1. Close clients. Keep the v4 binary for recovery. Stop any manually launched
-   v4 servers. From the trusted repository run the v5 executable with
+   v4 servers. From the trusted repository run the updated executable with
    `codebase-graph mcp migrate --dry-run`. Check the files and service listed.
 2. Include nonstandard locations with `--client-config CLIENT PATH` on both
    the dry run and the actual migration. Resolve customized entries manually.
@@ -107,22 +99,29 @@ Building from source requires Rust 1.90 or newer and the committed lockfile.
 
 ## Available graph tools
 
-Once connected, an MCP client can call these read-oriented graph tools:
+Version 6 exposes seven read tools. For Rust, pass the operation ID to
+`CodebaseGraphApi::execute_invocation` and supply the same argument object
+in `OperationInvocation.arguments`. Set the repository selector and output
+format on the invocation.
 
-| Tool | Purpose |
-| --- | --- |
-| `graph_health` | Check database and manifest health. |
-| `graph_search` | Find graph entities with compact context. |
-| `graph_change_impact` | Which related symbols and evidence should I inspect before editing a symbol? |
-| `graph_context` | Retrieve definitions, dependencies, call graphs, docs, runtime, or change impact. |
-| `graph_schema` | Inspect the ontology and indexes. |
-| `graph_query_helpers` | Discover named query helpers. |
-| `graph_syntax` | Inspect syntax information for source code. |
-| `graph_architecture_queries` | Discover architecture-oriented queries. |
-| `graph_query` | Execute one bounded, read-only graph statement. |
+| MCP tool | Rust operation ID | Arguments and result |
+| --- | --- | --- |
+| `graph_health` | `health` | No arguments. Inspect format, generation, freshness, diagnostics and pending migration. |
+| `graph_schema` | `schema` | No arguments. List languages, identity fields and coordinate conventions. |
+| `graph_syntax` | `syntax` | Supply `language` for grammar node types. |
+| `graph_query_helpers` | `query-helpers` | No arguments. Get an example and pattern size limit. |
+| `graph_search` | `search` | Supply at least one of `query`, `label`, `kind`, `path`. Search is literal and case-sensitive. The last three filters are exact. |
+| `graph_context` | `context` | Supply `path` and `byte`, or a `node_id` with optional `relation` of `current`, `parent`, `ancestors`, `children` or `siblings`. |
+| `graph_query` | `query` | Supply `language` and a native Tree-sitter `query`. Optionally restrict to a repository-relative `path`. |
 
-`graph_query` rejects write-like graph statements. Use the schema and query
-helper tools to discover the supported read model before composing a raw query.
+Search, context and query accept `limit` from 1 to 1000. Search and context
+read a snapshot offline. Byte offsets start at zero and exclude the end
+position. Lines start at one. Native queries verify source bytes and report
+unavailable or changed files in `issues` with `complete: false`.
+
+Remove calls to `graph_change_impact` and `graph_architecture_queries`.
+Remove `layer`, `profile`, `node_type` and Cypher `statement` arguments from
+clients. These requests fail in v6. Reload tool schemas after upgrading.
 
 ## Agent-loop hooks
 
@@ -191,10 +190,9 @@ watch its project settings automatically.
 
 `SessionStart` checks `graph_health` and reports repository identity, graph
 freshness, and the guidance to use graph tools. Every non-empty
-`UserPromptSubmit` checks health, then performs a semantic `graph_search` with
-slim results, one context level, and a limit of five matches. Context is
-labelled advisory; an overdue, pending, or unknown graph is not presented as
-current.
+`UserPromptSubmit` checks health and sends the prompt as a literal
+`graph_search` query with a limit of five. Matches are advisory. Check
+freshness before using a result.
 
 The hook bridge accepts the native Codex, Claude, Copilot CLI, and VS Code
 event envelopes. It bounds prompt input to 4 KiB, event input to 1 MiB, and
@@ -209,8 +207,7 @@ hours are removed. Copilot cloud agent events are detected and no-op
 successfully.
 
 The watcher owns graph refresh. Hooks do not add a post-edit rebuild or a
-forced stop action. Call `graph_change_impact` to inspect likely impact. Use
-`graph_context` for callers, dependencies, runtime paths, or documentation.
+forced stop action. Use `graph_context` to inspect parent and sibling nodes.
 
 ### Output and failure policy
 
@@ -220,22 +217,24 @@ stale configuration produce a concise warning or empty context and exit
 successfully. A hook must never approve a permission, deny a tool, block the
 agent, or silently use a graph belonging to another repository.
 
-For repair steps, see [Hook troubleshooting](troubleshooting.md). For the
-shared coordinator and request path, see [Public Operations and Runtime Paths](../knowledge/architecture/operation-paths.md)
-and [Graph Runtime Architecture](../knowledge/architecture/graph-runtime.md).
+For repair steps, see [Hook troubleshooting](troubleshooting.md).
 
 ## Inspecting a proposed symbol change
 
-Call `graph_change_impact` with a search query or a node pair from `graph_search`. For example, these are two alternative `tools/call` parameter objects.
+Send the following `tools/call` parameters to find a function name.
 
 ```json
-{"name":"graph_change_impact","arguments":{"query":"calculate_invoice_total","limit":1,"context_limit":6}}
+{"name":"graph_search","arguments":{"label":"calculate_invoice_total","limit":3,"include_structured_content":true}}
 ```
+
+Copy an entire `nodes[].id` object into `node_id` and request
+`graph_context` with `relation` set to `parent`. The ID combines `path`,
+`tree_key` and `ordinal`. Search again after a file changes or moves.
+To capture Rust function declarations directly, use a native pattern.
 
 ```json
-{"name":"graph_change_impact","arguments":{"node_id":"<id from graph_search>","node_type":"Function","max_depth":1,"output_format":"json","include_structured_content":true}}
+{"name":"graph_query","arguments":{"language":"rust","query":"(function_item name: (identifier) @name)","include_structured_content":true}}
 ```
 
-Query mode returns `results` with context per match. A node pair returns `context` for that node. The tool fixes the semantic layer and the `change_impact` profile, so omit `layer` and `profile`. On older servers call `graph_context` with those two settings explicitly.
-
-The walk follows incoming and outgoing edges up to three hops by default. Inspect direction and relation to distinguish callers from callees and supporting evidence. Results depend on the indexed graph and row limits (three matches and three context rows by default). An empty result cannot establish that an edit is safe. This tool does not read Git diffs.
+Review the captured spans in source. Syntax alone cannot establish runtime
+behavior or the impact of a proposed change.

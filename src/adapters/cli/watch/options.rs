@@ -23,7 +23,6 @@ pub(in crate::adapters::cli) enum WatchBackend {
 pub(in crate::adapters::cli) struct SetupOptions {
     pub(in crate::adapters::cli) repo_root: Option<PathBuf>,
     pub(in crate::adapters::cli) mode: String,
-    pub(in crate::adapters::cli) include_fts: bool,
     pub(in crate::adapters::cli) mcp_client: String,
     pub(in crate::adapters::cli) agent_hooks: String,
     pub(in crate::adapters::cli) mcp_config_path: Option<PathBuf>,

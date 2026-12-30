@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::api::{GraphContextItem, GraphContextStatus, GraphContextSummary};
 
 const MAX_RESULTS: usize = 10;
-const MAX_SUMMARY_CHARS: usize = 240;
+const MAX_PREVIEW_CHARS: usize = 160;
 
 pub trait GraphClient {
     fn search(&self, repository_root: &Path, query: &str, limit: usize) -> Result<Value, String>;

@@ -35,4 +35,6 @@ pub(super) fn release(file: &File) -> io::Result<()> {
 #[cfg_attr(windows, path = "native_lock/windows.rs")]
 #[cfg_attr(unix, path = "native_lock/unix.rs")]
 mod platform;
-pub(super) use platform::{finish_direct_read, share_after_creation};
+#[cfg(test)]
+pub(super) use platform::finish_direct_read;
+pub(super) use platform::share_after_creation;

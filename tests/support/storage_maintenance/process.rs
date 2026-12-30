@@ -47,17 +47,13 @@ impl FaultFixture {
     }
 
     pub fn start_paused_build(&self) -> Result<OwnedBuild<'_>, String> {
-        let active = workload::health(self.root())?;
-        let active_root = fs::canonicalize(
-            Path::new(
-                active["database_path"]
-                    .as_str()
-                    .ok_or("active graph has no database path")?,
-            )
-            .parent()
-            .ok_or("active database has no parent")?,
-        )
-        .map_err(|error| error.to_string())?;
+        let active_root = fs::canonicalize(self.root().path().join(".codebaseGraph/syntax-v6"))
+            .map_err(|e| e.to_string())?;
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) },
+            0
+        );
         let control = self.control.as_ref().expect("owned fixture controls");
         let barrier = control.path().join("barrier");
         fs::create_dir(&barrier).map_err(|error| error.to_string())?;
@@ -81,6 +77,10 @@ impl FaultFixture {
             ])
             .arg(self.root().path())
             .env("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR", &barrier)
+            .env(
+                "CODEBASE_GRAPH_TEST_PHASE_EXE",
+                std::env::current_exe().map_err(|e| e.to_string())?,
+            )
             .stdin(Stdio::null())
             .stdout(capture_file(&stdout)?)
             .stderr(capture_file(&stderr)?)
@@ -106,16 +106,16 @@ impl FaultFixture {
             match workload::health(self.root()) {
                 Ok(health) => {
                     if health["graph_readable"] == true
-                        && health["pending_runs"] == 0
+                        && health["freshness"] == "stale_or_unavailable"
                         && phase.observation() == ProcessObservation::Gone
                         && phase.closed_empty_containment()
                     {
                         return Ok(());
                     }
                     last = format!(
-                        "readable={} pending_runs={} phase={:?} request_present={} closed_empty={}",
+                        "readable={} freshness={} phase={:?} request_present={} closed_empty={}",
                         health["graph_readable"],
-                        health["pending_runs"],
+                        health["freshness"],
                         phase.observation(),
                         phase.request_path.exists(),
                         phase.closed_empty_containment()
@@ -138,7 +138,9 @@ impl FaultFixture {
         phase: &PhaseReady,
         response: &NativeSyntaxMaterializationResponse,
     ) -> Result<(), String> {
-        if !response.database_written
+        if response.storage_format != "syntax-v6"
+            || response.active_generation.is_none()
+            || response.skipped
             || response.pending_runs != 0
             || phase.observation() != ProcessObservation::Gone
             || phase.request_path.exists()
@@ -228,16 +230,36 @@ impl OwnedBuild<'_> {
                 let request_bytes = fs::read(&request_path).map_err(|error| error.to_string())?;
                 let request: Value =
                     serde_json::from_slice(&request_bytes).map_err(|error| error.to_string())?;
-                let candidate = Path::new(
-                    request["db_path"]
-                        .as_str()
-                        .ok_or("phase request has no database path")?,
+                let candidate = request_path
+                    .parent()
+                    .ok_or("worker request missing parent")?
+                    .to_owned();
+                let descriptor: Value = serde_json::from_slice(
+                    &fs::read(root.join(".codebaseGraph/storage/worker.json"))
+                        .map_err(|e| e.to_string())?,
                 )
-                .parent()
-                .ok_or("phase database has no parent")?;
-                let candidate = fs::canonicalize(candidate).map_err(|error| error.to_string())?;
-                if !candidate.starts_with(&root) {
-                    return Err("phase candidate escaped fixture".into());
+                .map_err(|e| e.to_string())?;
+                if request["version"] != 2
+                    || descriptor["version"] != 2
+                    || !candidate
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|s| {
+                            s.starts_with(&format!(
+                                "worker-{}-",
+                                request["build_id"].as_str().unwrap_or_default()
+                            ))
+                        })
+                    || !descriptor["lifecycle_dir"]
+                        .as_str()
+                        .is_some_and(|dir| Path::new(dir).parent() == Some(&candidate))
+                    || !request["build_id"].is_string()
+                    || !candidate.starts_with(root.join(".codebaseGraph/storage/workers"))
+                    || !candidate.join(".workspace.binding").is_file()
+                {
+                    return Err(format!(
+                        "invalid registered worker request {request}, descriptor {descriptor}"
+                    ));
                 }
                 if candidate == self.active_root {
                     return Err("phase barrier targets the committed generation instead of an independent candidate".into());
@@ -389,6 +411,11 @@ enum ProcessObservation {
 
 #[cfg(unix)]
 fn observe_process(pid: u32) -> ProcessObservation {
+    // Only reap an exited fixture descendant actually adopted by this process.
+    #[cfg(target_os = "linux")]
+    if unsafe { libc::waitpid(pid as i32, std::ptr::null_mut(), libc::WNOHANG) } == pid as i32 {
+        return ProcessObservation::Gone;
+    }
     // Signal zero is an observation only. It is never a cleanup permit.
     if unsafe { libc::kill(pid as libc::pid_t, 0) } == 0 {
         return ProcessObservation::Running;
@@ -450,24 +477,57 @@ impl FaultFixture {
     /// Public setup supplies the actual configuration. Resetting ONLY its closed
     /// synthetic managed tree makes the next actual worker create a new root;
     /// no FreshRoot/registration/receipt token is assembled by the fixture.
+    pub fn publish_with_worker(&self) -> Result<NativeSyntaxMaterializationResponse, String> {
+        let binary = std::env::var_os("CARGO_BIN_EXE_codebase-graph")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_codebase-graph")));
+        let result = Command::new(binary)
+            .current_dir(self.root().path())
+            .args([
+                "build",
+                "--mode",
+                "full",
+                "--json",
+                "--no-git",
+                "--single-thread",
+                "--max-parallelism",
+                "1",
+                "--repo-root",
+            ])
+            .arg(self.root().path())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !result.status.success() {
+            return Err(format!(
+                "worker retry failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            ));
+        }
+        serde_json::from_slice(&result.stdout).map_err(|e| {
+            format!(
+                "invalid publication response: {e}: {}",
+                String::from_utf8_lossy(&result.stdout)
+            )
+        })
+    }
     pub fn public_health(&self) -> Result<Value, String> {
         workload::health(self.root())
     }
 
     pub fn reset_closed_managed_storage(&self) -> Result<(), String> {
         workload::install(self.root())?;
-        let health = workload::health(self.root())?;
-        let storage = fs::canonicalize(
-            health["storage_root"]
-                .as_str()
-                .ok_or("fixture has no managed storage root")?,
-        )
-        .map_err(|error| error.to_string())?;
+        let storage = fs::canonicalize(self.root().path().join(".codebaseGraph/storage"))
+            .map_err(|e| e.to_string())?;
         let root = fs::canonicalize(self.root().path()).map_err(|error| error.to_string())?;
         if !storage.starts_with(&root) || storage == root {
             return Err("synthetic storage reset escaped fixture".into());
         }
         fs::remove_dir_all(&storage).map_err(|error| error.to_string())?;
+        let syntax = self.root().path().join(".codebaseGraph/syntax-v6");
+        if !fs::symlink_metadata(&syntax).is_ok_and(|m| m.is_dir()) {
+            return Err("invalid syntax fixture".into());
+        }
+        fs::remove_dir_all(syntax).map_err(|e| e.to_string())?;
         if storage.exists() {
             return Err(
                 "synthetic managed storage remains before isolated-worker first creation".into(),
@@ -534,7 +594,11 @@ impl FaultFixture {
         reaped: ReapedMcp,
         response: &NativeSyntaxMaterializationResponse,
     ) -> Result<(), String> {
-        if !reaped.status.success() || !response.database_written {
+        if !reaped.status.success()
+            || response.storage_format != "syntax-v6"
+            || response.active_generation.is_none()
+            || response.skipped
+        {
             return Err("isolated fixture lacks a reaped successful owner and successful later real publication".into());
         }
         self.assert_external_unchanged();
@@ -597,7 +661,7 @@ impl OwnedMcp<'_> {
                 return Err(format!("nonretryable MCP health failure: {health}"));
             }
             if health["result"]["structuredContent"]["graph_readable"] == true {
-                let query = self.request("tools/call", serde_json::json!({"name":"graph_query","arguments":{"statement":"MATCH (n:Function) RETURN n.label ORDER BY n.label","limit":100,"include_structured_content":true}}))?;
+                let query = self.request("tools/call", serde_json::json!({"name":"graph_query","arguments":{"language":"rust","query":"(function_item name: (identifier) @name)","limit":100,"include_structured_content":true}}))?;
                 if query["result"]["isError"] == true {
                     if query["result"]["structuredContent"]["error"]["retryable"] != true {
                         return Err(format!("nonretryable MCP graph query failure: {query}"));
@@ -607,19 +671,34 @@ impl OwnedMcp<'_> {
                     let mut expected =
                         vec![format!("revision_{revision}"), "stable_helper".to_owned()];
                     expected.sort();
-                    let rows = data["rows"]
+                    let rows = data["matches"]
                         .as_array()
-                        .ok_or("MCP graph query rows missing")?;
-                    let actual = rows
-                        .iter()
-                        .map(|row| {
-                            row[0]
-                                .as_str()
-                                .map(str::to_owned)
-                                .ok_or("MCP function label missing")
-                        })
-                        .collect::<Result<Vec<_>, _>>()?;
-                    if data["truncated"] == false && actual == expected {
+                        .ok_or("MCP syntax matches missing")?;
+                    let mut actual = Vec::new();
+                    for row in rows {
+                        let path = row["path"].as_str().ok_or("missing match path")?;
+                        if !matches!(path, "src/lib.rs" | "src/stable.rs") {
+                            return Err(format!("match escaped fixture: {path}"));
+                        }
+                        let source = fs::read_to_string(self._root.path().join(path))
+                            .map_err(|e| e.to_string())?;
+                        let capture = &row["captures"][0];
+                        if capture["kind"] != "identifier" || capture["capture"] != "name" {
+                            return Err(format!("unexpected match: {row}"));
+                        }
+                        let start =
+                            capture["bytes"]["start"].as_u64().ok_or("missing start")? as usize;
+                        let end = capture["bytes"]["end"].as_u64().ok_or("missing end")? as usize;
+                        actual.push(
+                            source
+                                .get(start..end)
+                                .ok_or("invalid name span")?
+                                .to_owned(),
+                        );
+                    }
+                    actual.sort();
+                    if data["complete"] == true && data["truncated"] == false && actual == expected
+                    {
                         let worker = health["result"]["structuredContent"]["refresh"]
                             ["phase_high_water_marks"]["materialization_worker_rss"]
                             .as_u64();
@@ -627,8 +706,8 @@ impl OwnedMcp<'_> {
                             let fresh = self.request("tools/call", serde_json::json!({"name":"graph_health","arguments":{"include_structured_content":true}}))?;
                             if fresh["result"]["isError"] == false
                                 && fresh["result"]["structuredContent"]["graph_readable"] == true
-                                && fresh["result"]["structuredContent"]["active_generation"]
-                                    == health["result"]["structuredContent"]["active_generation"]
+                                && fresh["result"]["structuredContent"]["generation"]
+                                    == health["result"]["structuredContent"]["generation"]
                             {
                                 return Ok(fresh["result"]["structuredContent"].clone());
                             }
@@ -707,16 +786,14 @@ pub struct CoveredEpochObservation {
     epoch: Value,
     use_header: Vec<u8>,
     publication_binding: Vec<u8>,
+    owner: Vec<u8>,
+    generation: String,
 }
 impl CoveredEpochObservation {
     pub fn observe(root: &FixtureRoot, health: &Value) -> Result<Self, String> {
         use sha2::{Digest, Sha256};
-        let storage = fs::canonicalize(
-            health["storage_root"]
-                .as_str()
-                .ok_or("MCP health storage root missing")?,
-        )
-        .map_err(|error| error.to_string())?;
+        let storage = fs::canonicalize(root.path().join(".codebaseGraph/storage"))
+            .map_err(|e| e.to_string())?;
         if !storage.starts_with(fs::canonicalize(root.path()).map_err(|error| error.to_string())?) {
             return Err("MCP storage escaped fixture".into());
         }
@@ -778,53 +855,43 @@ impl CoveredEpochObservation {
         if publication_binding.is_empty() {
             return Err("actual root publication binding empty".into());
         }
-        let manifest: codebase_graph::protocol::NativeManifest = serde_json::from_slice(
-            &fs::read(
-                health["manifest_path"]
-                    .as_str()
-                    .ok_or("actual manifest path missing")?,
-            )
-            .map_err(|error| error.to_string())?,
-        )
-        .map_err(|error| error.to_string())?;
-        for entry in manifest.files.values() {
-            let key = entry
-                .artifact_key
-                .as_deref()
-                .ok_or("actual producer entry lacks artifact key")?;
-            if key.len() != 64 || !key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err("producer key malformed".into());
-            }
-            let directory = artifacts.join(&key[..2]).join(key);
-            let origin =
-                fs::read(directory.join(".entry-origin")).map_err(|error| error.to_string())?;
-            if origin.len() != 2048 {
-                return Err(format!(
-                    "actual isolated producer lacks full Published receipt at {}",
-                    directory.display()
-                ));
-            }
-            let actual_key = receipt::published_key(&origin)
-                .ok_or("actual producer receipt incomplete or corrupt")?;
-            let last = &origin[1536..];
-            let payload =
-                fs::read(directory.join("partition.json")).map_err(|error| error.to_string())?;
-            if actual_key != key
-                || payload.len() as u64 != u64::from_le_bytes(last[256..264].try_into().unwrap())
-                || last[264..296] != Sha256::digest(&payload)[..]
-            {
-                return Err("actual producer receipt does not bind its accepted payload".into());
-            }
+        let syntax = root.path().join(".codebaseGraph/syntax-v6");
+        let snapshot =
+            codebase_graph::api::SyntaxSnapshot::open(&syntax).map_err(|e| e.to_string())?;
+        let id = snapshot
+            .generation()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        if health["generation"] != id
+            || health["freshness"] != "indexed_sources_match"
+            || snapshot.paths().collect::<Vec<_>>() != ["src/lib.rs", "src/stable.rs"]
+        {
+            return Err(format!(
+                "syntax publication differs from worker health: {health}"
+            ));
+        }
+        for path in snapshot.paths() {
+            // Opening the frame verifies its content hash, source and grammar key.
+            snapshot.tree(path).map_err(|e| e.to_string())?;
+        }
+        let owner = fs::read(syntax.join("syntax-owner")).map_err(|e| e.to_string())?;
+        if owner.is_empty() || syntax.join("publication").exists() {
+            return Err("worker did not finish syntax publication".into());
         }
         Ok(Self {
             storage,
             epoch,
             use_header,
             publication_binding,
+            owner,
+            generation: id,
         })
     }
     pub fn assert_same_birth_and_advanced_epoch(&self, previous: &Self) {
         assert_eq!(self.storage, previous.storage);
+        assert_eq!(self.owner, previous.owner);
+        assert_ne!(self.generation, previous.generation);
         assert_eq!(
             self.use_header, previous.use_header,
             "followup reenrolled existing root"
@@ -839,6 +906,12 @@ impl CoveredEpochObservation {
     }
 }
 
+fn capture_file(path: &Path) -> Result<Stdio, String> {
+    fs::File::create(path)
+        .map(Stdio::from)
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -849,8 +922,8 @@ mod tests {
         use std::sync::mpsc::{self, RecvTimeoutError};
 
         let root = FixtureRoot::new("epoch-observer-contention").unwrap();
-        let artifacts = root.path().join("artifacts");
-        fs::create_dir(&artifacts).unwrap();
+        let artifacts = root.path().join(".codebaseGraph/storage/artifacts");
+        fs::create_dir_all(&artifacts).unwrap();
         let lock_path = artifacts.join(".reference-epoch.lock");
         let owner = fs::OpenOptions::new()
             .read(true)
@@ -896,8 +969,8 @@ mod tests {
     #[test]
     fn covered_epoch_observer_propagates_missing_serial_lock() {
         let root = FixtureRoot::new("epoch-observer-missing-lock").unwrap();
-        let artifacts = root.path().join("artifacts");
-        fs::create_dir(&artifacts).unwrap();
+        let artifacts = root.path().join(".codebaseGraph/storage/artifacts");
+        fs::create_dir_all(&artifacts).unwrap();
         let expected = fs::File::open(artifacts.join(".reference-epoch.lock")).unwrap_err();
         let health = serde_json::json!({ "storage_root": root.path() });
         let error = CoveredEpochObservation::observe(&root, &health)
@@ -906,12 +979,3 @@ mod tests {
         assert_eq!(error, expected.to_string());
     }
 }
-
-fn capture_file(path: &Path) -> Result<Stdio, String> {
-    fs::File::create(path)
-        .map(Stdio::from)
-        .map_err(|error| error.to_string())
-}
-
-#[path = "receipt.rs"]
-mod receipt;

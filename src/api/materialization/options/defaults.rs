@@ -22,6 +22,7 @@ impl Default for MaterializeOptions {
             max_parallelism: None,
             progress: false,
             plan_only: false,
+            supervised: false,
             intent: MaterializationIntent::ExplicitBuild,
         }
     }

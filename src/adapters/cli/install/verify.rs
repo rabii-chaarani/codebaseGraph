@@ -81,6 +81,8 @@ fn probe_requests_preserve_search_target_and_order() {
     assert_eq!(requests[1]["method"], "notifications/initialized");
     assert_eq!(requests[4]["params"]["arguments"]["query"], "example");
     assert_eq!(requests[5]["id"], 5);
+    assert_eq!(requests[5]["params"]["name"], "graph_query");
+    assert_eq!(requests[5]["params"]["arguments"]["limit"], 0);
 }
 
 mod migration;

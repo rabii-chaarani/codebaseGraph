@@ -2,7 +2,7 @@ use super::*;
 impl SetupPlan<'_> {
     pub(super) fn preview(&self) -> Result<SetupChanges, String> {
         let request = build_request(&self.materialize_options)?;
-        let materialization = dry_run_materialization_payload(&request, &self.paths);
+        let materialization = dry_run_materialization_payload(&request, &self.paths)?;
         let config_action =
             if json_file_would_change(&self.paths.config_path, &self.config_payload)? {
                 "dry_run"

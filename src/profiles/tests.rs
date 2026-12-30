@@ -3,8 +3,6 @@ use std::path::Path;
 
 const CASES: &[(&str, &str)] = &[
     ("service.py", "python"),
-    ("README.md", "markdown"),
-    ("README.mdx", "markdown"),
     ("styles.css", "css"),
     ("service.ts", "typescript"),
     ("service.mts", "typescript"),
@@ -44,6 +42,9 @@ fn base_profiles_recognize_documented_language_suffixes() {
         );
     }
 
+    for path in ["README.md", "README.mdx"] {
+        assert_eq!(profiles.language_for_path(Path::new(path)), None);
+    }
     assert_eq!(profiles.language_for_path(Path::new("module.wast")), None);
     assert_eq!(profiles.language_for_path(Path::new("module.wasm")), None);
 }

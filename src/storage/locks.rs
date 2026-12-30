@@ -6,6 +6,8 @@ mod native_file;
 mod native_lock;
 pub(super) use native_lock::{try_acquire, LockAttempt};
 mod rooted;
+#[cfg(test)]
+pub(crate) use lease::try_open_existing_shared_coordination;
 
 pub(crate) use fixed::{
     open_fixed_control, read_fixed_control, FixedControlError, FixedControlKind,
@@ -21,10 +23,9 @@ pub(crate) use lease::coordination::{
 };
 pub(crate) use lease::{
     create_new_coordination_in, open_existing_exclusive, open_existing_shared_coordination,
-    open_locked, open_shared_coordination, try_open_existing_locked,
-    try_open_existing_shared_coordination, try_open_locked, try_open_locked_in_existing_parent,
-    CoordinatorLease, LockMode, LockedFile, RefreshLease, RunLease, StateLease, WorkerLease,
-    WriterLease,
+    open_locked, open_shared_coordination, try_open_existing_locked, try_open_locked,
+    try_open_locked_in_existing_parent, CoordinatorLease, LockMode, LockedFile, RefreshLease,
+    RunLease, StateLease, WorkerLease, WriterLease,
 };
 pub(crate) use native_file::{
     created_file_nonce, read_fixed_range, replace_created_file_nonce, set_created_file_nonce,

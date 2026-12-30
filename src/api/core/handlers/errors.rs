@@ -1,5 +1,5 @@
 use super::*;
-pub(super) fn required_runtime<'a>(
+pub(in crate::api::core) fn required_runtime<'a>(
     operation: &str,
     runtime: Option<&'a RepoRuntime>,
 ) -> Result<&'a RepoRuntime, ApiError> {

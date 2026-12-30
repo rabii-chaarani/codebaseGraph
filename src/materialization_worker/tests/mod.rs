@@ -267,7 +267,12 @@ fn unsupported_worker_protocol_is_rejected_before_execution() {
 }
 #[test]
 fn unsupported_worker_state_remains_untrusted() {
-    let error = retire::state(Path::new("unused"), serde_json::json!({"version":99})).unwrap_err();
+    let error = retire::state(
+        Path::new("unused"),
+        serde_json::json!({"version":99}),
+        &MaterializeOptions::default(),
+    )
+    .unwrap_err();
     assert!(error.contains("containment_unknown"));
     assert!(error.contains("unsupported or missing worker state version"));
 }
@@ -312,7 +317,7 @@ fn clearing_execution_reports_no_pid_and_keeps_foreign_state() {
     };
     process_lifecycle::write_private_json_new(&path, &state).unwrap();
     let mut updates = Vec::new();
-    teardown::clear_worker_execution_state(&path, "active", &root, &mut |pid| updates.push(pid));
+    teardown::clear_worker_execution_state(&path, "active", &mut |pid| updates.push(pid));
     assert_eq!(updates, [None]);
     assert!(path.exists());
     fs::remove_dir_all(root).unwrap();

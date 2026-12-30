@@ -60,7 +60,11 @@ fn start_services(
     Option<maintenance::Runtime>,
     Option<RefreshRuntime>,
 ) {
-    if crate::api::syntax_v6() {
+    let root = &config.captured_identity().repo_root;
+    if config.captured_identity().validate().is_err()
+        || !crate::api::syntax::checked_store(root)
+            .is_ok_and(|path| crate::storage::syntax::ready_for_cleanup(&path))
+    {
         let (api, refresh) = config.build_api(cancel, None, None);
         return (api, None, refresh);
     }

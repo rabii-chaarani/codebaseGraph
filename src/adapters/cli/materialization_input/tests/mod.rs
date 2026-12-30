@@ -5,11 +5,8 @@ fn materialize_request_maps_command_options_to_public_contract() {
     let options = MaterializeOptions::parse(&[
         "--repo-root".to_string(),
         "/tmp/project".to_string(),
-        "--db".to_string(),
-        "/tmp/project/graph.db".to_string(),
         "--mode".to_string(),
         "incremental".to_string(),
-        "--no-fts".to_string(),
         "--git-diff".to_string(),
         "--include".to_string(),
         "src/**/*.rs".to_string(),
@@ -27,10 +24,7 @@ fn materialize_request_maps_command_options_to_public_contract() {
         request.repo.repo_root.as_deref(),
         Some(std::path::Path::new("/tmp/project"))
     );
-    assert_eq!(
-        request.repo.db_path.as_deref(),
-        Some(std::path::Path::new("/tmp/project/graph.db"))
-    );
+    assert!(request.repo.db_path.is_none());
     assert_eq!(request.mode, "incremental");
     assert!(!request.include_fts);
     assert!(request.git_diff);

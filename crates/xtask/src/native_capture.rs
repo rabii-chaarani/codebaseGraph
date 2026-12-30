@@ -4,7 +4,6 @@ mod artifact;
 mod messages;
 #[cfg(test)]
 mod tests;
-use crate::native_target::NativeTarget;
 #[cfg(test)]
 pub(crate) use artifact::record_native_test_cli_artifact;
 use std::{
@@ -14,17 +13,17 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub(crate) fn native_test_capture_command(target: NativeTarget) -> Vec<&'static str> {
-    let mut args = native_test_command(target);
+pub(crate) fn native_test_capture_command() -> Vec<&'static str> {
+    let mut args = native_test_command();
     args.extend(["--no-run", "--message-format=json-render-diagnostics"]);
     args
 }
 
-pub(crate) fn capture_native_test_cli(target: NativeTarget) -> Result<PathBuf, String> {
+pub(crate) fn capture_native_test_cli() -> Result<PathBuf, String> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
     let manifest = fs::canonicalize(manifest).map_err(|error| error.to_string())?;
     let mut child = Command::new("cargo")
-        .args(native_test_capture_command(target))
+        .args(native_test_capture_command())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
@@ -40,20 +39,12 @@ pub(crate) fn capture_native_test_cli(target: NativeTarget) -> Result<PathBuf, S
     unique_native_test_cli(candidates?)
 }
 
-pub(crate) fn native_test_command(target: NativeTarget) -> Vec<&'static str> {
-    let mut args = vec![
+pub(crate) fn native_test_command() -> Vec<&'static str> {
+    vec![
         "test",
         "--workspace",
         "--locked",
         "--profile",
         "native-tests",
-    ];
-    if target.uses_windows_extensions() {
-        // Keep optimized fault-test binaries separate from shipped artifacts.
-        args.extend([
-            "--features",
-            "codebase-graph/bundled-windows-extensions,k-wiki/bundled-windows-extensions",
-        ]);
-    }
-    args
+    ]
 }

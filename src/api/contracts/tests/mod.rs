@@ -1,5 +1,5 @@
 use super::*;
-use serde::{de::DeserializeOwned, Serialize};
+use serde::de::DeserializeOwned;
 use serde_json::json;
 
 fn repository() -> RepoSelector {
@@ -17,7 +17,7 @@ fn materialization() -> MaterializationRequest {
         native_request_path: None,
         source_root: Some("/tmp/repository".to_string()),
         mode: "changed".to_string(),
-        include_fts: true,
+        include_fts: false,
         use_git: true,
         git_diff: false,
         git_base: None,
@@ -44,85 +44,28 @@ fn lifecycle(action: &str) -> RepositoryLifecycleRequest {
         instructions_target: None,
         skip_mcp_config: true,
         mode: "full".to_string(),
-        include_fts: true,
+        include_fts: false,
     }
 }
 
-fn assert_legacy_semantic_fields_are_ignored<T>(baseline: serde_json::Value)
+fn assert_legacy_semantic_fields_are_rejected<T>(baseline: serde_json::Value)
 where
-    T: Serialize + DeserializeOwned,
+    T: DeserializeOwned,
 {
     let mut legacy = baseline.clone();
     let object = legacy.as_object_mut().unwrap();
     object.insert("semantic_enrichment".to_string(), json!(true));
-    object.insert("semantic_provider_mode".to_string(), json!("remote"));
-
-    let decoded = serde_json::from_value::<T>(legacy).unwrap();
-    let encoded = serde_json::to_value(decoded).unwrap();
-    assert_eq!(encoded, baseline);
-    assert!(encoded.get("semantic_enrichment").is_none());
-    assert!(encoded.get("semantic_provider_mode").is_none());
-}
-
-#[test]
-fn older_health_requests_decode_with_confirmation_disabled() {
-    let request: HealthRequest = serde_json::from_value(
-        json!({"repo": repository(), "refresh_status": null, "output_format": "Typed"}),
-    )
-    .unwrap();
-    assert!(!request.confirm_legacy_quiescence);
-    assert!(serde_json::from_value::<HealthRequest>(json!({"repo": repository(), "refresh_status": null, "output_format": "Typed", "confirm_legacy_quiescence": "true"})).is_err());
+    assert!(serde_json::from_value::<T>(legacy).is_err());
+    let mut legacy = baseline;
+    legacy["semantic_provider_mode"] = json!("remote");
+    assert!(serde_json::from_value::<T>(legacy).is_err());
 }
 
 #[test]
 fn public_operation_contracts_round_trip_without_transport_types() {
     let requests = vec![
-        OperationRequest::Health(HealthRequest {
-            repo: repository(),
-            confirm_legacy_quiescence: false,
-            refresh_status: Some(json!({"running": true})),
-            output_format: OutputFormat::Block,
-        }),
-        OperationRequest::Search(SearchRequest {
-            repo: repository(),
-            query: "execute operation".to_string(),
-            layer: "semantic".to_string(),
-            profile: "brief".to_string(),
-            limit: 3,
-            budget: 600,
-            context_limit: 2,
-            max_depth: Some(2),
-            detail: "slim".to_string(),
-            output_format: OutputFormat::Typed,
-        }),
-        OperationRequest::Context(ContextRequest {
-            repo: repository(),
-            query: None,
-            layer: "hybrid".to_string(),
-            profile: "dependencies".to_string(),
-            limit: 3,
-            budget: 600,
-            context_limit: 2,
-            max_depth: None,
-            detail: "standard".to_string(),
-            node_id: Some("node-1".to_string()),
-            node_type: Some("Function".to_string()),
-            output_format: OutputFormat::Block,
-        }),
-        OperationRequest::Query(QueryRequest {
-            repo: repository(),
-            statement: "MATCH (n) RETURN n LIMIT 1".to_string(),
-            parameters: json!({}),
-            limit: 1,
-            output_format: OutputFormat::Typed,
-        }),
         OperationRequest::Materialize(materialization()),
         OperationRequest::Plan(materialization()),
-        OperationRequest::Catalog {
-            kind: "architecture-queries".to_string(),
-            group: Some("dependencies".to_string()),
-            output_format: OutputFormat::Block,
-        },
         OperationRequest::Setup(lifecycle("setup")),
         OperationRequest::Reinstall(lifecycle("reinstall")),
         OperationRequest::Uninstall(lifecycle("uninstall")),
@@ -149,28 +92,17 @@ fn public_operation_contracts_round_trip_without_transport_types() {
         );
     }
 
-    let search: SearchRequest = serde_json::from_value(json!({
-        "repo": {},
-        "query": "needle",
-        "profile": "brief",
-        "limit": 3,
-        "budget": 600,
-        "context_limit": 2,
-        "max_depth": null,
-        "detail": "standard",
-        "output_format": "Typed",
-    }))
-    .expect("older search requests without a layer should deserialize");
-    assert_eq!(search.layer, "semantic");
-
-    let node = NodeRef {
-        id: "node-1".to_string(),
-        kind: "Function".to_string(),
+    let node = crate::api::SyntaxNodeId {
+        path: "src/lib.rs".into(),
+        tree_key: "a".repeat(64),
+        ordinal: 1,
     };
     let encoded_node = serde_json::to_value(&node).unwrap();
     assert_eq!(
-        serde_json::to_value(serde_json::from_value::<NodeRef>(encoded_node.clone()).unwrap())
-            .unwrap(),
+        serde_json::to_value(
+            serde_json::from_value::<crate::api::SyntaxNodeId>(encoded_node.clone()).unwrap()
+        )
+        .unwrap(),
         encoded_node
     );
 
@@ -213,14 +145,14 @@ fn public_operation_contracts_round_trip_without_transport_types() {
 }
 
 #[test]
-fn public_materialization_lifecycle_and_refresh_requests_ignore_retired_fields() {
-    assert_legacy_semantic_fields_are_ignored::<MaterializationRequest>(
+fn public_materialization_lifecycle_and_refresh_requests_reject_retired_fields() {
+    assert_legacy_semantic_fields_are_rejected::<MaterializationRequest>(
         serde_json::to_value(materialization()).unwrap(),
     );
-    assert_legacy_semantic_fields_are_ignored::<RepositoryLifecycleRequest>(
+    assert_legacy_semantic_fields_are_rejected::<RepositoryLifecycleRequest>(
         serde_json::to_value(lifecycle("setup")).unwrap(),
     );
-    assert_legacy_semantic_fields_are_ignored::<RefreshRequest>(
+    assert_legacy_semantic_fields_are_rejected::<RefreshRequest>(
         serde_json::to_value(refresh_fixture()).unwrap(),
     );
 }
@@ -237,9 +169,35 @@ fn refresh_fixture() -> RefreshRequest {
         repo: repository(),
         paths: vec!["src/lib.rs".to_string()],
         mode: "changed".to_string(),
-        include_fts: true,
+        include_fts: false,
         parallel: true,
         progress: false,
         output_format: OutputFormat::Typed,
+    }
+}
+
+#[test]
+fn retired_typed_reads_do_not_deserialize() {
+    for (id, request) in [
+        ("Health", json!({"repo":{},"output_format":"Typed"})),
+        ("Catalog", json!({"kind":"schema","output_format":"Typed"})),
+        (
+            "Query",
+            json!({"repo":{},"statement":"RETURN 1","parameters":{},"limit":1,"output_format":"Typed"}),
+        ),
+        (
+            "Search",
+            json!({"repo":{},"query":"x","profile":"brief","limit":1,"budget":1,"context_limit":1,"detail":"slim","output_format":"Typed"}),
+        ),
+        (
+            "Context",
+            json!({"repo":{},"query":"x","profile":"brief","limit":1,"budget":1,"context_limit":1,"detail":"slim","output_format":"Typed"}),
+        ),
+    ] {
+        assert!(
+            serde_json::from_value::<OperationRequest>(json!({"operation":id,"request":request}))
+                .is_err(),
+            "{id}"
+        );
     }
 }

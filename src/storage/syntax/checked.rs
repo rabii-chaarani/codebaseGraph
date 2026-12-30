@@ -130,3 +130,26 @@ impl Writer<'_> {
         Ok(())
     }
 }
+
+impl Writer<'_> {
+    pub(in crate::storage) fn verify_successor(&self, expected: &str) -> Result<()> {
+        self.retirement_ready()?;
+        require(crate::hash::hex_lower(&self.base.ok_or_else(invalid)?.digest) == expected)
+    }
+    /// Hold the syntax writer and verify the durable successor again after
+    /// publication. An outstanding Direct journal always defers disposal.
+    pub(in crate::storage) fn retirement_ready(&self) -> Result<()> {
+        self.check_base()?;
+        require(journal::read_pending(&self.files)?.is_none())?;
+        let active = self.base.ok_or_else(invalid)?;
+        let staged = Staged::verify(&self.files, active)?;
+        self.files.0.sync_namespace()?;
+        self.verify_commit(Some(staged), None)?;
+        let repo = self
+            .root
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(invalid)?;
+        verify_owner(&self.files.0, path_identity(repo)?)
+    }
+}

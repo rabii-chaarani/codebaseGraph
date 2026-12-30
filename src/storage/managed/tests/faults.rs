@@ -10,12 +10,6 @@ pub(crate) enum ManagedFault {
     GenerationScan,
 }
 thread_local! { static MANAGED_FAULT: std::cell::Cell<ManagedFault> = const { std::cell::Cell::new(ManagedFault::None) }; }
-thread_local! {
-    static MANAGED_POST_PUBLICATION: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
-}
-pub(crate) fn set_managed_cleanup_hook(hook: fn(&Path)) {
-    MANAGED_POST_PUBLICATION.with(|value| value.set(Some(hook)));
-}
 static SCOPED_MANAGED_SYNC_FAULT: std::sync::Mutex<Option<FileIdentity>> =
     std::sync::Mutex::new(None);
 pub(crate) struct ScopedManagedSyncFault(Option<FileIdentity>);
@@ -56,14 +50,6 @@ pub(super) fn managed_fault(fault: ManagedFault) -> Result<(), NativeError> {
     } else {
         Ok(())
     }
-}
-
-pub(super) fn run_post_publication_hook(path: &Path) {
-    MANAGED_POST_PUBLICATION.with(|hook| {
-        if let Some(hook) = hook.take() {
-            hook(path);
-        }
-    });
 }
 
 pub(super) fn has_pointer_rename_fault() -> bool {

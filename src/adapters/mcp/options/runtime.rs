@@ -36,7 +36,6 @@ impl Default for McpRuntimeSettings {
             refresh_policy: GraphRefreshPolicy::Leader,
             refresh_backend: GraphRefreshBackend::Auto,
             reconcile_interval_ms: crate::api::context::DEFAULT_RECONCILE_INTERVAL_MS,
-            include_fts: true,
             spill_chunk_mib: DEFAULT_SPILL_CHUNK_MIB,
             max_parallelism: DEFAULT_MAX_PARALLELISM,
             explicit_overrides: RefreshConfigOverrides::default(),

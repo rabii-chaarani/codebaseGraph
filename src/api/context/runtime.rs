@@ -4,7 +4,7 @@ use crate::api::contracts::RepoSelector;
 use crate::storage::direct::DirectStore;
 use crate::storage::layout::{direct::DirectLayout, managed::ManagedLayout, RepositoryLayout};
 use crate::storage::locks::WriterLease;
-use crate::storage::managed::{GraphStorage, ManagedReadSnapshot, StorageMode};
+use crate::storage::managed::{ManagedReadSnapshot, StorageMode};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +12,6 @@ use std::sync::Arc;
 #[derive(Debug, Clone)]
 pub(crate) struct RepoRuntime {
     pub repo_root: PathBuf,
-    pub state_dir: PathBuf,
     pub db_path: PathBuf,
     pub manifest_path: PathBuf,
     pub config_path: Option<PathBuf>,
@@ -45,15 +44,11 @@ pub(crate) fn resolve_runtime_for_rebuild(selector: &RepoSelector) -> Result<Rep
 }
 
 mod direct;
-mod direct_read;
 mod presence;
 use direct::resolve_direct_runtime;
-use direct_read::resolve_direct_read;
 pub(super) use presence::direct_run_presence;
 mod cleanup;
 mod managed;
-mod recovery;
-use cleanup::managed_cleanup_controls_pending;
 use managed::resolve_managed_runtime;
 #[cfg(test)]
 mod tests;

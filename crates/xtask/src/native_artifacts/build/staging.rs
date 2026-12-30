@@ -2,7 +2,6 @@ mod cargo;
 mod package;
 mod provenance;
 mod smoke;
-use crate::macos;
 use crate::native_package::create_native_archive;
 use crate::native_target::NativeTarget;
 use std::path::Path;
@@ -16,14 +15,9 @@ pub(super) fn assemble(
     output: &Path,
     staging: &Path,
 ) -> Result<(), String> {
-    let runtime = if target == NativeTarget::MacosArm64 {
-        Some(macos::prepare_openssl(&staging.join("openssl"))?)
-    } else {
-        None
-    };
-    build_native_binaries(target, runtime.as_deref())?;
+    build_native_binaries(target)?;
     let package = staging.join("package");
-    package::stage(target, &package, runtime.as_deref())?;
+    package::stage(target, &package)?;
     let archive_name = target.archive_name(version);
     let archive_path = output.join(&archive_name);
     create_native_archive(&package, &archive_path, target)?;
