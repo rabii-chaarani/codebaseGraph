@@ -258,7 +258,27 @@ fn direct_fixture(
 }
 
 fn managed_build(external: bool) -> (crate::api::MaterializeOptions, PathBuf) {
-    let repo = crate::test_paths::unique_temp_dir("managed-retirement");
+    managed_build_in(
+        crate::test_paths::unique_temp_dir("managed-retirement"),
+        external,
+    )
+}
+
+#[test]
+fn managed_fixture_uses_the_same_writer_address_as_migration() {
+    let base = crate::test_paths::unique_temp_dir("managed-spelling");
+    fs::create_dir_all(base.join("child")).unwrap();
+    let (options, db) = managed_build_in(base.join("child/../repo"), false);
+    let owner = crate::api::context::RepositoryIdentity::capture(&options.selector()).unwrap();
+    assert_eq!(options.storage_root, owner.storage_root);
+    let (_, response) = crate::api::execute_materialization(&options).unwrap();
+    assert!(!db.exists(), "{response:?}");
+    fs::remove_dir_all(base).unwrap();
+}
+
+fn managed_build_in(repo: PathBuf, external: bool) -> (crate::api::MaterializeOptions, PathBuf) {
+    fs::create_dir_all(&repo).unwrap();
+    let repo = repo.canonicalize().unwrap();
     let state = repo.join(".codebaseGraph");
     fs::create_dir_all(&state).unwrap();
     fs::write(repo.join("a.rs"), "fn first() {}").unwrap();
