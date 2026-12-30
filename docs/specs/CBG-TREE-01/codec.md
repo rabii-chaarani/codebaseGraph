@@ -84,3 +84,14 @@ rejection and compare the same custom alias with two distinct valid packages.
 Preserve every existing main test and legacy lookup. No dev mutation.
 Record evidence against the resulting main-based snapshot and require
 independent verification, final and adversarial reviews and required CI.
+
+## Main revision 2.1 · proposed unused declaration correction
+
+On c534364 the additional workspace lint group -D unused rejects the
+redundant module-local extern crate alloc at vendor/zstd-native-0.1.2/src/mod.rs
+line 68. Remove only that declaration from the pinned vendor tree and document
+the delta in vendor/zstd-native-0.1.2/UPSTREAM.md. Keep the root alloc import
+used by module children. No other upstream change, lint exception, behavior
+or format change. Recheck strict Clippy including -D unused, package,
+codec, parser and vendor tests, independent evidence and integrated gates.
+The coordinator owns these two paths and the D03 approval and evidence records.
