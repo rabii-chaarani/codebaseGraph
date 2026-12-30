@@ -57,7 +57,11 @@ def verify(data, indexed, nav, query):
         raise ValueError('incomplete results')
     if nav['truncated'] or len(nav['nodes']) != 1 or nav['nodes'][0]['preview'] != 'item_0_0':
         raise ValueError('wrong context')
-    for index, (match, node) in enumerate(zip(query['matches'], indexed['nodes'])):
+    verify_captures(data, query['matches'], indexed['nodes'])
+
+
+def verify_captures(data, matches, nodes):
+    for index, (match, node) in enumerate(zip(matches, nodes, strict=True)):
         capture = match['captures'][0]
         start, end = capture['bytes']['start'], capture['bytes']['end']
         if (data[start:end] != f'item_0_{index}'.encode()

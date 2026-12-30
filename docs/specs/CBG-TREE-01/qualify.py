@@ -84,8 +84,7 @@ def processes(pid, gaps):
 
 
 def sample(child, store, start, peak):
-    last = start
-    gaps = []
+    last, gaps = start, []
     gap = count = 0
     try:
         while True:
