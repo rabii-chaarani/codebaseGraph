@@ -465,3 +465,83 @@ fn active_direct() -> (
     super::super::retirement::mark_explicit_direct_rebuild_active(&layout, &writer).unwrap();
     (repo, store, writer, layout)
 }
+
+#[test]
+fn direct_companions_preserved_and_only_validated_partitions_retire() {
+    use crate::storage::layout::sidecars::direct_bundle_paths;
+    let (repo, _store, _writer, layout) = active_direct();
+    let paths = direct_bundle_paths(layout.db_path());
+    let cache = layout.artifact_root_path();
+    let leaves = partition_files(&cache);
+    assert!(!leaves.is_empty());
+    let other = leaves[0].with_file_name("foreign");
+    fs::write(&other, "unrelated").unwrap();
+    fs::create_dir(repo.join(".codebaseGraph/syntax-v6")).unwrap();
+    publish(&repo, true);
+    for path in &paths[4..9] {
+        fs::write(path, "search").unwrap();
+    }
+    assert!(retire(&repo, None));
+    assert!(layout.db_path().exists());
+    fs::write(&paths[9], "search").unwrap();
+    reject_unproven_companions(&repo, &paths);
+    assert!(!retire(&repo, None));
+    assert!(!layout.db_path().exists() && !layout.manifest_path().exists());
+    assert!(leaves.iter().all(|p| !p.exists()));
+    assert_eq!(fs::read(other).unwrap(), b"unrelated");
+    for path in &paths[4..] {
+        assert_eq!(fs::read(path).unwrap(), b"search");
+    }
+    assert!(!retire(&repo, None));
+}
+
+fn reject_unproven_companions(repo: &Path, paths: &[PathBuf]) {
+    fs::write(&paths[1], "journal").unwrap();
+    assert!(retire(repo, None));
+    assert_eq!(fs::read(&paths[1]).unwrap(), b"journal");
+    fs::remove_file(&paths[1]).unwrap();
+    let alias = repo.join("alias");
+    fs::hard_link(&paths[4], &alias).unwrap();
+    assert!(retire(repo, None));
+    assert!(paths[0].exists());
+    fs::remove_file(alias).unwrap();
+    let reader = super::super::ownership::DatabaseUseLease::acquire_shared(&paths[0]).unwrap();
+    assert!(retire(repo, None));
+    assert!(paths[0].exists());
+    drop(reader);
+}
+
+fn partition_files(cache: &Path) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(cache).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            paths.extend(partition_files(&path));
+        } else if entry.file_name() == "partition.json" {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+#[test]
+fn direct_companions_changed_cache_is_retained_after_durable_retirement() {
+    use crate::storage::maintenance::lifecycle::ownership::ArtifactUseLease;
+    let (repo, _store, _writer, layout) = active_direct();
+    let cache = layout.artifact_root_path();
+    let leaf = partition_files(&cache).pop().unwrap();
+    fs::create_dir(repo.join(".codebaseGraph/syntax-v6")).unwrap();
+    publish(&repo, true);
+    let reader = ArtifactUseLease::try_existing_shared_read(&cache)
+        .unwrap()
+        .unwrap();
+    assert!(retire(&repo, None));
+    assert!(leaf.exists() && layout.db_path().exists());
+    drop(reader);
+    direct::REPLACE_AFTER_PAIR.set(Some(leaf.clone()));
+    assert!(retire(&repo, None));
+    assert!(!layout.db_path().exists() && !layout.manifest_path().exists());
+    assert_eq!(fs::read(&leaf).unwrap(), b"changed after retirement");
+    assert!(!retire(&repo, None));
+    assert_eq!(fs::read(&leaf).unwrap(), b"changed after retirement");
+}
