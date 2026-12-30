@@ -41,3 +41,14 @@ categories with documented reasoning and Engineering Decisions approval.
 No tooling, baselines, CI or duplication changes. Use sorted file ordinals
 in kind postings and verify index bounds. Include recovery when a missing
 frame is rebuilt to identical bytes and a failed build after staging a tree.
+
+## Revision 1.2 · Aggregate test coverage and module registration
+
+Extend revision 1.1 only to the aggregate complexity of syntax/tests.rs
+covering the additional failure and index scenarios, and the eleventh
+outgoing dependency reported on storage/mod.rs for registering syntax
+alongside legacy modules pending D09. Preserve the storage boundary.
+Compare unchanged D03 file metrics on tree_codec/mod.rs and frame.rs against
+the codec report (maintainability 64 and aggregate complexity 28).
+Allow only the shared constant visibility change there. Keep the method,
+independent review, evidence and delivery constraints of revision 1.1.
