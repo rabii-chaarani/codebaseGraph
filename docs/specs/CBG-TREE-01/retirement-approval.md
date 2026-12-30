@@ -13,3 +13,12 @@ publication, binding, ownership, journal and protection proof before
 retirement. Preserve ambiguous bytes pending, verify both modes twice,
 reader release, retry, restart and rebuild. No v6 collection without proof.
 No release, installation or main promotion in this slice.
+
+Engineering Decisions additionally approved removing Windows vcpkg
+OpenSSL identity inputs, cache and priming from .github/workflows/native.yml,
+retaining native-key digest, platform identity, normal setup and every
+qualification gate. Existing bounded lifecycle collection may follow
+authorized durable syntax publication with no inferred quiescence. The
+coordinator takes dead producer cleanup under src/storage/direct, managed,
+containment and run_workspace except the admission modules from the storage
+owner. Preserve all surviving reader, identity, recovery and lifecycle proofs.
