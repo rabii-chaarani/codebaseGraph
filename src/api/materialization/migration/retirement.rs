@@ -5,6 +5,8 @@ use crate::storage::maintenance::{
 };
 use std::sync::Arc;
 
+const UNVERIFIED_PRIOR: &str = "unverified managed prior";
+
 pub(crate) fn observe_before_dispatch(
     owner: &RepositoryIdentity,
 ) -> Result<authority::Predecessor> {
@@ -18,6 +20,9 @@ pub(crate) fn complete_supervised(
 ) {
     let checked = before.and_then(|base| {
         let current = authority::acquire(owner)?;
+        if !current.verified_prior() {
+            return Err(invalid(UNVERIFIED_PRIOR));
+        }
         if !current.matches(&base) {
             return Err(invalid(
                 "legacy destination changed during worker execution",
@@ -39,7 +44,7 @@ pub(super) fn finish(
     response: &mut Response,
 ) {
     if !authority.verified_prior() {
-        defer(response, invalid("unverified managed prior"));
+        defer(response, invalid(UNVERIFIED_PRIOR));
         return;
     }
     let pending = dispose(owner, &mut authority, response);

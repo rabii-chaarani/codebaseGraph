@@ -430,8 +430,19 @@ fn managed_build_defers_nonregular_prior_without_inspecting_contents() {
     }
 }
 fn check_unverified_prior(options: &crate::api::MaterializeOptions, db: &Path, prior: &Path) {
-    for _ in 0..2 {
-        let (_, response) = crate::api::execute_materialization(options).unwrap();
+    for supervised in [false, true, false, true] {
+        let mut options = options.clone();
+        options.supervised = supervised;
+        let owner = crate::api::context::RepositoryIdentity::capture(&options.selector()).unwrap();
+        let before = crate::api::observe_before_dispatch(&owner);
+        let (_, mut response) = crate::api::execute_materialization(&options).unwrap();
+        if supervised {
+            crate::api::complete_supervised(&owner, before, &mut response);
+        }
+        assert!(response
+            .diagnostics
+            .iter()
+            .any(|msg| msg.contains("unverified managed prior")));
         assert!(response.cleanup_pending && db.exists());
         assert_eq!(fs::read(prior.join("caller")).unwrap(), b"preserve");
     }
