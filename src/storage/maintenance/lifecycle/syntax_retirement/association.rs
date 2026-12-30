@@ -10,6 +10,23 @@ use std::fs::File;
 
 // Each cache is verified exactly once by the historical format validator.
 // No proof survives this attempt. On restart, validate everything again.
+pub(super) struct Verified {
+    pub(super) association: LegacyAssociation,
+    proofs: Certificates,
+}
+
+impl Verified {
+    pub(super) fn certificates(&self) -> impl Iterator<Item = Result<LegacyCacheCertificate>> + '_ {
+        self.proofs.bytes.as_slice()[..self.proofs.len]
+            .as_chunks::<LEGACY_CERTIFICATE_BYTES>()
+            .0
+            .iter()
+            .map(|frame| {
+                LegacyCacheCertificate::decode(frame).map_err(|_| invalid("invalid cache proof"))
+            })
+    }
+}
+
 struct Certificates {
     bytes: ReservedBytes,
     len: usize,
@@ -53,7 +70,7 @@ pub(super) fn verify(
     db: File,
     manifest: File,
     memory: &CleanupMemory,
-) -> Result<LegacyAssociation> {
+) -> Result<Verified> {
     let root = RootedDirectory::open_readonly_root(
         domain.artifact_root(),
         path_identity(domain.artifact_root())?,
@@ -75,7 +92,7 @@ fn collect(
     job: &mut LegacyAssociationPreparation,
     domain: &ReferenceDomain,
     memory: &CleanupMemory,
-) -> std::result::Result<LegacyAssociation, LegacyIssue> {
+) -> std::result::Result<Verified, LegacyIssue> {
     let limit = MAINTENANCE_MEMORY_BYTES / 2;
     let mut proofs = Certificates {
         bytes: memory.reserve(limit)?.bytes(limit)?,
@@ -88,7 +105,12 @@ fn collect(
                 proofs.push(cert)?;
                 job.acknowledge_cache(cert.digest()?)?;
             }
-            LegacyProgress::Complete(association) => return Ok(association),
+            LegacyProgress::Complete(association) => {
+                return Ok(Verified {
+                    association,
+                    proofs,
+                })
+            }
         }
     }
 }
