@@ -71,12 +71,8 @@ fn publish(
     let outcome = writer.publish_checked(inputs, owner.storage_root.is_none(), || {
         revalidate(options, owner, authority, &destination, &before)
     })?;
-    let report = report(
-        outcome,
-        before.len(),
-        authority.has_legacy(),
-        options.progress,
-    );
+    let legacy = authority.has_legacy();
+    let report = report(outcome, before.len(), legacy, options.progress);
     Ok(Response {
         diff,
         diagnostics,
