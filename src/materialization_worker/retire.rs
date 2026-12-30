@@ -1,4 +1,5 @@
 use super::*;
+use crate::storage::maintenance::lifecycle::controls::WorkspaceStartupBinding;
 
 pub(super) fn state(
     state_path: &Path,
@@ -16,8 +17,7 @@ pub(super) fn state(
             let descriptor: BuildDescriptorV2 =
                 serde_json::from_value(value).map_err(containment_unknown_error)?;
 
-            containment::confirm_empty(&descriptor)?;
-            let _ = collect_recorded_worker(options, &descriptor);
+            recover(options, &descriptor)?;
             remove_worker_state(state_path, &descriptor.build_id);
         }
         _ => {
@@ -32,10 +32,10 @@ pub(super) fn state(
 
 // A descriptor can outlive its worker. Never infer ownership from a PID or
 // search adjacent workspaces when its recorded launch cannot be confirmed.
-fn collect_recorded_worker(
+fn recorded_worker<'a>(
     options: &MaterializeOptions,
-    descriptor: &BuildDescriptorV2,
-) -> Option<bool> {
+    descriptor: &'a BuildDescriptorV2,
+) -> Option<(&'a Path, ReferenceDomain, WorkspaceStartupBinding)> {
     let root = descriptor.lifecycle_dir.parent()?;
     let registry = worker_workspace_root(options).ok()?;
     if root.parent() != Some(registry.as_path())
@@ -47,10 +47,7 @@ fn collect_recorded_worker(
     let expected = spawn::specification(root, WORKER_EXECUTABLE.get()?);
     let startup = process_lifecycle::ready::recorded_startup(descriptor, &expected)?;
     match_request(root, options, &registry)?;
-    let domain = workspace::domain(options)?;
-    Some(WorkspaceRegistration::recover_finished_worker(
-        root, &domain, &startup,
-    ))
+    Some((root, workspace::domain(options)?, startup))
 }
 
 fn match_request(root: &Path, options: &MaterializeOptions, registry: &Path) -> Option<()> {
@@ -72,4 +69,15 @@ fn match_request(root: &Path, options: &MaterializeOptions, registry: &Path) -> 
         return None;
     }
     Some(())
+}
+
+fn recover(options: &MaterializeOptions, descriptor: &BuildDescriptorV2) -> Result<(), String> {
+    containment::confirm_empty(descriptor)?;
+    if recorded_worker(options, descriptor).is_some_and(|(root, domain, startup)| {
+        WorkspaceRegistration::recover_finished_worker(root, &domain, &startup).is_busy()
+    }) {
+        // The descriptor is the only path back to this Building registration.
+        return Err("worker workspace recovery pending".to_owned());
+    }
+    Ok(())
 }

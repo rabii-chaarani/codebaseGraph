@@ -5,51 +5,52 @@ use super::{
     WorkspaceStartupBinding,
 };
 use crate::storage::{
-    locks::{try_open_existing_locked, LockMode, RootedDirectory},
+    locks::{path_identity, try_open_existing_locked, LockMode, RootedDirectory},
     maintenance::lifecycle::controls::{
-        workspace::domain, WorkspaceDisposition, WORKSPACE_DOMAIN_NAME,
+        invalid_control_io, workspace::domain, WorkspaceDisposition, WORKSPACE_DOMAIN_NAME,
     },
 };
 
 impl WorkspaceRegistration {
+    /// Only a verified Building workspace blocked on a lease returns Ok(None).
+    /// A completed seal can instead be collected by ordinary maintenance.
     pub(in crate::storage::maintenance) fn seal_recovered_worker(
         root: &Path,
         domain: &ReferenceDomain,
         startup: &WorkspaceStartupBinding,
-    ) -> Option<Self> {
+    ) -> Result<Option<Self>, NativeError> {
         let registration = Self::new(startup.clone(), domain);
-        registration
-            .recover_empty(root)
-            .ok()?
-            .then_some(registration)
+        registration.verify_worker(root)?;
+        let Some(owner) = try_open_existing_locked(&root.join("lease.lock"), LockMode::Exclusive)?
+        else {
+            startup.check_building()?;
+            return Ok(None);
+        };
+        let Some(mutation) = ReferenceMutation::try_begin_in_domain(domain)? else {
+            startup.check_building()?;
+            return Ok(None);
+        };
+        admit::verify(&registration, domain, &owner, &mutation, 2)?;
+        if !registration.terminal_complete()? {
+            registration.terminal(&owner, &mutation, WorkspaceDisposition::PublishedConsumed)?;
+        }
+        Ok(Some(registration))
     }
 
-    fn recover_empty(&self, root: &Path) -> Result<bool, NativeError> {
+    fn verify_worker(&self, root: &Path) -> Result<(), NativeError> {
         let domain = self.domain();
         if self.startup.root != root
             || self.startup.scope.kind != 2
             || self.startup.gate != domain.workspace_startup_path()
+            || path_identity(&self.startup.gate)? != self.startup.scope.startup_gate
             || root.parent() != domain.workspace_registry(2, None).as_deref()
             || !self.revalidate()?
             || !domain.revalidate()?
+            || !self.worker_domain_matches(domain)?
         {
-            return Ok(false);
+            return Err(invalid_control_io().into());
         }
-        if !self.worker_domain_matches(domain)? {
-            return Ok(false);
-        }
-        let Some(owner) = try_open_existing_locked(&root.join("lease.lock"), LockMode::Exclusive)?
-        else {
-            return Ok(false);
-        };
-        let Some(mutation) = ReferenceMutation::try_begin_in_domain(domain)? else {
-            return Ok(false);
-        };
-        admit::verify(self, domain, &owner, &mutation, 2)?;
-        if !self.terminal_complete()? {
-            self.terminal(&owner, &mutation, WorkspaceDisposition::PublishedConsumed)?;
-        }
-        Ok(true)
+        Ok(())
     }
     fn worker_domain_matches(&self, domain: &ReferenceDomain) -> Result<bool, NativeError> {
         let anchor =

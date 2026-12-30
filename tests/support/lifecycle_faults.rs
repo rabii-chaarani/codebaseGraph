@@ -981,6 +981,50 @@ fn owner_exit_cleans_paused_worker_and_loader_before_recovery() {
 }
 
 #[test]
+fn interrupted_worker_keeps_descriptor_until_workspace_lease_is_released() {
+    use fs2::FileExt;
+    let mut fixture = Fixture::new(false);
+    let worker = fixture.worker();
+    fixture.server.take();
+    wait_until("owner exit did not empty worker containment", || {
+        !alive(worker) && !alive(fixture.phase_pid)
+    });
+    let state = fixture.root.join(".codebaseGraph/storage/worker.json");
+    let descriptor = fs::read(&state).unwrap();
+    let lifecycle = PathBuf::from(fixture.descriptor["lifecycle_dir"].as_str().unwrap());
+    let workspace = lifecycle.parent().unwrap();
+    let lease = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(workspace.join("lease.lock"))
+        .unwrap();
+    lease.try_lock_exclusive().unwrap();
+    let retry = Command::new(binary())
+        .current_dir(&fixture.root)
+        .args([
+            "build",
+            "--repo-root",
+            fixture.root.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !retry.status.success(),
+        "replacement bypassed the busy workspace"
+    );
+    assert!(String::from_utf8_lossy(&retry.stderr).contains("worker workspace recovery pending"));
+    assert_eq!(fs::read(&state).unwrap(), descriptor);
+    assert!(workspace.join("request.json").is_file());
+    fixture.unchanged();
+    drop(lease);
+    fixture.release();
+    fixture.restart_server();
+    fixture.verify_recovery();
+    assert!(!workspace.exists(), "interrupted workspace was stranded");
+}
+
+#[test]
 fn unavailable_guardian_preserves_paused_tree_evidence_until_emptiness_is_proven() {
     let mut fixture = Fixture::new(false);
     fixture.pause(fixture.phase_pid);

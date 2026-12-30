@@ -1,7 +1,7 @@
 mod execution;
 mod migration;
 pub(crate) use migration::destination::check_receipt;
-pub(crate) use migration::{complete_maintenance, syntax_plan};
+pub(crate) use migration::{complete_supervised, observe_before_dispatch, syntax_plan};
 mod options;
 mod report;
 mod request;

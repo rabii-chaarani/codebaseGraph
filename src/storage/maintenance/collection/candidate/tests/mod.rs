@@ -1,4 +1,9 @@
+use super::worker::WorkerRecovery;
 use super::*;
+use crate::storage::maintenance::lifecycle::{
+    admission::tests::Fixture,
+    controls::{WorkspaceRegistration, WorkspaceStartupBinding},
+};
 #[test]
 fn candidate_recovers_interrupted_role_control_before_parsing_legacy_payload() {
     use {
@@ -457,32 +462,92 @@ fn registered_worker(
 
 #[test]
 fn worker_recovery_requires_exact_registered_incarnation_and_released_owner() {
-    use crate::storage::maintenance::lifecycle::{
-        admission::tests::Fixture,
-        controls::{WorkspaceRegistration, WorkspaceStartupBinding},
-    };
     let f = Fixture::new();
     let (root, owner) = registered_worker(&f);
     let startup = WorkspaceStartupBinding::discover(&root).unwrap().unwrap();
-    assert!(!WorkspaceRegistration::recover_finished_worker(
-        &root, &f.domain, &startup
-    ));
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&root, &f.domain, &startup),
+        WorkerRecovery::Busy
+    );
+    assert!(root.exists());
     drop(owner);
     let (other, other_owner) = registered_worker(&f);
     drop(other_owner);
-    assert!(!WorkspaceRegistration::recover_finished_worker(
-        &other, &f.domain, &startup
-    ));
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&other, &f.domain, &startup),
+        WorkerRecovery::Retained
+    );
     assert!(other.exists());
     let other_domain = Fixture::new();
-    assert!(!WorkspaceRegistration::recover_finished_worker(
-        &root,
-        &other_domain.domain,
-        &startup
-    ));
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&root, &other_domain.domain, &startup),
+        WorkerRecovery::Retained
+    );
     assert!(root.exists());
-    assert!(WorkspaceRegistration::recover_finished_worker(
-        &root, &f.domain, &startup
-    ));
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&root, &f.domain, &startup),
+        WorkerRecovery::Collected
+    );
     assert!(!root.exists());
+}
+
+#[test]
+fn worker_recovery_retries_mutation_contention_only_while_building() {
+    let f = Fixture::new();
+    let (root, owner) = registered_worker(&f);
+    let startup = WorkspaceStartupBinding::discover(&root).unwrap().unwrap();
+    drop(owner);
+    let (terminal, abort) = registered_worker(&f);
+    let sealed = WorkspaceStartupBinding::discover(&terminal)
+        .unwrap()
+        .unwrap();
+    abort();
+    let lock = locks::try_open_existing_locked(
+        &f.domain.artifact_root().join(".use.lock"),
+        locks::LockMode::Exclusive,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&root, &f.domain, &startup),
+        WorkerRecovery::Busy
+    );
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&terminal, &f.domain, &sealed),
+        WorkerRecovery::Retained
+    );
+    assert!(root.exists() && terminal.exists());
+    drop(lock);
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&root, &f.domain, &startup),
+        WorkerRecovery::Collected
+    );
+    assert!(!root.exists());
+}
+
+#[test]
+fn worker_recovery_finishes_prior_intent_before_current_worker() {
+    use crate::storage::maintenance::collection::budget::MutationGrant;
+    use crate::storage::maintenance::lifecycle::{controls, workspace_gate as gate};
+    let f = Fixture::new();
+    let (prior, close) = registered_worker(&f);
+    close();
+    let (current, owner) = registered_worker(&f);
+    let startup = WorkspaceStartupBinding::discover(&current)
+        .unwrap()
+        .unwrap();
+    drop(owner);
+    let mut ready =
+        controls::prepare_terminal_workspace_boxed(&prior, &f.domain, &f.memory).unwrap();
+    let mut initial =
+        gate::prepare_workspace_root_removal_boxed(&prior, &f.domain, Some(&ready), &f.memory)
+            .unwrap();
+    gate::begin_workspace_root_removal(&mut ready, &mut initial, &mut MutationGrant::start())
+        .unwrap();
+    drop((initial, ready));
+    assert_eq!(
+        WorkspaceRegistration::recover_finished_worker(&current, &f.domain, &startup),
+        WorkerRecovery::Collected
+    );
+    assert!(!prior.exists() && !current.exists());
 }

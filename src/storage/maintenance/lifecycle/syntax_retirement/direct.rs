@@ -60,7 +60,7 @@ struct DirectRetirement<'a> {
 pub(super) fn retire(
     repo: &Path,
     layout: &DirectLayout,
-    writer: &Writer<'_>,
+    writer: &mut Disposal<'_>,
     memory: &CleanupMemory,
 ) -> Result<bool> {
     if !eligible(repo, layout) {
@@ -72,7 +72,7 @@ pub(super) fn retire(
     };
     let database = guard.verify_database(repo, epoch.clone(), memory)?;
     let mutation = begin(&guard.domain, &epoch)?;
-    writer.retirement_ready()?;
+    writer.verify()?;
     guard.recheck(&mutation)?;
     if let Some(before) = database {
         guard.unlink_database(before, &mutation)?;
@@ -81,6 +81,7 @@ pub(super) fn retire(
             return Ok(true);
         }
     }
+    writer.verify()?;
     guard.finish(&mutation)
 }
 

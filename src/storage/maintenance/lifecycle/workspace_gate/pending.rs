@@ -64,3 +64,35 @@ fn pending_workspace_path(
     let _reservation = memory.reserve(size).map_err(FixedControlError::Resource)?;
     observation::load(domain, state_root, memory)
 }
+
+/// A terminal worker shares one durable removal slot with earlier cleanups.
+/// Resume only the first exact intent. Direct runs requiring an explicit
+/// state root must wait for the target-bound controller.
+pub(crate) fn finish_prior_removal(domain: &ReferenceDomain, memory: &CleanupMemory) -> Option<()> {
+    use super::{advance_workspace_root_removal, WorkspaceRemovalProgress};
+    use crate::storage::maintenance::collection::budget::MutationGrant;
+
+    let Some(mut next) = prepare_pending_workspace_root_removal_in(domain, None, memory).ok()?
+    else {
+        return Some(());
+    };
+    let original = next.spec;
+    for _ in 0..16 {
+        if next.is_initial() || next.spec != original {
+            return None;
+        }
+        let progress = advance_workspace_root_removal(
+            &mut next,
+            &mut MutationGrant::start(),
+            0,
+            &mut |_, _| Ok(()),
+        )
+        .ok()?;
+        if progress == WorkspaceRemovalProgress::Complete {
+            return Some(());
+        }
+        drop(next);
+        next = prepare_pending_workspace_root_removal_in(domain, None, memory).ok()??;
+    }
+    None
+}

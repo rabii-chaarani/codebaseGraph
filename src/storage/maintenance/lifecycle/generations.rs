@@ -37,3 +37,4 @@ const PATH_BYTES: usize = 4096;
 
 mod syntax_retirement;
 pub(super) use syntax_retirement::retire_managed;
+pub(crate) use syntax_retirement::PRIOR as MANAGED_PRIOR;

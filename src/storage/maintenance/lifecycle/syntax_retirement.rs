@@ -5,6 +5,7 @@ use crate::storage::{
     locks::{path_identity, try_open_existing_locked, LockMode, LockedFile, RootedDirectory},
     maintenance::{
         collection::budget::CleanupMemory,
+        lifecycle::admission::{prepare_target_binding, PreparedTargetBinding},
         lifecycle::{
             generations::retire_managed,
             ownership::{
@@ -27,34 +28,62 @@ pub(crate) use direct::retirement_started;
 type Result<T> = std::result::Result<T, NativeError>;
 
 pub(crate) fn retire_syntax_legacy(
-    repo: &Path,
-    managed: Option<&Path>,
+    target: &crate::storage::inventory::MaintenanceTarget,
+    memory: &CleanupMemory,
     db: &Path,
     manifest: &Path,
+    direct_authorized: bool,
+    generation: &str,
 ) -> Result<bool> {
+    let repo = &target.repository_root;
+    let managed = target.storage_root.as_deref();
     let layout = DirectLayout::new(db, manifest);
     let direct = present(db)? || present(manifest)? || present(&layout.journal_path())?;
-    let state = repo.join(".codebaseGraph");
-    let syntax = state.join("syntax-v6");
     if !direct && managed.is_none() {
         return Ok(false);
     }
     if present(&layout.journal_path())? {
         return Ok(true);
     }
-    let Ok(writer) = Writer::for_cleanup(&syntax) else {
-        return Ok(true);
-    };
-    if writer.retirement_ready().is_err() {
-        return Ok(true);
-    }
-    let memory = CleanupMemory::new(MAINTENANCE_MEMORY_BYTES)
-        .map_err(|_| invalid("retirement budget unavailable"))?;
-    let mut pending = direct && direct::retire(repo, &layout, &writer, &memory).unwrap_or(true);
+    let syntax = repo.join(".codebaseGraph/syntax-v6");
+    let mut guard = Disposal::open(&syntax, generation, target, memory)?;
+    let mut pending = direct
+        && (!direct_authorized
+            || direct::retire(repo, &layout, &mut guard, memory).unwrap_or(true));
     if let Some(root) = managed {
-        pending |= retire_managed(root, &writer, &memory).unwrap_or(true);
+        pending |= retire_managed(root, &mut guard, memory).unwrap_or(true);
     }
     Ok(pending)
+}
+
+pub(super) struct Disposal<'a> {
+    writer: Writer<'a>,
+    generation: &'a str,
+    binding: PreparedTargetBinding,
+}
+
+impl<'a> Disposal<'a> {
+    fn open(
+        syntax: &'a Path,
+        generation: &'a str,
+        target: &crate::storage::inventory::MaintenanceTarget,
+        memory: &CleanupMemory,
+    ) -> Result<Self> {
+        let mut guard = Self {
+            writer: Writer::for_cleanup(syntax)?,
+            generation,
+            binding: prepare_target_binding(target, memory)
+                .map_err(|_| invalid("unbound retirement target"))?,
+        };
+        guard.verify()?;
+        Ok(guard)
+    }
+    pub(super) fn verify(&mut self) -> Result<()> {
+        if !matches!(self.binding.is_current(), Ok(true)) {
+            return Err(invalid("retirement target changed"));
+        }
+        self.writer.verify_successor(self.generation)
+    }
 }
 
 pub(in crate::storage::maintenance::lifecycle) fn present(path: &Path) -> Result<bool> {

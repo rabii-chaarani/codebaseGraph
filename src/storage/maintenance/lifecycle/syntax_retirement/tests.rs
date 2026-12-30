@@ -28,13 +28,27 @@ fn publish(repo: &Path, direct: bool) {
 
 fn retire(repo: &Path, managed: Option<&Path>) -> bool {
     let state = repo.join(".codebaseGraph");
-    retire_syntax_legacy(
-        repo,
-        managed,
-        &state.join("repository_graph.ldb"),
-        &state.join("manifest.json"),
-    )
-    .unwrap()
+    let expected = SyntaxSnapshot::open(&state.join("syntax-v6"))
+        .map(|s| crate::hash::hex_lower(&s.generation()))
+        .unwrap_or_default();
+    let db = state.join("repository_graph.ldb");
+    let manifest = state.join("manifest.json");
+    let target = if let Some(root) = managed {
+        super::super::generations::tests::configured_target(repo, root)
+    } else {
+        crate::storage::inventory::MaintenanceTarget {
+            repository_root: repo.to_owned(),
+            state_root: state,
+            storage_root: None,
+            config_path: None,
+            direct_pair: Some(crate::storage::inventory::DirectPair {
+                database: db.clone(),
+                manifest: manifest.clone(),
+            }),
+        }
+    };
+    let memory = CleanupMemory::new(crate::storage::maintenance::MAINTENANCE_MEMORY_BYTES).unwrap();
+    retire_syntax_legacy(&target, &memory, &db, &manifest, true, &expected).unwrap_or(true)
 }
 
 #[test]
@@ -246,4 +260,162 @@ fn direct_fixture(
     drop(writer);
 
     (store, layout)
+}
+
+fn managed_build(external: bool) -> (crate::api::MaterializeOptions, PathBuf) {
+    let repo = crate::test_paths::unique_temp_dir("managed-retirement");
+    let state = repo.join(".codebaseGraph");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(repo.join("a.rs"), "fn first() {}").unwrap();
+    let storage = state.join("storage");
+    let config = if external {
+        repo.join("other.json")
+    } else {
+        state.join("config.json")
+    };
+    fs::write(
+        &config,
+        serde_json::to_vec(&serde_json::json!({"schema_version":3, "storage_root":storage}))
+            .unwrap(),
+    )
+    .unwrap();
+    let db = managed_database(&storage);
+    (
+        crate::api::MaterializeOptions {
+            source_root: Some(repo),
+            config: Some(config),
+            storage_root: Some(storage),
+            mode: "incremental".into(),
+            ..Default::default()
+        },
+        db,
+    )
+}
+
+#[test]
+fn managed_build_refuses_unbound_external_config_retirement() {
+    let (options, db) = managed_build(true);
+    let (_, response) = crate::api::execute_materialization(&options).unwrap();
+    assert!(db.exists(), "unbound external destination was deleted");
+    assert!(response.cleanup_pending);
+}
+
+#[test]
+fn managed_build_only_verified_prior_counts_as_control() {
+    let (options, db) = managed_build(false);
+    // The historical producer leaves a real terminal run. Finish its independent
+    // bounded grants before testing the two steady-state receipt observations.
+    finish_historical_run(&options, &db);
+    for _ in 0..2 {
+        let (_, response) = crate::api::execute_materialization(&options).unwrap();
+        assert!(!db.exists(), "{response:?}");
+        assert!(!response.cleanup_pending, "{response:?}");
+    }
+    fs::write(&db, "unknown").unwrap();
+    let (_, response) = crate::api::execute_materialization(&options).unwrap();
+    assert!(response.cleanup_pending);
+    assert_eq!(fs::read(&db).unwrap(), b"unknown");
+}
+
+#[test]
+fn managed_build_retires_after_supervisor_releases_domain() {
+    let (options, db, owner) = supervised_build();
+    let store = GraphStorage::managed(options.storage_root.as_ref().unwrap());
+    let domain = ReferenceDomain::managed(store.layout()).unwrap();
+    let before = crate::api::observe_before_dispatch(&owner);
+    let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
+    let (_, mut response) = crate::api::execute_materialization(&options).unwrap();
+    assert!(db.exists());
+    drop(mutation);
+    crate::api::complete_supervised(&owner, before, &mut response);
+    assert!(!db.exists(), "{response:?}");
+}
+
+#[test]
+fn managed_build_rejects_changed_successor_and_late_direct_data() {
+    for late_direct in [false, true] {
+        let (options, db, owner) = supervised_build();
+        let before = crate::api::observe_before_dispatch(&owner);
+        let (_, mut response) = crate::api::execute_materialization(&options).unwrap();
+        let (direct, manifest) = owner.direct_pair();
+        if late_direct {
+            fs::write(&direct, b"late publication").unwrap();
+            fs::write(
+                &manifest,
+                br#"{"schema_version":5,"ontology":"code","parser_version":"fixture","files":{}}"#,
+            )
+            .unwrap();
+        } else {
+            fs::write(owner.repo_root.join("a.rs"), "fn changed() {}").unwrap();
+            let (_, newer) = crate::api::execute_materialization(&options).unwrap();
+            assert_ne!(response.active_generation, newer.active_generation);
+        }
+        crate::api::complete_supervised(&owner, before, &mut response);
+        assert!(db.exists());
+        assert!(response.cleanup_pending);
+        if late_direct {
+            assert_eq!(fs::read(direct).unwrap(), b"late publication");
+        }
+    }
+}
+
+fn managed_database(storage: &Path) -> PathBuf {
+    let id = publish_fixture(storage);
+    GraphStorage::managed(storage)
+        .layout()
+        .generation(&id)
+        .unwrap()
+        .db_path()
+        .to_owned()
+}
+fn supervised_build() -> (
+    crate::api::MaterializeOptions,
+    PathBuf,
+    crate::api::context::RepositoryIdentity,
+) {
+    let (mut options, db) = managed_build(false);
+    options.supervised = true;
+    let owner = crate::api::context::RepositoryIdentity::capture(&options.selector()).unwrap();
+    (options, db, owner)
+}
+
+fn finish_historical_run(options: &crate::api::MaterializeOptions, db: &Path) {
+    for _ in 0..64 {
+        let (_, response) = crate::api::execute_materialization(options).unwrap();
+        assert!(!db.exists());
+        if !response.cleanup_pending {
+            return;
+        }
+    }
+    panic!("managed retirement failed to converge");
+}
+#[test]
+fn direct_build_retires_after_supervisor_releases_domain() {
+    let repo = crate::storage::maintenance::historical::repository();
+    let state = repo.join(".codebaseGraph");
+    let db = state.join("repository_graph.ldb");
+    let manifest = state.join("manifest.json");
+    let (store, layout) = direct_fixture(&repo, &db, &manifest);
+    let mut writer = store.syntax_authority().unwrap();
+    writer.release_recovery_guards();
+    super::super::retirement::mark_explicit_direct_rebuild_active(&layout, &writer).unwrap();
+    drop(writer);
+    let options = crate::api::MaterializeOptions {
+        source_root: Some(repo),
+        db: Some(db.clone()),
+        manifest: Some(manifest.clone()),
+        mode: "incremental".into(),
+        supervised: true,
+        ..Default::default()
+    };
+    let domain = ReferenceDomain::direct(&layout).unwrap();
+    let owner = crate::api::context::RepositoryIdentity::capture(&options.selector()).unwrap();
+    for _ in 0..2 {
+        let before = crate::api::observe_before_dispatch(&owner);
+        let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
+        let (_, mut response) = crate::api::execute_materialization(&options).unwrap();
+        drop(mutation);
+        crate::api::complete_supervised(&owner, before, &mut response);
+        assert!(!db.exists() && !manifest.exists(), "{response:?}");
+    }
 }

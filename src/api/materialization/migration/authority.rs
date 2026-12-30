@@ -3,8 +3,16 @@ use crate::storage::{direct::DirectStore, layout::direct::DirectLayout, managed:
 
 pub(super) struct Authority {
     _leases: Vec<WriterLease>,
-    base: (Option<Base>, Option<Base>),
+    base: Predecessor,
     parent: FileIdentity,
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Predecessor {
+    managed: Option<Base>,
+    direct: Option<Base>,
+    interrupted: Option<(FileIdentity, [u8; 32])>,
+    prior: Option<(FileIdentity, std::time::SystemTime, u64)>,
 }
 
 #[derive(PartialEq)]
@@ -73,7 +81,17 @@ impl Authority {
         Ok(())
     }
     pub(super) fn has_legacy(&self) -> bool {
-        self.base.0.is_some() || self.base.1.is_some()
+        self.base.managed.is_some()
+            || self.base.prior.is_some()
+            || self.base.direct.is_some()
+            || self.base.interrupted.is_some()
+    }
+    pub(super) fn admitted_direct(&self, owner: &RepositoryIdentity) -> bool {
+        (self.base.direct.is_some() || self.base.interrupted.is_some())
+            && self._leases.len() > usize::from(owner.storage_root.is_some())
+    }
+    pub(super) fn matches(&self, before: &Predecessor) -> bool {
+        &self.base == before
     }
 }
 
@@ -82,16 +100,44 @@ fn pending(layout: &DirectLayout) -> Result<bool> {
         || present(layout.manifest_path())?
         || present(&layout.journal_path())?)
 }
-fn observe(owner: &RepositoryIdentity) -> Result<(Option<Base>, Option<Base>)> {
+pub(crate) fn observe(owner: &RepositoryIdentity) -> Result<Predecessor> {
     let (db, manifest) = owner.direct_pair();
     let interrupted =
         crate::storage::maintenance::retirement_started(&owner.repo_root, &db, &manifest)?;
     let direct = if !interrupted && (present(&db)? || present(&manifest)?) {
-        Some(inspect(db, manifest)?)
+        Some(inspect(db, manifest.clone())?)
     } else {
         None
     };
-    Ok((managed(owner)?, direct))
+    let interrupted = if interrupted {
+        Some((
+            path_identity(&manifest)?,
+            Sha256::digest(fs::read(manifest)?).into(),
+        ))
+    } else {
+        None
+    };
+    Ok(Predecessor {
+        managed: managed(owner)?,
+        direct,
+        interrupted,
+        prior: prior(owner)?,
+    })
+}
+fn prior(owner: &RepositoryIdentity) -> Result<Option<(FileIdentity, std::time::SystemTime, u64)>> {
+    let Some(root) = &owner.storage_root else {
+        return Ok(None);
+    };
+    let path = root.join(crate::storage::maintenance::MANAGED_PRIOR);
+    if !present(&path)? {
+        return Ok(None);
+    }
+    let metadata = path.metadata()?;
+    Ok(Some((
+        path_identity(&path)?,
+        metadata.modified()?,
+        metadata.len(),
+    )))
 }
 fn managed(owner: &RepositoryIdentity) -> Result<Option<Base>> {
     if let Some(root) = &owner.storage_root {

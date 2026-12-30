@@ -39,6 +39,8 @@ pub(super) fn scan(root: &RootedDirectory) -> Result<Option<Scan>, WalkError> {
 // retain every residual entry and never emit a candidate, even with FINAL.
 pub(super) fn without_current(
     root: &RootedDirectory,
+    path: &Path,
+    memory: &crate::storage::maintenance::collection::budget::CleanupMemory,
     cancel: &dyn Fn() -> bool,
 ) -> Result<GenerationReport, WalkError> {
     let generations = root.open_directory_readonly(b"generations")?;
@@ -54,11 +56,14 @@ pub(super) fn without_current(
         return Err(WalkError::Cancelled);
     }
     visited?;
+    let verified =
+        count == 1 && super::super::super::super::syntax_retirement::verified_prior(path, memory);
+    let unknown = count - u64::from(verified);
     Ok(GenerationReport {
         inspected: count,
-        unknown: count,
+        unknown,
         #[cfg(test)]
-        category_complete: count == 0,
+        category_complete: unknown == 0,
         #[cfg(test)]
         active: 0,
         #[cfg(test)]

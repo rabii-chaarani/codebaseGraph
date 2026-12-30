@@ -5,7 +5,7 @@ pub(super) fn finish(
     supervision: ExitOutcome,
     worker_pid: &mut impl FnMut(Option<u32>),
     options: &MaterializeOptions,
-) -> Result<NativeSyntaxMaterializationResponse, String> {
+) -> Result<(NativeSyntaxMaterializationResponse, bool), String> {
     worker_pid(None);
     if !supervision.containment_empty {
         return Err(containment_unknown_error(supervision.to_string()));
@@ -21,9 +21,12 @@ pub(super) fn finish(
         return Err(materialization_cancelled_error());
     }
 
-    let result = read(&mut active.job, options, &supervision);
+    let reported = active.job.workspace.join("result.json").exists();
+    let result = read(&mut active.job, options, &supervision, reported);
     remove_worker_state(&active.job.state_path, &active.descriptor.build_id);
-    finish_workspace(&mut active.job, result, supervision.success)
+    let authenticated = supervision.success && reported;
+    finish_workspace(&mut active.job, result, authenticated)
+        .map(|response| (response, authenticated))
 }
 fn finish_workspace(
     job: &mut Job,
@@ -42,10 +45,11 @@ fn read(
     job: &mut Job,
     options: &MaterializeOptions,
     supervision: &ExitOutcome,
+    reported: bool,
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
     let result_path = job.workspace.join("result.json");
     let stderr_path = job.workspace.join("stderr.log");
-    let outcome = if result_path.exists() {
+    let outcome = if reported {
         read_worker_result(&result_path, &job.build_id).and_then(|result| result.outcome)
     } else if supervision.success {
         reconcile_completed_publication(options, job.before_publication.take(), &job.build_id)

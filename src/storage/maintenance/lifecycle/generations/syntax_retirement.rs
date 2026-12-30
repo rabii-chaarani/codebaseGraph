@@ -26,16 +26,15 @@ use crate::{
                     },
                 },
                 ownership::{observe_reference_epoch, EpochObservation, ReferenceDomain},
-                syntax_retirement::{begin, exclusive, present},
+                syntax_retirement::{begin, exclusive, present, Disposal},
             },
         },
-        syntax::Writer,
     },
 };
 use std::path::Path;
 
 const CURRENT: &[u8] = b"active.json";
-const PRIOR: &str = ".syntax-prior.json";
+pub(crate) const PRIOR: &str = ".syntax-prior.json";
 type Result<T> = std::result::Result<T, NativeError>;
 
 fn controls(paths: &GenerationPaths, origin: &Origin) -> Result<Vec<LockedFile>> {
@@ -132,7 +131,7 @@ struct Generation {
 
 pub(in crate::storage::maintenance::lifecycle) fn retire_managed(
     path: &Path,
-    writer: &Writer<'_>,
+    writer: &mut Disposal<'_>,
     memory: &CleanupMemory,
 ) -> Result<bool> {
     let layout = ManagedLayout::new(path);
@@ -150,7 +149,7 @@ pub(in crate::storage::maintenance::lifecycle) fn retire_managed(
 fn dispose_generation(
     layout: &ManagedLayout,
     resume: bool,
-    writer: &Writer<'_>,
+    writer: &mut Disposal<'_>,
     memory: &CleanupMemory,
 ) -> Result<bool> {
     let name = if resume { PRIOR.as_bytes() } else { CURRENT };
@@ -164,16 +163,27 @@ fn dispose_generation(
         return Ok(false);
     }
     let mutation = begin(&domain, &epoch)?;
-    writer.retirement_ready()?;
+    writer.verify()?;
     generation.detach_if_current(name, &domain)?;
     for index in selected {
         if mutation.artifact_root_producer_capability()?.is_none() {
             return Ok(true);
         }
         generation.recheck(PRIOR.as_bytes(), &domain)?;
+        writer.verify()?;
         generation.unlink(index, layout)?;
     }
     Ok(false)
+}
+
+pub(super) fn verified_prior(path: &Path, memory: &CleanupMemory) -> bool {
+    let layout = ManagedLayout::new(path);
+    let Ok(generation) = Generation::open(&layout, PRIOR.as_bytes(), memory) else {
+        return false;
+    };
+    matches!(present(&layout.active_pointer_path()), Ok(false))
+        && verify(&generation.directory, &generation.origin, true)
+            .is_ok_and(|selected| selected.is_empty())
 }
 
 impl Generation {

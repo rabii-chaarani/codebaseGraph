@@ -25,7 +25,7 @@ mod authority;
 pub(crate) mod destination;
 mod retirement;
 mod selection;
-pub(crate) use retirement::complete_maintenance;
+pub(crate) use retirement::{complete_supervised, observe_before_dispatch};
 
 type Result<T> = std::result::Result<T, NativeError>;
 fn invalid(reason: impl ToString) -> NativeError {
@@ -45,9 +45,10 @@ pub(super) fn run(
     let authority = authority::acquire(owner).map_err(|e| e.to_string())?;
     let mut response =
         publish(options, owner, request, path, &authority).map_err(|e| e.to_string())?;
-    retirement::finish(owner, authority, &mut response);
+    response.cleanup_pending = false;
     if !options.supervised {
-        complete_maintenance(owner, &mut response);
+        retirement::finish(owner, authority, &mut response);
+        retirement::complete_maintenance(owner, &mut response);
     }
     Ok(response)
 }

@@ -132,6 +132,10 @@ impl Writer<'_> {
 }
 
 impl Writer<'_> {
+    pub(in crate::storage) fn verify_successor(&self, expected: &str) -> Result<()> {
+        self.retirement_ready()?;
+        require(crate::hash::hex_lower(&self.base.ok_or_else(invalid)?.digest) == expected)
+    }
     /// Hold the syntax writer and verify the durable successor again after
     /// publication. An outstanding Direct journal always defers disposal.
     pub(in crate::storage) fn retirement_ready(&self) -> Result<()> {

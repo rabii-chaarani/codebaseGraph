@@ -21,6 +21,7 @@ pub(crate) use bootstrap::initialize_fresh_workspace_gate;
 pub(crate) use outcome::WorkspaceRemovalProgress;
 #[cfg(test)]
 pub(crate) use outcome::WorkspaceRootOutcome;
+pub(crate) use pending::finish_prior_removal;
 #[cfg(test)]
 pub(crate) use pending::prepare_pending_workspace_root_removal;
 pub(crate) use pending::prepare_pending_workspace_root_removal_for_target;

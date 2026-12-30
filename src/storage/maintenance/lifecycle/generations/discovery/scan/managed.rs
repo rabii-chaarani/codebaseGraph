@@ -22,7 +22,7 @@ pub(super) fn discover(
     let (origin_scope, mut binding) = setup::capture(target, path, memory)?;
     let root = open::root(path)?;
     let Some(opened) = open::scan(&root)? else {
-        let report = open::without_current(&root, cancel)?;
+        let report = open::without_current(&root, path, memory, cancel)?;
         if !binding.is_current().map_err(WalkError::Admission)? || open::scan(&root)?.is_some() {
             return Err(WalkError::DispositionChanged);
         }

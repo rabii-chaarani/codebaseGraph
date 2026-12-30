@@ -19,14 +19,35 @@ use crate::storage::maintenance::{
 };
 use std::path::Path;
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum WorkerRecovery {
+    Busy,
+    Retained,
+    Collected,
+}
+
+impl WorkerRecovery {
+    pub(crate) fn is_busy(&self) -> bool {
+        *self == Self::Busy
+    }
+}
+
 impl WorkspaceRegistration {
     pub(crate) fn recover_finished_worker(
         root: &Path,
         domain: &ReferenceDomain,
         startup: &WorkspaceStartupBinding,
-    ) -> bool {
-        Self::seal_recovered_worker(root, domain, startup)
-            .is_some_and(Self::collect_finished_worker)
+    ) -> WorkerRecovery {
+        let worker = match Self::seal_recovered_worker(root, domain, startup) {
+            Ok(Some(worker)) => worker,
+            Ok(None) => return WorkerRecovery::Busy,
+            Err(_) => return WorkerRecovery::Retained,
+        };
+        if worker.collect_finished_worker() {
+            WorkerRecovery::Collected
+        } else {
+            WorkerRecovery::Retained
+        }
     }
 
     pub(crate) fn collect_finished_worker(self) -> bool {
@@ -62,6 +83,10 @@ impl WorkspaceRegistration {
         None
     }
     fn remove_finished_worker(&self, root: &Path, memory: &CleanupMemory) -> Option<()> {
+        crate::storage::maintenance::lifecycle::workspace_gate::finish_prior_removal(
+            self.domain(),
+            memory,
+        )?;
         let mut ready = self.prepared_worker(root, memory)?;
         let scope = ready.removal_scope();
         let mut initial =

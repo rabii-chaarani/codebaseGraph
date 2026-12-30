@@ -5,29 +5,50 @@ use crate::storage::maintenance::{
 };
 use std::sync::Arc;
 
+pub(crate) fn observe_before_dispatch(
+    owner: &RepositoryIdentity,
+) -> Result<authority::Predecessor> {
+    authority::observe(owner)
+}
+
+pub(crate) fn complete_supervised(
+    owner: &RepositoryIdentity,
+    before: Result<authority::Predecessor>,
+    response: &mut Response,
+) {
+    let checked = before.and_then(|base| {
+        let current = authority::acquire(owner)?;
+        if !current.matches(&base) {
+            return Err(invalid(
+                "legacy destination changed during worker execution",
+            ));
+        }
+        Ok(current)
+    });
+    match checked {
+        Ok(authority) => finish(owner, authority, response),
+        Err(error) => {
+            defer(response, error);
+            return;
+        }
+    }
+    complete_maintenance(owner, response);
+}
+
 pub(super) fn finish(
     owner: &RepositoryIdentity,
     mut authority: authority::Authority,
     response: &mut Response,
 ) {
-    let (db, manifest) = owner.direct_pair();
-    let pending = authority.validate(owner).and_then(|()| {
-        authority.release_recovery_guards();
-        maintenance::retire_syntax_legacy(
-            &owner.repo_root,
-            owner.storage_root.as_deref(),
-            &db,
-            &manifest,
-        )
-    });
+    let pending = dispose(owner, &mut authority, response);
     // Controller admission obtains its own writer guard. Never wait on our lease.
     drop(authority);
     match pending {
-        Ok(value) => response.cleanup_pending = value,
+        Ok(value) => response.cleanup_pending |= value,
         Err(e) => defer(response, e),
     }
 }
-pub(crate) fn complete_maintenance(owner: &RepositoryIdentity, response: &mut Response) {
+pub(super) fn complete_maintenance(owner: &RepositoryIdentity, response: &mut Response) {
     if let Err(e) = collect_obsolete(owner, response) {
         defer(response, e);
     }
@@ -67,4 +88,25 @@ fn collect_obsolete(owner: &RepositoryIdentity, response: &mut Response) -> Resu
     response.cleanup_pending |= result.summary.pending;
     response.maintenance = Some(result.summary.clone());
     Ok(())
+}
+
+fn dispose(
+    owner: &RepositoryIdentity,
+    authority: &mut authority::Authority,
+    response: &Response,
+) -> Result<bool> {
+    let (db, manifest) = owner.direct_pair();
+    authority.validate(owner)?;
+    let generation = response
+        .active_generation
+        .as_deref()
+        .ok_or_else(|| invalid("missing syntax generation"))?;
+    let memory = CleanupMemory::new(maintenance::MAINTENANCE_MEMORY_BYTES)
+        .map_err(|_| invalid("retirement budget"))?;
+    let target = owner
+        .maintenance_target(&memory)
+        .map_err(|_| invalid("retirement target"))?;
+    let direct = authority.admitted_direct(owner);
+    authority.release_recovery_guards();
+    maintenance::retire_syntax_legacy(target.target(), &memory, &db, &manifest, direct, generation)
 }

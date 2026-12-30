@@ -40,4 +40,5 @@ pub(crate) mod historical;
 #[cfg(test)]
 mod wire;
 
+pub(crate) use lifecycle::generations::MANAGED_PRIOR;
 pub(crate) use lifecycle::syntax_retirement::{retire_syntax_legacy, retirement_started};
