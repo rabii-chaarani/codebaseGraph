@@ -1,0 +1,15 @@
+# D09 decision
+
+Under the maintainer's delegation for the AST-only cutover,
+engineering_decisions_d09 approved only COD-161 R9/A9 at
+[retirement.md](https://github.com/rabii-chaarani/codebaseGraph/blob/659f1f90efcfcb5e83878610c154ee9f61d6ba57/docs/specs/CBG-TREE-01/retirement.md)
+659f1f90efcfcb5e83878610c154ee9f61d6ba57 over staging
+7ec50e9ceaa01b56ffe9140a088f9688de632584.
+[Decision](https://linear.app/codebasegraph/issue/COD-161#comment-81e72a1c-b999-4598-a433-2691f83e73c2).
+Map path, name, subject, owner and equivalent assertion before replacing
+any retired test including isolated v5 controls. Preserve all surviving
+assertions, including the six process fault scenarios. Require durable
+publication, binding, ownership, journal and protection proof before
+retirement. Preserve ambiguous bytes pending, verify both modes twice,
+reader release, retry, restart and rebuild. No v6 collection without proof.
+No release, installation or main promotion in this slice.
