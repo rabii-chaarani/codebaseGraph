@@ -11,3 +11,9 @@ and distinguish alias keys by resolved grammar. Only vendor tree
 dispositions are covered. All verification and review gates remain binding.
 This decision covers implementation and PR only. No storage integration,
 dev change, deployment or release.
+
+Engineering Decisions approved [amendment 2.1 at a49eb3b17aa7f4364e7f68ee5cce0eb1cdcb6ea1](https://github.com/rabii-chaarani/codebaseGraph/blob/a49eb3b17aa7f4364e7f68ee5cce0eb1cdcb6ea1/docs/specs/CBG-TREE-01/codec.md)
+under the same delegated authority after confirming the unused declaration
+failure for both library and test targets. Remove only the module-local alloc
+declaration and record that change in UPSTREAM.md. Retain the crate root
+declaration and all quality gates. No new lint allowance.
