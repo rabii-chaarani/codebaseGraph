@@ -37,7 +37,11 @@ fn default_migration_is_writer_only() {
     fs::remove_dir_all(root).unwrap();
 }
 fn fixture(name: &str, check: impl FnOnce(&Path)) {
-    let root = std::env::temp_dir().join(format!("syntax-{name}-{}", std::process::id()));
+    fixture_in(&std::env::temp_dir(), name, check)
+}
+
+fn fixture_in(parent: &Path, name: &str, check: impl FnOnce(&Path)) {
+    let root = parent.join(format!("syntax-{name}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     fs::write(root.join("a.rs"), "fn hello() {}").unwrap();
     check(&root);
@@ -294,14 +298,26 @@ public static class ScratchDirectory {
         $saved = $acl.GetSecurityDescriptorBinaryForm()
         $original = $acl.GetSecurityDescriptorSddlForm($section)
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
-        $rule = [Security.AccessControl.FileSystemAccessRule]::new(
-            $user, [Security.AccessControl.FileSystemRights]::Write,
-            [Security.AccessControl.AccessControlType]::Deny)
+        # Deny write data, append, extended attributes and write attributes.
+        # Permit only read and execute. Neither entry is inheritable.
+        $acl.SetSecurityDescriptorSddlForm("D:(D;;0x116;;;$user)(A;;FRFX;;;$user)", $section)
+        function Check-Restriction {
+            $actual = [IO.Directory]::GetAccessControl($path, $section)
+            $rules = $actual.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier])
+            if ($rules.Count -ne 2 -or $rules[0].IdentityReference -ne $user -or
+                $rules[0].AccessControlType -ne 'Deny' -or
+                ([int]$rules[0].FileSystemRights -band 0x116) -ne 0x116) {
+                throw 'Missing directory write denial'
+            }
+        }
         try {
-            $acl.AddAccessRule($rule)
             [ScratchDirectory]::SetDacl($path, $acl.GetSecurityDescriptorBinaryForm())
+            Check-Restriction
             [Console]::WriteLine('ready')
-            [Console]::ReadLine() | Out-Null
+            if ([Console]::OpenStandardInput().ReadByte() -ne 33) {
+                throw 'Probe ended without the release signal'
+            }
+            Check-Restriction
         } finally {
             [ScratchDirectory]::SetDacl($path, $saved)
             $restored = [IO.Directory]::GetAccessControl($path, $section)
@@ -345,7 +361,11 @@ fn write_anchor(path: &Path) -> std::io::Result<fs::File> {
 
 #[test]
 fn search_and_health_accept_a_read_only_store() {
-    fixture("readonly", |root| {
+    #[cfg(windows)]
+    let parent = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Temp");
+    #[cfg(not(windows))]
+    let parent = std::env::temp_dir();
+    fixture_in(&parent, "readonly", |root| {
         let generation = run(root, "build", &["--no-git"])["active_generation"].clone();
         let store = root.join(".codebaseGraph").join("syntax-v6");
         #[cfg(unix)]
@@ -369,7 +389,10 @@ fn search_and_health_accept_a_read_only_store() {
         fs::set_permissions(&store, original).unwrap();
         #[cfg(windows)]
         {
+            use std::io::Write;
+            let release = guard.stdin.take().unwrap().write_all(b"!");
             assert!(guard.wait().unwrap().success());
+            release.unwrap();
             assert_eq!(
                 anchor.unwrap_err().kind(),
                 std::io::ErrorKind::PermissionDenied
