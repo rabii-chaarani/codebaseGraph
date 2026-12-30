@@ -22,3 +22,14 @@ authorized durable syntax publication with no inferred quiescence. The
 coordinator takes dead producer cleanup under src/storage/direct, managed,
 containment and run_workspace except the admission modules from the storage
 owner. Preserve all surviving reader, identity, recovery and lifecycle proofs.
+
+The controller phase must independently reacquire mutation locks after
+the writer releases overlapping legacy guards. Revalidate durable syntax and
+target at handoff. Never confirm quiescence on behalf of a user.
+
+After the package assignment ended, Engineering Decisions approved
+integration owner handoff for tests/{agent_hooks_process,auto_repo_root,
+coordinator_process,copy_phase_process,generation_storage,native_request_identity,
+refresh_recovery_process,watch_storage}.rs and tests/support except
+storage_maintenance and rmcp subtrees. Coordinator retains all other tests.
+Preserve six process faults, shared helper consumers and coverage conditions.
