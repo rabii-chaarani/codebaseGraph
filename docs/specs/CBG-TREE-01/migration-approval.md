@@ -13,3 +13,10 @@ writer/recovery authority. CLI owner remains materialization/mod.rs and submodul
 Preserve all verification gates. Only explicit isolated regression processes
 may use the temporary v5 switch. Remove it in D09 before promotion.
 No live activation, legacy retirement or release.
+
+After review of 5a32a88856b0fb0d85f3b1fb1a117913120826f0,
+engineering_decisions_d08 additionally authorized the coordinator to bypass
+v5 maintenance startup in src/coordinator/owner/worker.rs only in syntax
+mode, preserving refresh, dispatch, cancellation, shutdown and owner leases.
+Use existing ManagedStore::resolve_active_read to validate the ready legacy
+base. No change to R8/A8, approval revision or delivery gates.
