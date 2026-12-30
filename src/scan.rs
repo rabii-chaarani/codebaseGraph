@@ -29,18 +29,35 @@ pub(crate) use refresh::refresh_diff;
 pub(crate) fn scan_sources(
     request: &NativeSyntaxMaterializationRequest,
 ) -> Result<SourceScan, NativeError> {
+    let mut scan = inspect_sources(request)?;
+    let rebuild_paths = scan
+        .diff
+        .rebuild_paths()
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    spool_supported_snapshots(
+        request,
+        &mut scan.snapshots,
+        &mut scan.supported,
+        &rebuild_paths,
+    )?;
+    Ok(scan)
+}
+
+/// Metadata only. Dirty refreshes still require a fresh stable scan after preflight.
+pub(crate) fn inspect_sources(
+    request: &NativeSyntaxMaterializationRequest,
+) -> Result<SourceScan, NativeError> {
     request.validate_execution_options()?;
     validate_profile_grammar_versions(&request.profiles)?;
     let profiles = ProfileSet::new(&request.profiles);
     let full_rebuild = requires_full_source_rebuild(request);
     let discovery::Files {
-        mut snapshots,
-        mut supported,
+        snapshots,
+        supported,
         diagnostics,
     } = discovery::collect(request, &profiles, None)?;
     let diff = compute_diff(request, &supported, full_rebuild);
-    let rebuild_paths = diff.rebuild_paths().into_iter().collect::<BTreeSet<_>>();
-    spool_supported_snapshots(request, &mut snapshots, &mut supported, &rebuild_paths)?;
     let selected_languages = supported
         .values()
         .filter_map(|snapshot| snapshot.language.clone())

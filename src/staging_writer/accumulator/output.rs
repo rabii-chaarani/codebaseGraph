@@ -14,6 +14,7 @@ pub(super) struct JsonTableSink {
     staging_dir: PathBuf,
     chunk_limit: usize,
     metrics: SpillMetrics,
+    inputs: crate::staging_writer::result::JsonInputs,
     current_table: Option<String>,
     chunk_index: usize,
     writer: Option<BufWriter<StagingOutputFile>>,

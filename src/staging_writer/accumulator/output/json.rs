@@ -9,6 +9,7 @@ impl JsonTableSink {
             staging_dir: staging_dir.to_path_buf(),
             chunk_limit,
             metrics,
+            inputs: Vec::new(),
             current_table: None,
             chunk_index: 0,
             writer: None,
@@ -35,5 +36,21 @@ impl JsonTableSink {
 
         self.append(&encoded)
     }
-    finish_sink!();
+    #[cfg(test)]
+    pub(in crate::staging_writer::accumulator) fn finish(self) -> SinkResult {
+        self.finish_tracked().map(|(sql, rows, _)| (sql, rows))
+    }
+    pub(in crate::staging_writer::accumulator) fn finish_tracked(
+        mut self,
+    ) -> Result<
+        (
+            Vec<String>,
+            usize,
+            crate::staging_writer::result::JsonInputs,
+        ),
+        NativeError,
+    > {
+        self.close_chunk()?;
+        Ok((self.copy_statements, self.row_count, self.inputs))
+    }
 }

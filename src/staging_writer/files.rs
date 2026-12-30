@@ -10,7 +10,8 @@ mod tracked;
 pub(super) use crate::file_names::stage_file_stem;
 pub(super) use csv::write_csv_field;
 pub(crate) use paths::copy_path;
-pub(super) use tracked::finish_output;
+mod finish;
+pub(super) use finish::{finish_output, finish_tracked};
 /// Tracking is optional producer metadata. Only the factory's genuine new-file
 /// token may produce Origin; ordinary caller-owned or preexisting paths retain
 /// their historical File::create behavior without being adopted.

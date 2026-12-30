@@ -23,7 +23,8 @@ impl JsonTableSink {
     pub(super) fn close_chunk(&mut self) -> Result<(), NativeError> {
         if let Some(mut writer) = self.writer.take() {
             writer.write_all(b"]\n")?;
-            finish_output(writer)?;
+            self.inputs
+                .push(crate::staging_writer::files::finish_tracked(writer)?);
         }
         self.current_bytes = 0;
         Ok(())

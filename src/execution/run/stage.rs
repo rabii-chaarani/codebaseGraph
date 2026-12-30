@@ -5,11 +5,12 @@ pub(super) fn run(
     scan: &mut scan::SourceScan,
     chunk: usize,
     timings: &mut BTreeMap<String, f64>,
-) -> Result<Staged, NativeError> {
+) -> Result<Staged, Failure> {
     let request = &scan.input;
     let store = ArtifactStore::new(request.resolved_artifact_root());
     let mut writer =
-        staging_writer::StagingAccumulator::with_limits(&request.staging_dir, chunk, chunk)?;
+        staging_writer::StagingAccumulator::with_limits(&request.staging_dir, chunk, chunk)
+            .map_err(failure::staging)?;
     let paths = scan.supported.keys().cloned().collect::<Vec<_>>();
     let mut entries = Entries::default();
     let mut plan = collect::plan(scan, &paths, &store, &mut entries.events)?;
@@ -20,7 +21,7 @@ pub(super) fn run(
     for (index, path) in paths.iter().enumerate() {
         entries.add(&mut writer, &mut plan, scan, &store, index, path)?;
     }
-    finish(writer, entries, timings, plan)
+    finish(writer, entries, timings, plan).map_err(failure::staging)
 }
 fn finish(
     writer: staging_writer::StagingAccumulator,

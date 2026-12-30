@@ -1,5 +1,7 @@
 mod collect;
 mod events;
+mod failure;
+use failure::Failure;
 mod metrics;
 mod output;
 mod planned;
@@ -28,6 +30,18 @@ thread_local! {
 pub fn execute_materialization_pipeline(
     request: &NativeSyntaxMaterializationRequest,
 ) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
+    execute(request).map_err(|failure| failure.0)
+}
+
+pub(crate) fn execute_for_publication(
+    request: &NativeSyntaxMaterializationRequest,
+) -> Result<NativeSyntaxMaterializationResponse, String> {
+    execute(request).map_err(failure::terminal)
+}
+
+fn execute(
+    request: &NativeSyntaxMaterializationRequest,
+) -> Result<NativeSyntaxMaterializationResponse, Failure> {
     // Keep use ownership over scan, artifact persistence, sidecar construction,
     // native helper lifetimes and final result assembly.
     let _artifact_use =
@@ -40,7 +54,7 @@ pub fn execute_materialization_pipeline(
         )?;
     let mut phase_timings = BTreeMap::new();
     let scan_started = Instant::now();
-    let scan = scan::scan_sources(request)?;
+    let scan = scan::scan_sources(request).map_err(failure::scan)?;
     phase_timings.insert("scan_seconds".to_string(), elapsed_seconds(scan_started));
     let result = execute_scanned_materialization(scan, phase_timings);
     #[cfg(test)]

@@ -21,9 +21,11 @@ pub(super) fn record(
 ) {
     if oversized {
         stats.oversized_frames += 1;
-    } else if serde_json::from_slice::<WorkerProgressFrame>(frame)
-        .is_ok_and(|frame| frame.version == WORKER_PROTOCOL_VERSION && frame.build_id == build_id)
+    } else if let Some(valid) = serde_json::from_slice::<WorkerProgressFrame>(frame)
+        .ok()
+        .filter(|frame| frame.version == WORKER_PROTOCOL_VERSION && frame.build_id == build_id)
     {
+        advisory::forward(&valid);
         stats.valid_frames += 1;
     }
 }

@@ -1,3 +1,4 @@
+mod checkpoint;
 mod committed;
 
 use super::{filesystem::remove_if_safe_if_present, DirectStore};
@@ -10,15 +11,13 @@ use {
 };
 
 impl DirectStore {
-    /// Noncreating residue diagnostic; uncertainty keeps optional cleanup pending.
-    pub(crate) fn candidate_cleanup_pending(&self) -> bool {
-        self.layout.candidate_paths().iter().any(|path| {
-            !matches!(fs::symlink_metadata(path),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound)
-        })
+    pub(super) fn candidate_mutation(&self) -> Result<ReferenceMutation<'static>, NativeError> {
+        let domain = ReferenceDomain::direct(&self.layout)?;
+        ReferenceMutation::begin_in_domain(&domain)
     }
-
     pub(super) fn cleanup_candidate_set(&self) -> Result<(), NativeError> {
+        self.require_unjournaled()?;
+        self.require_clear_checkpoint()?;
         let candidates = self.layout.candidate_paths();
         if !candidates
             .iter()
@@ -26,8 +25,7 @@ impl DirectStore {
         {
             return Ok(());
         }
-        let domain = ReferenceDomain::direct(&self.layout)?;
-        let _mutation = ReferenceMutation::begin_in_domain(&domain)?;
+        let _mutation = self.candidate_mutation()?;
         ensure_registry_empty(&self.layout.phase_workspace_root())
             .map_err(NativeError::InvalidInput)?;
         for path in candidates {

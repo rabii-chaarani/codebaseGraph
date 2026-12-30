@@ -26,9 +26,9 @@ mod version_frames;
 pub(crate) use catalog::trace_native_catalog43;
 use columns::{check_selected_segment_ranges, ColumnCursor, StringSegment};
 use cursor::CatalogCursor;
-pub(crate) use header::scan_native_header43;
 #[cfg(test)]
 use header::HEADER_BYTES;
+pub(crate) use header::{matches_checkpoint, scan_native_header43};
 use logical_metadata::metadata_canonical_key;
 use metadata::trace_native_metadata43;
 #[cfg(test)]

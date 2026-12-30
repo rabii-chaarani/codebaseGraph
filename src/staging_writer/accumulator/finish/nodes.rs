@@ -16,16 +16,9 @@ pub(super) fn stage(
         &mut node_types,
         &mut endpoints,
     )?;
-    let (statements, rows) = nodes.finish()?;
+    let tables = tables::assembled(nodes.finish_tracked()?, unique);
     merged_edges.finish()?;
     node_types.finish()?;
 
-    Ok((
-        Tables {
-            statements,
-            rows,
-            unique,
-        },
-        endpoints,
-    ))
+    Ok((tables, endpoints))
 }

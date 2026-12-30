@@ -5,28 +5,32 @@ impl<T: SpillRecord> SortedStream<T> {
         metrics: SpillMetrics,
         cleanup_when_exhausted: bool,
     ) -> Result<Self, NativeError> {
+        let mut stream = Self::empty(descriptors.len(), metrics)?;
+        let cleanup = inputs::prepare(descriptors, cleanup_when_exhausted)?;
+        for (index, descriptor) in descriptors.iter().enumerate() {
+            let reader = inputs::open(cleanup.as_ref(), descriptor, index)?;
+            stream.readers.push(Some(reader));
+            stream.refill(index)?;
+        }
+        // Only assume cleanup responsibility after every reader has opened successfully.
+        stream.cleanup = cleanup;
+        Ok(stream)
+    }
+
+    fn empty(count: usize, metrics: SpillMetrics) -> Result<Self, NativeError> {
         let mut readers = Vec::new();
         readers
-            .try_reserve_exact(descriptors.len())
+            .try_reserve_exact(count)
             .map_err(|_| NativeError::Io(io::Error::other("merge reader allocation failed")))?;
 
-        let mut stream = Self {
+        Ok(Self {
             readers,
             heap: BinaryHeap::new(),
             heap_bytes: 0,
             outstanding_bytes: 0,
             pending_reader: None,
             metrics,
-            input_paths: Vec::new(),
-            cleanup_when_exhausted: false,
-        };
-        for (index, descriptor) in descriptors.iter().enumerate() {
-            stream.readers.push(RunReader::open(&descriptor.path)?);
-            stream.refill(index)?;
-        }
-        // Only assume cleanup responsibility after every reader has opened successfully.
-        stream.input_paths = descriptors.iter().map(|d| d.path.clone()).collect();
-        stream.cleanup_when_exhausted = cleanup_when_exhausted;
-        Ok(stream)
+            cleanup: None,
+        })
     }
 }

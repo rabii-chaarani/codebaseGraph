@@ -1,4 +1,4 @@
-mod prefix;
+pub(super) mod prefix;
 
 use super::super::{
     creation::write_synced, frame::image::WorkspaceFrame, frame::image::FRAME_BYTES as FRAME,

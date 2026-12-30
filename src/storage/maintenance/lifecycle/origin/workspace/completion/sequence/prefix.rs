@@ -3,7 +3,7 @@ use crate::error::NativeError;
 use crate::storage::maintenance::lifecycle::controls::WorkspaceOriginFile;
 use std::io::{Read, Seek, SeekFrom};
 
-pub(super) fn already_complete(
+pub(in super::super) fn already_complete(
     receipt: &mut WorkspaceOriginFile<'_>,
     bound: &WorkspaceFrame,
     complete: &WorkspaceFrame,

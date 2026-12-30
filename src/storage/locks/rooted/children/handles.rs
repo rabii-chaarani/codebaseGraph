@@ -9,12 +9,19 @@ use crate::storage::locks::rooted::name::checked_relative_name;
 use std::{fs::File, io};
 
 #[derive(Clone, Copy)]
+pub(super) enum Access {
+    Ordinary,
+    Metadata,
+    Database,
+}
+
+#[derive(Clone, Copy)]
 struct RelativeOpen {
     create: bool,
     directory: bool,
     delete: bool,
     write: bool,
-    metadata_only: bool,
+    access: Access,
 }
 
 impl RootedDirectory {
@@ -26,7 +33,7 @@ impl RootedDirectory {
         delete: bool,
         write: bool,
     ) -> io::Result<File> {
-        self.relative_handle_access(name, create, directory, delete, write, false)
+        self.relative_handle_access(name, create, directory, delete, write, Access::Ordinary)
     }
 
     pub(super) fn relative_handle_access(
@@ -36,7 +43,7 @@ impl RootedDirectory {
         directory: bool,
         delete: bool,
         write: bool,
-        metadata_only: bool,
+        access: Access,
     ) -> io::Result<File> {
         let basename = checked_relative_name(name)?;
         let options = RelativeOpen {
@@ -44,7 +51,7 @@ impl RootedDirectory {
             directory,
             delete,
             write,
-            metadata_only,
+            access,
         };
         #[cfg(unix)]
         let file = unix::open(&self.directory, &basename, options)?;

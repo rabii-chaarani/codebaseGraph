@@ -27,6 +27,8 @@ fn compact_refresh_worker_result(response: &mut NativeSyntaxMaterializationRespo
     response.materialized_entries.clear();
     response.copy_statements.clear();
     response.progress_events.clear();
-    response.diagnostics.clear();
+    response
+        .diagnostics
+        .retain(|line| advisory::is_diagnostic(line));
     response.diff.unchanged.clear();
 }

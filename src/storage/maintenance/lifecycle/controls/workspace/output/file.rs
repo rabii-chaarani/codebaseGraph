@@ -5,7 +5,7 @@ use sha2::Sha256;
 use std::fs::File;
 
 mod create;
-mod finish;
+pub(super) mod finish;
 mod receipt;
 mod write;
 

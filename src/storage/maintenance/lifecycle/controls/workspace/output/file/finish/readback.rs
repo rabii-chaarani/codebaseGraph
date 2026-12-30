@@ -7,7 +7,7 @@ use {
     crate::storage::maintenance::lifecycle::controls::workspace::metadata::contents,
 };
 
-pub(super) fn verify(
+pub(in super::super::super) fn verify(
     file: &File,
     stamp: FixedFileStamp,
     accepted: u64,

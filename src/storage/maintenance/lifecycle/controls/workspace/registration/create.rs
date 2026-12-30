@@ -9,7 +9,7 @@ use {
 };
 
 mod controls;
-mod parent;
+pub(in crate::storage::maintenance::lifecycle::controls) mod parent;
 
 impl WorkspaceRegistration {
     pub(crate) fn create(

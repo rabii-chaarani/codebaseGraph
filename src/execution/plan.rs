@@ -8,9 +8,22 @@ use std::time::Instant;
 pub fn plan_materialization(
     request: &NativeSyntaxMaterializationRequest,
 ) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
+    plan(request, scan::scan_sources)
+}
+
+pub(crate) fn refresh_plan(
+    request: &NativeSyntaxMaterializationRequest,
+) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
+    plan(request, scan::inspect_sources)
+}
+
+fn plan(
+    request: &NativeSyntaxMaterializationRequest,
+    scan: fn(&NativeSyntaxMaterializationRequest) -> Result<scan::SourceScan, NativeError>,
+) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
     let mut phase_timings = BTreeMap::new();
     let scan_started = Instant::now();
-    let mut scan = scan::scan_sources(request)?;
+    let mut scan = scan(request)?;
     if !request.candidate_paths.is_empty()
         && request
             .previous_manifest

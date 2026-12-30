@@ -68,14 +68,13 @@ mod insert;
 mod runs;
 mod spool;
 pub(super) struct SortedStream<T: SpillRecord> {
-    readers: Vec<RunReader>,
+    readers: Vec<Option<RunReader>>,
     heap: BinaryHeap<HeapItem<T>>,
     heap_bytes: usize,
     outstanding_bytes: usize,
     pending_reader: Option<usize>,
     metrics: SpillMetrics,
-    input_paths: Vec<PathBuf>,
-    cleanup_when_exhausted: bool,
+    cleanup: Option<inputs::Inputs>,
 }
 
 pub(super) struct RecordFileWriter<T: Serialize> {
@@ -91,6 +90,7 @@ pub(super) struct RecordFileReader<T: DeserializeOwned> {
 
 mod cleanup;
 mod heap;
+mod inputs;
 mod merge;
 mod ordering;
 mod start;
@@ -122,3 +122,6 @@ use codec::write_encoded;
 pub(super) use codec::{encode_output, encode_record};
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod retirement_tests;
