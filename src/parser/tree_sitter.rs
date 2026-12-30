@@ -76,3 +76,4 @@ pub(crate) fn syntax_grammar(
             ))
         })
 }
+pub(crate) mod pattern;
