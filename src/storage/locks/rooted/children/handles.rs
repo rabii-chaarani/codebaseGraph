@@ -78,7 +78,7 @@ impl RootedDirectory {
     fn source_component(&self, name: &str, directory: bool) -> io::Result<File> {
         if matches!(name, "" | "." | "..")
             || name.contains(['\\', '/', ':', '\0'])
-            || name.len() > 255
+            || !fits_source_name(name, cfg!(windows))
         {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -102,4 +102,22 @@ impl RootedDirectory {
         validation::validate_kind(&file, directory)?;
         Ok(file)
     }
+}
+
+fn fits_source_name(name: &str, windows: bool) -> bool {
+    if windows {
+        name.encode_utf16().take(256).count() <= 255
+    } else {
+        name.len() <= 255
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn checks_component_size_in_native_units() {
+    let name = "界".repeat(100);
+    assert!(fits_source_name(&name, true));
+    assert!(!fits_source_name(&name, false));
+    assert!(!fits_source_name(&"😀".repeat(128), true));
+    assert!(fits_source_name(&"x".repeat(255), true));
 }

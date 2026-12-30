@@ -52,6 +52,23 @@ impl Pattern {
         budget: usize,
         control: &Control<'_>,
     ) -> Result<Batch> {
+        let (selected, truncated, overflow) = self.select(tree, source, limit, budget, control)?;
+        let groups = self.project(tree, selected, control)?;
+        Ok(Batch {
+            groups,
+            truncated,
+            overflow,
+        })
+    }
+
+    fn select<'tree>(
+        &self,
+        tree: &'tree Tree,
+        source: &[u8],
+        limit: usize,
+        budget: usize,
+        control: &Control<'_>,
+    ) -> Result<(Selected<'tree>, bool, bool)> {
         let mut cursor = QueryCursor::new();
         cursor.set_match_limit(4096);
         let mut selected = Selected::new();
@@ -69,11 +86,20 @@ impl Pattern {
         }
         drop(stream);
         control.check()?;
-        let groups = self.project(tree, selected, control)?;
-        Ok(Batch {
-            groups,
-            truncated: count > limit,
-            overflow: cursor.did_exceed_match_limit(),
+        Ok((selected, count > limit, cursor.did_exceed_match_limit()))
+    }
+
+    fn capture(&self, locations: &Projection, c: QueryCapture<'_>) -> Result<Capture> {
+        let n = c.node;
+        let location = locations.get(n)?;
+        Ok(Capture {
+            ordinal: location.ordinal,
+            field: location.field,
+            kind: n.kind(),
+            capture: self.query.capture_names()[c.index as usize].into(),
+            bytes: n.byte_range(),
+            lines: n.start_position().row + 1..=n.end_position().row + 1,
+            child_count: n.child_count(),
         })
     }
 
@@ -90,17 +116,7 @@ impl Pattern {
             let mut captures = Vec::new();
             for c in items {
                 control.check()?;
-                let n = c.node;
-                let location = locations.get(n)?;
-                captures.push(Capture {
-                    ordinal: location.ordinal,
-                    field: location.field,
-                    kind: n.kind(),
-                    capture: self.query.capture_names()[c.index as usize].into(),
-                    bytes: n.byte_range(),
-                    lines: n.start_position().row + 1..=n.end_position().row + 1,
-                    child_count: n.child_count(),
-                });
+                captures.push(self.capture(&locations, c)?);
             }
             groups.push(Group {
                 pattern,

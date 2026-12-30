@@ -145,3 +145,49 @@ fn refuses_redirected_parent_even_when_content_matches() {
     assert_eq!(result.issues["src/a.rs"], QueryIssue::Unavailable);
     assert!(!result.complete && result.matches.is_empty());
 }
+
+#[test]
+fn repeated_captures_and_exact_limit_preserve_native_order() {
+    let (root, s) = fixture(&["a.rs", "b.rs"]);
+    let mut session = SyntaxQuerySession::new(&s, &root, 1 << 20).unwrap();
+    let flag = AtomicBool::new(false);
+    let query = "(function_item name: (identifier) @id @id)";
+    let result = session
+        .execute(SyntaxQuery {
+            path: Some("b.rs"),
+            limit: 2,
+            ..request(query, &flag)
+        })
+        .unwrap();
+    assert!(result.complete && !result.truncated);
+    assert_eq!(result.matches.len(), 2);
+    for group in result.matches {
+        assert_eq!(group.path, "b.rs");
+        assert_eq!(group.captures.len(), 2);
+        assert_eq!(group.captures[0].id, group.captures[1].id);
+    }
+}
+
+#[test]
+// Integration with the internal execution phases tests the recheck without timing races.
+fn edit_after_cursor_discards_only_the_changed_file() {
+    let (root, s) = fixture(&["a.rs", "b.rs"]);
+    let mut session = SyntaxQuerySession::new(&s, &root, 1 << 20).unwrap();
+    let flag = AtomicBool::new(false);
+    let req = request(PATTERN, &flag);
+    let control = super::Control {
+        cancelled: &flag,
+        deadline: req.deadline,
+    };
+    let pattern = super::Pattern::compile(req.language, req.query).unwrap();
+    let mut run = super::execute::Run::new(req, control, pattern);
+    for file in s.indexed_files() {
+        run.visit(&mut session, file).unwrap();
+    }
+    fs::write(root.join("a.rs"), "fn changed(){}").unwrap();
+    let result = run.finish(&session.sources).unwrap();
+    assert!(!result.complete);
+    assert_eq!(result.issues["a.rs"], QueryIssue::Changed);
+    assert_eq!(result.matches.len(), 2);
+    assert!(result.matches.iter().all(|m| m.path == "b.rs"));
+}
