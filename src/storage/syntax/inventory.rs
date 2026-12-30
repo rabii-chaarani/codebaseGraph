@@ -27,6 +27,9 @@ fn validate_paths(inputs: &[SyntaxInput]) -> Result<()> {
 }
 
 impl Inventory {
+    pub(super) fn frame_names(&self) -> impl Iterator<Item = String> + '_ {
+        self.frames.values().map(|id| id.name("tree"))
+    }
     pub fn validate(&self) -> Result<()> {
         require(self.version == 1 && self.files.windows(2).all(|p| p[0].path < p[1].path))?;
         for entry in &self.files {

@@ -70,9 +70,9 @@ pub(super) fn prepare(files: &Files, base: Option<Reference>, next: Reference) -
 }
 
 impl Pending {
-    pub(super) fn complete(self, files: &Files) -> Result<()> {
+    pub(super) fn complete(&self, files: &Files) -> Result<()> {
         let identity = self.file;
-        require(read_pending(files)? == Some(self))?;
+        require(read_pending(files)?.as_ref() == Some(self))?;
         files.0.unlink_file(NAME, identity)?;
         files.0.sync_namespace()?;
         Ok(())

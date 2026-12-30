@@ -105,7 +105,7 @@ pub(super) struct Reference {
     slot: u32,
 }
 impl Reference {
-    fn name(self, prefix: &str) -> String {
+    pub(super) fn name(self, prefix: &str) -> String {
         format!("{prefix}-{}-{}", hex_lower(&self.digest), self.slot)
     }
     pub fn bytes(self) -> Vec<u8> {

@@ -1,6 +1,37 @@
 use super::*;
 use crate::storage::locks::{file_identity, path_identity};
 
+use crate::storage::locks::{FixedControlKind, FixedFileStamp};
+struct Staged {
+    id: Reference,
+    receipts: Vec<(String, FixedFileStamp)>,
+}
+impl Staged {
+    fn verify(files: &Files, id: Reference) -> Result<Self> {
+        let name = id.name("generation");
+        let generation = stamp(files, name)?;
+        let (_lease, inventory) = files.manifest(id)?;
+        let mut receipts = vec![generation];
+        for name in inventory.frame_names() {
+            receipts.push(stamp(files, name)?);
+        }
+        inventory.verify(files)?;
+        Ok(Self { id, receipts })
+    }
+    fn recheck(&self, files: &Files) -> Result<()> {
+        for (name, expected) in &self.receipts {
+            let file = files.0.open_readonly_file(name.as_bytes())?;
+            expected.recheck(&file).map_err(|_| invalid())?;
+        }
+        Ok(())
+    }
+}
+fn stamp(files: &Files, name: String) -> Result<(String, FixedFileStamp)> {
+    let file = files.0.open_readonly_file(name.as_bytes())?;
+    let expected = FixedFileStamp::capture(&file, FixedControlKind::File).map_err(|_| invalid())?;
+    Ok((name, expected))
+}
+
 impl Writer<'_> {
     pub(crate) fn recover_direct(&self) -> Result<()> {
         self.check_base()?;
@@ -24,7 +55,7 @@ impl Writer<'_> {
         &self,
         old: Option<&Inventory>,
         inputs: Vec<SyntaxInput>,
-    ) -> Result<(Option<Reference>, SyntaxRefresh)> {
+    ) -> Result<(Option<Staged>, SyntaxRefresh)> {
         let (inventory, parsed) = Inventory::prepare(&self.files, old, inputs)?;
         let bytes = serde_json::to_vec(&inventory)?;
         require(bytes.len() <= files::LIMIT)?;
@@ -46,43 +77,47 @@ impl Writer<'_> {
         require(self.files.active()? == self.base)
     }
 
-    fn stage(&self, bytes: &[u8]) -> Result<Reference> {
+    fn stage(&self, bytes: &[u8]) -> Result<Staged> {
         let next = self.files.install("generation", bytes, self.base)?;
         self.files.0.sync_namespace()?;
         // Inventory::prepare indexes frames decoded from disk. Check the
         // installed inventory against that exact set of receipts and postings.
-        self.verify_staged(next)?;
-        Ok(next)
+        Staged::verify(&self.files, next)
     }
 
-    fn verify_staged(&self, id: Reference) -> Result<()> {
-        let (_lease, inventory) = self.files.manifest(id)?;
-        inventory.verify(&self.files)
-    }
     fn finish(
         &self,
-        next: Option<Reference>,
+        staged: Option<Staged>,
         direct: bool,
         validate: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
+        let next = staged.as_ref().map(|s| s.id);
         let pending = next
             .filter(|_| direct)
             .map(|id| journal::prepare(&self.files, self.base, id))
             .transpose()?;
         validate()?;
-        self.verify_commit(next, &pending)?;
+        self.verify_commit(staged, pending.as_ref())?;
         self.commit(next, pending)
     }
 
     fn verify_commit(
         &self,
-        next: Option<Reference>,
-        pending: &Option<journal::Pending>,
+        staged: Option<Staged>,
+        pending: Option<&journal::Pending>,
     ) -> Result<()> {
-        if let Some(id) = next {
-            self.verify_staged(id)?;
+        // The full decode precedes source validation. Recheck immutable file
+        // identity, links, length, modification time and change time last.
+        if let Some(candidate) = staged {
+            if let Err(error) = candidate.recheck(&self.files) {
+                self.check_base()?;
+                if let Some(ours) = pending {
+                    ours.complete(&self.files)?;
+                }
+                return Err(error);
+            }
         }
-        require(journal::read_pending(&self.files)?.as_ref() == pending.as_ref())?;
+        require(journal::read_pending(&self.files)?.as_ref() == pending)?;
         self.check_base()
     }
     fn commit(&self, next: Option<Reference>, pending: Option<journal::Pending>) -> Result<()> {

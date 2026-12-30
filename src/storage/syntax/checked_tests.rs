@@ -210,6 +210,8 @@ fn missing_staged_inventory_cannot_displace_good_generation() {
             SyntaxSnapshot::open(&dir).unwrap().generation(),
             old.generation
         );
+        assert!(publish(&dir, "new.rs", direct).published);
+        assert!(!dir.join("publication").exists());
     }
 }
 
