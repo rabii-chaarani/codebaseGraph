@@ -267,20 +267,73 @@ fn reject_managed_symlink_before_writes() {
 }
 
 #[cfg(windows)]
-fn store_acl(path: &Path, args: &[&str]) {
-    let output = Command::new("icacls")
-        .arg(path)
-        .args(args)
-        .output()
+fn restrict_store(path: &Path) -> std::process::Child {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    // Closing stdin on completion or unwind releases the guard. The deny
+    // rule applies only to this user and directory, never its children.
+    let script = r#"
+        $ErrorActionPreference = 'Stop'
+        $path = $env:TEST_SYNTAX_STORE
+        $section = [Security.AccessControl.AccessControlSections]::Access
+        $acl = [IO.Directory]::GetAccessControl($path, $section)
+        $original = $acl.GetSecurityDescriptorSddlForm($section)
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+        $rule = [Security.AccessControl.FileSystemAccessRule]::new(
+            $user, [Security.AccessControl.FileSystemRights]::Write,
+            [Security.AccessControl.AccessControlType]::Deny)
+        try {
+            $acl.AddAccessRule($rule)
+            [IO.Directory]::SetAccessControl($path, $acl)
+            [Console]::WriteLine('ready')
+            [Console]::ReadLine() | Out-Null
+        } finally {
+            $acl.SetSecurityDescriptorSddlForm($original, $section)
+            [IO.Directory]::SetAccessControl($path, $acl)
+            $restored = [IO.Directory]::GetAccessControl($path, $section)
+            if ($restored.GetSecurityDescriptorSddlForm($section) -ne $original) {
+                throw 'Store ACL was not restored'
+            }
+        }
+    "#;
+    let mut child = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("TEST_SYNTAX_STORE", path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
         .unwrap();
-    assert!(output.status.success(), "{output:?}");
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert_eq!(line.trim(), "ready");
+    child
+}
+
+#[cfg(windows)]
+fn write_anchor(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::*;
+    fs::OpenOptions::new()
+        .read(true)
+        .access_mode(
+            FILE_ADD_FILE
+                | FILE_ADD_SUBDIRECTORY
+                | FILE_WRITE_ATTRIBUTES
+                | FILE_LIST_DIRECTORY
+                | FILE_READ_ATTRIBUTES
+                | SYNCHRONIZE,
+        )
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
 }
 
 #[test]
 fn search_and_health_accept_a_read_only_store() {
     fixture("readonly", |root| {
         let generation = run(root, "build", &["--no-git"])["active_generation"].clone();
-        let store = root.join(".codebaseGraph/syntax-v6");
+        let store = root.join(".codebaseGraph").join("syntax-v6");
         #[cfg(unix)]
         let original = {
             use std::os::unix::fs::PermissionsExt;
@@ -289,7 +342,9 @@ fn search_and_health_accept_a_read_only_store() {
             mode
         };
         #[cfg(windows)]
-        store_acl(&store, &["/deny", "*S-1-1-0:(WD,AD,WA)"]);
+        let mut guard = restrict_store(&store);
+        #[cfg(windows)]
+        let anchor = write_anchor(&store);
 
         #[cfg(windows)]
         let denied = fs::create_dir(store.join("write-probe"));
@@ -300,7 +355,11 @@ fn search_and_health_accept_a_read_only_store() {
         fs::set_permissions(&store, original).unwrap();
         #[cfg(windows)]
         {
-            store_acl(&store, &["/remove:d", "*S-1-1-0"]);
+            assert!(guard.wait().unwrap().success());
+            assert_eq!(
+                anchor.unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
             assert_eq!(
                 denied.unwrap_err().kind(),
                 std::io::ErrorKind::PermissionDenied
