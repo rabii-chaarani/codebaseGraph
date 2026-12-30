@@ -78,3 +78,7 @@ Against main cbf92991364f710e8d06c2a94a0ec857ebf15e9e, jscpd found no new Rust c
 | 2 method lengths | Direct retirement and certificate-bound partition disposal include test-only interruption and replacement checks. Keep the protected sequence and fault boundaries together. |
 
 The scoped [quality decision](qualification-approval.md) applies only to the unchanged production snapshot. The raw archive contains the initial failed trials, diagnostic and helper invocations, workspace and review logs. Use `gzip -dc qualification-data.json.gz` to read the JSON. Native hosted checks on the main promotion PR remain required. No changes to dev, release, deployment or live state.
+
+## Promotion CI corrections
+
+[Run 52691619750](https://github.com/rabii-chaarani/codebaseGraph/actions/runs/52691619750) failed before audit because the retired producer had removed time from the lockfile. The inverse dependency lookup reproduced exit 101. The new xtask regression failed against the old conditional exception. Unconditional cargo audit passed with four allowed warnings after fetching the database. All 206 xtask tests, strict workspace Clippy on Rust 1.98.1, formatting and workflow policy passed.
