@@ -58,3 +58,5 @@
 
 ## Revision 16
 [Engineering Decisions](https://linear.app/codebasegraph/issue/COD-162#comment-306ceb69-2de2-44c3-a944-91f3fc3afe41) approved docs/specs/CBG-TREE-01/qualification.md at 0a2d06fa83c29efbe728f4d88dc2df692168c261 over 8bf9ebcb3975121c7edfb84b8eb200accfbef433. Only tests/syntax_migration.rs and qualification documents. Retain only already enabled traversal for reads, check both denials before reads and again with zero enabled privileges afterwards. Preserve exact ACL restoration. No grants or production changes. Require full green hosted CI including Windows before resolving the thread or promoting main.
+
+[Staging approval](https://linear.app/codebasegraph/issue/COD-162#comment-61ad6cc6-8ca8-44ac-b14f-4afa220cff48) covers 52f81159111b465eea34057d6406e346ec3f7853 over 8bf9ebcb3975121c7edfb84b8eb200accfbef433 plus these approval and results entries only. Retain production measurements and the 626-finding disposition. Require green #824 including both Windows privilege states, denials, reads and exact restoration before thread resolution and main.
