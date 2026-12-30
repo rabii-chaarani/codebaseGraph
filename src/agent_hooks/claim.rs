@@ -24,6 +24,9 @@ pub(super) fn take_cached_context(repo_root: &Path, session_id: &str) -> Option<
     fs::rename(&path, &claim).ok()?;
     let text = fs::read_to_string(&claim).ok()?;
     let mut value: Value = serde_json::from_str(&text).ok()?;
+    if value.get("format")?.as_str()? != super::cache::FORMAT {
+        return None;
+    }
     if value.get("delivered").and_then(Value::as_bool) == Some(true) {
         return None;
     }

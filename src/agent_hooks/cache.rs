@@ -1,4 +1,7 @@
 use super::*;
+
+pub(super) const FORMAT: &str = "syntax-v6";
+
 pub(super) fn hash_id(value: &str) -> String {
     let digest = Sha256::digest(value.as_bytes());
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -24,6 +27,7 @@ pub(super) fn write_cache(repo_root: &Path, session_id: &str, prompt: &str, cont
         MAX_CONTEXT_CHARS,
     );
     let value = json!({
+        "format": FORMAT,
         "prompt_hash": hash_id(prompt),
         "bounded_graph_result": context,
         "delivered": false,
