@@ -86,3 +86,10 @@ update/lock.rs and update/lock/exclusive.rs. Only a try-lock returning
 Ok(None) maps to WouldBlock. The coordinator must treat a nonregular
 managed prior as unverified without following it. Allow syntax publication
 while preventing cleanup and reporting it pending. Cover directories and links.
+
+Engineering Decisions approved the coordinator correction at
+b1684229b8d5899dabc3d694c29d4b4384fc5ccb for src/agent_hooks/{cache,claim}.rs
+and tests/agent_hooks_process.rs. Require an exact syntax-v6 private cache
+marker before serving advice. Preserve claim locking, prompt hashing, purge
+and single delivery. Reject unmarked, wrong or mistyped versions for native
+post-tool and eligible VS Code pre-tool calls.
