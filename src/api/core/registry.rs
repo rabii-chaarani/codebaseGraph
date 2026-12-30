@@ -35,6 +35,13 @@ pub(crate) struct RegisteredOperation {
 
 impl ApiCore {
     pub(crate) fn register_operations(&self) -> OperationRegistry {
+        if crate::api::syntax_v6() {
+            return build_registry(
+                crate::api::syntax::descriptors()
+                    .chain(writes::OPERATIONS)
+                    .chain(repository::OPERATIONS),
+            );
+        }
         let operations = graph::OPERATIONS
             .into_iter()
             .chain(writes::OPERATIONS)

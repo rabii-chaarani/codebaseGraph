@@ -29,3 +29,19 @@ impl Drop for Signal {
         self.0.store(true, Ordering::Release);
     }
 }
+
+pub(crate) fn current() -> Arc<AtomicBool> {
+    CALL.with_borrow(|token| token.clone().unwrap_or_default())
+}
+
+#[cfg(test)]
+#[test]
+fn syntax_token_tracks_only_the_active_call() {
+    let signal = Signal::default();
+    let guard = enter(signal.token());
+    let pending = current();
+    drop(signal);
+    assert!(pending.load(Ordering::Acquire));
+    drop(guard);
+    assert!(!current().load(Ordering::Acquire));
+}

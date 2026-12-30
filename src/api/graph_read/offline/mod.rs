@@ -11,6 +11,7 @@ use std::ops::{Range, RangeInclusive};
 type Result<T> = std::result::Result<T, NativeError>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SyntaxNodeId {
     pub path: String,
     pub tree_key: String,

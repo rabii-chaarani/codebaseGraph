@@ -43,6 +43,13 @@ mod query;
 use layers::*;
 
 pub(crate) fn required_fields(operation_id: &str) -> &'static [&'static str] {
+    if crate::api::syntax_v6() {
+        return match operation_id {
+            "query" => &["language", "query"],
+            "syntax" => &["language"],
+            _ => &[],
+        };
+    }
     match operation_id {
         "search" => &["query"],
         "query" => &["statement"],

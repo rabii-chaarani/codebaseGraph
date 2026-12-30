@@ -10,7 +10,7 @@ pub(in crate::coordinator) fn send_to_state(
     let mut stream = connect::open(state, &context, ping)?;
     let (timeout_ms, execution_deadline) = budget::deadlines(context)?;
     let request = CoordinatorRequest {
-        version: COORDINATOR_PROTOCOL_VERSION,
+        version: protocol_version(),
         token: state.token.clone(),
         timeout_ms: timeout_ms.filter(|_| !context.extended),
         read_budget_ms: timeout_ms.filter(|_| context.extended && state.supports_read_budget),
