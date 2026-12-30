@@ -17,3 +17,10 @@ under the same delegated authority after confirming the unused declaration
 failure for both library and test targets. Remove only the module-local alloc
 declaration and record that change in UPSTREAM.md. Retain the crate root
 declaration and all quality gates. No new lint allowance.
+
+Engineering Decisions approved [revision 2.2 at 2176d3971d7a4db10537fecc08c263c4cc2f0525](https://github.com/rabii-chaarani/codebaseGraph/blob/2176d3971d7a4db10537fecc08c263c4cc2f0525/docs/specs/CBG-TREE-01/codec.md)
+under the same delegation. Only the specified compression identifiers in
+the five encoder files and attribution may change. Keep upstream comments,
+test names, values and operations. Verify inverse substitution matches
+0a641da, preserving the existing fast.rs seed parameters. No suppression,
+alert dismissal or workflow change. Require frame parity and hosted CodeQL.
