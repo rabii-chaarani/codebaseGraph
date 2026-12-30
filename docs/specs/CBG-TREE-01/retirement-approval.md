@@ -63,3 +63,12 @@ tests/support/lifecycle_faults.rs. Preserve authenticated contention for
 retry without changing persisted formats. Recheck all proofs. Return
 uncertainty as pending. Reconcile metrics with Engineering Decisions again
 before staging. No changes to the main gate.
+
+Following return of the retry files, Engineering Decisions authorized
+one bounded replay of an existing, domain-bound Removing intent in
+collection/candidate/{worker.rs,tests/mod.rs} and
+lifecycle/{workspace_gate.rs,workspace_gate/pending.rs}. Pin the full
+specification across grants. Reprepare the current terminal. Stop on
+uncertainty or replacement. Never scan for another intent. Check actual
+worker counts and ambiguous data. The historical managed fixture must
+converge within 64 real grants, then pass two steady-state builds.
