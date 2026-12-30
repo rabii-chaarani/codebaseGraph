@@ -274,9 +274,24 @@ fn restrict_store(path: &Path) -> std::process::Child {
     // rule applies only to this user and directory, never its children.
     let script = r#"
         $ErrorActionPreference = 'Stop'
+        # Set only this directory's DACL without propagating inheritance.
+        Add-Type -TypeDefinition @'
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class ScratchDirectory {
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool SetFileSecurityW(string path, uint info, byte[] descriptor);
+    public static void SetDacl(string path, byte[] descriptor) {
+        const uint DACL_SECURITY_INFORMATION = 4;
+        if (!SetFileSecurityW(path, DACL_SECURITY_INFORMATION, descriptor))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+}
+'@
         $path = $env:TEST_SYNTAX_STORE
         $section = [Security.AccessControl.AccessControlSections]::Access
         $acl = [IO.Directory]::GetAccessControl($path, $section)
+        $saved = $acl.GetSecurityDescriptorBinaryForm()
         $original = $acl.GetSecurityDescriptorSddlForm($section)
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
         $rule = [Security.AccessControl.FileSystemAccessRule]::new(
@@ -284,14 +299,13 @@ fn restrict_store(path: &Path) -> std::process::Child {
             [Security.AccessControl.AccessControlType]::Deny)
         try {
             $acl.AddAccessRule($rule)
-            [IO.Directory]::SetAccessControl($path, $acl)
+            [ScratchDirectory]::SetDacl($path, $acl.GetSecurityDescriptorBinaryForm())
             [Console]::WriteLine('ready')
             [Console]::ReadLine() | Out-Null
         } finally {
-            $acl.SetSecurityDescriptorSddlForm($original, $section)
-            [IO.Directory]::SetAccessControl($path, $acl)
+            [ScratchDirectory]::SetDacl($path, $saved)
             $restored = [IO.Directory]::GetAccessControl($path, $section)
-            if ($restored.GetSecurityDescriptorSddlForm($section) -ne $original) {
+            if ($restored.GetSecurityDescriptorSddlForm($section) -cne $original) {
                 throw 'Store ACL was not restored'
             }
         }
