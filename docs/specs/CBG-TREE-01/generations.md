@@ -30,3 +30,14 @@ and failed publication. Run baseline, red/green focused tests, formatting,
 strict Clippy, independent correctness and reuse measurements, fresh final
 and adversarial review. Record evidence on the PR and Linear. Reconcile the
 full local suite before promotion, including legacy fixture environment.
+
+## Revision 1.1 · A4 local metrics disposition proposal
+
+For COD-156 only, retain the full AST report and identify findings against
+staging by changed path. Require no new method complexity or length findings.
+Review aggregate file complexity, maintainability and test-only file length
+independently for cohesion and correctness. Accept only those aggregate
+categories with documented reasoning and Engineering Decisions approval.
+No tooling, baselines, CI or duplication changes. Use sorted file ordinals
+in kind postings and verify index bounds. Include recovery when a missing
+frame is rebuilt to identical bytes and a failed build after staging a tree.
