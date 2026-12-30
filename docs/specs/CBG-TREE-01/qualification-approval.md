@@ -1,0 +1,3 @@
+# D10 evidence approval
+
+[COD-162 decision 8973dcd6](https://linear.app/codebasegraph/issue/COD-162#comment-8973dcd6-21f8-4a2d-8a0e-20978becb3da) records Engineering Decisions approval for [qualification.md at 60771d847dba9e1a6635764148881496b181b06d](https://github.com/rabii-chaarani/codebaseGraph/blob/60771d847dba9e1a6635764148881496b181b06d/docs/specs/CBG-TREE-01/qualification.md) on ce0ba47402533b543ffdbfe567872e4ff40135b6. The maintainer directed sole coordinator execution and Engineering Decisions only for approvals. This covers the eight listed evidence files for R10/A10. Preserve numerical targets and disclose missing independent review and failed evidence. This grants no product, CI, merge, deployment, release or live-store permission.
