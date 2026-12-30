@@ -16,7 +16,7 @@ pub(in super::super) fn writers(
     let file = directory.open_existing(b".workspace-writers.lock")?;
     let lock = FixedLockedFile::try_lock(file, LockMode::Exclusive)
         .map_err(|_| invalid_control_io())?
-        .ok_or_else(invalid_control_io)?;
+        .ok_or_else(super::busy)?;
     if !writers::matches(&lock, &registration.startup.scope)? {
         return Err(invalid_control_io().into());
     }

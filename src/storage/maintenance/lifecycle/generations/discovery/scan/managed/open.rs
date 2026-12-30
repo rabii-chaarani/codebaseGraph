@@ -59,8 +59,12 @@ pub(super) fn without_current(
     let verified =
         count == 1 && super::super::super::super::syntax_retirement::verified_prior(path, memory);
     let unknown = count - u64::from(verified);
-    Ok(GenerationReport {
-        inspected: count,
+    Ok(observation(count, unknown))
+}
+
+fn observation(inspected: u64, unknown: u64) -> GenerationReport {
+    GenerationReport {
+        inspected,
         unknown,
         #[cfg(test)]
         category_complete: unknown == 0,
@@ -68,5 +72,5 @@ pub(super) fn without_current(
         active: 0,
         #[cfg(test)]
         final_generations: 0,
-    })
+    }
 }

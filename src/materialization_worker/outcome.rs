@@ -1,3 +1,4 @@
+use super::owner::WorkspaceFinish;
 use super::*;
 
 pub(super) fn finish(
@@ -6,40 +7,47 @@ pub(super) fn finish(
     worker_pid: &mut impl FnMut(Option<u32>),
     options: &MaterializeOptions,
 ) -> Result<(NativeSyntaxMaterializationResponse, bool), String> {
-    worker_pid(None);
     if !supervision.containment_empty {
+        worker_pid(None);
         return Err(containment_unknown_error(supervision.to_string()));
     }
     join_progress(active.progress.take());
     if supervision.cancelled {
-        finish_empty_worker_workspace(active.job.owner.take(), &active.job.workspace);
-        clear_worker_execution_state(
-            &active.job.state_path,
-            &active.descriptor.build_id,
-            worker_pid,
-        );
+        active.finish_workspace(false, worker_pid);
         return Err(materialization_cancelled_error());
     }
 
     let reported = active.job.workspace.join("result.json").exists();
     let result = read(&mut active.job, options, &supervision, reported);
-    remove_worker_state(&active.job.state_path, &active.descriptor.build_id);
     let authenticated = supervision.success && reported;
-    finish_workspace(&mut active.job, result, authenticated)
-        .map(|response| (response, authenticated))
+    let status = active.finish_workspace(authenticated && result.is_ok(), worker_pid);
+    result.map(|mut response| {
+        response.cleanup_pending |= status != WorkspaceFinish::Complete;
+        (response, authenticated)
+    })
 }
-fn finish_workspace(
-    job: &mut Job,
-    mut outcome: Result<NativeSyntaxMaterializationResponse, String>,
-    success: bool,
-) -> Result<NativeSyntaxMaterializationResponse, String> {
-    match (&mut outcome, job.owner.take()) {
-        (Ok(response), Some(owner)) if success => {
-            response.cleanup_pending |= !owner.collect_published();
+
+impl Active {
+    pub(super) fn finish_workspace(
+        &mut self,
+        collect: bool,
+        worker_pid: &mut impl FnMut(Option<u32>),
+    ) -> WorkspaceFinish {
+        let status = match self.job.owner.take() {
+            Some(owner) if collect => owner.collect_published(),
+            owner => finish_empty_worker_workspace(owner, &self.job.workspace),
+        };
+        if status == WorkspaceFinish::Busy {
+            worker_pid(None);
+        } else {
+            clear_worker_execution_state(
+                &self.job.state_path,
+                &self.descriptor.build_id,
+                worker_pid,
+            );
         }
-        (_, owner) => finish_empty_worker_workspace(owner, &job.workspace),
+        status
     }
-    outcome
 }
 fn read(
     job: &mut Job,

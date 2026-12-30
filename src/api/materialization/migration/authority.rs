@@ -12,7 +12,13 @@ pub(crate) struct Predecessor {
     managed: Option<Base>,
     direct: Option<Base>,
     interrupted: Option<(FileIdentity, [u8; 32])>,
-    prior: Option<(FileIdentity, std::time::SystemTime, u64)>,
+    prior: Prior,
+}
+#[derive(PartialEq)]
+enum Prior {
+    Absent,
+    Observed(FileIdentity, std::time::SystemTime, u64),
+    Unverified,
 }
 
 #[derive(PartialEq)]
@@ -80,18 +86,15 @@ impl Authority {
         }
         Ok(())
     }
-    pub(super) fn has_legacy(&self) -> bool {
-        self.base.managed.is_some()
-            || self.base.prior.is_some()
-            || self.base.direct.is_some()
-            || self.base.interrupted.is_some()
+    pub(super) fn verified_prior(&self) -> bool {
+        self.base.prior != Prior::Unverified
     }
     pub(super) fn admitted_direct(&self, owner: &RepositoryIdentity) -> bool {
         (self.base.direct.is_some() || self.base.interrupted.is_some())
             && self._leases.len() > usize::from(owner.storage_root.is_some())
     }
     pub(super) fn matches(&self, before: &Predecessor) -> bool {
-        &self.base == before
+        self.verified_prior() && &self.base == before
     }
 }
 
@@ -121,23 +124,25 @@ pub(crate) fn observe(owner: &RepositoryIdentity) -> Result<Predecessor> {
         managed: managed(owner)?,
         direct,
         interrupted,
-        prior: prior(owner)?,
+        prior: prior(owner).unwrap_or(Prior::Unverified),
     })
 }
-fn prior(owner: &RepositoryIdentity) -> Result<Option<(FileIdentity, std::time::SystemTime, u64)>> {
+fn prior(owner: &RepositoryIdentity) -> Result<Prior> {
     let Some(root) = &owner.storage_root else {
-        return Ok(None);
+        return Ok(Prior::Absent);
     };
-    let path = root.join(crate::storage::maintenance::MANAGED_PRIOR);
-    if !present(&path)? {
-        return Ok(None);
+    let name = crate::storage::maintenance::MANAGED_PRIOR;
+    if !present(&root.join(name))? {
+        return Ok(Prior::Absent);
     }
-    let metadata = path.metadata()?;
-    Ok(Some((
-        path_identity(&path)?,
+    let dir = RootedDirectory::open_readonly_root(root, path_identity(root)?)?;
+    let file = dir.open_metadata_file(name.as_bytes())?;
+    let metadata = file.metadata()?;
+    Ok(Prior::Observed(
+        crate::storage::locks::file_identity(&file)?,
         metadata.modified()?,
         metadata.len(),
-    )))
+    ))
 }
 fn managed(owner: &RepositoryIdentity) -> Result<Option<Base>> {
     if let Some(root) = &owner.storage_root {

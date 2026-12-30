@@ -494,9 +494,7 @@ fn worker_recovery_requires_exact_registered_incarnation_and_released_owner() {
 #[test]
 fn worker_recovery_retries_mutation_contention_only_while_building() {
     let f = Fixture::new();
-    let (root, owner) = registered_worker(&f);
-    let startup = WorkspaceStartupBinding::discover(&root).unwrap().unwrap();
-    drop(owner);
+    let (root, startup) = interrupted_worker(&f);
     let (terminal, abort) = registered_worker(&f);
     let sealed = WorkspaceStartupBinding::discover(&terminal)
         .unwrap()
@@ -550,4 +548,31 @@ fn worker_recovery_finishes_prior_intent_before_current_worker() {
         WorkerRecovery::Collected
     );
     assert!(!prior.exists() && !current.exists());
+}
+
+#[test]
+fn worker_recovery_retries_held_startup_and_writers_gates() {
+    for startup_gate in [true, false] {
+        let f = Fixture::new();
+        let (root, startup) = interrupted_worker(&f);
+        let path = if startup_gate {
+            f.domain.workspace_startup_path()
+        } else {
+            root.join(".workspace-writers.lock")
+        };
+        let lock = locks::open_existing_shared_coordination(&path).unwrap();
+        let recover = || WorkspaceRegistration::recover_finished_worker(&root, &f.domain, &startup);
+        assert_eq!(recover(), WorkerRecovery::Busy);
+        assert!(root.exists());
+        drop(lock);
+        assert_eq!(recover(), WorkerRecovery::Collected);
+        assert!(!root.exists());
+    }
+}
+
+fn interrupted_worker(f: &Fixture) -> (std::path::PathBuf, WorkspaceStartupBinding) {
+    let (root, owner) = registered_worker(f);
+    let startup = WorkspaceStartupBinding::discover(&root).unwrap().unwrap();
+    drop(owner);
+    (root, startup)
 }

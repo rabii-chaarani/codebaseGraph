@@ -793,6 +793,12 @@ impl Fixture {
     fn guardian(&self) -> u32 {
         self.descriptor["guardian_pid"].as_u64().unwrap() as u32
     }
+    fn recovery_evidence(&self) -> (PathBuf, Vec<u8>, PathBuf) {
+        let state = self.root.join(".codebaseGraph/storage/worker.json");
+        let descriptor = fs::read(&state).unwrap();
+        let lifecycle = Path::new(self.descriptor["lifecycle_dir"].as_str().unwrap());
+        (state, descriptor, lifecycle.parent().unwrap().to_path_buf())
+    }
     fn pause(&mut self, pid: u32) {
         pause(pid);
         self.paused.push(pid);
@@ -989,10 +995,7 @@ fn interrupted_worker_keeps_descriptor_until_workspace_lease_is_released() {
     wait_until("owner exit did not empty worker containment", || {
         !alive(worker) && !alive(fixture.phase_pid)
     });
-    let state = fixture.root.join(".codebaseGraph/storage/worker.json");
-    let descriptor = fs::read(&state).unwrap();
-    let lifecycle = PathBuf::from(fixture.descriptor["lifecycle_dir"].as_str().unwrap());
-    let workspace = lifecycle.parent().unwrap();
+    let (state, descriptor, workspace) = fixture.recovery_evidence();
     let lease = fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -1022,6 +1025,32 @@ fn interrupted_worker_keeps_descriptor_until_workspace_lease_is_released() {
     fixture.restart_server();
     fixture.verify_recovery();
     assert!(!workspace.exists(), "interrupted workspace was stranded");
+}
+
+#[test]
+fn completed_worker_keeps_descriptor_through_startup_gate_contention() {
+    let mut fixture = Fixture::new(false);
+    let storage = fixture.root.join(".codebaseGraph/storage");
+    let gate = fs::File::open(storage.join(".workspace-startup.lock")).unwrap();
+    fs2::FileExt::try_lock_shared(&gate).unwrap();
+    let (state, descriptor, workspace) = fixture.recovery_evidence();
+    fixture.release();
+    let health = wait_for_current_symbol(&mut fixture.session, "pending_symbol", "pending.py");
+    assert_recovered_refresh(&health);
+    assert_eq!(fs::read(&state).unwrap(), descriptor);
+    let mut retry = ManualBuild::start(&fixture.root);
+    wait_until("busy gate blocked the retry indefinitely", || {
+        retry.poll().is_some()
+    });
+    assert!(!retry.poll().unwrap().success(), "{}", retry.diagnostics());
+    assert!(retry
+        .diagnostics()
+        .contains("worker workspace recovery pending"));
+    assert_eq!(fs::read(&state).unwrap(), descriptor);
+    assert!(workspace.join("request.json").is_file());
+    drop(gate);
+    fixture.verify_recovery();
+    assert!(!workspace.exists(), "completed workspace was stranded");
 }
 
 #[test]

@@ -5,7 +5,7 @@ use super::{
     WorkspaceStartupBinding,
 };
 use crate::storage::{
-    locks::{path_identity, try_open_existing_locked, LockMode, RootedDirectory},
+    locks::{path_identity, try_open_existing_locked, LockMode, LockedFile, RootedDirectory},
     maintenance::lifecycle::controls::{
         invalid_control_io, workspace::domain, WorkspaceDisposition, WORKSPACE_DOMAIN_NAME,
     },
@@ -31,10 +31,34 @@ impl WorkspaceRegistration {
             return Ok(None);
         };
         admit::verify(&registration, domain, &owner, &mutation, 2)?;
-        if !registration.terminal_complete()? {
-            registration.terminal(&owner, &mutation, WorkspaceDisposition::PublishedConsumed)?;
+        if !registration.terminal_complete()?
+            && !registration.seal_empty_worker(
+                &owner,
+                &mutation,
+                WorkspaceDisposition::PublishedConsumed,
+            )?
+        {
+            return Ok(None);
         }
         Ok(Some(registration))
+    }
+
+    /// False denotes a verified Building worker blocked on a terminal gate.
+    pub(crate) fn seal_empty_worker(
+        &self,
+        owner: &LockedFile,
+        mutation: &ReferenceMutation<'_>,
+        disposition: WorkspaceDisposition,
+    ) -> Result<bool, NativeError> {
+        match self.terminal(owner, mutation, disposition) {
+            Ok(()) => Ok(true),
+            Err(error) if Self::gate_busy(&error) => {
+                self.verify_worker(&self.startup.root)?;
+                self.startup.check_building()?;
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     fn verify_worker(&self, root: &Path) -> Result<(), NativeError> {
@@ -44,6 +68,7 @@ impl WorkspaceRegistration {
             || self.startup.gate != domain.workspace_startup_path()
             || path_identity(&self.startup.gate)? != self.startup.scope.startup_gate
             || root.parent() != domain.workspace_registry(2, None).as_deref()
+            || path_identity(&root.join(".workspace-writers.lock"))? != self.startup.scope.writers
             || !self.revalidate()?
             || !domain.revalidate()?
             || !self.worker_domain_matches(domain)?

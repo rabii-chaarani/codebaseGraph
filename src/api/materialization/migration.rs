@@ -45,10 +45,8 @@ pub(super) fn run(
     let authority = authority::acquire(owner).map_err(|e| e.to_string())?;
     let mut response =
         publish(options, owner, request, path, &authority).map_err(|e| e.to_string())?;
-    response.cleanup_pending = false;
     if !options.supervised {
         retirement::finish(owner, authority, &mut response);
-        retirement::complete_maintenance(owner, &mut response);
     }
     Ok(response)
 }
@@ -72,8 +70,7 @@ fn publish(
     let outcome = writer.publish_checked(inputs, owner.storage_root.is_none(), || {
         revalidate(options, owner, authority, &destination, &before)
     })?;
-    let legacy = authority.has_legacy();
-    let report = report(outcome, before.len(), legacy, options.progress);
+    let report = report(outcome, before.len(), options.progress);
     Ok(Response {
         diff,
         diagnostics,
@@ -122,12 +119,12 @@ fn check_mode(
     }
     Ok(())
 }
-fn report(outcome: SyntaxRefresh, count: usize, legacy: bool, progress: bool) -> Response {
+fn report(outcome: SyntaxRefresh, count: usize, progress: bool) -> Response {
     Response {
         active_generation: Some(crate::hash::hex_lower(&outcome.generation)),
         storage_format: "syntax-v6".into(),
         skipped: !outcome.published,
-        cleanup_pending: legacy,
+        cleanup_pending: false,
         progress_events: if progress {
             vec![crate::protocol::ProgressEvent {
                 phase: "parsed".into(),

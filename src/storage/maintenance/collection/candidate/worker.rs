@@ -11,8 +11,7 @@ use crate::storage::maintenance::{
             prepare_terminal_workspace_boxed, PreparedTerminalWorkspace, WorkspaceRegistration,
         },
         workspace_gate::{
-            advance_workspace_root_removal, begin_workspace_root_removal,
-            prepare_workspace_root_removal_boxed, WorkspaceRemovalProgress,
+            begin_workspace_root_removal, finish_removal, prepare_workspace_root_removal_boxed,
         },
     },
     MAINTENANCE_MEMORY_BYTES,
@@ -83,10 +82,7 @@ impl WorkspaceRegistration {
         None
     }
     fn remove_finished_worker(&self, root: &Path, memory: &CleanupMemory) -> Option<()> {
-        crate::storage::maintenance::lifecycle::workspace_gate::finish_prior_removal(
-            self.domain(),
-            memory,
-        )?;
+        finish_removal(self.domain(), memory, None)?;
         let mut ready = self.prepared_worker(root, memory)?;
         let scope = ready.removal_scope();
         let mut initial =
@@ -94,23 +90,6 @@ impl WorkspaceRegistration {
         begin_workspace_root_removal(&mut ready, &mut initial, &mut MutationGrant::start()).ok()?;
         drop(initial);
         drop(ready);
-        for _ in 0..16 {
-            let mut next =
-                prepare_workspace_root_removal_boxed(root, self.domain(), None, memory).ok()?;
-            if !next.matches_terminal(&scope) {
-                return None;
-            }
-            let progress = advance_workspace_root_removal(
-                &mut next,
-                &mut MutationGrant::start(),
-                0,
-                &mut |_, _| Ok(()),
-            )
-            .ok()?;
-            if progress == WorkspaceRemovalProgress::Complete {
-                return Some(());
-            }
-        }
-        None
+        finish_removal(self.domain(), memory, Some(&scope))
     }
 }

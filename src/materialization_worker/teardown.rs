@@ -10,12 +10,7 @@ pub(super) fn failed(
     match active.child.terminate("supervision failed") {
         Ok(outcome) if outcome.containment_empty => {
             join_progress(active.progress.take());
-            finish_empty_worker_workspace(active.job.owner.take(), &active.job.workspace);
-            clear_worker_execution_state(
-                &active.job.state_path,
-                &active.descriptor.build_id,
-                worker_pid,
-            );
+            active.finish_workspace(false, worker_pid);
 
             format!("failed to supervise materialization worker: {error}")
         }

@@ -108,15 +108,10 @@ fn legacy_names_never_authorize_foreign_bytes() {
 
 #[test]
 fn direct_association_held_reader_retry_rebuild_and_restart() {
-    use crate::storage::maintenance::historical;
-    let repo = historical::repository();
+    let (repo, store, writer, _) = active_direct();
     let state = repo.join(".codebaseGraph");
     let db = state.join("repository_graph.ldb");
     let manifest = state.join("manifest.json");
-    let (store, layout) = direct_fixture(&repo, &db, &manifest);
-    let mut writer = store.syntax_authority().unwrap();
-    writer.release_recovery_guards();
-    super::super::retirement::mark_explicit_direct_rebuild_active(&layout, &writer).unwrap();
     check_direct_interruption(&repo, &state, &db, &manifest);
     drop(writer);
     for _ in 0..2 {
@@ -391,14 +386,9 @@ fn finish_historical_run(options: &crate::api::MaterializeOptions, db: &Path) {
 }
 #[test]
 fn direct_build_retires_after_supervisor_releases_domain() {
-    let repo = crate::storage::maintenance::historical::repository();
-    let state = repo.join(".codebaseGraph");
-    let db = state.join("repository_graph.ldb");
-    let manifest = state.join("manifest.json");
-    let (store, layout) = direct_fixture(&repo, &db, &manifest);
-    let mut writer = store.syntax_authority().unwrap();
-    writer.release_recovery_guards();
-    super::super::retirement::mark_explicit_direct_rebuild_active(&layout, &writer).unwrap();
+    let (repo, _, writer, layout) = active_direct();
+    let db = layout.db_path().to_owned();
+    let manifest = layout.manifest_path().to_owned();
     drop(writer);
     let options = crate::api::MaterializeOptions {
         source_root: Some(repo),
@@ -418,4 +408,49 @@ fn direct_build_retires_after_supervisor_releases_domain() {
         crate::api::complete_supervised(&owner, before, &mut response);
         assert!(!db.exists() && !manifest.exists(), "{response:?}");
     }
+}
+
+#[test]
+fn managed_build_defers_nonregular_prior_without_inspecting_contents() {
+    let (options, db) = managed_build(false);
+    let root = options.storage_root.as_ref().unwrap();
+    let prior = root.join(crate::storage::maintenance::MANAGED_PRIOR);
+    fs::create_dir(&prior).unwrap();
+    let sentinel = prior.join("caller");
+    fs::write(&sentinel, "preserve").unwrap();
+    check_unverified_prior(&options, &db, &prior);
+    #[cfg(unix)]
+    {
+        let foreign = root.join("unrelated");
+        fs::rename(&prior, &foreign).unwrap();
+        std::os::unix::fs::symlink(&foreign, &prior).unwrap();
+        check_unverified_prior(&options, &db, &prior);
+        assert_eq!(fs::read_link(&prior).unwrap(), foreign);
+        assert_eq!(fs::read(foreign.join("caller")).unwrap(), b"preserve");
+    }
+}
+fn check_unverified_prior(options: &crate::api::MaterializeOptions, db: &Path, prior: &Path) {
+    for _ in 0..2 {
+        let (_, response) = crate::api::execute_materialization(options).unwrap();
+        assert!(response.cleanup_pending && db.exists());
+        assert_eq!(fs::read(prior.join("caller")).unwrap(), b"preserve");
+    }
+}
+
+fn active_direct() -> (
+    PathBuf,
+    crate::storage::direct::DirectStore,
+    crate::storage::locks::WriterLease,
+    DirectLayout,
+) {
+    use crate::storage::maintenance::historical;
+    let repo = historical::repository();
+    let state = repo.join(".codebaseGraph");
+    let db = state.join("repository_graph.ldb");
+    let manifest = state.join("manifest.json");
+    let (store, layout) = direct_fixture(&repo, &db, &manifest);
+    let mut writer = store.syntax_authority().unwrap();
+    writer.release_recovery_guards();
+    super::super::retirement::mark_explicit_direct_rebuild_active(&layout, &writer).unwrap();
+    (repo, store, writer, layout)
 }

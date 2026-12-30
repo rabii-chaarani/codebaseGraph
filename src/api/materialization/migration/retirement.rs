@@ -29,10 +29,8 @@ pub(crate) fn complete_supervised(
         Ok(authority) => finish(owner, authority, response),
         Err(error) => {
             defer(response, error);
-            return;
         }
     }
-    complete_maintenance(owner, response);
 }
 
 pub(super) fn finish(
@@ -40,20 +38,23 @@ pub(super) fn finish(
     mut authority: authority::Authority,
     response: &mut Response,
 ) {
+    if !authority.verified_prior() {
+        defer(response, invalid("unverified managed prior"));
+        return;
+    }
     let pending = dispose(owner, &mut authority, response);
     // Controller admission obtains its own writer guard. Never wait on our lease.
     drop(authority);
     match pending {
-        Ok(value) => response.cleanup_pending |= value,
+        Ok(value) => {
+            response.cleanup_pending |= value;
+            if let Err(error) = collect_obsolete(owner, response) {
+                defer(response, error);
+            }
+        }
         Err(e) => defer(response, e),
     }
 }
-pub(super) fn complete_maintenance(owner: &RepositoryIdentity, response: &mut Response) {
-    if let Err(e) = collect_obsolete(owner, response) {
-        defer(response, e);
-    }
-}
-
 fn defer(response: &mut Response, error: NativeError) {
     response.cleanup_pending = true;
     response
