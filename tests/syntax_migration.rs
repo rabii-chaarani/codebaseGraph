@@ -265,3 +265,53 @@ fn reject_managed_symlink_before_writes() {
         assert_eq!(fs::read_dir(target).unwrap().count(), 0);
     });
 }
+
+#[cfg(windows)]
+fn store_acl(path: &Path, args: &[&str]) {
+    let output = Command::new("icacls")
+        .arg(path)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn search_and_health_accept_a_read_only_store() {
+    fixture("readonly", |root| {
+        let generation = run(root, "build", &["--no-git"])["active_generation"].clone();
+        let store = root.join(".codebaseGraph/syntax-v6");
+        #[cfg(unix)]
+        let original = {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = store.metadata().unwrap().permissions();
+            fs::set_permissions(&store, fs::Permissions::from_mode(0o555)).unwrap();
+            mode
+        };
+        #[cfg(windows)]
+        store_acl(&store, &["/deny", "*S-1-1-0:(WD,AD,WA)"]);
+
+        #[cfg(windows)]
+        let denied = fs::create_dir(store.join("write-probe"));
+        let search = invoke(root, "codebase-search", &["hello"]);
+        let health = invoke(root, "check-health", &[]);
+
+        #[cfg(unix)]
+        fs::set_permissions(&store, original).unwrap();
+        #[cfg(windows)]
+        {
+            store_acl(&store, &["/remove:d", "*S-1-1-0"]);
+            assert_eq!(
+                denied.unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+        }
+        assert!(search.status.success(), "{search:?}");
+        assert!(health.status.success(), "{health:?}");
+        let nodes: Value = serde_json::from_slice(&search.stdout).unwrap();
+        let status: Value = serde_json::from_slice(&health.stdout).unwrap();
+        assert_eq!(nodes["nodes"][0]["id"]["path"], "a.rs");
+        assert!(generation.is_string());
+        assert_eq!(status["generation"], generation);
+    });
+}

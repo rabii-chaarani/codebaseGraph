@@ -68,7 +68,7 @@ pub(crate) fn check_receipt(root: &Path, path: &Path) -> Result<()> {
         }
     }
     verify(
-        &RootedDirectory::open(path, path_identity(path)?)?,
+        &RootedDirectory::open_readonly_root(path, path_identity(path)?)?,
         path_identity(root)?,
     )
 }
