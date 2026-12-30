@@ -1,5 +1,8 @@
 #[path = "support/storage_maintenance/mod.rs"]
 mod fixture;
+#[cfg(debug_assertions)]
+#[path = "support/phase_fixture.rs"]
+mod phase_fixture;
 
 use codebase_graph::api::{CodebaseGraphApi, OperationInvocation, OutputFormat, RepoSelector};
 use serde_json::{json, Value};

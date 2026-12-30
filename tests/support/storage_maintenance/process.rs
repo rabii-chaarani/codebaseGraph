@@ -79,7 +79,7 @@ impl FaultFixture {
             .env("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR", &barrier)
             .env(
                 "CODEBASE_GRAPH_TEST_PHASE_EXE",
-                std::env::current_exe().map_err(|e| e.to_string())?,
+                crate::phase_fixture::path(),
             )
             .stdin(Stdio::null())
             .stdout(capture_file(&stdout)?)
