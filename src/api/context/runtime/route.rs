@@ -9,6 +9,7 @@ pub(super) fn resolve_runtime_with_rebuild(
         .clone()
         .ok_or_else(|| "repository selector did not resolve a repository root".to_string())?;
     let paths = RepoPaths::derive(&repo_root);
+    check_root(&repo_root)?;
     let config_path = selector
         .config_path
         .clone()
@@ -27,4 +28,11 @@ pub(super) fn resolve_runtime_with_rebuild(
         &selector,
         explicit_rebuild,
     )
+}
+
+fn check_root(root: &Path) -> Result<(), String> {
+    if crate::api::syntax_v6() {
+        crate::api::syntax::store(root).map_err(|e| e.message)?;
+    }
+    Ok(())
 }

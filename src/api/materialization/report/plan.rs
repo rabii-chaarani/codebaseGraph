@@ -39,6 +39,7 @@ pub(crate) fn plan_materialization_payload(
             "would_delete": response.diff.deleted,
             "would_skip": skipped_paths,
     });
+    attach_storage(&mut payload, response);
     attach_execution(&mut payload, response);
     payload
 }
@@ -53,4 +54,15 @@ fn attach_execution(
     payload["database_written"] = serde_json::json!(response.database_written);
     payload["progress_events"] = serde_json::json!(response.progress_events);
     payload["phase_timings"] = serde_json::json!(response.phase_timings);
+}
+
+fn attach_storage(payload: &mut serde_json::Value, response: &NativeSyntaxMaterializationResponse) {
+    if response.storage_format == "syntax-v6" {
+        payload["scanned"] =
+            serde_json::json!(response.artifacts_reused + response.artifacts_rebuilt);
+        payload["storage_format"] = serde_json::json!(response.storage_format);
+        payload["active_generation"] = serde_json::json!(response.active_generation);
+        payload["cleanup_pending"] = serde_json::json!(response.cleanup_pending);
+        payload.as_object_mut().unwrap().remove("manifest_path");
+    }
 }

@@ -60,6 +60,10 @@ fn start_services(
     Option<maintenance::Runtime>,
     Option<RefreshRuntime>,
 ) {
+    if crate::api::syntax_v6() {
+        let (api, refresh) = config.build_api(cancel, None, None);
+        return (api, None, refresh);
+    }
     let maintenance = maintenance::start(config, dispatcher);
     let (maintenance_runtime, maintenance_client, maintenance_error) = match maintenance {
         Ok((runtime, client)) => (Some(runtime), Some(client), None),

@@ -7,14 +7,15 @@ use std::{
 };
 mod catalog;
 mod read;
+pub(crate) use read::{checked_store, store};
 mod validate;
 pub(crate) use catalog::descriptors;
 pub use catalog::syntax_fingerprint;
 type Result<T> = std::result::Result<T, ApiError>;
 
-/// Temporary staging switch while the installation writer is still v5.
+/// Only isolated legacy regression controls explicitly select v5 through D09.
 pub fn syntax_v6() -> bool {
-    std::env::var_os("CODEBASE_GRAPH_AST_V6").as_deref() == Some(std::ffi::OsStr::new("1"))
+    std::env::var_os("CODEBASE_GRAPH_AST_V6").as_deref() != Some(std::ffi::OsStr::new("0"))
 }
 pub(crate) fn handles(id: &str) -> bool {
     syntax_v6()

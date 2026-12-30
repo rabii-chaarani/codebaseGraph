@@ -41,5 +41,8 @@ fn load(
 fn execute_plan_native(
     request: &NativeSyntaxMaterializationRequest,
 ) -> Result<NativeSyntaxMaterializationResponse, NativeError> {
+    if crate::api::syntax_v6() {
+        return crate::api::materialization::syntax_plan(request);
+    }
     crate::plan_materialization(request)
 }

@@ -7,11 +7,12 @@ pub(super) fn resolve(
         .manifest
         .clone()
         .unwrap_or_else(|| paths.manifest_path.clone());
-    let previous_manifest = if options.plan_only && manifest_path.exists() {
-        Some(read_manifest(&manifest_path)?)
-    } else {
-        None
-    };
+    let previous_manifest =
+        if options.plan_only && !crate::api::syntax_v6() && manifest_path.exists() {
+            Some(read_manifest(&manifest_path)?)
+        } else {
+            None
+        };
     let config_path = options
         .config
         .clone()

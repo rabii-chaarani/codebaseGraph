@@ -7,6 +7,15 @@ use crate::storage::containment::{collect_registry, ensure_registry_empty};
 use crate::storage::managed::ManagedStore;
 
 impl ManagedStore {
+    pub(crate) fn syntax_authority(
+        &self,
+    ) -> Result<crate::storage::locks::WriterLease, NativeError> {
+        let (writer, _domain) = self.prepare_writer()?;
+        ensure_registry_empty(&self.layout.phase_workspace_root())
+            .map_err(NativeError::InvalidInput)?;
+        self.recover_refresh_base(&writer, false)?;
+        Ok(writer)
+    }
     pub(crate) fn begin_write(&self) -> Result<ManagedWriteSession, NativeError> {
         self.admit_write(false)
     }

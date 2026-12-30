@@ -1,6 +1,10 @@
 //! Immutable syntax objects in a dedicated, caller-confined directory.
+mod checked;
+#[cfg(test)]
+mod checked_tests;
 mod files;
 mod inventory;
+mod journal;
 #[cfg(test)]
 mod tests;
 
@@ -71,6 +75,9 @@ impl SyntaxSnapshot {
             inventory,
         })
     }
+    pub(crate) fn verify_receipts(&self) -> Result<()> {
+        self.inventory.verify(&self.files)
+    }
     pub fn generation(&self) -> Hash {
         self.generation
     }
@@ -107,49 +114,30 @@ impl SyntaxSnapshot {
 pub(crate) struct Writer<'a> {
     root: &'a Path,
     files: Files,
-    _lease: File,
+    lease: File,
+    base: Option<Reference>,
 }
 impl<'a> Writer<'a> {
     pub(crate) fn acquire(root: &'a Path) -> Result<Self> {
         let files = Files::open(root, true)?;
-        let _lease = files.writer()?;
+        let lease = files.writer()?;
+        let base = files.active()?;
         Ok(Self {
             root,
             files,
-            _lease,
+            lease,
+            base,
         })
     }
-    fn previous(&self, active: Option<Reference>) -> Result<Option<(File, Inventory)>> {
-        match active.map(|id| self.files.manifest(id)).transpose() {
+    fn previous(&self) -> Result<Option<(File, Inventory)>> {
+        match self.base.map(|id| self.files.manifest(id)).transpose() {
             Err(e) if recoverable(&e) => Ok(None),
             result => result,
         }
     }
 
-    fn commit(&self, active: Option<Reference>, bytes: &[u8]) -> Result<()> {
-        let next = self.files.install("generation", bytes, active)?;
-        atomic::sync_dir(self.root)?;
-        require(self.files.active()? == active)?;
-        atomic::write_bytes_atomically(&self.root.join("active"), &next.bytes())
-    }
-
     pub(crate) fn publish(self, inputs: Vec<SyntaxInput>) -> Result<SyntaxRefresh> {
-        let active = self.files.active()?;
-        let old = self.previous(active)?;
-        let (inventory, parsed) =
-            Inventory::prepare(&self.files, old.as_ref().map(|(_, i)| i), inputs)?;
-        let bytes = serde_json::to_vec(&inventory)?;
-        require(bytes.len() <= files::LIMIT)?;
-        let generation = hash(&bytes);
-        let published = active.map(|id| id.digest) != Some(generation) || old.is_none();
-        if published {
-            self.commit(active, &bytes)?;
-        }
-        Ok(SyntaxRefresh {
-            generation,
-            parsed,
-            published,
-        })
+        self.publish_checked(inputs, false, || Ok(()))
     }
 }
 

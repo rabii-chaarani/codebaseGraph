@@ -6,15 +6,19 @@ pub(super) fn resolve_managed_runtime(
     config: Option<&GraphInstallConfig>,
 ) -> Result<RepoRuntime, String> {
     let storage_root = root(config, &config_path, &paths.state_dir);
-    let store = GraphStorage::managed(storage_root.clone());
-    let (pending, pending_runs) = recovery::status(&store)?;
-    let snapshot = store
-        .read_snapshot(crate::api::graph_read::session::coordinated())
-        .map_err(|error| error.to_string())?
-        .map(Arc::new);
-    let cleanup_pending = pending
-        || (snapshot.is_some()
-            && managed_cleanup_controls_pending(&ManagedLayout::new(&storage_root)));
+    if crate::api::syntax_v6() {
+        validate_storage(&storage_root)?;
+        return Ok(build(
+            repo_root,
+            paths,
+            config_path,
+            storage_root,
+            None,
+            false,
+            0,
+        ));
+    }
+    let (snapshot, cleanup_pending, pending_runs) = status(&storage_root)?;
     Ok(build(
         repo_root,
         paths,
@@ -77,4 +81,30 @@ fn locations(
         Some(s) => (s.db_path.clone(), s.manifest_path.clone()),
         None => (db, manifest),
     }
+}
+
+fn status(storage_root: &Path) -> Result<(Option<Arc<ManagedReadSnapshot>>, bool, usize), String> {
+    let store = GraphStorage::managed(storage_root.to_path_buf());
+    let (pending, pending_runs) = recovery::status(&store)?;
+    let snapshot = store
+        .read_snapshot(crate::api::graph_read::session::coordinated())
+        .map_err(|error| error.to_string())?
+        .map(Arc::new);
+    let cleanup_pending = pending
+        || (snapshot.is_some()
+            && managed_cleanup_controls_pending(&ManagedLayout::new(storage_root)));
+    Ok((snapshot, cleanup_pending, pending_runs))
+}
+
+fn validate_storage(root: &Path) -> Result<(), String> {
+    for path in root.ancestors() {
+        match path.symlink_metadata() {
+            Ok(m) if !m.is_dir() => {
+                return Err(format!("unsafe storage directory {}", path.display()))
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+            _ => (),
+        }
+    }
+    Ok(())
 }

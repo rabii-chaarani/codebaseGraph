@@ -68,5 +68,6 @@ fn validate_profile_grammar_versions(profiles: &[LanguageProfile]) -> Result<(),
 }
 
 pub(crate) mod confined;
+pub(crate) mod syntax;
 #[cfg(test)]
 mod tests;

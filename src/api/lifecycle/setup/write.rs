@@ -1,5 +1,8 @@
 use super::*;
 impl SetupPlan<'_> {
+    fn reuse_legacy(&self) -> bool {
+        self.graph_state_existed && !crate::api::syntax_v6()
+    }
     pub(super) fn write(&self) -> Result<SetupChanges, String> {
         let config_action = write_setup_config(&self.paths, self.source_root)?;
         if self.options.agent_hooks == "none" {
@@ -11,7 +14,7 @@ impl SetupPlan<'_> {
             &self.paths.config_path,
         )?;
         let mode = &self.materialize_options.mode;
-        let materialization = if self.graph_state_existed {
+        let materialization = if self.reuse_legacy() {
             existing_graph_materialization_payload(mode, &self.paths)
         } else {
             let (_, response) = execute_materialization(&self.materialize_options)?;

@@ -5,7 +5,7 @@ use crate::{
 
 impl ApiCore {
     pub(crate) fn after_manual_watch_attempt(&self, identity: &RepositoryIdentity) {
-        if identity.validate().is_err() {
+        if crate::api::syntax_v6() || identity.validate().is_err() {
             return;
         }
         if let Some(maintenance) = &self.maintenance {

@@ -6,6 +6,18 @@ impl ApiCore {
         handled_confirmation: Option<bool>,
     ) -> Result<OperationResponse, ApiError> {
         check_typed_request(request)?;
+        if crate::api::syntax_v6() {
+            return self
+                .execute_inner(request)
+                .map(|response| present_operation_response(response, request.output_format()));
+        }
+        self.complete_legacy(request, handled_confirmation)
+    }
+    fn complete_legacy(
+        &self,
+        request: &OperationRequest,
+        handled_confirmation: Option<bool>,
+    ) -> Result<OperationResponse, ApiError> {
         let confirmation =
             matches!(request, OperationRequest::Health(health) if health.confirm_legacy_quiescence);
         let confirmation_unbound = self.unbound(request, confirmation, handled_confirmation);
