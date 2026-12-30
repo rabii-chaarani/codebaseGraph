@@ -50,3 +50,16 @@ exclusive. Interrupted worker cleanup requires exclusive authority, verified
 empty containment and original domain, workspace, registration and ownership
 proof. Reuse terminal receipt gates. Preserve ambiguous bytes and block on
 uncertain teardown. No orphan discovery, inferred quiescence or new trust.
+
+Engineering Decisions approved the coordinator handoff after storage completion
+on f8be7f97121108f2fe9aef84a9ebe084e41063b5 for the review corrections.
+Supervised retirement requires authenticated success, workspace release,
+unchanged predispatch legacy observation, current writers including Direct
+when selected, target binding and the exact durable syntax generation.
+A fully verified payload-free managed prior alone may count as control.
+The retry owner has materialization_worker/retire.rs, workspace registration
+recover/worker.rs, collection/candidate/{worker.rs,tests/mod.rs} and
+tests/support/lifecycle_faults.rs. Preserve authenticated contention for
+retry without changing persisted formats. Recheck all proofs. Return
+uncertainty as pending. Reconcile metrics with Engineering Decisions again
+before staging. No changes to the main gate.
