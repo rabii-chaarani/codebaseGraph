@@ -15,10 +15,10 @@ fn input(path: &str, source: &str) -> SyntaxInput {
         fingerprint: [7; 32],
         profile: LanguageProfile {
             language: "rust".into(),
-            grammar_package: String::new(),
-            grammar_version: String::new(),
+            grammar_package: "tree_sitter_rust".into(),
+            grammar_version: "tree_sitter_rust@0.24.2".into(),
             suffixes: vec![],
-            root_node_types: vec![],
+            root_node_types: vec!["source_file".into()],
             capture_mappings: vec![],
         },
     }

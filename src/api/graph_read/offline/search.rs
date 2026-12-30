@@ -10,6 +10,12 @@ pub struct SyntaxSearch<'a> {
     pub path: Option<&'a str>,
 }
 impl SyntaxSearch<'_> {
+    fn candidates(self, snapshot: &SyntaxSnapshot) -> Box<dyn Iterator<Item = &str> + '_> {
+        match self.kind {
+            Some(kind) => Box::new(snapshot.paths_for_kind(kind).into_iter()),
+            None => Box::new(snapshot.paths()),
+        }
+    }
     fn validate(self) -> Result<()> {
         let filters = [self.keyword, self.label, self.kind, self.path];
         if filters.iter().all(Option::is_none)
@@ -48,10 +54,7 @@ pub fn syntax_search(
     query.validate()?;
     let mut buckets: [Vec<SyntaxHit>; 3] = Default::default();
     let mut matched = 0;
-    let paths: Box<dyn Iterator<Item = &str> + '_> = match query.kind {
-        Some(kind) => Box::new(snapshot.paths_for_kind(kind).into_iter()),
-        None => Box::new(snapshot.paths()),
-    };
+    let paths = query.candidates(snapshot);
     for path in paths.filter(|p| query.path.is_none_or(|target| target == *p)) {
         let doc = Document::open(snapshot, path)?;
         for (i, node) in doc.tree.tree.nodes.iter().enumerate() {
