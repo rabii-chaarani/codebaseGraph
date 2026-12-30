@@ -55,9 +55,13 @@ def verify(data, indexed, nav, query):
             or len(query['matches']) != 16 or indexed['truncated']
             or len(indexed['nodes']) != 16):
         raise ValueError('incomplete results')
+    verify_context(nav)
+    verify_captures(data, query['matches'], indexed['nodes'])
+
+
+def verify_context(nav):
     if nav['truncated'] or len(nav['nodes']) != 1 or nav['nodes'][0]['preview'] != 'item_0_0':
         raise ValueError('wrong context')
-    verify_captures(data, query['matches'], indexed['nodes'])
 
 
 def verify_captures(data, matches, nodes):
