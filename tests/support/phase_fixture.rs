@@ -36,6 +36,10 @@ impl Fixture {
         if deps.canonicalize()? != deps {
             return Err(io::Error::other("redirected fixture directory"));
         }
+        Self::copy_into(&exe, &deps)
+    }
+
+    fn copy_into(exe: &Path, deps: &Path) -> io::Result<Self> {
         let mut nonce = [0u8; 8];
         getrandom::fill(&mut nonce).unwrap();
         let path = deps.join(format!(
