@@ -14,6 +14,8 @@ impl Decoder<'_> {
         let field = self.symbols.field(self.word()?)?;
         let preview = self.preview(width, children)?;
         let (missing, error, has_error) = flags_for(flags, kind, width, children)?;
+        // Zero-cost skipped ERROR leaves have no retained children.
+        require(!error || children == 0 || has_error)?;
         let node = NamedNode {
             kind,
             parent,
@@ -52,7 +54,7 @@ impl Decoder<'_> {
             require(owner.has_error && owner.preview.is_none() && !owner.missing)?;
             require(last <= byte && owner.bytes.start <= byte && byte <= owner.bytes.end)?;
             last = byte;
-            let child_index = self.input.number()?;
+            let child_index = self.input.child_index()?;
             let kind = self.symbols.punctuation(self.word()?)?;
             let field = self.symbols.field(self.word()?)?;
             tokens.push(MissingToken {

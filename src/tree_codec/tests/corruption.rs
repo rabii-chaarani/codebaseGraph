@@ -162,8 +162,11 @@ fn rejects_excessive_expansion_before_allocating() {
 }
 
 fn reject_tree(change: impl FnOnce(&mut crate::api::NamedTree)) {
+    reject_changed_tree("fn f() { let x = 1 }", change);
+}
+
+fn reject_changed_tree(source: &str, change: impl FnOnce(&mut crate::api::NamedTree)) {
     use crate::tree_codec::{encode, frame};
-    let source = "fn f() { let x = 1 }";
     let p = profile("rust");
     let codec = TreeCodec::new(&p, [0; 32]).unwrap();
     let digest = Sha256::digest(source).into();
@@ -253,5 +256,24 @@ fn rejects_insertions_inside_another_child() {
     reject_tree(|tree| {
         tree.missing_tokens[0].parent = 0;
         tree.missing_tokens[0].byte = 1;
+    });
+}
+
+#[test]
+fn rejects_impossible_native_node_index() {
+    reject_tree(|t| t.nodes[2].child_index = u32::MAX as usize);
+}
+
+#[test]
+fn rejects_impossible_native_token_index() {
+    reject_tree(|t| t.missing_tokens[0].child_index = u32::MAX as usize);
+}
+
+#[test]
+fn rejects_internal_error_without_recovery_cost() {
+    reject_changed_tree("x", |t| {
+        let node = &mut t.nodes[1];
+        assert!(node.error && node.has_error && node.subtree_end > 2);
+        node.has_error = false;
     });
 }

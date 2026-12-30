@@ -19,6 +19,12 @@ impl<'a> Reader<'a> {
         }
         Err(invalid())
     }
+    pub(super) fn child_index(&mut self) -> Result<usize> {
+        // Native child counts fit u32 and indices are zero-based.
+        let index = self.number()?;
+        require(index < u32::MAX as usize)?;
+        Ok(index)
+    }
     pub(super) fn count(&mut self, min_bytes: usize) -> Result<usize> {
         let n = self.number()?;
         require(n <= self.0.len() / min_bytes)?;
@@ -37,7 +43,7 @@ impl<'a> Reader<'a> {
         let size = self.number()?;
         require(children < size)?;
         let subtree_end = i.checked_add(size).ok_or_else(invalid)?;
-        let child_index = self.number()?;
+        let child_index = self.child_index()?;
         Ok((parent, children, subtree_end, child_index))
     }
     pub(super) fn span(
