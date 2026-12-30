@@ -23,22 +23,38 @@ fn parent(owner: &RepositoryIdentity) -> PathBuf {
 }
 pub(super) fn acquire(owner: &RepositoryIdentity) -> Result<Authority> {
     owner.validate().map_err(invalid)?;
+    Ok(Authority {
+        _leases: lock(owner)?,
+        base: observe(owner)?,
+        parent: path_identity(&parent(owner))?,
+    })
+}
+fn lock(owner: &RepositoryIdentity) -> Result<Vec<WriterLease>> {
     let mut leases = Vec::new();
     if let Some(root) = &owner.storage_root {
         leases.push(GraphStorage::managed(root).syntax_authority()?);
     }
     let (db, manifest) = owner.direct_pair();
     let layout = DirectLayout::new(db, manifest);
-    if owner.storage_root.is_none() || pending(&layout)? {
+    if needs_direct(owner, &layout)? {
         leases.push(DirectStore::new(layout)?.syntax_authority()?);
     }
-    Ok(Authority {
-        _leases: leases,
-        base: observe(owner)?,
-        parent: path_identity(&parent(owner))?,
-    })
+    Ok(leases)
+}
+fn needs_direct(owner: &RepositoryIdentity, layout: &DirectLayout) -> Result<bool> {
+    let journal = RepoPaths::derive(&owner.repo_root)
+        .state_dir
+        .join("syntax-v6/publication");
+    Ok(owner.storage_root.is_none() || pending(layout)? || present(&journal)?)
 }
 impl Authority {
+    pub(super) fn writer<'a>(&self, dir: &'a Path, managed: bool) -> Result<Writer<'a>> {
+        let writer = Writer::acquire(dir)?;
+        if managed && self._leases.len() == 2 {
+            writer.recover_direct()?;
+        }
+        Ok(writer)
+    }
     pub(super) fn validate(&self, owner: &RepositoryIdentity) -> Result<()> {
         owner.validate().map_err(invalid)?;
         if path_identity(&parent(owner))? != self.parent || observe(owner)? != self.base {
@@ -68,11 +84,10 @@ fn observe(owner: &RepositoryIdentity) -> Result<(Option<Base>, Option<Base>)> {
 fn managed(owner: &RepositoryIdentity) -> Result<Option<Base>> {
     if let Some(root) = &owner.storage_root {
         let store = GraphStorage::managed(root);
-        let Some(active) = store.read_active_generation()? else {
+        let Some(active) = store.resolve_active_read()? else {
             return Ok(None);
         };
-        let paths = store.layout().generation(&active.generation_id)?;
-        return inspect(paths.db_path(), paths.manifest_path()).map(Some);
+        return inspect(active.db_path.clone(), active.manifest_path.clone()).map(Some);
     }
     Ok(None)
 }

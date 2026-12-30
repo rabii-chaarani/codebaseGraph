@@ -91,6 +91,7 @@ fn refresh_status_acknowledges_only_the_epoch_captured_by_a_refresh() {
         rebuilt: 0,
         deleted: 0,
         database_written: response.database_written,
+        syntax_published: response.storage_format == "syntax-v6" && !response.skipped,
         overflow_count: 0,
         filtered_event_count: 0,
         phase_high_water_marks: &response.phase_high_water_marks,

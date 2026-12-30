@@ -69,9 +69,7 @@ impl RefreshStatus {
         build.filtered_event_count = build
             .filtered_event_count
             .saturating_add(metrics.filtered_event_count);
-        if metrics.database_written
-            || (crate::api::syntax_v6() && (metrics.rebuilt > 0 || metrics.deleted > 0))
-        {
+        if metrics.database_written || metrics.syntax_published {
             build.last_noop_reason = None;
             build.phase_high_water_marks = metrics.phase_high_water_marks.clone();
             build.spill_bytes = metrics.spill_bytes;

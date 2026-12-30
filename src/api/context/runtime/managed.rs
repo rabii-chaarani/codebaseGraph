@@ -7,6 +7,7 @@ pub(super) fn resolve_managed_runtime(
 ) -> Result<RepoRuntime, String> {
     let storage_root = root(config, &config_path, &paths.state_dir);
     if crate::api::syntax_v6() {
+        validate_storage(&storage_root)?;
         return Ok(build(
             repo_root,
             paths,
@@ -93,4 +94,17 @@ fn status(storage_root: &Path) -> Result<(Option<Arc<ManagedReadSnapshot>>, bool
         || (snapshot.is_some()
             && managed_cleanup_controls_pending(&ManagedLayout::new(storage_root)));
     Ok((snapshot, cleanup_pending, pending_runs))
+}
+
+fn validate_storage(root: &Path) -> Result<(), String> {
+    for path in root.ancestors() {
+        match path.symlink_metadata() {
+            Ok(m) if !m.is_dir() => {
+                return Err(format!("unsafe storage directory {}", path.display()))
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+            _ => (),
+        }
+    }
+    Ok(())
 }

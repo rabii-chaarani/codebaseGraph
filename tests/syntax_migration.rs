@@ -222,3 +222,46 @@ fn reject_unsupported_direct_manifest_on_install() {
         assert!(!root.join(".codebaseGraph/syntax-v6/active").exists());
     });
 }
+
+#[test]
+fn plan_uses_current_syntax_inventory_without_publication() {
+    fixture("plan", |root| {
+        let first = run(root, "plan", &[]);
+        assert_eq!(first["would_rebuild"], serde_json::json!(["a.rs"]));
+        assert!(!root.join(".codebaseGraph/syntax-v6").exists());
+        let generation = run(root, "build", &[])["active_generation"].clone();
+        let clean = run(root, "plan", &[]);
+        assert_eq!(clean["would_rebuild"], serde_json::json!([]));
+        assert_eq!(clean["storage_format"], "syntax-v6");
+        assert_eq!(clean["active_generation"], generation);
+    });
+}
+
+#[test]
+fn reject_invalid_generation_metadata() {
+    fixture("metadata", |root| {
+        let db = legacy(root, "5.2.0", true);
+        fs::write(
+            db.parent().unwrap().join("metadata.json"),
+            r#"{"generation_id":"old","schema_version":100}"#,
+        )
+        .unwrap();
+        assert!(!invoke(root, "build", &[]).status.success());
+        assert!(!root.join(".codebaseGraph/syntax-v6/active").exists());
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn reject_managed_symlink_before_writes() {
+    fixture("linked", |root| {
+        let state = root.join(".codebaseGraph");
+        let target = root.join("foreign");
+        fs::create_dir(&state).unwrap();
+        fs::create_dir(&target).unwrap();
+        fs::write(state.join("config.json"), r#"{"schema_version":3}"#).unwrap();
+        std::os::unix::fs::symlink(&target, state.join("storage")).unwrap();
+        assert!(!invoke(root, "build", &[]).status.success());
+        assert_eq!(fs::read_dir(target).unwrap().count(), 0);
+    });
+}

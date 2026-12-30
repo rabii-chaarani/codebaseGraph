@@ -15,8 +15,7 @@ pub(crate) fn store(root: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 pub(super) fn run(id: &str, args: &Value, root: &Path) -> Result<Value> {
-    let dir = store(root)?;
-    crate::api::materialization::check_receipt(root, &dir).map_err(failure)?;
+    let dir = checked_store(root)?;
     if !dir.join("active").try_exists().map_err(invalid)? {
         if id == "health" {
             return Ok(
@@ -97,4 +96,10 @@ fn health(s: &SyntaxSnapshot, root: &Path) -> Result<Value> {
     Ok(
         json!({"format":"syntax-v6","generation":crate::hash::hex_lower(&s.generation()),"graph_readable":true,"freshness":if fresh {"indexed_sources_match"}else{"stale_or_unavailable"},"diagnostics":diagnostics,"pending_migration":false}),
     )
+}
+
+pub(crate) fn checked_store(root: &Path) -> Result<PathBuf> {
+    let dir = store(root)?;
+    crate::api::materialization::check_receipt(root, &dir).map_err(failure)?;
+    Ok(dir)
 }

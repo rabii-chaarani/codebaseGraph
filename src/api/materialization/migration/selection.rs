@@ -1,6 +1,6 @@
 use super::*;
 
-type Stamp = (String, [u8; 32], [u8; 32]);
+pub(super) type Stamp = (String, [u8; 32], [u8; 32]);
 pub(super) fn snapshot(inputs: &[SyntaxInput]) -> Vec<Stamp> {
     inputs
         .iter()
@@ -46,9 +46,12 @@ fn preflight_never_credits_retirement() {
     reserve(1024, 1024).unwrap();
 }
 
-pub(super) fn changes(dir: &Path, current: &[Stamp]) -> crate::protocol::ManifestDiff {
+pub(super) fn changes(
+    snapshot: Option<&crate::api::SyntaxSnapshot>,
+    current: &[Stamp],
+) -> crate::protocol::ManifestDiff {
     let mut previous = std::collections::BTreeMap::new();
-    if let Ok(snapshot) = crate::api::SyntaxSnapshot::open(dir) {
+    if let Some(snapshot) = snapshot {
         for file in snapshot.indexed_files() {
             previous.insert(file.path.to_owned(), (file.source, file.fingerprint));
         }

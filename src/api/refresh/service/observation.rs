@@ -25,6 +25,7 @@ impl RefreshObserver for StateRefreshObserver<'_> {
             rebuilt: response.diff.rebuild_paths().len(),
             deleted: response.diff.deleted.len(),
             database_written: response.database_written,
+            syntax_published: response.storage_format == "syntax-v6" && !response.skipped,
             overflow_count: self.overflow_count,
             filtered_event_count: self.filtered_event_count,
             phase_high_water_marks: &response.phase_high_water_marks,
@@ -65,4 +66,18 @@ impl<'a> StateRefreshObserver<'a> {
             filtered_event_count,
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn empty_syntax_publication_is_not_a_noop() {
+    let state = Arc::new(RefreshState::with_config(Default::default()));
+    let mut observer = StateRefreshObserver::new(&state, "poll", 0, 0);
+    let response = NativeSyntaxMaterializationResponse {
+        storage_format: "syntax-v6".into(),
+        skipped: false,
+        ..Default::default()
+    };
+    observer.on_success(&response, 0, 0).unwrap();
+    assert_eq!(state.as_json()["deduplicated_refresh_count"], 0);
 }

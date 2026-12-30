@@ -18,6 +18,7 @@ pub(crate) struct RefreshStatusMetrics<'a> {
     pub(super) rebuilt: usize,
     pub(super) deleted: usize,
     pub(super) database_written: bool,
+    pub(super) syntax_published: bool,
     pub(super) overflow_count: usize,
     pub(super) filtered_event_count: usize,
     pub(super) phase_high_water_marks: &'a BTreeMap<String, u64>,

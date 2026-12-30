@@ -2,6 +2,10 @@ use super::*;
 use crate::storage::locks::{file_identity, path_identity};
 
 impl Writer<'_> {
+    pub(crate) fn recover_direct(&self) -> Result<()> {
+        self.check_base()?;
+        journal::recover(&self.files, self.base, true)
+    }
     pub(crate) fn publish_checked(
         self,
         inputs: Vec<SyntaxInput>,
@@ -47,10 +51,14 @@ impl Writer<'_> {
         self.files.0.sync_namespace()?;
         // Inventory::prepare indexes frames decoded from disk. Check the
         // installed inventory against that exact set of receipts and postings.
-        self.files.manifest(next)?;
+        self.verify_staged(next)?;
         Ok(next)
     }
 
+    fn verify_staged(&self, id: Reference) -> Result<()> {
+        let (_lease, inventory) = self.files.manifest(id)?;
+        inventory.verify(&self.files)
+    }
     fn finish(
         &self,
         next: Option<Reference>,
@@ -62,11 +70,21 @@ impl Writer<'_> {
             .map(|id| journal::prepare(&self.files, self.base, id))
             .transpose()?;
         validate()?;
-        require(journal::read_pending(&self.files)? == pending)?;
-        self.check_base()?;
+        self.verify_commit(next, &pending)?;
         self.commit(next, pending)
     }
 
+    fn verify_commit(
+        &self,
+        next: Option<Reference>,
+        pending: &Option<journal::Pending>,
+    ) -> Result<()> {
+        if let Some(id) = next {
+            self.verify_staged(id)?;
+        }
+        require(journal::read_pending(&self.files)?.as_ref() == pending.as_ref())?;
+        self.check_base()
+    }
     fn commit(&self, next: Option<Reference>, pending: Option<journal::Pending>) -> Result<()> {
         if let Some(id) = next {
             atomic::write_bytes_atomically(&self.root.join("active"), &id.bytes())?;

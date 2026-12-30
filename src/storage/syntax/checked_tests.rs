@@ -189,3 +189,42 @@ fn interrupted_recovery_verifies_receipts_before_consuming_journal() {
     assert_retry_blocked(&dir, true, &pending);
     assert_eq!(fs::read(frame).unwrap(), b"damaged");
 }
+
+#[test]
+fn missing_staged_inventory_cannot_displace_good_generation() {
+    for direct in [true, false] {
+        let dir = root();
+        let old = publish(&dir, "old.rs", direct);
+        let before: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        let result =
+            Writer::acquire(&dir)
+                .unwrap()
+                .publish_checked(candidate("new.rs"), direct, || {
+                    remove_new_inventory(&dir, &before)
+                });
+        assert!(result.is_err());
+        assert_eq!(
+            SyntaxSnapshot::open(&dir).unwrap().generation(),
+            old.generation
+        );
+    }
+}
+
+fn remove_new_inventory(dir: &Path, before: &[PathBuf]) -> Result<()> {
+    for item in fs::read_dir(dir)? {
+        let path = item?.path();
+        if !before.contains(&path)
+            && path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("generation")
+        {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}

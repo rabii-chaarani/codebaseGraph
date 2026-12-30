@@ -75,6 +75,9 @@ impl SyntaxSnapshot {
             inventory,
         })
     }
+    pub(crate) fn verify_receipts(&self) -> Result<()> {
+        self.inventory.verify(&self.files)
+    }
     pub fn generation(&self) -> Hash {
         self.generation
     }

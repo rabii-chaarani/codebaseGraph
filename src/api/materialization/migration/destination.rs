@@ -38,6 +38,10 @@ impl Destination {
         Ok(target)
     }
     pub fn validate(&self) -> Result<()> {
+        self.check_directories()?;
+        verify(&self.store, self.repo.identity())
+    }
+    fn check_directories(&self) -> Result<()> {
         let state = self
             .path
             .parent()
@@ -45,7 +49,7 @@ impl Destination {
         let root = state
             .parent()
             .ok_or_else(|| invalid("missing repository parent"))?;
-        verify(&self.store, self.repo.identity())?;
+
         if self.repo.identity() != path_identity(root)?
             || self.state.identity() != path_identity(state)?
             || self.store.identity() != path_identity(&self.path)?

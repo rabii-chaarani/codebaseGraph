@@ -11,9 +11,6 @@ pub(crate) fn idle_refresh(options: &MaterializeOptions, cancelled: &impl Fn() -
     if crate::api::syntax_v6() {
         return Ok(None);
     }
-    legacy(options, cancelled)
-}
-fn legacy(options: &MaterializeOptions, cancelled: &impl Fn() -> bool) -> Probe {
     let Some(root) = &options.storage_root else {
         return Ok(None);
     };
@@ -27,9 +24,10 @@ fn legacy(options: &MaterializeOptions, cancelled: &impl Fn() -> bool) -> Probe 
     if !refresh_plan_is_current(&response) {
         return Ok(None);
     }
-    if let Some(identity) = identity {
-        identity.validate()?;
-    }
+    identity
+        .as_ref()
+        .map(|owner| owner.validate())
+        .transpose()?;
     // A busy writer or a replaced pointer invalidates this observation.
     // Retry discovery without staging a worker or a managed run.
     if !store.confirm_unchanged(&snapshot)? {

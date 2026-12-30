@@ -4,6 +4,7 @@ pub(crate) use idle::idle_refresh;
 mod manifest;
 mod migration;
 pub(crate) use migration::destination::check_receipt;
+pub(crate) use migration::syntax_plan;
 mod options;
 mod publication;
 mod report;

@@ -7,7 +7,7 @@ use std::{
 };
 mod catalog;
 mod read;
-pub(crate) use read::store;
+pub(crate) use read::{checked_store, store};
 mod validate;
 pub(crate) use catalog::descriptors;
 pub use catalog::syntax_fingerprint;
