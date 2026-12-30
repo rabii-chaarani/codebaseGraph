@@ -80,3 +80,9 @@ Keep authenticated descriptors through verified Building contention on startup
 and writer leases. Preserve cancellation, PID notification, uncertain containment,
 terminal collection and ordinary outcomes. Coordinator owns candidate tests
 and all remaining corrections.
+
+Engineering Decisions extended retry ownership to workspace registration
+update/lock.rs and update/lock/exclusive.rs. Only a try-lock returning
+Ok(None) maps to WouldBlock. The coordinator must treat a nonregular
+managed prior as unverified without following it. Allow syntax publication
+while preventing cleanup and reporting it pending. Cover directories and links.
