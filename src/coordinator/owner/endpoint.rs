@@ -1,6 +1,6 @@
 use super::super::{
+    protocol_version,
     state::{coordinator_token, restrict_state_permissions},
-    COORDINATOR_PROTOCOL_VERSION,
 };
 use super::*;
 use crate::storage::atomic::write_json_atomically;
@@ -14,7 +14,7 @@ pub(super) fn bind() -> Result<(TcpListener, CoordinatorState), String> {
         .local_addr()
         .map_err(|error| format!("failed to inspect repository coordinator address: {error}"))?;
     let state = CoordinatorState {
-        version: COORDINATOR_PROTOCOL_VERSION,
+        version: protocol_version(),
         endpoint,
         token: coordinator_token(endpoint),
         pid: std::process::id(),

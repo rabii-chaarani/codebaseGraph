@@ -7,7 +7,7 @@ pub(super) fn receive(
     let request: CoordinatorRequest =
         read_frame_until(stream, accepted_at + COORDINATOR_FRAME_TIMEOUT)
             .map_err(coordinator_request_receive_failure)?;
-    if request.version != COORDINATOR_PROTOCOL_VERSION || request.token != state.token {
+    if request.version != protocol_version() || request.token != state.token {
         return Err(CoordinatorReply::Failure(ApiError::new(
             COORDINATOR_AUTHENTICATION_FAILED,
             "repository coordinator protocol or token is invalid",

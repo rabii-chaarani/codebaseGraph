@@ -19,25 +19,11 @@ pub(in crate::api::graph_read) fn run<T>(
     if let Some(end) = budget.deadline {
         set_timeout(conn, end);
     }
-    std::thread::scope(|scope| {
-        let (done, rx) = mpsc::channel::<()>();
-        scope.spawn(move || {
-            while let Err(mpsc::RecvTimeoutError::Timeout) =
-                rx.recv_timeout(Duration::from_millis(10))
-            {
-                if budget.stopped() {
-                    let _ = conn.interrupt();
-                }
-            }
-        });
-        let result = f();
-        drop(done);
-        result
-    })
-}
-impl Budget {
-    fn stopped(&self) -> bool {
-        self.deadline.is_some_and(|end| Instant::now() >= end)
-            || crate::api::peer_disconnected(&self.peer)
-    }
+    monitor(
+        budget,
+        || {
+            let _ = conn.interrupt();
+        },
+        f,
+    )
 }

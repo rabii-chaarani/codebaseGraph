@@ -1,10 +1,14 @@
 use super::*;
+use crate::api::syntax;
 impl ApiCore {
     pub(crate) fn prepare_legacy_confirmation_request(
         &self,
         operation_id: &str,
         invocation: &OperationInvocation,
     ) -> Result<Option<bool>, ApiError> {
+        if syntax::handles(operation_id) {
+            return Ok(None);
+        }
         let request = prepare_operation_request(operation_id, invocation)?;
         if !matches!(request, OperationRequest::Health(ref health) if health.confirm_legacy_quiescence)
         {
@@ -23,6 +27,9 @@ impl ApiCore {
         invocation: &OperationInvocation,
         handled: Option<bool>,
     ) -> Result<OperationResponse, ApiError> {
+        if syntax::handles(operation_id) {
+            return syntax::execute(operation_id, invocation);
+        }
         let request = prepare_operation_request(operation_id, invocation)?;
         self.execute_with_legacy_confirmation(&request, handled)
     }
@@ -32,7 +39,6 @@ impl ApiCore {
         operation_id: &str,
         invocation: &OperationInvocation,
     ) -> Result<OperationResponse, ApiError> {
-        let request = prepare_operation_request(operation_id, invocation)?;
-        self.execute(&request)
+        self.execute_invocation_with_legacy_confirmation(operation_id, invocation, None)
     }
 }

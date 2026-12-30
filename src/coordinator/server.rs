@@ -6,8 +6,8 @@ use super::transport::{
     CoordinatorReply, CoordinatorRequest,
 };
 use super::{
-    COORDINATOR_AUTHENTICATION_FAILED, COORDINATOR_FRAME_TIMEOUT, COORDINATOR_POLL_INTERVAL,
-    COORDINATOR_PROTOCOL_VERSION, MAX_DEADLINE_MILLIS,
+    protocol_version, COORDINATOR_AUTHENTICATION_FAILED, COORDINATOR_FRAME_TIMEOUT,
+    COORDINATOR_POLL_INTERVAL, MAX_DEADLINE_MILLIS,
 };
 use crate::api::context::RepositoryIdentity;
 use crate::api::{
