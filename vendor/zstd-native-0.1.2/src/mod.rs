@@ -65,7 +65,6 @@
 
 #![allow(clippy::non_minimal_cfg)]
 
-extern crate alloc;
 #[cfg(any(all(), test))]
 extern crate std;
 

@@ -34,3 +34,6 @@ frames generated with libzstd 1.5.7 `ZSTD_compressSequences`, then given a
 `098a86c30f98f6b8edf06f099c2191dfb60a13441494661a39a555560be4f919`.
 The exact commands and sequences are retained in the COD-155 evidence. See
 `docs/specs/CBG-TREE-01/codec-window-proposal.md` for the rationale.
+
+The main port removes the redundant module-local `extern crate alloc;`.
+The containing crate imports alloc at its root for the encoder and decoder.
