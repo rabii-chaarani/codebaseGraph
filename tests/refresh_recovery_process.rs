@@ -1,3 +1,5 @@
+#[path = "support/phase_fixture.rs"]
+mod phase_fixture;
 #[path = "support/syntax_generation.rs"]
 mod syntax_generation;
 use syntax_generation::generation;
@@ -147,7 +149,7 @@ fn start_stdio_with_env(
     {
         command.env(
             "CODEBASE_GRAPH_TEST_PHASE_EXE",
-            std::env::current_exe().unwrap(),
+            crate::phase_fixture::path(),
         );
     }
     for (key, value) in environment {

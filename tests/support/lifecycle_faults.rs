@@ -596,7 +596,7 @@ fn standalone_owner_loss_preserves_candidate_while_guardian_is_unavailable() {
             .env("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR", &barrier)
             .env(
                 "CODEBASE_GRAPH_TEST_PHASE_EXE",
-                std::env::current_exe().unwrap(),
+                crate::phase_fixture::path(),
             )
             .stdout(Stdio::null())
             .stderr(Stdio::from(fs::File::create(&error_path).unwrap()))
