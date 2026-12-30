@@ -64,3 +64,5 @@ pub(crate) mod cancel;
 #[cfg(test)]
 #[path = "../../tests/support/storage_maintenance/request.rs"]
 pub(crate) mod test_request;
+pub use crate::execution::syntax::refresh_syntax;
+pub use crate::storage::syntax::{SyntaxInput, SyntaxRefresh, SyntaxSnapshot};
