@@ -56,3 +56,50 @@ impl RootedDirectory {
         Ok(file)
     }
 }
+
+impl RootedDirectory {
+    /// Traverse an indexed UTF-8 path using retained handles. Fixed control
+    /// names keep their separate ASCII-only validation.
+    pub(crate) fn source_file(&self, path: &str) -> io::Result<File> {
+        let mut parent = None;
+        let mut parts = path.split('/').peekable();
+        while let Some(part) = parts.next() {
+            let directory = parts.peek().is_some();
+            let anchor = parent.as_ref().unwrap_or(self);
+            let file = anchor.source_component(part, directory)?;
+            if !directory {
+                return Ok(file);
+            }
+            let id = crate::storage::locks::file_identity(&file).map_err(io::Error::other)?;
+            parent = Some(Self::bound(file, id));
+        }
+        Err(io::ErrorKind::InvalidInput.into())
+    }
+    fn source_component(&self, name: &str, directory: bool) -> io::Result<File> {
+        if matches!(name, "" | "." | "..")
+            || name.contains(['\\', '/', ':', '\0'])
+            || name.len() > 255
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let options = RelativeOpen {
+            create: false,
+            directory,
+            delete: false,
+            write: false,
+            metadata_only: false,
+        };
+        #[cfg(unix)]
+        let file = {
+            let mut native = [0; 256];
+            native[..name.len()].copy_from_slice(name.as_bytes());
+            unix::open(&self.directory, &native, options)?
+        };
+        #[cfg(windows)]
+        let file = windows::open(&self.directory, name.as_bytes(), options)?;
+        #[cfg(not(any(unix, windows)))]
+        let file: File = return Err(io::ErrorKind::Unsupported.into());
+        validation::validate_kind(&file, directory)?;
+        Ok(file)
+    }
+}

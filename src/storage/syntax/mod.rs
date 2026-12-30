@@ -90,6 +90,15 @@ impl SyntaxSnapshot {
         let entry = self.inventory.entry(path)?;
         Ok((&entry.key, &entry.profile.language))
     }
+    pub(crate) fn indexed_files(&self) -> impl Iterator<Item = IndexedFile<'_>> {
+        self.inventory.files.iter().map(|e| IndexedFile {
+            path: &e.path,
+            key: &e.key,
+            profile: &e.profile,
+            source: e.source,
+            fingerprint: e.fingerprint,
+        })
+    }
     pub fn tree(&self, path: &str) -> Result<DecodedTree> {
         self.inventory.tree(&self.files, path)
     }
@@ -142,4 +151,13 @@ impl<'a> Writer<'a> {
             published,
         })
     }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct IndexedFile<'a> {
+    pub path: &'a str,
+    pub key: &'a str,
+    pub profile: &'a LanguageProfile,
+    pub source: Hash,
+    pub fingerprint: Hash,
 }

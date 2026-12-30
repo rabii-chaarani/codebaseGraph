@@ -133,6 +133,7 @@ mod lexical;
 use lexical::*;
 mod priority;
 use priority::*;
+pub(crate) mod native;
 pub(crate) mod offline;
 mod payload;
 #[cfg(test)]
