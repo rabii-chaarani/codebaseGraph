@@ -52,10 +52,7 @@ impl<'a> SyntaxQuerySession<'a> {
                 "native query limit must be 1..1000".into(),
             ));
         }
-        let control = Control {
-            cancelled: request.cancelled,
-            deadline: request.deadline,
-        };
+        let control = Control::new(request.deadline, request.cancelled);
         control.check()?;
         let pattern = Pattern::compile(request.language, request.query)?;
         let mut run = execute::Run::new(request, control, pattern);

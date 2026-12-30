@@ -18,12 +18,25 @@ fn invalid(text: &str) -> NativeError {
 }
 
 pub(crate) struct Control<'a> {
-    pub deadline: Instant,
-    pub cancelled: &'a AtomicBool,
+    deadline: Instant,
+    stopped: std::cell::Cell<bool>,
+    cancelled: &'a AtomicBool,
 }
-impl Control<'_> {
+impl<'a> Control<'a> {
+    pub fn new(deadline: Instant, cancelled: &'a AtomicBool) -> Self {
+        Self {
+            deadline,
+            cancelled,
+            stopped: std::cell::Cell::new(false),
+        }
+    }
     pub fn stopped(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed) || Instant::now() >= self.deadline
+        // Native cancellation can look like end-of-stream. Once observed it
+        // must survive a caller resetting the shared flag before final checks.
+        if self.cancelled.load(Ordering::Relaxed) || Instant::now() >= self.deadline {
+            self.stopped.set(true);
+        }
+        self.stopped.get()
     }
     pub fn check(&self) -> Result<()> {
         if self.stopped() {

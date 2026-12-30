@@ -175,10 +175,7 @@ fn edit_after_cursor_discards_only_the_changed_file() {
     let mut session = SyntaxQuerySession::new(&s, &root, 1 << 20).unwrap();
     let flag = AtomicBool::new(false);
     let req = request(PATTERN, &flag);
-    let control = super::Control {
-        cancelled: &flag,
-        deadline: req.deadline,
-    };
+    let control = super::Control::new(req.deadline, &flag);
     let pattern = super::Pattern::compile(req.language, req.query).unwrap();
     let mut run = super::execute::Run::new(req, control, pattern);
     for file in s.indexed_files() {
