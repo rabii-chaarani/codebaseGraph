@@ -359,8 +359,75 @@ fn write_anchor(path: &Path) -> std::io::Result<fs::File> {
         .open(path)
 }
 
+#[cfg(windows)]
+fn disable_reader_privileges() {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Security::{
+        AdjustTokenPrivileges, GetTokenInformation, TokenPrivileges, SE_PRIVILEGE_ENABLED,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    let mut raw = null_mut();
+    // SAFETY: only this dedicated child's process token is opened and owned.
+    let token = unsafe {
+        assert_ne!(
+            OpenProcessToken(
+                GetCurrentProcess(),
+                TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+                &mut raw
+            ),
+            0
+        );
+        OwnedHandle::from_raw_handle(raw)
+    };
+    // SAFETY: DisableAllPrivileges ignores NewState. No previous state requested.
+    let disabled = unsafe {
+        AdjustTokenPrivileges(token.as_raw_handle(), 1, null(), 0, null_mut(), null_mut())
+    };
+    assert_ne!(disabled, 0, "{}", std::io::Error::last_os_error());
+
+    // TOKEN_PRIVILEGES contains a DWORD count and one (LUID, DWORD) per entry.
+    let mut words = [0u32; 1024];
+    let mut bytes = 0;
+    // SAFETY: buffer is DWORD-aligned and its exact byte capacity is supplied.
+    let read = unsafe {
+        GetTokenInformation(
+            token.as_raw_handle(),
+            TokenPrivileges,
+            words.as_mut_ptr().cast(),
+            std::mem::size_of_val(&words) as u32,
+            &mut bytes,
+        )
+    };
+    assert_ne!(read, 0, "{}", std::io::Error::last_os_error());
+    let end = 1 + 3 * words[0] as usize;
+    assert_eq!(end * 4, bytes as usize);
+    assert!(words[1..end]
+        .chunks_exact(3)
+        .all(|p| p[2] & SE_PRIVILEGE_ENABLED == 0));
+}
+
 #[test]
 fn search_and_health_accept_a_read_only_store() {
+    #[cfg(windows)]
+    const ISOLATED: [&str; 4] = [
+        "--exact",
+        "search_and_health_accept_a_read_only_store",
+        "--nocapture",
+        "--test-threads=1",
+    ];
+    #[cfg(windows)]
+    if !std::env::args().skip(1).eq(ISOLATED) {
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(ISOLATED)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        assert!(String::from_utf8_lossy(&child.stdout).contains("restricted reads verified"));
+        return;
+    }
     #[cfg(windows)]
     let parent = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Temp");
     #[cfg(not(windows))]
@@ -377,6 +444,8 @@ fn search_and_health_accept_a_read_only_store() {
         };
         #[cfg(windows)]
         let mut guard = restrict_store(&store);
+        #[cfg(windows)]
+        disable_reader_privileges();
         #[cfg(windows)]
         let anchor = write_anchor(&store);
 
@@ -409,5 +478,7 @@ fn search_and_health_accept_a_read_only_store() {
         assert_eq!(nodes["nodes"][0]["id"]["path"], "a.rs");
         assert!(generation.is_string());
         assert_eq!(status["generation"], generation);
+        #[cfg(windows)]
+        println!("restricted reads verified");
     });
 }
