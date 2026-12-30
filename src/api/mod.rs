@@ -66,3 +66,7 @@ pub(crate) mod cancel;
 pub(crate) mod test_request;
 pub use crate::execution::syntax::refresh_syntax;
 pub use crate::storage::syntax::{SyntaxInput, SyntaxRefresh, SyntaxSnapshot};
+pub use graph_read::offline::{
+    syntax_context, syntax_enclosing, syntax_search, SyntaxHit, SyntaxNodeId, SyntaxRelation,
+    SyntaxResults, SyntaxSearch,
+};

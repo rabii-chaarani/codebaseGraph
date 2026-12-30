@@ -86,6 +86,10 @@ impl SyntaxSnapshot {
             .map(|&i| self.inventory.files[i].path.as_str())
             .collect()
     }
+    pub(crate) fn identity(&self, path: &str) -> Result<(&str, &str)> {
+        let entry = self.inventory.entry(path)?;
+        Ok((&entry.key, &entry.profile.language))
+    }
     pub fn tree(&self, path: &str) -> Result<DecodedTree> {
         self.inventory.tree(&self.files, path)
     }

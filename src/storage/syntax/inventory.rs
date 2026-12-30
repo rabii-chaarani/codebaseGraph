@@ -40,12 +40,15 @@ impl Inventory {
         }
         Ok(())
     }
-    pub fn tree(&self, files: &Files, path: &str) -> Result<DecodedTree> {
+    pub fn entry(&self, path: &str) -> Result<&Entry> {
         let index = self
             .files
             .binary_search_by(|e| e.path.as_str().cmp(path))
             .map_err(|_| invalid())?;
-        let entry = &self.files[index];
+        Ok(&self.files[index])
+    }
+    pub fn tree(&self, files: &Files, path: &str) -> Result<DecodedTree> {
+        let entry = self.entry(path)?;
         let codec = TreeCodec::new(&entry.profile, entry.fingerprint)?;
         require(hex_lower(&codec.key(entry.source)) == entry.key)?;
         let frame = *self.frames.get(&entry.key).ok_or_else(invalid)?;
