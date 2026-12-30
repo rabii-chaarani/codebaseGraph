@@ -22,6 +22,7 @@ pub mod presenter;
 mod refresh;
 
 pub use crate::parser::tree_sitter::named::{parse_named_tree, MissingToken, NamedNode, NamedTree};
+pub use crate::tree_codec::{DecodedTree, TreeArtifact, TreeCodec};
 pub use contracts::{
     ApiError, ContextRequest, HealthRequest, MaterializationRequest, McpInstallRequest,
     OperationInvocation, OperationRequest, OperationResponse, OutputFormat, QueryRequest,

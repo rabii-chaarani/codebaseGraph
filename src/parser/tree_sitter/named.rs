@@ -70,7 +70,7 @@ pub fn parse_named_tree(source: &str, profile: &LanguageProfile) -> Result<Named
     Ok(super::traversal::collect(tree.walk(), source))
 }
 
-fn validate_profile(profile: &LanguageProfile) -> Result<(), NativeError> {
+pub(super) fn validate_profile(profile: &LanguageProfile) -> Result<(), NativeError> {
     if matches!(profile.language.as_str(), "markdown" | "mdx") {
         return Err(NativeError::Unsupported(format!(
             "Unsupported native grammar for language {}",

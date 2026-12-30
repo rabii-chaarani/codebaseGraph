@@ -17,6 +17,7 @@ include = [
     "assets/*.json",
     "assets/ladybug-extensions/0.19.0/**/*.xz",
     "vendor/tree-sitter-wat/**",
+    "vendor/zstd-native-0.1.2/**",
     "build.rs",
     "README.md",
     "LICENSE",
