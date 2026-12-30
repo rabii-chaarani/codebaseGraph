@@ -1,3 +1,5 @@
+extern crate alloc;
+
 #[cfg(not(test))]
 #[global_allocator]
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -11,6 +13,12 @@ static GLOBAL_ALLOCATOR:
 pub mod adapters;
 pub mod agent_hooks;
 pub mod api;
+// This private copy retains the upstream crate's unused public API and
+// constant cfg branches so its source delta stays limited to the decoder fix.
+#[allow(dead_code, unused_imports)]
+#[rustfmt::skip]
+#[path = "../vendor/zstd-native-0.1.2/src/mod.rs"]
+mod zstd_native;
 mod artifact_store;
 mod bootstrap;
 mod client_config;
@@ -38,6 +46,7 @@ mod syntax_materializer;
 mod test_config;
 #[cfg(test)]
 mod test_paths;
+mod tree_codec;
 
 pub use error::MaterializationError;
 pub use execution::{execute_materialization_pipeline, plan_materialization};

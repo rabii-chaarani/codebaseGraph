@@ -62,3 +62,17 @@ pub(super) fn grammar_node_types(profile: &LanguageProfile) -> Option<&'static s
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn syntax_grammar(
+    profile: &LanguageProfile,
+) -> Result<(&'static str, tree_sitter::Language), NativeError> {
+    named::validate_profile(profile)?;
+    grammar::lookup(profile)
+        .map(|g| (g.name, g.language.into()))
+        .ok_or_else(|| {
+            NativeError::Unsupported(format!(
+                "Unsupported native grammar for language {}",
+                profile.language
+            ))
+        })
+}
