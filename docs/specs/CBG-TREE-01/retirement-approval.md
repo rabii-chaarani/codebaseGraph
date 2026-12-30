@@ -72,3 +72,11 @@ specification across grants. Reprepare the current terminal. Stop on
 uncertainty or replacement. Never scan for another intent. Check actual
 worker counts and ambiguous data. The historical managed fixture must
 converge within 64 real grants, then pass two steady-state builds.
+
+At 77e9abdc4ced4f4a05b7fb46608b06333f57a955 Engineering Decisions approved
+the retry owner for materialization_worker/{outcome,owner,teardown,retire}.rs,
+workspace registration recover/worker.rs and tests/support/lifecycle_faults.rs.
+Keep authenticated descriptors through verified Building contention on startup
+and writer leases. Preserve cancellation, PID notification, uncertain containment,
+terminal collection and ordinary outcomes. Coordinator owns candidate tests
+and all remaining corrections.
