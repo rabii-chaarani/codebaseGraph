@@ -1,8 +1,8 @@
 mod bytes;
+#[cfg(test)]
+pub(in crate::storage::maintenance::lifecycle::retirement) use self::bytes::encode_header;
 
-pub(in crate::storage::maintenance::lifecycle::retirement) use self::bytes::{
-    decode_header, encode_header,
-};
+pub(in crate::storage::maintenance::lifecycle::retirement) use self::bytes::decode_header;
 
 use super::{FileIdentity, BLOCK};
 

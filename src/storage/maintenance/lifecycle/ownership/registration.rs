@@ -37,3 +37,32 @@ pub(super) fn common_parent<'a>(database: &'a Path, manifest: &Path) -> Option<&
         .parent()
         .filter(|parent| Some(*parent) == manifest.parent())
 }
+
+/// A second registration in the same directory can name either resource
+/// through a different spelling. Only admit the single unambiguous pair.
+pub(in crate::storage::maintenance::lifecycle) fn single_registration(
+    parent: &crate::storage::locks::RootedDirectory,
+    layout: &crate::storage::layout::direct::DirectLayout,
+) -> Result<bool, NativeError> {
+    use std::io::Read;
+    let path = layout.registration_path();
+    let name = path
+        .file_name()
+        .ok_or_else(|| invalid("registration_name_missing"))?
+        .as_encoded_bytes();
+    let mut conflict = false;
+    parent.visit_entries(&mut [0; 4096], &mut |entry| {
+        conflict |= entry.starts_with(b".direct-registration-") && entry != name;
+        Ok(())
+    })?;
+    if conflict {
+        return Ok(false);
+    }
+    let file = parent.open_readonly_file(name)?;
+    if file.metadata()?.len() > 65536 {
+        return Ok(false);
+    }
+    let current: PairRegistration = serde_json::from_reader(file.take(65536))?;
+    Ok(current.database == absolute(layout.db_path())?
+        && current.manifest == absolute(layout.manifest_path())?)
+}

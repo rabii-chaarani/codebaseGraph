@@ -6,23 +6,18 @@ pub(super) fn resolve_managed_runtime(
     config: Option<&GraphInstallConfig>,
 ) -> Result<RepoRuntime, String> {
     let storage_root = root(config, &config_path, &paths.state_dir);
-    let store = GraphStorage::managed(storage_root.clone());
-    let (pending, pending_runs) = recovery::status(&store)?;
-    let snapshot = store
-        .read_snapshot(crate::api::graph_read::session::coordinated())
-        .map_err(|error| error.to_string())?
-        .map(Arc::new);
-    let cleanup_pending = pending
-        || (snapshot.is_some()
-            && managed_cleanup_controls_pending(&ManagedLayout::new(&storage_root)));
+    validate_storage(&storage_root)?;
+    let layout = ManagedLayout::new(&storage_root);
+    let pending = layout.active_pointer_path().try_exists().unwrap_or(true)
+        && super::cleanup::managed_cleanup_controls_pending(&layout);
     Ok(build(
         repo_root,
         paths,
         config_path,
         storage_root,
-        snapshot,
-        cleanup_pending,
-        pending_runs,
+        None,
+        pending,
+        0,
     ))
 }
 pub(super) fn root(
@@ -54,7 +49,6 @@ fn build(
     let active_generation = active_read.as_ref().map(|s| s.generation_id.clone());
     RepoRuntime {
         repo_root,
-        state_dir: paths.state_dir,
         db_path,
         manifest_path,
         config_path: Some(config_path),
@@ -77,4 +71,17 @@ fn locations(
         Some(s) => (s.db_path.clone(), s.manifest_path.clone()),
         None => (db, manifest),
     }
+}
+
+fn validate_storage(root: &Path) -> Result<(), String> {
+    for path in root.ancestors() {
+        match path.symlink_metadata() {
+            Ok(m) if !m.is_dir() => {
+                return Err(format!("unsafe storage directory {}", path.display()))
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+            _ => (),
+        }
+    }
+    Ok(())
 }

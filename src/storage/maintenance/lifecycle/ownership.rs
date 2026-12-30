@@ -41,6 +41,7 @@ mod publication_root;
 mod reference_activity;
 mod reference_domain;
 mod registration;
+pub(super) use registration::single_registration;
 mod workspace_birth;
 
 use owned_paths::{absolute, directory_identity, optional_resource_identity, reject_file_alias};

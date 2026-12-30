@@ -29,3 +29,15 @@ pub(crate) use path::resolve_identity_path;
 
 #[cfg(test)]
 mod tests;
+
+impl RepositoryIdentity {
+    pub(crate) fn direct_pair(&self) -> (PathBuf, PathBuf) {
+        let paths = RepoPaths::derive(&self.repo_root);
+        (
+            self.direct_db_path.clone().unwrap_or(paths.db_path),
+            self.direct_manifest_path
+                .clone()
+                .unwrap_or(paths.manifest_path),
+        )
+    }
+}

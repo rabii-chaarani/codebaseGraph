@@ -15,7 +15,9 @@ See the [security policy](../SECURITY.md) before trusting a new project.
 
 | Symptom | Action |
 | --- | --- |
-| Missing LadyBugDB | Install `codebase-graph` from crates.io, a release archive, or this checkout. |
+| `migration_required` | Rebuild from source under the normal repository writer permissions. |
+| `complete: false` | Inspect `issues`, restore missing or unreadable source, then refresh before repeating the native query. |
+| Stale node ID | Repeat the search and use the entire returned ID for context. |
 | Stale graph | Check graph health and the refresh policy, then retry after refresh. |
 | MCP HTTP transport error | Migrate the v4 registration to stdio and reload the host. |
 | Broken setup state | Run `codebase-graph reinstall` to recreate `.codebaseGraph/` and refresh the selected registration. |
@@ -23,6 +25,20 @@ See the [security policy](../SECURITY.md) before trusting a new project.
 | Binary not found | Ensure the native `codebase-graph` binary is on `PATH`. |
 | Expected file is missing from the graph | Check `.gitignore`, `.codebaseGraphignore`, configured include/exclude rules, and whether the path is binary, vendor, cache, virtualenv, build, dist, `.codebase_graph`, or `.codebaseGraph`. |
 | Repository lock error | Stop other graph build, install, or MCP processes using the same repository state, then retry. |
+
+## Upgrading an existing index
+
+Close older clients and preserve an independent backup before migrating.
+Run `codebase-graph build --repo-root . --json` and check
+`codebase-graph check-health --repo-root . --json`. A supported installation
+is rebuilt from source. Allow enough space for both generations. Keep files
+with unknown ownership and material still protected by readers in place.
+
+If a build fails, restore source access or free space elsewhere and retry
+the authorized build. Leave transaction journals and locks intact for
+recovery. If an older process cannot be ruled out, cleanup can stay pending.
+To roll back, use the previous binary with an intact compatible backup or
+rebuild in a separate destination. There is no in-place downgrade.
 
 ## Refresh versus reinstall
 
@@ -113,7 +129,7 @@ Check, in order:
 
 An empty prompt intentionally produces no search. A non-empty prompt can still
 produce no context when the graph is unavailable, the input exceeds the bounded
-limit, or no semantic matches exist.
+limit, or no literal matches exist.
 
 ### Copilot-specific behavior
 

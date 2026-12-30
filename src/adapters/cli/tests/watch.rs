@@ -733,7 +733,6 @@ fn watch_rejects_legacy_v1_before_creating_probe() {
             "--max-iterations",
             "1",
             "--no-git",
-            "--no-fts",
         ],
         &mut Vec::new(),
     )
@@ -780,7 +779,6 @@ fn watch_once_runs_single_refresh_and_exits() {
             root.to_str().unwrap(),
             "--once",
             "--no-git",
-            "--no-fts",
         ],
         &mut output,
     )
@@ -788,17 +786,17 @@ fn watch_once_runs_single_refresh_and_exits() {
     let text = String::from_utf8(output).unwrap();
 
     assert!(text.contains("watch event=refreshed event_count=0 changed_paths=0"));
-    assert!(root.join(".codebaseGraph").join("manifest.json").exists());
+    assert!(root.join(".codebaseGraph/syntax-v6/active").exists());
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn unchanged_refresh_keeps_generation_but_explicit_build_still_publishes() {
+fn unchanged_refresh_and_explicit_build_reuse_the_generation() {
     let root = unique_temp_dir("codebase-graph-rust-refresh-noop");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("service.py"), "def helper():\n    return 1\n").unwrap();
     setup_fixture_repo(&root);
-    let active_path = root.join(".codebaseGraph/storage/active.json");
+    let active_path = root.join(".codebaseGraph/syntax-v6/active");
     let initial_active = fs::read(&active_path).unwrap();
 
     let mut watch_output = Vec::new();
@@ -809,7 +807,6 @@ fn unchanged_refresh_keeps_generation_but_explicit_build_still_publishes() {
             root.to_str().unwrap(),
             "--once",
             "--no-git",
-            "--no-fts",
         ],
         &mut watch_output,
     )
@@ -828,7 +825,6 @@ fn unchanged_refresh_keeps_generation_but_explicit_build_still_publishes() {
             "--mode",
             "changed",
             "--no-git",
-            "--no-fts",
             "--json",
         ],
         &mut build_output,
@@ -836,33 +832,31 @@ fn unchanged_refresh_keeps_generation_but_explicit_build_still_publishes() {
     .unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&build_output).unwrap()["database_written"],
+        false
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&build_output).unwrap()["skipped"],
         true
     );
-    assert_ne!(fs::read(&active_path).unwrap(), initial_active);
+    assert_eq!(fs::read(&active_path).unwrap(), initial_active);
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn changed_build_recovers_when_manifest_loses_existing_file_entry() {
+fn changed_build_recovers_when_snapshot_lacks_existing_file_entry() {
     let root = unique_temp_dir("codebase-graph-rust-manifest-db-drift");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("service.py"), "def service():\n    return 1\n").unwrap();
     setup_fixture_repo(&root);
-
-    let manifest_path = managed_active_manifest_path(&root);
-    let mut manifest: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
-    manifest
-        .get_mut("files")
-        .and_then(serde_json::Value::as_object_mut)
-        .unwrap()
-        .remove("service.py");
-    fs::write(
-        &manifest_path,
-        serde_json::to_string_pretty(&manifest).unwrap(),
-    )
-    .unwrap();
-
+    let excluded = run_json(&[
+        "build",
+        "--repo-root",
+        root.to_str().unwrap(),
+        "--exclude",
+        "service.py",
+        "--no-git",
+    ]);
+    assert_json_array_contains(&excluded["diff"]["deleted"], "service.py");
     let mut output = Vec::new();
     run(
         [
@@ -874,7 +868,6 @@ fn changed_build_recovers_when_manifest_loses_existing_file_entry() {
             "--include",
             "service.py",
             "--no-git",
-            "--no-fts",
             "--json",
         ],
         &mut output,
@@ -882,8 +875,10 @@ fn changed_build_recovers_when_manifest_loses_existing_file_entry() {
     .unwrap();
     let text = String::from_utf8(output).unwrap();
 
-    assert!(text.contains("\"database_written\": true"));
-    assert!(text.contains("\"service.py\""));
+    let rebuilt: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_json_array_contains(&rebuilt["diff"]["added"], "service.py");
+    assert_eq!(rebuilt["database_written"], false);
+    assert_ne!(rebuilt["active_generation"], excluded["active_generation"]);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -907,7 +902,6 @@ fn run_watch_backend(root: &Path, backend: &'static str) -> String {
                 "--max-iterations",
                 "1",
                 "--no-git",
-                "--no-fts",
             ],
             &mut output,
         )?;

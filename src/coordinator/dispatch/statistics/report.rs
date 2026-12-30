@@ -16,7 +16,7 @@ impl ExecutionDispatcher {
         let s = self.lock();
         let stats = &s.stats;
         json!({"limits":self.limits,"active":s.active,"exclusive":s.exclusive,"queued":s.waiting.len(),"queued_bytes":s.bytes,
- "live_handles":self.pool.live(),"completed":stats.completed,"rejected":stats.rejected,"expired":stats.expired,"cancelled":stats.cancelled,
+ "completed":stats.completed,"rejected":stats.rejected,"expired":stats.expired,"cancelled":stats.cancelled,
  "queue_wait_ms":distribution(&stats.wait),"execution_ms":distribution(&stats.work)})
     }
 }

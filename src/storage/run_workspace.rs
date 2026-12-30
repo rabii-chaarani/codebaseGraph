@@ -1,4 +1,5 @@
 mod cleanup;
+#[cfg(test)]
 mod creation;
 mod scope;
 mod state;
@@ -16,6 +17,7 @@ use std::path::PathBuf;
 #[derive(Debug)]
 pub(crate) struct RunWorkspace {
     root: PathBuf,
+    #[cfg(test)]
     run_id: String,
     lease: Option<std::sync::Arc<RunLease>>,
     finished: bool,
@@ -28,6 +30,7 @@ pub(crate) struct RunWorkspace {
 
 impl RunWorkspace {
     /// Retain the publication journal for replay and release the actual writer.
+    #[cfg(test)]
     pub(crate) fn retain_for_recovery(mut self) {
         self.release_owner();
         drop(self._reference_mutation.take());

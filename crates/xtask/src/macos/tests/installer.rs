@@ -27,9 +27,6 @@ fn fixture() -> (PathBuf, PathBuf, PathBuf) {
         fs::write(&binary, b"#!/bin/sh\nexit 0\n").unwrap();
         set_executable(&binary).unwrap();
     }
-    for name in super::macos::PAYLOAD_FILES {
-        fs::write(source.join(name), format!("fixture for {name}\n")).unwrap();
-    }
     write_internal_checksums(&source, NativeTarget::MacosArm64).unwrap();
     (root, source, destination)
 }
@@ -81,11 +78,11 @@ fn preserve_existing_files(destination: &Path) -> BTreeSet<(String, String)> {
     let (graph, wiki) = NativeTarget::MacosArm64.binary_names();
     fs::write(destination.join(graph), b"previous graph binary").unwrap();
     fs::write(destination.join(wiki), b"previous wiki binary").unwrap();
-    for name in NativeTarget::MacosArm64.payload_files() {
-        if name != graph && name != wiki {
-            fs::write(destination.join(name), format!("previous {name}")).unwrap();
-        }
-    }
+    fs::write(
+        destination.join("libcodebasegraph-ssl-3.6.2.dylib"),
+        b"existing runtime",
+    )
+    .unwrap();
     fs::write(
         destination.join("existing sidecar"),
         b"previous unrelated sidecar",
@@ -106,14 +103,6 @@ fn run_fails_before_destination_changes(root: &Path, source: &Path, destination:
     assert_eq!(installed_snapshot(destination), before);
 }
 
-fn versioned_name(name: &str, replacement: &str) -> String {
-    let version = name
-        .strip_prefix("libcodebasegraph-ssl-")
-        .and_then(|name| name.strip_suffix(".dylib"))
-        .expect("SSL fixture filename has the canonical shape");
-    name.replacen(version, replacement, 1)
-}
-
 #[test]
 fn dry_run_validates_all_payloads_without_creating_destination() {
     let (root, source, destination) = fixture();
@@ -129,7 +118,7 @@ fn dry_run_validates_all_payloads_without_creating_destination() {
 
 #[cfg(unix)]
 #[test]
-fn real_install_places_verified_runtime_license_and_binaries_in_spaced_directory() {
+fn real_install_places_only_verified_binaries_in_spaced_directory() {
     use std::os::unix::fs::PermissionsExt;
 
     let (root, source, destination) = fixture();
@@ -159,16 +148,9 @@ fn real_install_places_verified_runtime_license_and_binaries_in_spaced_directory
             .permissions()
             .mode()
             & 0o777;
-        let expected_mode = if NativeTarget::MacosArm64.binary_names().0 == name
-            || NativeTarget::MacosArm64.binary_names().1 == name
-        {
-            0o755
-        } else {
-            0o644
-        };
-        assert_eq!(mode, expected_mode, "mode for {name}");
+        assert_eq!(mode, 0o755, "mode for {name}");
     }
-    assert_eq!(expected_package_files(NativeTarget::MacosArm64).len(), 8);
+    assert_eq!(expected_package_files(NativeTarget::MacosArm64).len(), 5);
     fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
 
@@ -191,7 +173,7 @@ fn missing_corrupt_and_symlink_payloads_preserve_existing_destination_files() {
         fs::write(&selected_path, &saved).unwrap();
     }
 
-    let selected_path = source.join(super::macos::PAYLOAD_FILES[0]);
+    let selected_path = source.join(NativeTarget::MacosArm64.binary_names().0);
     let saved = fs::read(&selected_path).unwrap();
     fs::remove_file(&selected_path).unwrap();
     let external = root.join("outside runtime");
@@ -205,7 +187,7 @@ fn missing_corrupt_and_symlink_payloads_preserve_existing_destination_files() {
 
 #[cfg(unix)]
 #[test]
-fn invalid_inventory_rows_and_mixed_versions_preserve_destination() {
+fn invalid_inventory_rows_and_obsolete_runtime_preserve_destination() {
     let (root, source, destination) = fixture();
     let checksum_path = source.join("checksums.txt");
     let valid = fs::read_to_string(&checksum_path).unwrap();
@@ -224,26 +206,20 @@ fn invalid_inventory_rows_and_mixed_versions_preserve_destination() {
         run_fails_before_destination_changes(&root, &source, &destination);
     }
 
-    let original_name = super::macos::PAYLOAD_FILES[0];
-    let alternate_name = versioned_name(original_name, "9.8.7");
-    fs::rename(source.join(original_name), source.join(&alternate_name)).unwrap();
-    let mut mixed_rows = vec![format!(
-        "{}  {alternate_name}",
-        sha256_file(&source.join(&alternate_name)).unwrap()
-    )];
-    for name in NativeTarget::MacosArm64
-        .payload_files()
-        .into_iter()
-        .filter(|name| *name != original_name)
-    {
-        mixed_rows.push(format!(
-            "{}  {name}",
+    let mut mixed_rows = valid;
+    for name in [
+        "libcodebasegraph-ssl-9.8.7.dylib",
+        "libcodebasegraph-crypto-3.6.2.dylib",
+        "openssl-3.6.2-LICENSE.txt",
+    ] {
+        fs::write(source.join(name), b"retired payload").unwrap();
+        mixed_rows.push_str(&format!(
+            "{}  {name}\n",
             sha256_file(&source.join(name)).unwrap()
         ));
+        fs::write(&checksum_path, &mixed_rows).unwrap();
+        run_fails_before_destination_changes(&root, &source, &destination);
     }
-    fs::write(&checksum_path, format!("{}\n", mixed_rows.join("\n"))).unwrap();
-    run_fails_before_destination_changes(&root, &source, &destination);
-
     fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
 

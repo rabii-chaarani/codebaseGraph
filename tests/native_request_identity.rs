@@ -56,32 +56,30 @@ fn standalone_native_request_uses_its_source_root_from_an_unrelated_cwd() {
     let staging = root.join("staging");
     let request = native_request(&root, &db, &staging);
 
+    let output = legacy_build(&unrelated, &request, &db, &manifest, None);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--native-request"));
+    assert!(!manifest.exists() && !db.exists() && !staging.exists());
+    assert!(!root.join(".codebaseGraph/syntax-v6/active").exists());
+
     let output = run_cli(
         &unrelated,
         [
             "build",
-            "--native-request",
-            request.to_str().unwrap(),
-            "--db",
-            db.to_str().unwrap(),
-            "--manifest",
-            manifest.to_str().unwrap(),
+            "--source-root",
+            root.to_str().unwrap(),
             "--no-git",
-            "--no-fts",
             "--json",
         ],
     );
     assert_success(&output);
-    assert!(manifest.exists());
-    assert!(db.exists());
-    assert!(!unrelated.join(".codebaseGraph/manifest.json").exists());
-    assert!(!unrelated
-        .join(".codebaseGraph/storage/active.json")
-        .exists());
-    let manifest_value: serde_json::Value =
-        serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
-    assert!(manifest_value["files"]["expected.rs"].is_object());
-    assert!(manifest_value["files"].get("decoy.rs").is_none());
+    assert!(!unrelated.join(".codebaseGraph").exists());
+    let snapshot =
+        codebase_graph::api::SyntaxSnapshot::open(&root.join(".codebaseGraph/syntax-v6")).unwrap();
+    assert_eq!(snapshot.paths().collect::<Vec<_>>(), ["expected.rs"]);
+    assert!(snapshot.tree("expected.rs").is_ok());
+    assert!(snapshot.tree("decoy.rs").is_err());
+    drop(snapshot);
 
     let _ = fs::remove_dir_all(root);
     let _ = fs::remove_dir_all(unrelated);
@@ -102,30 +100,17 @@ fn bound_native_request_source_mismatch_is_rejected_before_direct_publication() 
     fs::write(&db, b"existing-db").unwrap();
     fs::write(&manifest, b"existing-manifest").unwrap();
 
-    let output = run_cli(
-        &unrelated,
-        [
-            "build",
-            "--native-request",
-            request.to_str().unwrap(),
-            "--repo-root",
-            bound_root.to_str().unwrap(),
-            "--db",
-            db.to_str().unwrap(),
-            "--manifest",
-            manifest.to_str().unwrap(),
-            "--no-git",
-            "--no-fts",
-            "--json",
-        ],
-    );
+    let output = legacy_build(&unrelated, &request, &db, &manifest, Some(&bound_root));
     assert!(!output.status.success());
     let error = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(error.contains("source root") && error.contains("does not match"));
+    assert!(error.contains("--native-request"), "{error}");
+    for root in [&bound_root, &source_root, &unrelated] {
+        assert!(!root.join(".codebaseGraph/syntax-v6/active").exists());
+    }
     assert_eq!(fs::read(&db).unwrap(), b"existing-db");
     assert_eq!(fs::read(&manifest).unwrap(), b"existing-manifest");
     assert!(!bound_root
@@ -135,4 +120,27 @@ fn bound_native_request_source_mismatch_is_rejected_before_direct_publication() 
     let _ = fs::remove_dir_all(source_root);
     let _ = fs::remove_dir_all(bound_root);
     let _ = fs::remove_dir_all(unrelated);
+}
+
+fn legacy_build(
+    cwd: &Path,
+    request: &Path,
+    db: &Path,
+    manifest: &Path,
+    bound: Option<&Path>,
+) -> Output {
+    let mut args = vec!["build", "--native-request", request.to_str().unwrap()];
+    if let Some(root) = bound {
+        args.extend(["--repo-root", root.to_str().unwrap()]);
+    }
+    args.extend([
+        "--db",
+        db.to_str().unwrap(),
+        "--manifest",
+        manifest.to_str().unwrap(),
+        "--no-git",
+        "--no-fts",
+        "--json",
+    ]);
+    run_cli(cwd, args)
 }

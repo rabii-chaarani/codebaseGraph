@@ -5,10 +5,7 @@ use std::path::PathBuf;
 mod control;
 mod discover;
 mod gate;
-mod retention;
 mod snapshot;
-
-pub(crate) use retention::workspace_retention_required;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct WorkspaceStartupBinding {

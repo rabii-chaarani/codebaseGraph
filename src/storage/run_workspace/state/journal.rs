@@ -10,6 +10,7 @@ impl RunWorkspace {
         Ok(serde_json::from_str(&text)?)
     }
 
+    #[cfg(test)]
     pub(crate) fn register_candidate(
         &self,
         candidate_generation_id: String,

@@ -91,6 +91,7 @@ fn refresh_status_acknowledges_only_the_epoch_captured_by_a_refresh() {
         rebuilt: 0,
         deleted: 0,
         database_written: response.database_written,
+        syntax_published: response.storage_format == "syntax-v6" && !response.skipped,
         overflow_count: 0,
         filtered_event_count: 0,
         phase_high_water_marks: &response.phase_high_water_marks,
@@ -439,7 +440,7 @@ fn refresh_retry_policy_retries_transient_errors_before_success() {
         },
         |_| {
             if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
-                Err("IO exception: Could not set lock on file".to_string())
+                Err("managed_state_busy".to_string())
             } else {
                 Ok(skipped_response())
             }
@@ -514,26 +515,18 @@ fn refresh_execution_plan_reresolves_managed_v2_active_generation() {
     )
     .unwrap();
 
-    let first = plan.resolve_options().unwrap();
-    assert_eq!(
-        first
-            .db
-            .as_deref()
-            .map(fs::canonicalize)
-            .transpose()
-            .unwrap(),
-        fs::canonicalize(generation_one.join("graph.ldb")).ok()
-    );
-    assert_eq!(
-        first
-            .manifest
-            .as_deref()
-            .map(fs::canonicalize)
-            .transpose()
-            .unwrap(),
-        fs::canonicalize(generation_one.join("manifest.json")).ok()
-    );
-
+    let check = |generation: &std::path::Path| {
+        let options = plan.resolve_options().unwrap();
+        assert_eq!(options.storage_root.as_deref(), Some(storage.as_path()));
+        let snapshot = crate::storage::managed::GraphStorage::managed(&storage)
+            .resolve_active_read()
+            .unwrap()
+            .unwrap();
+        assert_eq!(snapshot.db_path, generation.join("graph.ldb"));
+        assert_eq!(snapshot.manifest_path, generation.join("manifest.json"));
+        assert_ne!(options.db.as_ref(), Some(&snapshot.db_path));
+    };
+    check(&generation_one);
     fs::write(
         storage.join("active.json"),
         serde_json::to_vec(&serde_json::json!({
@@ -545,25 +538,7 @@ fn refresh_execution_plan_reresolves_managed_v2_active_generation() {
     )
     .unwrap();
 
-    let second = plan.resolve_options().unwrap();
-    assert_eq!(
-        second
-            .db
-            .as_deref()
-            .map(fs::canonicalize)
-            .transpose()
-            .unwrap(),
-        fs::canonicalize(generation_two.join("graph.ldb")).ok()
-    );
-    assert_eq!(
-        second
-            .manifest
-            .as_deref()
-            .map(fs::canonicalize)
-            .transpose()
-            .unwrap(),
-        fs::canonicalize(generation_two.join("manifest.json")).ok()
-    );
+    check(&generation_two);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -706,14 +681,14 @@ fn native_refresh_startup_reports_native_after_reconciliation() {
     let failed_state = failed_runtime.as_ref().unwrap().state();
     assert_eq!(failed_state.snapshot().backend, "failed");
     let response = api
-        .execute_operation(&crate::api::OperationRequest::Health(
-            crate::api::HealthRequest {
+        .execute_invocation(
+            "health",
+            &crate::api::OperationInvocation {
                 repo: selector.clone(),
-                refresh_status: None,
+                arguments: json!({}),
                 output_format: crate::api::OutputFormat::Typed,
-                confirm_legacy_quiescence: false,
             },
-        ))
+        )
         .unwrap();
     assert_eq!(response.payload["graph_readable"], true);
     failed_runtime.as_mut().unwrap().stop_and_join();
@@ -743,7 +718,13 @@ fn refresh_runtime_releases_startup_read_lease_before_entering_a_watch_loop() {
         manifest_path: None,
     })
     .unwrap();
-    assert_eq!(runtime.active_generation.as_deref(), Some("one"));
+    assert!(runtime.active_generation.is_none());
+    let snapshot = crate::storage::managed::GraphStorage::managed(&storage)
+        .resolve_active_read()
+        .unwrap()
+        .unwrap();
+    assert_eq!(snapshot.generation_id, "one");
+    drop(snapshot);
     let exclusive = try_open_locked(generation_one.join("lease.lock"), LockMode::Exclusive)
         .unwrap()
         .expect("refresh runtime must not retain a generation read lease");
@@ -755,17 +736,22 @@ fn refresh_runtime_releases_startup_read_lease_before_entering_a_watch_loop() {
 #[test]
 fn refresh_runtime_releases_direct_read_lease_before_entering_a_watch_loop() {
     let root = unique_temp_dir("codebase-graph-refresh-release-direct-lease");
-    fs::create_dir_all(&root).unwrap();
-    let db_path = root.join("graph.ldb");
-    let manifest_path = root.join("manifest.json");
+    let paths = crate::api::context::RepoPaths::derive(&root);
+    fs::create_dir_all(paths.state_dir).unwrap();
+    let db_path = paths.db_path;
+    let manifest_path = paths.manifest_path;
     fs::write(&db_path, b"db").unwrap();
     fs::write(&manifest_path, "{}\n").unwrap();
-
-    let runtime = resolve_refresh_runtime(&RepoSelector {
+    assert!(resolve_refresh_runtime(&RepoSelector {
         repo_root: Some(root.clone()),
-        config_path: None,
         db_path: Some(db_path.clone()),
         manifest_path: Some(manifest_path.clone()),
+        config_path: None
+    })
+    .is_err());
+    let runtime = resolve_refresh_runtime(&RepoSelector {
+        repo_root: Some(root.clone()),
+        ..Default::default()
     })
     .unwrap();
     assert_eq!(runtime.storage_format(), "direct");

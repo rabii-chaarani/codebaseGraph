@@ -8,22 +8,49 @@ pub(super) fn check(executable: &Path, temp: &Path) -> Result<(), String> {
     let sample = temp.join("sample");
     let root = sample.to_str().ok_or("invalid temp path")?;
     install(executable, temp, root)?;
+    run_checked_in(executable, ["build", "--repo-root", root, "--json"], temp)?;
     run_checked_in(
         executable,
         ["check-health", "--repo-root", root, "--json"],
         temp,
     )?;
-    run_checked_in(
+    let search = run_capture_in(
         executable,
-        [
+        ["codebase-search", "helper", "--repo-root", root, "--json"],
+        temp,
+    )?;
+    verify_results(&search.stdout)?;
+    reject_retired_layer(executable, temp, root)
+}
+fn reject_retired_layer(executable: &Path, temp: &Path, root: &str) -> Result<(), String> {
+    let rejected = crate::support::smoke_command(executable, temp)?
+        .args([
             "codebase-search",
             "helper",
             "--repo-root",
             root,
-            "--no-refresh",
-        ],
-        temp,
-    )
+            "--layer",
+            "semantic",
+        ])
+        .current_dir(temp)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if rejected.status.code().is_none_or(|code| code == 0) {
+        return Err("expected a clean rejection of retired semantic search".into());
+    }
+    Ok(())
+}
+
+pub(super) fn verify_results(stdout: &[u8]) -> Result<(), String> {
+    let search: Value = serde_json::from_slice(stdout).map_err(|error| error.to_string())?;
+    if !search["nodes"].as_array().is_some_and(|nodes| {
+        nodes
+            .iter()
+            .any(|node| node["id"]["path"] == "service.py" && node["preview"] == "helper")
+    }) {
+        return Err("installed syntax search did not find helper in service.py".into());
+    }
+    Ok(())
 }
 
 fn install(executable: &Path, temp: &Path, root: &str) -> Result<(), String> {

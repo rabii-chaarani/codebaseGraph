@@ -1,6 +1,5 @@
 use crate::support::run_capture_in;
 use crate::support::run_checked_in;
-use crate::support::sha256_file;
 use crate::support::unique_temp_dir;
 use serde_json::Value;
 use std::fs;
@@ -23,12 +22,15 @@ pub(crate) fn smoke_artifact(executable: &Path) -> Result<(), String> {
     .map_err(|error| error.to_string())?;
 
     cli::check(&executable, &temp)?;
-    if cfg!(target_os = "macos") {
-        extensions::verify(&executable, &temp)?;
-    }
     smoke_mcp_stdio(&executable, &temp.join("sample"), &temp)?;
+    if temp
+        .join("smoke-home/.lbdb")
+        .try_exists()
+        .map_err(|e| e.to_string())?
+    {
+        return Err("installed graph created a retired database extension cache".into());
+    }
     Ok(())
 }
 
 mod cli;
-mod extensions;

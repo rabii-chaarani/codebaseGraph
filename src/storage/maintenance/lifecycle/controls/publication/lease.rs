@@ -17,6 +17,7 @@ pub(crate) struct RootPublicationLease<'a, 'root> {
     pub(super) usable: bool,
 }
 
+#[cfg(test)]
 impl RootPublicationLease<'_, '_> {
     pub(crate) fn binding(&self) -> &PublisherBinding {
         // These identities and the incarnation were validated with the

@@ -9,6 +9,7 @@ mod staged;
 mod tests;
 
 pub(crate) use directory::sync_dir;
+#[cfg(test)]
 pub(crate) use staged::create_new_file;
 
 use crate::error::NativeError;

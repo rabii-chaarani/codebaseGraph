@@ -10,6 +10,7 @@ use {
 };
 
 impl ManagedStore {
+    #[cfg(test)]
     pub(in crate::storage::managed) fn recover_required_with_owned_writer(
         &self,
         writer: &WriterLease,
@@ -17,6 +18,7 @@ impl ManagedStore {
         self.recover_required_with_owned_writer_policy(writer, false)
     }
 
+    #[cfg(test)]
     pub(in crate::storage::managed) fn recover_required_for_read_with_owned_writer(
         &self,
         writer: &WriterLease,
@@ -32,6 +34,13 @@ impl ManagedStore {
         let result = self.recover_required_with_owned_writer_policy(writer, defer_if_state_busy)?;
         if result.required_replay_complete {
             return Ok(());
+        }
+        if let Some(issue) = result.janitor.first_issue {
+            return Err(NativeError::InvalidInput(format!(
+                "managed refresh base unavailable: {}: {}",
+                issue.stage.reason(),
+                issue.source
+            )));
         }
         let reason = result
             .janitor

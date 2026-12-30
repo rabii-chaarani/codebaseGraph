@@ -45,6 +45,8 @@ fn send(child: &mut std::process::Child) -> std::io::Result<()> {
         }
     });
     writeln!(stdin, "{initialize}")?;
+    let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized","params":{}});
+    writeln!(stdin, "{initialized}")?;
     let tools = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}});
     writeln!(stdin, "{tools}")?;
     Ok::<(), std::io::Error>(())

@@ -13,7 +13,6 @@ pub(super) fn watch_changes(
     filter: &Arc<WatchEventFilter>,
     execution: &RefreshExecutionPlan,
     observer: &mut impl RefreshWatchObserver,
-    after_attempt: &mut impl FnMut(),
 ) -> Result<(), String> {
     if let Some(resources) = start_manual_native(
         config.backend,
@@ -21,10 +20,10 @@ pub(super) fn watch_changes(
         observer,
     )? {
         return run_native_watch(config.loop_config, filter, resources, &mut |batch| {
-            refresh_watch_batch(observer, "native", execution, batch, after_attempt)
+            refresh_watch_batch(observer, "native", execution, batch)
         });
     }
     run_poll_watch(config.loop_config, filter, &mut |batch| {
-        refresh_watch_batch(observer, "poll", execution, batch, after_attempt)
+        refresh_watch_batch(observer, "poll", execution, batch)
     })
 }

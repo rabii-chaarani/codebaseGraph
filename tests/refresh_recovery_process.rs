@@ -1,3 +1,9 @@
+#[path = "support/phase_fixture.rs"]
+mod phase_fixture;
+#[path = "support/syntax_generation.rs"]
+mod syntax_generation;
+use syntax_generation::generation;
+
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -19,6 +25,11 @@ mod cli_binary;
 use cli_binary::binary;
 
 fn temp_repo() -> PathBuf {
+    #[cfg(all(target_os = "linux", debug_assertions))]
+    assert_eq!(
+        unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) },
+        0
+    );
     let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -132,6 +143,15 @@ fn start_stdio_with_env(
     environment: &[(&str, &Path)],
 ) -> (ChildGuard, McpSession) {
     let mut command = Command::new(binary());
+    if environment
+        .iter()
+        .any(|(key, _)| *key == "CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR")
+    {
+        command.env(
+            "CODEBASE_GRAPH_TEST_PHASE_EXE",
+            crate::phase_fixture::path(),
+        );
+    }
     for (key, value) in environment {
         command.env(key, value);
     }
@@ -187,17 +207,14 @@ impl McpSession {
             "graph_search",
             json!({
                 "query": query,
-                "layer": "semantic",
                 "limit": 20,
-                "context_limit": 0,
-                "budget": 0,
                 "include_structured_content": true
             }),
-        )["results"]
+        )["nodes"]
             .as_array()
             .expect("graph_search structured results should be an array")
             .iter()
-            .filter_map(|result| result["path"].as_str().map(str::to_string))
+            .filter_map(|result| result["id"]["path"].as_str().map(str::to_string))
             .collect()
     }
 }
@@ -264,28 +281,27 @@ fn install(root: &Path) -> PathBuf {
     root.join(".codebaseGraph/config.json")
 }
 
-// Setup only: never turn an injected fault or unproven containment into a retry.
+// Only a normal worker exit after proven empty containment emits this
+// diagnostic. Unknown containment and supervision failures have separate
+// messages. Limit retries to pre-injection setup and this exact transient.
 fn retryable_initial_build_failure(error: &str) -> bool {
-    error.contains("failed to start guarded Ladybug phase")
-        && error.contains("Resource temporarily unavailable (os error 35)")
-        && error.contains("cleanup: Ok(ExitOutcome")
-        && error.contains("containment_empty: true")
-        && error.contains("supervision_error: None")
-        && !error.contains("containment_unknown")
+    error.trim_end() == "materialization worker exited with build exited (code Some(1), signal None): Resource temporarily unavailable (os error 35)"
 }
 
 #[test]
 fn initial_build_retry_requires_exact_transient_and_empty_cleanup() {
-    let error="failed to start guarded Ladybug phase: Resource temporarily unavailable (os error 35); cleanup: Ok(ExitOutcome { containment_empty: true, supervision_error: None })";
+    let error = "materialization worker exited with build exited (code Some(1), signal None): Resource temporarily unavailable (os error 35)";
     assert!(retryable_initial_build_failure(error));
     for invalid in [
-        error.replace("containment_empty: true", "containment_empty: false"),
         error.replace(
-            "supervision_error: None",
-            "supervision_error: Some(unknown)",
+            "build exited",
+            "containment_unknown: cleanup could not be proven",
         ),
+        error.replace("build exited", "supervision_error: Some(unknown)"),
         error.replace("os error 35", "os error 5"),
-        error.replace("cleanup: Ok", "cleanup: Err"),
+        error.replace("build exited", "cleanup: Err"),
+        error.replace("signal None", "signal Some(9)"),
+        format!("{error}; containment_empty: false"),
         format!("{error}; containment_unknown"),
     ] {
         assert!(!retryable_initial_build_failure(&invalid), "{invalid}");
@@ -321,32 +337,33 @@ fn execution_settings(health: &Value) -> &Value {
 fn reconciliation_is_ready(health: &Value) -> bool {
     // An expensive native query can outlast this fixture's 100 ms interval.
     // Overdue describes reconciliation age; publication is checked by search.
-    matches!(health["freshness"].as_str(), Some("current" | "overdue"))
-        && health["graph_readable"] == true
-        && health["refresh_readiness"] == "ready"
+    matches!(
+        health["refresh_health"]["freshness"].as_str(),
+        Some("current" | "overdue")
+    ) && health["graph_readable"] == true
+        && health["refresh_health"]["readiness"] == "ready"
         && health["refresh"]["pending"] == false
 }
 
 #[test]
 fn recovery_wait_requires_ready_reconciliation_not_a_clock_window() {
     let ready = json!({
-        "freshness": "overdue", "graph_readable": true,
-        "refresh_readiness": "ready", "refresh": {"pending": false}
+        "refresh_health": {"freshness": "overdue", "readiness":"ready"}, "graph_readable": true, "refresh": {"pending": false}
     });
     assert!(reconciliation_is_ready(&ready));
     let mut current = ready.clone();
-    current["freshness"] = json!("current");
+    current["refresh_health"]["freshness"] = json!("current");
     assert!(reconciliation_is_ready(&current));
     for status in ["pending", "unknown"] {
         let mut blocked = ready.clone();
-        blocked["freshness"] = json!(status);
+        blocked["refresh_health"]["freshness"] = json!(status);
         assert!(!reconciliation_is_ready(&blocked));
     }
     let mut pending = ready.clone();
     pending["refresh"]["pending"] = json!(true);
     assert!(!reconciliation_is_ready(&pending));
     let mut blocked = ready.clone();
-    blocked["refresh_readiness"] = json!("blocked");
+    blocked["refresh_health"]["readiness"] = json!("blocked");
     assert!(!reconciliation_is_ready(&blocked));
     let mut unreadable = ready;
     unreadable["graph_readable"] = json!(false);
@@ -464,12 +481,10 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
     )
     .unwrap();
     let (pending_symbol, pending_path) = if manual_publication {
-        let before: Value =
-            serde_json::from_slice(&fs::read(storage.join("active.json")).unwrap()).unwrap();
+        let before = generation(&root);
         ManualBuild::start(&root).wait_for_success();
-        let published: Value =
-            serde_json::from_slice(&fs::read(storage.join("active.json")).unwrap()).unwrap();
-        assert_ne!(published["generation_id"], before["generation_id"]);
+        let published = generation(&root);
+        assert_ne!(published, before);
         assert!(unrelated.0.try_wait().unwrap().is_none());
         // Reinstate the fault after publication so session recovery starts with
         // legacy state even if a manual build has already retired the record.
@@ -485,8 +500,7 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
     } else {
         ("latest_symbol", "latest.py")
     };
-    let previous: Value =
-        serde_json::from_slice(&fs::read(storage.join("active.json")).unwrap()).unwrap();
+    let previous = generation(&root);
     let writer = fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -535,12 +549,8 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
         let health = session.health();
         panic!("a live unrelated PID blocked legacy metadata recovery; ownership={last_ownership}; last_recovery_error={last_recovery_error:?}; health={health}");
     }
-    let held: Value =
-        serde_json::from_slice(&fs::read(storage.join("active.json")).unwrap()).unwrap();
-    assert_eq!(
-        held["generation_id"], previous["generation_id"],
-        "refresh bypassed writer ownership"
-    );
+    let held = generation(&root);
+    assert_eq!(held, previous, "refresh bypassed writer ownership");
     assert!(unrelated.0.try_wait().unwrap().is_none());
     assert!(session
         .search_paths("initial_symbol")
@@ -557,7 +567,7 @@ fn legacy_worker_pid_recovery(manual_publication: bool) {
 
     let recovered = wait_for_current_symbol(&mut session, pending_symbol, pending_path);
     assert_recovered_refresh(&recovered);
-    assert_ne!(recovered["active_generation"], previous["generation_id"]);
+    assert_ne!(recovered["generation"], previous);
     assert!(unrelated.0.try_wait().unwrap().is_none());
     fs::write(
         root.join("follow_up.py"),
@@ -597,10 +607,11 @@ fn retired_internal_roles_require_restart_before_reading_requests() {
             "retired role {role} unexpectedly ran"
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            stderr.to_ascii_lowercase().contains("restart"),
-            "{role} did not report the restart requirement: {stderr}"
-        );
+        if role == "materialization-worker-v1" {
+            assert!(stderr.to_ascii_lowercase().contains("restart"), "{stderr}");
+        } else {
+            assert!(stderr.contains("unknown internal command"), "{stderr}");
+        }
         assert!(!nonexistent_request.exists());
         assert!(!nonexistent_result.exists());
     }
@@ -774,3 +785,45 @@ fn config_hot_reload_applies_excludes_while_cli_policy_and_backend_overrides_per
 
 #[path = "support/managed_refresh.rs"]
 mod managed_refresh;
+
+/// A real descendant of the supervised worker, inside its process group/job.
+/// Only the child invocation has the request and barrier paths.
+#[cfg(debug_assertions)]
+#[test]
+fn test_phase_barrier() {
+    let Some((root, request, pid)) = phase_request() else {
+        return;
+    };
+    let write_marker = |suffix: &str, value: Value| {
+        let staged = root.join(format!("phase-{pid}.tmp"));
+        fs::write(&staged, serde_json::to_vec(&value).unwrap()).unwrap();
+        fs::rename(&staged, root.join(format!("phase-{pid}{suffix}.json"))).unwrap();
+    };
+    write_marker("", json!({"request_path": request, "pid":pid}));
+    let deadline = Instant::now() + publication_wait_timeout();
+    let allocation = root.join(format!("ALLOCATE_BYTES-{pid}"));
+    let mut memory = Vec::<u8>::new();
+    while !root.join("CONTINUE").is_file() {
+        assert!(
+            Instant::now() < deadline,
+            "contained child barrier timed out"
+        );
+        if memory.is_empty() {
+            if let Ok(size) = fs::read_to_string(&allocation) {
+                if size == (8 * 1024 * 1024).to_string() {
+                    memory.resize(8 * 1024 * 1024, 0x5a);
+                    write_marker(".memory", json!({"pid":pid, "bytes": memory.len()}));
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    std::hint::black_box(memory);
+}
+
+#[cfg(debug_assertions)]
+fn phase_request() -> Option<(PathBuf, PathBuf, u32)> {
+    let request = PathBuf::from(std::env::var_os("CODEBASE_GRAPH_TEST_PHASE_REQUEST")?);
+    let root = std::env::var_os("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR").unwrap();
+    Some((root.into(), request, std::process::id()))
+}

@@ -26,7 +26,6 @@ use crate::args::parse_options;
 use crate::args::required_option;
 use crate::args::validate_commit_sha;
 use crate::release_metadata::validate_crate_size;
-use crate::support::copy_file;
 use crate::support::sha256_file;
 use crate::support::unique_temp_dir;
 use std::env;

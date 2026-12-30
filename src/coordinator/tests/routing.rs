@@ -168,7 +168,13 @@ fn follower_takes_over_after_owner_release() {
 #[test]
 fn follower_refreshes_a_stale_authenticated_route() {
     let root = temp_dir("stale-route");
-    let config = direct_config(&root);
+    let config = CoordinatorApiConfig::new(
+        RepoSelector {
+            repo_root: Some(root.clone()),
+            ..Default::default()
+        },
+        None,
+    );
     let owner = CoordinatorClient::connect_or_start(config.clone()).unwrap();
     let follower = CoordinatorClient::connect_or_start(config).unwrap();
 

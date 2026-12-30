@@ -7,8 +7,19 @@ fn notifications_do_not_satisfy_required_smoke_responses() {
 }
 #[test]
 fn smoke_search_needs_nonempty_results() {
-    for response in [r#"{}"#, r#"{"results":[]}"#, r#"{"results":true}"#] {
-        assert!(super::extensions::verify_results(response.as_bytes()).is_err());
+    for response in [
+        r#"{}"#,
+        r#"{"results":[]}"#,
+        r#"{"results":true}"#,
+        r#"{"results":[{}]}"#,
+        r#"{"nodes":[]}"#,
+        r#"{"nodes":true}"#,
+        r#"{"nodes":[{}]}"#,
+    ] {
+        assert!(super::cli::verify_results(response.as_bytes()).is_err());
     }
-    assert!(super::extensions::verify_results(br#"{"results":[{}]}"#).is_ok());
+    assert!(super::cli::verify_results(
+        br#"{"nodes":[{"id":{"path":"service.py"},"preview":"helper"}]}"#
+    )
+    .is_ok());
 }

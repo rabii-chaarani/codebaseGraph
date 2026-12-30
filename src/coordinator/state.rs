@@ -2,7 +2,7 @@ mod ownership;
 mod paths;
 mod read;
 mod token;
-use super::COORDINATOR_PROTOCOL_VERSION;
+use super::protocol_version;
 pub(super) use ownership::{remove_owned_state, restrict_state_permissions};
 pub(super) use paths::{coordinator_control_paths, CoordinatorControlPaths};
 pub(super) use read::read_coordinator_state;
@@ -24,7 +24,7 @@ pub(super) struct CoordinatorState {
 }
 
 pub(super) fn validate_state(state: &CoordinatorState) -> Result<(), String> {
-    if state.version != COORDINATOR_PROTOCOL_VERSION {
+    if state.version != protocol_version() {
         return Err(format!(
             "unsupported repository coordinator protocol version {}",
             state.version

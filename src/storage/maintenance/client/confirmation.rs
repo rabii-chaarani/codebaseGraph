@@ -1,11 +1,13 @@
+use crate::storage::maintenance::collection::scheduler::DriverLiveness;
+#[cfg(test)]
 use {
-    crate::storage::maintenance::collection::scheduler::DriverLiveness,
     crate::storage::maintenance::collection::scheduler::RequestDisposition,
     crate::storage::maintenance::collection::scheduler::Trigger,
 };
 
 use super::MaintenanceClient;
 
+#[cfg(test)]
 mod direct;
 
 impl<A> MaintenanceClient<A> {
@@ -26,6 +28,7 @@ impl<A> MaintenanceClient<A> {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn confirm_and_wait(&self) -> bool {
         // A placeholder-generation handoff is not the bound target's startup
         // pass. It must finish before this request can reserve source pins.

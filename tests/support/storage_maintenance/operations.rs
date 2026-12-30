@@ -1,9 +1,8 @@
 //! Operations and response projections shared by the internal collector and external workload.
 use super::request;
 use super::{
-    CodebaseGraphApi, ContextRequest, FixtureRoot, HealthRequest,
-    NativeSyntaxMaterializationResponse, OperationRequest, OutputFormat, QueryRequest,
-    RepoSelector, RepositoryLifecycleRequest, SearchRequest,
+    CodebaseGraphApi, FixtureRoot, NativeSyntaxMaterializationResponse, OperationInvocation,
+    OperationRequest, OutputFormat, RepoSelector, RepositoryLifecycleRequest,
 };
 use serde_json::{json, Value};
 pub(super) fn selector(root: &FixtureRoot) -> RepoSelector {
@@ -34,7 +33,7 @@ pub fn install(root: &FixtureRoot) -> Result<Value, String> {
         instructions_target: Some("skip".into()),
         skip_mcp_config: true,
         mode: "full".into(),
-        include_fts: true,
+        include_fts: false,
     }))
 }
 
@@ -42,29 +41,101 @@ pub fn materialize(
     root: &FixtureRoot,
     mode: &str,
 ) -> Result<NativeSyntaxMaterializationResponse, String> {
-    materialize_selected(selector(root), mode)
-}
-
-pub(super) fn materialize_selected(
-    repo: RepoSelector,
-    mode: &str,
-) -> Result<NativeSyntaxMaterializationResponse, String> {
+    let repo = selector(root);
     let payload = execute(OperationRequest::Materialize(request::materialization(
         repo,
         mode,
-        true,
+        false,
         Some(1),
     )))?;
     serde_json::from_value(payload).map_err(|error| format!("materialization response: {error}"))
 }
 
+fn read(root: &FixtureRoot, operation: &str, arguments: Value) -> Result<Value, String> {
+    CodebaseGraphApi::new()
+        .execute_invocation(
+            operation,
+            &OperationInvocation {
+                repo: selector(root),
+                arguments,
+                output_format: OutputFormat::Typed,
+            },
+        )
+        .map(|response| response.payload)
+        .map_err(|error| format!("{}: {}", error.code, error.message))
+}
 pub fn health(root: &FixtureRoot) -> Result<Value, String> {
-    execute(OperationRequest::Health(HealthRequest {
-        repo: selector(root),
-        confirm_legacy_quiescence: false,
-        refresh_status: None,
-        output_format: OutputFormat::Typed,
-    }))
+    read(root, "health", json!({}))
+}
+fn nodes(result: Value) -> Result<Vec<Value>, String> {
+    if result["truncated"] != false {
+        return Err(format!("incomplete syntax response: {result}"));
+    }
+    result["nodes"]
+        .as_array()
+        .cloned()
+        .ok_or("missing syntax nodes".into())
+}
+pub(super) fn functions(root: &FixtureRoot, pending_edit: bool) -> Result<Vec<Value>, String> {
+    let all = nodes(read(
+        root,
+        "search",
+        json!({"kind":"function_item","limit":1000}),
+    )?)?;
+    let mut rows = Vec::new();
+    for function in all {
+        let children = nodes(read(
+            root,
+            "context",
+            json!({"node_id":function["id"],"relation":"children","limit":100}),
+        )?)?;
+        let name = children
+            .iter()
+            .find(|node| node["field"] == "name" && node["kind"] == "identifier")
+            .ok_or("missing function identifier")?;
+        rows.push(json!([name["preview"], function, children]));
+    }
+    // Native patterns only run on verified source. During interruption the
+    // persisted tree remains readable, but the changed file must be withheld.
+    let query = read(
+        root,
+        "query",
+        json!({"language":"rust","query":"(function_item name: (identifier) @name)","limit":1000}),
+    )?;
+    if query["truncated"] != false {
+        return Err("function query truncated".into());
+    }
+    let issues = query["issues"].as_object().ok_or("query issues missing")?;
+    if issues.is_empty() == pending_edit
+        || query["complete"] != issues.is_empty()
+        || (!issues.is_empty() && query["issues"] != json!({"src/lib.rs":"changed"}))
+    {
+        return Err(format!("unexpected function query issues: {query}"));
+    }
+    let mut ids = Vec::new();
+    for row in &rows {
+        let name = row[2]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["field"] == "name")
+            .unwrap();
+        if !issues.contains_key(name["id"]["path"].as_str().ok_or("missing path")?) {
+            ids.push(&name["id"]);
+        }
+    }
+    let captures = query["matches"]
+        .as_array()
+        .ok_or("missing matches")?
+        .iter()
+        .map(|m| &m["captures"][0]["id"])
+        .collect::<Vec<_>>();
+    if ids != captures {
+        return Err(format!(
+            "native query differs from indexed functions: {query}"
+        ));
+    }
+    Ok(rows)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -74,150 +145,93 @@ pub struct BehaviorSnapshot {
     revision_search: Vec<Value>,
     revision_context: Vec<Value>,
 }
-
 impl BehaviorSnapshot {
     pub fn observe(root: &FixtureRoot, revision: usize) -> Result<Self, String> {
-        let query = execute(OperationRequest::Query(QueryRequest {
-            repo: selector(root),
-            statement: "MATCH (n:Function) RETURN n.label, n.path, n.line_start, n.line_end, n.summary ORDER BY n.path, n.line_start, n.label".into(),
-            parameters: json!({}), limit: 100, output_format: OutputFormat::Typed,
-        }))?;
-        if query["truncated"] != false {
-            return Err("function query is truncated or lacks completeness".into());
-        }
-        let function_rows = query["rows"]
-            .as_array()
-            .ok_or("missing function rows")?
-            .clone();
+        Self::observe_generation(root, revision, false)
+    }
+    pub(super) fn observe_generation(
+        root: &FixtureRoot,
+        revision: usize,
+        pending_edit: bool,
+    ) -> Result<Self, String> {
+        let function_rows = functions(root, pending_edit)?;
         let revision_name = format!("revision_{revision}");
-        let mut names = Vec::new();
-        for row in &function_rows {
-            let row = row.as_array().ok_or("function row is not an array")?;
-            if row.len() != 5 {
-                return Err("function projection columns changed".into());
-            }
-            names.push(row[0].as_str().ok_or("function name is not a string")?);
-        }
+        let mut names = function_rows
+            .iter()
+            .map(|row| row[0].as_str().ok_or("missing function name"))
+            .collect::<Result<Vec<_>, _>>()?;
         names.sort_unstable();
         let mut expected = vec![revision_name.as_str(), "stable_helper"];
         expected.sort_unstable();
         if names != expected {
             return Err(format!("unexpected reachable function names: {names:?}"));
         }
-        let stable = search(root, "stable_helper")?;
-        let current = search(root, &revision_name)?;
-        let selected = current
+        let search = |query: &str| -> Result<Vec<Value>, String> {
+            let results = nodes(read(root, "search", json!({"query":query,"limit":100}))?)?;
+            if !results.iter().any(|hit| {
+                hit["kind"] == "identifier" && hit["preview"] == query && hit["field"] == "name"
+            }) {
+                return Err(format!("missing function name {query}"));
+            }
+            project_search(&results)
+        };
+        let stable_search = search("stable_helper")?;
+        let revision_search = search(&revision_name)?;
+        let selected = revision_search
             .iter()
-            .find(|hit| hit["label"] == revision_name && hit["type"] == "Function")
-            .ok_or("search did not find current revision function")?;
-        if !stable
-            .iter()
-            .any(|hit| hit["label"] == "stable_helper" && hit["type"] == "Function")
+            .find(|hit| hit["preview"] == revision_name && hit["field"] == "name")
+            .unwrap();
+        let context = nodes(read(
+            root,
+            "context",
+            json!({"node_id":selected["id"],"relation":"ancestors","limit":100}),
+        )?)?;
+        if context
+            .first()
+            .is_none_or(|node| node["kind"] != "function_item")
         {
-            return Err("search did not find unchanged helper".into());
+            return Err("revision context lacks function".into());
         }
-        let context = execute(OperationRequest::Context(ContextRequest {
-            repo: selector(root),
-            query: None,
-            layer: "semantic".into(),
-            profile: "definitions".into(),
-            limit: 100,
-            budget: 10000,
-            context_limit: 100,
-            max_depth: Some(1),
-            detail: "slim".into(),
-            node_id: Some(
-                selected["id"]
-                    .as_str()
-                    .ok_or("search result has no node identity")?
-                    .into(),
-            ),
-            node_type: Some("Function".into()),
-            output_format: OutputFormat::Typed,
-        }))?;
-        let context = context["context"]
-            .as_array()
-            .ok_or("missing explicit-node context")?;
-        if context.is_empty() {
-            return Err("definitions context is unexpectedly empty".into());
-        }
-        let mut revision_context = context
+        let revision_context = context
             .iter()
             .map(project_context)
-            .collect::<Result<Vec<_>, _>>()?;
-        revision_context.sort_by_key(Value::to_string);
+            .collect::<Result<_, _>>()?;
         Ok(Self {
             function_rows,
-            stable_search: project_search(&stable)?,
-            revision_search: project_search(&current)?,
+            stable_search,
+            revision_search,
             revision_context,
         })
     }
 }
 
-fn search(root: &FixtureRoot, query: &str) -> Result<Vec<Value>, String> {
-    let result = execute(OperationRequest::Search(SearchRequest {
-        repo: selector(root),
-        query: query.into(),
-        layer: "semantic".into(),
-        profile: "definitions".into(),
-        limit: 100,
-        budget: 10000,
-        context_limit: 2,
-        max_depth: Some(1),
-        detail: "slim".into(),
-        output_format: OutputFormat::Typed,
-    }))?;
-    result["results"]
-        .as_array()
-        .cloned()
-        .ok_or("missing search results".into())
-}
-
-/// Omit only repository-specific node IDs/evidence chains. Preserve ranked
-/// order, scores, paths, source spans and content; context keeps multiplicity.
+/// Syntax identities are content-addressed and portable across both control
+/// arms. Preserve the complete hit and order, including repeated nodes.
 pub(super) fn project_search(rows: &[Value]) -> Result<Vec<Value>, String> {
-    rows.iter()
-        .map(|row| {
-            project(
-                row,
-                &["type", "label", "layer", "path", "rank_score"],
-                &["span", "summary"],
-            )
-        })
-        .collect()
+    rows.iter().map(project_context).collect()
 }
-
 pub(super) fn project_context(row: &Value) -> Result<Value, String> {
-    project(
-        row,
-        &["type", "label", "layer", "path", "direction", "relation"],
-        &["span", "summary"],
-    )
-}
-
-fn project(row: &Value, required: &[&str], optional: &[&str]) -> Result<Value, String> {
-    let source = row.as_object().ok_or("response row is not an object")?;
-    let mut projected = serde_json::Map::new();
-    for key in required {
-        let value = source
-            .get(*key)
-            .filter(|value| !value.is_null())
-            .ok_or_else(|| format!("response row lacks {key}"))?;
-        if (*key == "rank_score" && !value.is_number())
-            || (*key != "rank_score" && !value.is_string())
-        {
-            return Err(format!("response row has invalid {key} type"));
-        }
-        projected.insert((*key).into(), value.clone());
+    if !row["id"]["path"].is_string()
+        || !row["id"]["tree_key"].is_string()
+        || !row["id"]["ordinal"].is_u64()
+        || !row["kind"].is_string()
+        || !row["language"].is_string()
+        || !row["bytes"]["start"].is_u64()
+        || !row["bytes"]["end"].is_u64()
+        || !row["lines"]["start"].is_u64()
+        || !row["lines"]["end"].is_u64()
+        || !row["child_count"].is_u64()
+        || !row["missing"].is_boolean()
+        || !row["error"].is_boolean()
+        || !row["has_error"].is_boolean()
+        || row
+            .get("field")
+            .is_none_or(|v| !v.is_null() && !v.is_string())
+        || row
+            .get("preview")
+            .is_none_or(|v| !v.is_null() && !v.is_string())
+    {
+        return Err(format!("invalid syntax hit: {row}"));
     }
-    for key in optional {
-        if let Some(value) = source.get(*key) {
-            if (*key == "summary" && !value.is_string()) || (*key == "span" && !value.is_object()) {
-                return Err(format!("response row has invalid {key} type"));
-            }
-            projected.insert((*key).into(), value.clone());
-        }
-    }
-    Ok(Value::Object(projected))
+    Ok(row.clone())
 }

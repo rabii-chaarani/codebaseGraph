@@ -6,14 +6,8 @@ mod hash;
 #[path = "../src/process_lifecycle/mod.rs"]
 #[allow(dead_code)]
 mod process_lifecycle;
-#[path = "../src/db_writer/rss.rs"]
-#[allow(dead_code)]
-mod process_rss;
 #[path = "../src/test_paths.rs"]
 mod test_paths;
-mod db_writer {
-    pub(crate) use crate::process_rss::sample_process_rss;
-}
 // This deliberately small protocol-only crate exercises storage foundations.
 // Higher-layer maintenance tests run in the full library with ArtifactStore.
 #[path = "../src/storage"]

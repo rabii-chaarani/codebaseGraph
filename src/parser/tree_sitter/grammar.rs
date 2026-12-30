@@ -1,6 +1,7 @@
 use super::LanguageProfile;
 use tree_sitter_language::LanguageFn;
 pub(in crate::parser) struct Grammar {
+    pub name: &'static str,
     pub language: LanguageFn,
     pub nodes: &'static str,
 }
@@ -87,5 +88,9 @@ pub(in crate::parser) fn lookup(profile: &LanguageProfile) -> Option<Grammar> {
         .find(|(package, name, _, _)| {
             *package == Some(profile.grammar_package.as_str()) || *name == profile.language
         })
-        .map(|(_, _, language, nodes)| Grammar { language, nodes })
+        .map(|(_, name, language, nodes)| Grammar {
+            name,
+            language,
+            nodes,
+        })
 }

@@ -1,6 +1,6 @@
 use super::{
     LanguageProfile, ManifestEntry, NativeManifest, NativeSyntaxMaterializationRequest,
-    OntologyRelationType, OntologySchema, SearchBackendMetadata, SEARCH_BACKEND_FORMAT_VERSION,
+    SearchBackendMetadata, SEARCH_BACKEND_FORMAT_VERSION,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -33,8 +33,8 @@ fn native_materialization_request_defaults_parallel_to_true() {
     assert_eq!(request.spill_chunk_mib, 32);
     assert_eq!(request.max_parallelism, 2);
     assert_eq!(
-        request.resolved_artifact_root(),
-        PathBuf::from("/repo/.codebaseGraph/artifacts")
+        crate::api::syntax::store(std::path::Path::new(&request.source_root)).unwrap(),
+        PathBuf::from("/repo/.codebaseGraph/syntax-v6")
     );
 }
 
@@ -219,67 +219,44 @@ fn compact_manifest_entry_retains_counts_without_row_identity_vectors() {
 fn graph_build_digest_tracks_output_shaping_inputs_but_not_atomic_rebuild() {
     let request: NativeSyntaxMaterializationRequest =
         serde_json::from_str(&request_json("")).unwrap();
-    let baseline = request.graph_build_compatibility_digest().unwrap();
-
-    let mut changed = request.clone();
-    changed.include_fts = !request.include_fts;
-    assert_ne!(
-        baseline,
-        changed.graph_build_compatibility_digest().unwrap()
-    );
-
-    let mut changed = request.clone();
-    changed.schema_statements =
-        vec!["CREATE NODE TABLE symbols(id STRING, PRIMARY KEY(id));".to_string()];
-    assert_ne!(
-        baseline,
-        changed.graph_build_compatibility_digest().unwrap()
-    );
-
-    let mut changed = request.clone();
-    changed.ontology_schema = OntologySchema {
-        relation_types: vec![OntologyRelationType {
-            name: "Calls".to_string(),
-            source_types: vec!["Function".to_string()],
-            target_types: vec!["Function".to_string()],
-        }],
+    let profiles = crate::profiles::built_in_profiles();
+    let key = |language: &str, source, grammar| {
+        let profile = profiles.iter().find(|p| p.language == language).unwrap();
+        crate::tree_codec::TreeCodec::new(profile, [grammar; 32])
+            .unwrap()
+            .key([source; 32])
     };
-    assert_ne!(
-        baseline,
-        changed.graph_build_compatibility_digest().unwrap()
-    );
-
-    let mut changed = request.clone();
-    changed.profiles = vec![crate::profiles::test_rust_profile(Vec::new())];
-    assert_ne!(
-        baseline,
-        changed.graph_build_compatibility_digest().unwrap()
-    );
-
-    let mut changed = request.clone();
-    changed.atomic_rebuild = !request.atomic_rebuild;
+    let baseline = key("rust", 1, 2);
+    assert_ne!(baseline, key("rust", 0, 2));
+    assert_ne!(baseline, key("rust", 1, 3));
+    assert_ne!(baseline, key("python", 1, 2));
+    let mut legacy = serde_json::to_value(&request).unwrap();
+    for option in [
+        "include_fts",
+        "schema_statements",
+        "ontology_schema",
+        "profiles",
+        "atomic_rebuild",
+    ] {
+        legacy[option] = serde_json::json!(true);
+    }
+    let stripped: NativeSyntaxMaterializationRequest = serde_json::from_value(legacy).unwrap();
     assert_eq!(
-        baseline,
-        changed.graph_build_compatibility_digest().unwrap()
+        serde_json::to_value(request).unwrap(),
+        serde_json::to_value(stripped).unwrap()
     );
 }
 
 #[test]
 fn retired_semantic_request_keys_do_not_change_native_build_digest() {
-    let current: NativeSyntaxMaterializationRequest =
-        serde_json::from_str(&request_json("")).unwrap();
-    let mut legacy_json: serde_json::Value = serde_json::from_str(&request_json("")).unwrap();
-    let object = legacy_json.as_object_mut().unwrap();
-    object.insert("semantic_enrichment".to_string(), serde_json::json!(true));
-    object.insert(
-        "semantic_provider_mode".to_string(),
-        serde_json::json!("remote"),
-    );
-    let legacy: NativeSyntaxMaterializationRequest = serde_json::from_value(legacy_json).unwrap();
-
+    let mut raw: serde_json::Value = serde_json::from_str(&request_json("")).unwrap();
+    let parsed = |doc| serde_json::from_value::<NativeSyntaxMaterializationRequest>(doc).unwrap();
+    let current = parsed(raw.clone());
+    raw["semantic_enrichment"] = serde_json::json!(true);
+    raw["semantic_provider_mode"] = serde_json::json!("remote");
     assert_eq!(
-        current.graph_build_compatibility_digest().unwrap(),
-        legacy.graph_build_compatibility_digest().unwrap()
+        serde_json::to_vec(&current).unwrap(),
+        serde_json::to_vec(&parsed(raw)).unwrap()
     );
 }
 

@@ -1,8 +1,11 @@
+#[cfg(test)]
 use std::path::Path;
 
 use crate::error::NativeError;
 
-use super::super::{invalid, ArtifactUseLease, ReferenceActivity, ReferenceDomain};
+#[cfg(test)]
+use super::super::ArtifactUseLease;
+use super::super::{invalid, ReferenceActivity, ReferenceDomain, ReferenceEpoch};
 use super::ReferenceMutation;
 
 mod existing;
@@ -11,6 +14,7 @@ impl ReferenceMutation<'static> {
     /// Producing paths may create a previously absent artifact root. Acquire
     /// and retain its real use guard BEFORE any data effect, so a concurrent
     /// domain initializer cannot bless an in-flight untracked producer.
+    #[cfg(test)]
     pub(crate) fn begin_producing(root: &Path) -> Result<Self, NativeError> {
         let producer = ArtifactUseLease::acquire_shared(root)?;
         Ok(Self {
@@ -22,17 +26,27 @@ impl ReferenceMutation<'static> {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn begin_existing(root: &Path) -> Result<Self, NativeError> {
-        existing::begin(root, None, false)?.ok_or_else(|| invalid("reference_activity_in_use"))
+        existing::begin(root, None, false, None)?
+            .ok_or_else(|| invalid("reference_activity_in_use"))
     }
     pub(crate) fn begin_in_domain(domain: &ReferenceDomain) -> Result<Self, NativeError> {
-        existing::begin(&domain.artifact_root, Some(domain), false)?
+        existing::begin(&domain.artifact_root, Some(domain), false, None)?
             .ok_or_else(|| invalid("reference_activity_in_use"))
+    }
+    /// Destructive retirement requires all readers, including root-only
+    /// artifact users, to leave before invalidating the reference epoch.
+    pub(in crate::storage::maintenance::lifecycle) fn try_begin_retirement(
+        domain: &ReferenceDomain,
+        epoch: &ReferenceEpoch,
+    ) -> Result<Option<Self>, NativeError> {
+        existing::begin(&domain.artifact_root, Some(domain), true, Some(epoch))
     }
     pub(crate) fn try_begin_in_domain(
         domain: &ReferenceDomain,
     ) -> Result<Option<Self>, NativeError> {
-        existing::begin(&domain.artifact_root, Some(domain), true)
+        existing::begin(&domain.artifact_root, Some(domain), true, None)
     }
 }
 

@@ -1,11 +1,15 @@
 mod guards;
 
 use super::DirectStore;
+#[cfg(test)]
 use crate::error::NativeError;
+#[cfg(test)]
 use crate::storage::locks::WriterLease;
+#[cfg(test)]
 use std::fs;
 
 impl DirectStore {
+    #[cfg(test)]
     pub(crate) fn ensure_not_retired(&self) -> Result<(), NativeError> {
         use {
             crate::storage::maintenance::lifecycle::retirement::observe_direct,
@@ -24,6 +28,7 @@ impl DirectStore {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn begin_read(&self) -> Result<WriterLease, NativeError> {
         let mut writer_lease = self.open_writer_lock()?;
         self.ensure_not_retired()?;
@@ -46,4 +51,5 @@ impl DirectStore {
     }
 }
 
+#[cfg(test)]
 mod coordinated;

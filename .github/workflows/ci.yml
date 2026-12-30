@@ -303,13 +303,7 @@ jobs:
         run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
       - name: Run Rust advisory scan
         shell: bash
-        run: |
-          time_features="$(cargo tree -e features -i time --locked)"
-          if grep -q 'time feature "parsing"' <<<"$time_features"; then
-            echo "time parsing is enabled; RUSTSEC-2026-0009 must not be ignored" >&2
-            exit 1
-          fi
-          cargo audit --ignore RUSTSEC-2026-0009
+        run: cargo audit
 
   publish-dry-run:
     needs: [classify]

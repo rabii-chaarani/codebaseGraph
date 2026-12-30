@@ -10,13 +10,7 @@ pub(super) fn failed(
     match active.child.terminate("supervision failed") {
         Ok(outcome) if outcome.containment_empty => {
             join_progress(active.progress.take());
-            finish_empty_worker_workspace(active.job.owner.take(), &active.job.workspace);
-            clear_worker_execution_state(
-                &active.job.state_path,
-                &active.descriptor.build_id,
-                &active.job.workspace,
-                worker_pid,
-            );
+            active.finish_workspace(false, worker_pid);
 
             format!("failed to supervise materialization worker: {error}")
         }
@@ -35,10 +29,8 @@ pub(super) fn join_progress(progress: Option<thread::JoinHandle<ProgressDrainSta
 pub(super) fn clear_worker_execution_state(
     state_path: &Path,
     build_id: &str,
-    workspace: &Path,
     worker_pid: &mut impl FnMut(Option<u32>),
 ) {
     worker_pid(None);
     remove_worker_state(state_path, build_id);
-    cleanup_worker_workspace(workspace);
 }

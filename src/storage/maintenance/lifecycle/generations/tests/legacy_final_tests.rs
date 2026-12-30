@@ -1,5 +1,3 @@
-use super::tests::generation_options;
-use crate::api::execute_materialization;
 use crate::storage::layout::generation::file_evidence::stamp::stamp;
 use crate::storage::layout::managed::ManagedLayout;
 use crate::storage::locks::{file_identity, path_identity, RootedDirectory};
@@ -20,14 +18,12 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn old() {}\n").unwrap();
     let storage = base.join(".codebaseGraph/storage");
-    let options = generation_options(&base, &storage);
-    let (_, first) = execute_materialization(&options).unwrap();
-    let first = first.active_generation.unwrap();
+    let first = crate::storage::publish_fixture(&storage);
     let layout = ManagedLayout::new(&storage);
     let paths = layout.generation(&first).unwrap();
     // Model a real pre-receipt producer directory by removing only the
-    // fixture's exact optional receipt. The successor and FINAL capability
-    // are still constructed solely through the actual public API pipeline.
+    // fixture's exact optional receipt. The storage owner still constructs
+    // and verifies the successor and FINAL receipts under real locks.
     let directory =
         RootedDirectory::open(paths.root(), path_identity(paths.root()).unwrap()).unwrap();
     let origin = directory.open_readonly_file(ORIGIN_NAME).unwrap();
@@ -37,8 +33,8 @@ fn dc_generation_actual_verified_successor_closes_unreceipted_predecessor_withou
     drop(origin);
     drop(directory);
     std::fs::write(base.join("src/lib.rs"), "pub fn successor() {let _v=7;}\n").unwrap();
-    let (_, second) = execute_materialization(&options).unwrap();
-    assert_ne!(second.active_generation.as_ref().unwrap(), &first);
+    let second = crate::storage::publish_fixture(&storage);
+    assert_ne!(second, first);
     let root =
         RootedDirectory::open_readonly_root(&storage, path_identity(&storage).unwrap()).unwrap();
     let directory = open_generation(

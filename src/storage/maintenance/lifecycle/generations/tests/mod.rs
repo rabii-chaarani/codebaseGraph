@@ -28,11 +28,8 @@ use super::names::NAMES;
 use super::removal::{
     prepare::prepare_generation_root_removal, GenerationRootOutcome, PreparedGenerationRootRemoval,
 };
+use crate::storage::maintenance::lifecycle::admission::AdmissionError;
 use crate::storage::maintenance::lifecycle::ownership::tests::observed as epoch;
-use crate::{
-    api::{execute_materialization, MaterializeOptions},
-    storage::maintenance::lifecycle::admission::AdmissionError,
-};
 #[test]
 fn generation_preparation_keeps_admission_images_out_of_fixed_owner_layout() {
     // The worker remains 256 KiB on every platform. These fixed owner
@@ -56,10 +53,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
     let base = std::fs::canonicalize(base).unwrap();
     std::fs::write(base.join("src/lib.rs"), "pub fn first_version() {}\n").unwrap();
     let storage = base.join(".codebaseGraph/storage");
-    let options = generation_options(&base, &storage);
-    let (_, first) =
-        execute_materialization(&options).expect("actual first managed public producer");
-    let first_id = first.active_generation.unwrap();
+    let first_id = crate::storage::publish_fixture(&storage);
     let layout = ManagedLayout::new(&storage);
     let store = crate::storage::managed::ManagedStore::new(layout.clone());
     let old_reader = store.open_read().unwrap();
@@ -75,9 +69,7 @@ fn dc_generation_actual_publication_closed_role_lease_stale_and_resume_after_db_
         "pub fn second_version() { let _value = 2; }\n",
     )
     .unwrap();
-    let (_, second) = execute_materialization(&options)
-        .expect("actual verified successor managed public producer");
-    let second_id = second.active_generation.unwrap();
+    let second_id = crate::storage::publish_fixture(&storage);
     assert_ne!(first_id, second_id);
     assert_eq!(
         observe_generation_disposition(layout.storage_root(), &first_paths, &memory).unwrap(),
@@ -402,16 +394,29 @@ fn dc_generation_preparation_cancellation_has_no_creating_effects() {
     ));
 }
 
+/// Publish inert historical wire data through the actual storage transaction and
+/// retain its writer and generation lease while sealing the test-only receipts.
+pub(in crate::storage) use super::publication::seal_fixture;
 use std::path::Path;
-pub(crate) fn generation_options(base: &Path, storage: &Path) -> MaterializeOptions {
-    MaterializeOptions {
-        source_root: Some(base.to_owned()),
-        storage_root: Some(storage.to_owned()),
-        mode: "full".into(),
-        parallel: false,
-        use_git: false,
-        ..MaterializeOptions::default()
-    }
+pub(crate) fn publish_fixture(storage: &Path) -> String {
+    use crate::protocol::GraphSummary;
+    use crate::storage::managed::GraphStorage;
+    let store = GraphStorage::managed(storage);
+    let mut session = store.begin_write().unwrap();
+    std::fs::write(session.candidate_db_path(), b"historical storage fixture").unwrap();
+    std::fs::write(
+        session.candidate_manifest_path(),
+        br#"{"schema_version":5,"ontology":"code","parser_version":"fixture","files":{}}"#,
+    )
+    .unwrap();
+    let published = session
+        .publish_with_stats_typed(&GraphSummary::default())
+        .unwrap();
+    let read = store.open_read().unwrap();
+    assert_eq!(read.generation_id, published.generation_id);
+    seal_fixture(store.layout(), &session, &read.generation_id).unwrap();
+    session.finish_without_cleanup();
+    published.generation_id
 }
 pub(crate) fn configured_target(base: &Path, storage: &Path) -> MaintenanceTarget {
     std::fs::write(
@@ -427,4 +432,27 @@ pub(crate) fn configured_target(base: &Path, storage: &Path) -> MaintenanceTarge
         direct_pair: None,
         config_path: None,
     }
+}
+
+#[test]
+fn generation_discovery_does_not_require_a_legacy_pointer_for_an_empty_store() {
+    let base = crate::test_paths::unique_temp_dir("syntax-no-generations");
+    std::fs::create_dir_all(base.join(".codebaseGraph")).unwrap();
+    let base = base.canonicalize().unwrap();
+    let storage = base.join(".codebaseGraph/storage");
+    let store = crate::storage::managed::GraphStorage::managed(&storage);
+    drop(store.syntax_authority().unwrap());
+    let target = configured_target(&base, &storage);
+    let memory = CleanupMemory::new(8 * 1024 * 1024).unwrap();
+    let scan = || {
+        discover_generations(&target, &memory, &|| false, &mut |_| {
+            panic!("unexpected generation")
+        })
+        .unwrap()
+    };
+    assert!(scan().category_complete);
+    let unknown = store.layout().generations_root().join("unknown");
+    std::fs::write(&unknown, b"keep").unwrap();
+    assert!(!scan().category_complete);
+    assert_eq!(std::fs::read(unknown).unwrap(), b"keep");
 }

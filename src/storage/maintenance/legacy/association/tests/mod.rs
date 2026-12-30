@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
-    protocol::{NativeManifest, NativeSyntaxMaterializationRequest},
+    protocol::NativeManifest,
     storage::{
-        layout::{generation::managed_generation_id, managed::ManagedLayout},
+        layout::managed::ManagedLayout,
         locks::path_identity,
         maintenance::{
             inspection::native_projection as native,
@@ -48,10 +48,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let root =
-            std::env::temp_dir().join(format!("legacy-association-{}", managed_generation_id()));
-        std::fs::create_dir(&root).unwrap();
-        let root = std::fs::canonicalize(root).unwrap();
+        let root = crate::storage::maintenance::historical::repository();
         std::fs::create_dir(root.join("src")).unwrap();
         std::fs::write(root.join("src/a.rs"), b"pub fn alpha(v:i64)->i64{v+1}\n").unwrap();
         std::fs::write(root.join("src/b.rs"), b"pub struct Beta{pub value:i64}\n").unwrap();
@@ -61,22 +58,12 @@ impl Fixture {
         let database = root.join("graph.ldb");
         let manifest = root.join("manifest.json");
         let mutation = ReferenceMutation::begin_in_domain(&domain).unwrap();
-        let request:NativeSyntaxMaterializationRequest=serde_json::from_value(serde_json::json!({"source_root":root,"repository_label":root.file_name().unwrap().to_str().unwrap(),"mode":"full","parser_version":"legacy-association-test","manifest_schema_version":5,"ontology":"code_ontology_v1","profiles":[],"excluded_parts":[],"artifact_root":layout.artifacts_root(),"db_path":database,"include_fts":false,"staging_dir":root.join("native-staging"),"parallel":false,"spill_chunk_mib":1,"max_parallelism":1,"atomic_rebuild":false})).unwrap();
-        let response = crate::execute_materialization_pipeline(&request).unwrap();
-        let files = response
-            .materialized_entries
-            .into_iter()
-            .map(|(path, entry)| (path, entry.compact()))
-            .collect();
-        let value = NativeManifest {
-            schema_version: 5,
-            ontology: request.ontology,
-            parser_version: request.parser_version,
-            graph_build_digest: response.graph_build_digest,
-            search_backend: response.search_backend,
-            files,
-        };
-        std::fs::write(&manifest, serde_json::to_vec(&value).unwrap()).unwrap();
+        crate::storage::maintenance::historical::install(
+            &root,
+            &layout.artifacts_root(),
+            &database,
+            &manifest,
+        );
         drop(mutation);
         Self {
             root,

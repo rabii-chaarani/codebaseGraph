@@ -2,6 +2,7 @@ mod candidate;
 pub(in crate::storage) mod file_evidence;
 mod id;
 pub(in crate::storage) mod identifier;
+#[cfg(test)]
 mod provision;
 
 pub(crate) use self::candidate::CandidateGenerationLayout;

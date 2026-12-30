@@ -60,6 +60,14 @@ fn start_services(
     Option<maintenance::Runtime>,
     Option<RefreshRuntime>,
 ) {
+    let root = &config.captured_identity().repo_root;
+    if config.captured_identity().validate().is_err()
+        || !crate::api::syntax::checked_store(root)
+            .is_ok_and(|path| crate::storage::syntax::ready_for_cleanup(&path))
+    {
+        let (api, refresh) = config.build_api(cancel, None, None);
+        return (api, None, refresh);
+    }
     let maintenance = maintenance::start(config, dispatcher);
     let (maintenance_runtime, maintenance_client, maintenance_error) = match maintenance {
         Ok((runtime, client)) => (Some(runtime), Some(client), None),

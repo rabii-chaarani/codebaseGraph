@@ -8,6 +8,8 @@ mod fixed;
 mod fresh;
 mod open;
 mod release;
+#[cfg(test)]
+pub(crate) use self::open::existing::try_open_existing_shared_coordination;
 
 #[cfg(test)]
 pub(crate) use self::before_lock::before_lock_test_hook;
@@ -16,7 +18,6 @@ pub(crate) use self::open::{
     creating::{open_locked, try_open_locked, try_open_locked_in_existing_parent},
     existing::{
         open_existing_exclusive, open_existing_shared_coordination, try_open_existing_locked,
-        try_open_existing_shared_coordination,
     },
     shared::open_shared_coordination,
 };

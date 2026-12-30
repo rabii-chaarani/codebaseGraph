@@ -53,7 +53,7 @@ fn materialize_help_is_product_command_help() {
     run(["build", "--help"], &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();
     assert!(text.contains("codebase-graph build"));
-    assert!(text.contains("--native-request"));
+    assert!(!text.contains("--native-request"));
     assert!(text.contains(
         "--parallel                Parse independent files concurrently; default behavior"
     ));
@@ -183,65 +183,30 @@ fn setup_rejects_removed_transport_flags() {
 }
 
 #[test]
-fn materialize_empty_project_from_native_request() {
-    let root = unique_temp_dir("codebase-graph-native-cli");
+fn materialize_rejects_native_requests_without_touching_destinations() {
+    let root = unique_temp_dir("retired-native");
     fs::create_dir_all(&root).unwrap();
-    let request_path = root.join("request.json");
-    let manifest_path = root.join("manifest.json");
-    let db_path = root.join("graph.lbug");
-    let staging_dir = root.join("staging");
+    let request = root.join("request.json");
     fs::write(
-        &request_path,
-        format!(
-            r#"{{
-  "source_root": "{root}",
-  "repository_label": "empty",
-  "mode": "full",
-  "parser_version": "native-test",
-  "manifest_schema_version": 1,
-  "ontology": "code_ontology_v1",
-  "previous_manifest": null,
-  "profiles": [],
-  "excluded_parts": [],
-  "db_path": "{db}",
-  "include_fts": false,
-  "schema_statements": [],
-  "staging_dir": "{staging}",
-  "atomic_rebuild": true,
-  "strict": true
-}}"#,
-            root = json_path(&root),
-            db = json_path(&db_path),
-            staging = json_path(&staging_dir),
-        ),
+        &request,
+        json!({"source_root":root,"db_path":root.join("graph.ldb")}).to_string(),
     )
     .unwrap();
-
-    let value = run_json(&[
-        "build",
-        "--native-request",
-        request_path.to_str().unwrap(),
-        "--manifest",
-        manifest_path.to_str().unwrap(),
-    ]);
-    assert_eq!(value["skipped"], false);
-    assert_eq!(value["database_written"], true);
-    assert!(manifest_path.exists());
-    let _ = fs::remove_dir_all(root);
+    let error = run(
+        ["build", "--native-request", request.to_str().unwrap()],
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(error.contains("--native-request"));
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn materialize_python_source_root_without_python_request() {
     let root = python_service("codebase-graph-rust-source-root");
-    let (value, db_path, manifest_path) = build_source(&root);
-    assert_eq!(value["database_written"], true);
-    assert_eq!(value["skipped"], false);
-    assert!(db_path.exists());
-    assert!(manifest_path.exists());
-    let manifest: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
-    assert!(manifest["files"].get("service.py").is_some());
-    let _ = fs::remove_dir_all(root);
+    assert_materializes_language(&root, "service.py", "python");
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -321,32 +286,22 @@ fn assert_materializes_language(root: &Path, path: &str, language: &str) {
     assert_materializes_languages(root, &[(path, language)]);
 }
 
-fn build_source(root: &Path) -> (serde_json::Value, PathBuf, PathBuf) {
-    let db_path = root.join(".codebaseGraph").join("graph.ldb");
-    let manifest_path = root.join(".codebaseGraph").join("manifest.json");
-
+fn assert_materializes_languages(root: &Path, expected: &[(&str, &str)]) {
     let value = run_json(&[
         "build",
         "--source-root",
         root.to_str().unwrap(),
-        "--db",
-        db_path.to_str().unwrap(),
-        "--manifest",
-        manifest_path.to_str().unwrap(),
         "--mode",
         "full",
-        "--no-fts",
     ]);
-    (value, db_path, manifest_path)
-}
-
-fn assert_materializes_languages(root: &Path, expected: &[(&str, &str)]) {
-    let (value, _, manifest_path) = build_source(root);
-    assert_eq!(value["database_written"], true);
-    let manifest: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
-    for (path, language) in expected {
-        assert_eq!(manifest["files"][path]["language"], *language);
+    assert_eq!(value["database_written"], false);
+    assert_eq!(value["storage_format"], "syntax-v6");
+    assert_eq!(value["skipped"], false);
+    let store = root.join(".codebaseGraph/syntax-v6");
+    let snapshot = crate::api::SyntaxSnapshot::open(&store).unwrap();
+    for &(path, language) in expected {
+        assert_eq!(snapshot.identity(path).unwrap().1, language);
+        assert!(!snapshot.tree(path).unwrap().tree.nodes.is_empty());
     }
 }
 
@@ -355,6 +310,7 @@ fn plan_lists_rebuild_delete_skip_and_ignore_paths() {
     let root = python_service("codebase-graph-rust-plan");
     fs::write(root.join("old.py"), "def old():\n    return 1\n").unwrap();
     fs::write(root.join("notes.txt"), "not source\n").unwrap();
+    fs::write(root.join("unchanged.py"), "x=1\n").unwrap();
     fs::write(root.join("ignored.py"), "def ignored():\n    return 1\n").unwrap();
     fs::write(root.join(".codebaseGraphignore"), "ignored.py\n").unwrap();
     setup_fixture_repo(&root);
@@ -367,7 +323,10 @@ fn plan_lists_rebuild_delete_skip_and_ignore_paths() {
     assert_json_array_contains(&value["would_rebuild"], "new.py");
     assert_json_array_contains(&value["would_rebuild"], "service.py");
     assert_json_array_contains(&value["would_delete"], "old.py");
+    assert_json_array_contains(&value["would_skip"], "unchanged.py");
     assert_json_array_contains(&value["would_skip"], "notes.txt");
+    assert!(!json_array_contains(&value["would_skip"], "ignored.py"));
+    assert!(!json_array_contains(&value["ignored_paths"], "notes.txt"));
     assert_json_array_contains(&value["ignored_paths"], "ignored.py");
     assert_eq!(value["database_written"], false);
     let _ = fs::remove_dir_all(root);
@@ -447,7 +406,6 @@ fn git_diff_plan_scopes_to_changed_paths() {
             root.to_str().unwrap(),
             "--mode",
             "full",
-            "--no-fts",
             "--json",
         ],
         &mut Vec::new(),
@@ -479,19 +437,16 @@ fn parallel_materialize_reports_progress_events() {
         "--no-git",
         "--parallel",
         "--progress",
-        "--no-fts",
     ]);
-    assert_eq!(value["database_written"], true);
+    assert_eq!(value["database_written"], false);
     let progress = value["progress_events"].as_array().unwrap();
     assert_eq!(
         progress.len(),
-        2,
+        1,
         "only the latest frame per phase is retained"
     );
     assert_eq!(progress[0]["phase"], "parsed");
     assert_eq!(progress[0]["current"], 2);
-    assert_eq!(progress[1]["phase"], "staged");
-    assert_eq!(progress[1]["current"], 2);
     assert_eq!(value["diff"]["added"][0], "a.py");
     assert_eq!(value["diff"]["added"][1], "b.py");
     let _ = fs::remove_dir_all(root);
@@ -509,17 +464,11 @@ fn setup_materializes_graph_and_writes_config() {
         "full",
         "--mcp-client",
         "none",
-        "--no-fts",
     ]);
     assert_eq!(value["ok"], true);
-    assert_eq!(value["database_written"], true);
+    assert_eq!(value["database_written"], false);
     assert!(root.join(".codebaseGraph").join("config.json").exists());
-    assert_managed_generation_paths(
-        &root,
-        &PathBuf::from(value["database_path"].as_str().unwrap()),
-        &PathBuf::from(value["manifest_path"].as_str().unwrap()),
-    );
-
+    assert_syntax_generation(&root, &value);
     let config: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(root.join(".codebaseGraph").join("config.json")).unwrap(),
     )
@@ -527,7 +476,7 @@ fn setup_materializes_graph_and_writes_config() {
     assert_eq!(config["schema_version"], 3);
     assert_eq!(config["refresh"]["policy"], "leader");
     assert_eq!(config["refresh"]["backend"], "auto");
-    assert_eq!(config["materialization"]["include_fts"], true);
+    assert_ne!(config["materialization"]["include_fts"], true);
     assert!(config["materialization"]
         .get("semantic_enrichment")
         .is_none());
@@ -540,16 +489,21 @@ fn setup_materializes_graph_and_writes_config() {
     let instructions = fs::read_to_string(root.join("AGENTS.md")).unwrap();
     for expected in [
         "graph_syntax",
-        "layer: \"semantic\"",
-        "layer: \"syntax\"",
-        "layer: \"hybrid\"",
-        "node_type: \"SyntaxCapture\"",
+        "graph_search",
+        "graph_context",
+        "graph_query",
         "syntax <language>",
-        "--layer syntax",
-        "--layer hybrid",
-        "--node-type SyntaxCapture",
     ] {
         assert!(instructions.contains(expected), "missing {expected}");
+    }
+    for retired in [
+        "--layer",
+        "--node-type",
+        "graph_change_impact",
+        "graph_architecture_queries",
+        "SyntaxCapture",
+    ] {
+        assert!(!instructions.contains(retired), "retired: {retired}");
     }
     let _ = fs::remove_dir_all(root);
 }
@@ -558,4 +512,21 @@ fn write_python_pair(root: &Path) {
     fs::create_dir_all(root).unwrap();
     fs::write(root.join("a.py"), "def a():\n    return 1\n").unwrap();
     fs::write(root.join("b.py"), "def b():\n    return 1\n").unwrap();
+}
+
+#[test]
+fn retired_inputs_are_rejected_even_with_help() {
+    for command in ["build", "plan", "watch"] {
+        for flag in ["--db", "--manifest", "--native-request", "--no-fts"] {
+            let mut args = vec![command, flag];
+            if flag != "--no-fts" {
+                args.push("retired");
+            }
+            args.push("--help");
+            assert!(run(args, &mut Vec::new()).is_err(), "{command} {flag}");
+        }
+    }
+    for command in ["install", "reinstall"] {
+        assert!(run([command, "--no-fts", "--help"], &mut Vec::new()).is_err());
+    }
 }

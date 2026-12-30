@@ -13,7 +13,14 @@ use schema::Current;
 pub(crate) fn read_current(
     root: &RootedDirectory,
 ) -> Result<([u8; 128], u8, FixedFileStamp), NativeError> {
-    let file = root.open_readonly_file(b"active.json")?;
+    read_named(root, b"active.json")
+}
+
+pub(in crate::storage) fn read_named(
+    root: &RootedDirectory,
+    name: &[u8],
+) -> Result<([u8; 128], u8, FixedFileStamp), NativeError> {
+    let file = root.open_readonly_file(name)?;
     let before = stamp(&file)?;
     if before.len() > 1024 {
         return Err(NativeError::InvalidInput("generation_current_size".into()));

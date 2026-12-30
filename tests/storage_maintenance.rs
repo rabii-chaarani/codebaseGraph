@@ -1,5 +1,8 @@
 #[path = "support/storage_maintenance/mod.rs"]
 mod fixture;
+#[cfg(debug_assertions)]
+#[path = "support/phase_fixture.rs"]
+mod phase_fixture;
 
 use codebase_graph::api::{CodebaseGraphApi, OperationInvocation, OutputFormat, RepoSelector};
 use serde_json::{json, Value};
@@ -9,7 +12,15 @@ fn nonboolean_quiescence_confirmation_is_rejected_before_repository_effects() {
     let root = fixture::FixtureRoot::new("bad-confirmation").unwrap();
     root.write_revision(20).unwrap();
     let before = fixture::observe_small_tree(root.path()).unwrap();
-    for invalid in [Value::Null, json!("true"), json!(1), json!({}), json!([])] {
+    for invalid in [
+        json!(true),
+        json!(false),
+        Value::Null,
+        json!("true"),
+        json!(1),
+        json!({}),
+        json!([]),
+    ] {
         let invocation = OperationInvocation {
             repo: RepoSelector {
                 repo_root: Some(root.path().to_path_buf()),
@@ -21,10 +32,8 @@ fn nonboolean_quiescence_confirmation_is_rejected_before_repository_effects() {
         let error = CodebaseGraphApi::new()
             .execute_invocation("health", &invocation)
             .expect_err("nonboolean confirmation must fail instead of authorizing migration");
-        assert_eq!(error.code, "invalid_request");
-        assert!(error
-            .message
-            .contains("confirm_legacy_quiescence must be a boolean"));
+        assert_eq!(error.code, "invalid_syntax_request");
+        assert!(error.message.contains("confirm_legacy_quiescence"));
         assert_eq!(
             fixture::observe_small_tree(root.path()).unwrap(),
             before,
@@ -34,64 +43,22 @@ fn nonboolean_quiescence_confirmation_is_rejected_before_repository_effects() {
 }
 
 #[test]
-fn health_preserves_legacy_fields_and_marks_unobserved_maintenance_unknown() {
+fn health_reports_missing_syntax_and_unobserved_maintenance() {
     let root = fixture::FixtureRoot::new("health-contract").unwrap();
     root.write_revision(20).unwrap();
     let payload = fixture::workload::health(&root)
         .expect("health reports a missing graph through its existing payload");
-    assert_eq!(payload["database_exists"], false);
+    assert_eq!(payload["format"], "syntax-v6");
+    assert!(payload["generation"].is_null());
     assert_eq!(payload["graph_readable"], false);
-    assert!(payload["cleanup_pending"].is_boolean());
-    let summary = &payload["maintenance"];
+
+    assert_eq!(payload["pending_migration"], true);
+    assert_eq!(payload["freshness"], "unknown");
+    assert_eq!(payload["diagnostics"], json!([]));
     assert!(
-        summary.is_object(),
-        "additive maintenance summary is required"
+        payload.get("maintenance").is_none(),
+        "standalone reads have no maintenance controller"
     );
-    assert!(summary["requested"].is_boolean());
-    assert!(summary["running"].is_boolean());
-    assert!(summary["pending"].is_boolean());
-    assert!(summary["reasons"].is_array());
-    assert!(summary["errors"].is_array());
-
-    // A later real collector may supply an observation. The unobserved branch
-    // must never turn unavailable measurements into fabricated zero bytes.
-    if summary["observed_at_unix_ms"].is_null() {
-        assert_eq!(summary["measurement_complete"], false);
-        assert_eq!(summary["observation_complete"], false);
-        assert!(summary["observation_age_ms"].is_null());
-        assert!(summary["inventory_status"].is_null());
-        for disposition in [
-            "total",
-            "retained",
-            "potential_reclamation",
-            "deferred",
-            "unknown",
-        ] {
-            assert_unknown_bucket(&summary["bytes"][disposition]);
-        }
-        for category in [
-            "active_graph",
-            "active_cache",
-            "leased_generation",
-            "live_run",
-            "recovery_evidence",
-            "artifact_temporary",
-            "legacy_staging",
-            "retired_direct",
-            "coordination",
-            "unknown",
-        ] {
-            assert_unknown_bucket(&summary["bytes"]["by_category"][category]);
-        }
-    }
-}
-
-fn assert_unknown_bucket(bucket: &Value) {
-    let object = bucket.as_object().expect("each fixed byte bucket exists");
-    assert!(object.contains_key("logical_bytes"));
-    assert!(object.contains_key("allocated_bytes"));
-    assert!(bucket["logical_bytes"].is_null());
-    assert!(bucket["allocated_bytes"].is_null());
 }
 
 #[test]
@@ -130,7 +97,8 @@ fn repeated_health_entries_preserve_source_and_foreign_sentinels() {
     for _ in 0..3 {
         let payload = fixture::workload::health(&root)
             .expect("ordinary health entry reports missing graph without touching foreign state");
-        assert_eq!(payload["database_exists"], false);
+        assert_eq!(payload["format"], "syntax-v6");
+        assert!(payload["generation"].is_null());
         assert_eq!(payload["graph_readable"], false);
         #[cfg(unix)]
         assert_eq!(
@@ -201,7 +169,7 @@ fn native_phase_owner_death_preserves_prior_graph_and_retries_without_source_edi
     phase.assert_candidate_present();
     assert_eq!(
         before,
-        BehaviorSnapshot::observe(fixture.root(), 0).unwrap()
+        workload::pending_snapshot(fixture.root(), 0).unwrap()
     );
     fixture.assert_external_unchanged();
     assert!(!build.interrupt_owner().unwrap().success());
@@ -211,14 +179,14 @@ fn native_phase_owner_death_preserves_prior_graph_and_retries_without_source_edi
         .unwrap();
     assert_eq!(
         before,
-        BehaviorSnapshot::observe(fixture.root(), 0).unwrap()
+        workload::pending_snapshot(fixture.root(), 0).unwrap()
     );
     fixture.assert_external_unchanged();
     // No write_revision call follows the interruption: the pending source is
     // retried exactly once after real lifecycle leases/proofs establish empty
     // containment. Retained request bytes remain unchanged until this writer;
     // finish_recovery still requires their actual disposal after publication.
-    let response = workload::materialize(fixture.root(), "full").unwrap();
+    let response = fixture.publish_with_worker().unwrap();
     stable.assert_reused(&StableArtifact::observe(fixture.root()).unwrap(), &response);
     BehaviorSnapshot::observe(fixture.root(), 1).unwrap();
     fixture.finish_recovery(&phase, &response).unwrap();
@@ -243,10 +211,40 @@ fn isolated_worker_first_creation_and_followup_keep_same_covered_publication_bir
     followup_coverage.assert_same_birth_and_advanced_epoch(&first_coverage);
     let reaped = mcp.close().unwrap();
     fixture.root().write_revision(2).unwrap();
-    let later = workload::materialize(fixture.root(), "full").unwrap();
+    let later = fixture.publish_with_worker().unwrap();
     let health = fixture.public_health().unwrap();
     let later_coverage = CoveredEpochObservation::observe(fixture.root(), &health).unwrap();
     later_coverage.assert_same_birth_and_advanced_epoch(&followup_coverage);
     workload::BehaviorSnapshot::observe(fixture.root(), 2).unwrap();
     fixture.finish_worker_fixture(reaped, &later).unwrap();
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn test_phase_barrier() {
+    use std::{
+        fs,
+        path::PathBuf,
+        time::{Duration, Instant},
+    };
+    let Some(request) = std::env::var_os("CODEBASE_GRAPH_TEST_PHASE_REQUEST") else {
+        return;
+    };
+    let root = PathBuf::from(std::env::var_os("CODEBASE_GRAPH_TEST_PHASE_BARRIER_DIR").unwrap());
+    let pid = std::process::id();
+    let staged = root.join(format!("phase-{pid}.tmp"));
+    fs::write(
+        &staged,
+        serde_json::to_vec(&json!({"pid":pid,"request_path":PathBuf::from(request)})).unwrap(),
+    )
+    .unwrap();
+    fs::rename(staged, root.join(format!("phase-{pid}.json"))).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(90);
+    while !root.join("CONTINUE").is_file() {
+        assert!(
+            Instant::now() < deadline,
+            "worker descendant was never released"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }

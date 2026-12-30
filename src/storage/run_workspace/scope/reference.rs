@@ -20,6 +20,7 @@ impl RunWorkspace {
         read_reference_scope(root)
     }
 
+    #[cfg(test)]
     pub(in crate::storage::run_workspace) fn write_reference_scope(
         &self,
         domain: &ReferenceDomain,

@@ -51,7 +51,7 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     let inventory = metadata::load()?;
     let unsharded = commands(target, selected, &inventory);
     let started = Instant::now();
-    let compiler_artifact = capture_native_test_cli(target)?;
+    let compiler_artifact = capture_native_test_cli()?;
     let captured = CapturedCli::copy(&compiler_artifact, target.binary_names().0)?;
     let executable = captured.executable.as_path();
     let hash = sha256_file(executable)?;

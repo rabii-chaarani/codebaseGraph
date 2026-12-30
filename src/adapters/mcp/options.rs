@@ -9,8 +9,6 @@ mod settings;
 pub(crate) struct McpServeOptions {
     pub(in crate::adapters) repo_root: Option<PathBuf>,
     pub(in crate::adapters) config: Option<PathBuf>,
-    pub(in crate::adapters) db: Option<PathBuf>,
-    pub(in crate::adapters) manifest: Option<PathBuf>,
     pub(in crate::adapters) api: Option<CoordinatorCodebaseGraphApi>,
     pub(in crate::adapters) refresh_policy: Option<GraphRefreshPolicy>,
     pub(in crate::adapters) refresh_backend: Option<GraphRefreshBackend>,

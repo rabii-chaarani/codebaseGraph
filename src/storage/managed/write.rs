@@ -1,21 +1,30 @@
+#[cfg(test)]
 mod abort;
 mod admission;
+#[cfg(test)]
 mod candidate;
+#[cfg(test)]
 mod paths;
+#[cfg(test)]
 mod publication;
-mod reconcile;
 
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
 use self::candidate::ManagedCandidate;
 #[cfg(test)]
 use super::reports::ManagedJanitorReport;
+#[cfg(test)]
 use super::{generation::ActiveGeneration, ManagedStore};
+#[cfg(test)]
 use crate::error::NativeError;
+#[cfg(test)]
 use crate::storage::locks::WriterLease;
+#[cfg(test)]
 use crate::storage::run_workspace::RunWorkspace;
 
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct ManagedWriteSession {
     store: ManagedStore,
@@ -29,6 +38,7 @@ pub(crate) struct ManagedWriteSession {
     publication_report: Option<ManagedJanitorReport>,
 }
 
+#[cfg(test)]
 impl ManagedWriteSession {
     pub(crate) fn writer_lease(&self) -> Result<&WriterLease, NativeError> {
         // The writer protects the session through optional publication finalization.
@@ -50,6 +60,7 @@ impl ManagedWriteSession {
     }
 }
 
+#[cfg(test)]
 impl Drop for ManagedWriteSession {
     fn drop(&mut self) {
         if self.finished {

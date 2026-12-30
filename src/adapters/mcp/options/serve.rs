@@ -22,8 +22,7 @@ impl McpServeOptions {
         RepoSelector {
             repo_root: self.repo_root.clone(),
             config_path: self.config.clone(),
-            db_path: self.db.clone(),
-            manifest_path: self.manifest.clone(),
+            ..Default::default()
         }
     }
 }

@@ -63,9 +63,9 @@ fn managed_refresh_never_creates_direct_locks() {
 }
 
 fn assert_managed_only(root: &Path) {
-    let generations = root.join(".codebaseGraph/storage/generations");
-    for entry in fs::read_dir(generations).unwrap() {
-        for file in fs::read_dir(entry.unwrap().path()).unwrap() {
+    let state = root.join(".codebaseGraph");
+    for dir in [&state, &state.join("storage"), &state.join("syntax-v6")] {
+        for file in fs::read_dir(dir).unwrap() {
             let name = file.unwrap().file_name();
             assert!(
                 !name.to_string_lossy().starts_with(".direct-publish-"),

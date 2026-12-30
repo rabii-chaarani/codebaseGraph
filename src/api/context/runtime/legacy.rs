@@ -7,7 +7,6 @@ pub(super) fn runtime(
 ) -> RepoRuntime {
     RepoRuntime {
         repo_root,
-        state_dir: paths.state_dir,
         db_path: config
             .as_ref()
             .and_then(|value| value.database_path.as_deref())

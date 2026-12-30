@@ -6,8 +6,8 @@ use super::transport::{
     CoordinatorReply, CoordinatorRequest,
 };
 use super::{
-    COORDINATOR_AUTHENTICATION_FAILED, COORDINATOR_FRAME_TIMEOUT, COORDINATOR_POLL_INTERVAL,
-    COORDINATOR_PROTOCOL_VERSION, MAX_DEADLINE_MILLIS,
+    protocol_version, COORDINATOR_AUTHENTICATION_FAILED, COORDINATOR_FRAME_TIMEOUT,
+    COORDINATOR_POLL_INTERVAL, MAX_DEADLINE_MILLIS,
 };
 use crate::api::context::RepositoryIdentity;
 use crate::api::{
@@ -58,28 +58,23 @@ pub(super) fn serve_owner(
         state,
         stop,
         dispatcher,
-        move |operation_id, invocation| {
-            prepare_request(&identity, &selector, &api, operation_id, invocation)
-        },
-        move |id, invocation, context, confirmation| {
+        move |_operation_id, invocation| prepare_request(&identity, &selector, invocation),
+        move |id, invocation, context, _confirmation| {
             context.remaining()?;
-            owner_api.execute_invocation_with_legacy_confirmation(id, invocation, confirmation)
+            owner_api.execute_invocation(id, invocation)
         },
     );
 }
 fn prepare_request(
     identity: &RepositoryIdentity,
     selector: &RepoSelector,
-    api: &CodebaseGraphApi,
-    operation_id: &str,
     mut invocation: OperationInvocation,
 ) -> Result<(OperationInvocation, Option<bool>), ApiError> {
     identity
         .validate()
         .map_err(|error| ApiError::new("repository_identity_changed", error))?;
     invocation.repo = selector.clone();
-    let confirmation = api.prepare_legacy_confirmation_request(operation_id, &invocation)?;
-    Ok((invocation, confirmation))
+    Ok((invocation, None))
 }
 #[cfg(test)]
 thread_local! {

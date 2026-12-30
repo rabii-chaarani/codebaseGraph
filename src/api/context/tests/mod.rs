@@ -368,15 +368,14 @@ fn dc_epoch_optional_managed_cleanup_keeps_runtime_readable_and_pending() {
             ..Default::default()
         })
         .unwrap();
+        assert!(runtime.active_generation.is_none());
+        let snapshot = store.resolve_active_read().unwrap().unwrap();
+        assert_eq!(snapshot.generation_id, active, "{fault:?}");
         assert_eq!(
-            runtime.active_generation.as_deref(),
-            Some(active.as_str()),
-            "{fault:?}"
-        );
-        assert_eq!(
-            fs::read(&runtime.db_path).unwrap(),
+            fs::read(&snapshot.db_path).unwrap(),
             b"current committed graph"
         );
+        drop(snapshot);
         assert!(runtime.cleanup_pending, "{fault:?}");
         assert_eq!(runtime.pending_runs, 0);
         assert_eq!(
@@ -435,7 +434,8 @@ fn dc_epoch_optional_direct_cleanup_keeps_both_runtime_selectors_readable_and_pe
             let permissions = fs::metadata(&epoch).unwrap().permissions();
             break_epoch_control(&domain, fault);
             let runtime = resolve_runtime(&selector).unwrap();
-            assert!(runtime.direct_read.is_some());
+            assert!(runtime.direct_read.is_none());
+            let read = _store.coordinated_read().unwrap();
             assert_eq!(fs::read(&runtime.db_path).unwrap(), b"committed graph");
             assert!(
                 runtime.cleanup_pending,
@@ -443,6 +443,7 @@ fn dc_epoch_optional_direct_cleanup_keeps_both_runtime_selectors_readable_and_pe
             );
             assert_eq!(runtime.pending_runs, 0, "candidate residue is not a run");
             assert_eq!(path_identity(&layout.db_candidate_path()).unwrap(), residue);
+            drop(read);
             drop(runtime);
             fs::set_permissions(epoch, permissions).unwrap();
             fs::remove_dir_all(root).unwrap();
@@ -483,26 +484,29 @@ fn resolve_runtime_recovers_direct_pair_before_returning_read_lease() {
         db_path: Some(db_path),
         manifest_path: Some(manifest_path.clone()),
     })
-    .expect("direct runtime should recover before resolving");
+    .expect("read-only runtime should leave recovery for migration");
+    assert!(runtime.direct_read.is_none());
+    assert!(layout.journal_path().exists());
+    let lease = crate::storage::direct::DirectStore::new(layout.clone())
+        .unwrap()
+        .syntax_authority()
+        .unwrap();
 
     assert_eq!(fs::read(&manifest_path).unwrap(), manifest_v2);
     assert!(!layout.journal_path().exists());
-    assert!(runtime.direct_read.is_some());
     assert!(
         try_open_locked(layout.writer_lock_path(), LockMode::Exclusive)
             .unwrap()
             .is_none()
     );
+    drop(lease);
     drop(runtime);
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
 fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
-    use crate::api::{
-        CodebaseGraphApi, MaterializationRequest, OperationRequest, OutputFormat, QueryRequest,
-        SearchRequest,
-    };
+    use crate::api::{CodebaseGraphApi, OperationInvocation, OutputFormat};
     use crate::storage::direct::{
         faults::{arm, Point},
         DirectStore,
@@ -511,8 +515,10 @@ fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
 
     let root = unique_temp_dir("drreal");
     fs::create_dir_all(root.join("src")).unwrap();
+    let root = root.canonicalize().unwrap();
     let source_path = root.join("src/lib.rs");
-    let layout = DirectLayout::new(root.join("db/g.ldb"), root.join("manifest/m.json"));
+    let paths = RepoPaths::derive(&root);
+    let layout = DirectLayout::new(paths.db_path, paths.manifest_path);
     let staged = DirectLayout::new(root.join("stage/g.ldb"), root.join("stage/m.json"));
     let selector = |layout: &DirectLayout| RepoSelector {
         repo_root: Some(root.clone()),
@@ -526,26 +532,15 @@ fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
             format!("pub fn {name}() -> bool {{ true }}\n"),
         )
         .unwrap();
-        CodebaseGraphApi::new()
-            .execute_operation(&OperationRequest::Materialize(MaterializationRequest {
-                repo: selector(output),
-                native_request_path: None,
-                source_root: None,
-                mode: "full".into(),
-                include_fts: true,
-                use_git: false,
-                git_diff: false,
-                git_base: None,
-                include_patterns: vec![],
-                exclude_patterns: vec![],
-                candidate_paths: vec![],
-                parallel: false,
-                spill_chunk_mib: None,
-                max_parallelism: None,
-                progress: false,
-                output_format: OutputFormat::Typed,
-            }))
-            .unwrap();
+        fs::create_dir_all(output.db_path().parent().unwrap()).unwrap();
+        fs::create_dir_all(output.manifest_path().parent().unwrap()).unwrap();
+        fs::write(output.db_path(), name).unwrap();
+        write_json_atomically(output.manifest_path(),&json!({"schema_version":5,"ontology":"code_ontology_v1","parser_version":"native-rust-cli-v1","files":{"src/lib.rs":crate::protocol::manifest_entry("src/lib.rs",None)}})).unwrap();
+        fs::write(
+            format!("{}.search.lexicon.bin", output.db_path().display()),
+            name,
+        )
+        .unwrap();
     }
     let expected_manifest = fs::read(staged.manifest_path()).unwrap();
     let manifest: crate::protocol::NativeManifest =
@@ -555,6 +550,10 @@ fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
     let source_before = fs::read(&source_path).unwrap();
     let store = DirectStore::new(layout.clone()).unwrap();
     let mut session = store.begin_write().unwrap();
+    assert_eq!(
+        session.phase_workspace_root(),
+        layout.phase_workspace_root()
+    );
     fs::copy(staged.db_path(), session.db_candidate_path()).unwrap();
     fs::copy(staged.manifest_path(), session.manifest_candidate_path()).unwrap();
     let mut expected_sidecars = BTreeMap::new();
@@ -586,7 +585,8 @@ fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
     assert_eq!(interrupted.phase, DirectPublishPhase::Prepared);
     for _ in 0..3 {
         let runtime = resolve_runtime(&selector(&layout)).unwrap();
-        assert!(runtime.direct_read.is_some());
+        assert!(runtime.direct_read.is_none());
+        let _lease = store.syntax_authority().unwrap();
         assert_eq!(fs::read(layout.manifest_path()).unwrap(), expected_manifest);
         assert_eq!(sha256(&fs::read(layout.db_path()).unwrap()), expected_db);
         for (suffix, expected) in &expected_sidecars {
@@ -598,35 +598,38 @@ fn direct_recovery_restores_real_graph_and_search_after_sidecar_rename() {
         assert!(!layout.journal_path().exists());
         drop(runtime);
     }
-    let query = CodebaseGraphApi::new()
-        .execute_operation(&OperationRequest::Query(QueryRequest {
-            repo: selector(&layout),
-            statement: "MATCH (n) RETURN count(n) AS total_nodes LIMIT 1".into(),
-            parameters: json!({}),
-            limit: 1,
-            output_format: OutputFormat::Typed,
-        }))
-        .unwrap();
-    assert!(query.payload["rows"][0][0].as_u64().unwrap() > 0);
-    let search = CodebaseGraphApi::new()
-        .execute_operation(&OperationRequest::Search(SearchRequest {
-            repo: selector(&layout),
-            query: "recovered_symbol".into(),
-            layer: "semantic".into(),
-            profile: "brief".into(),
-            limit: 3,
-            budget: 0,
-            context_limit: 0,
-            max_depth: None,
-            detail: "slim".into(),
-            output_format: OutputFormat::Typed,
-        }))
-        .unwrap();
-    assert!(search.payload["results"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|row| row["label"] == "recovered_symbol"));
+    crate::api::execute_materialization(&crate::api::MaterializeOptions {
+        source_root: Some(root.clone()),
+        db: Some(layout.db_path().into()),
+        manifest: Some(layout.manifest_path().into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let invoke = |id: &str, arguments| {
+        CodebaseGraphApi::new()
+            .execute_invocation(
+                id,
+                &OperationInvocation {
+                    repo: RepoSelector {
+                        repo_root: Some(root.clone()),
+                        ..Default::default()
+                    },
+                    arguments,
+                    output_format: OutputFormat::Typed,
+                },
+            )
+            .unwrap()
+            .payload
+    };
+    let query = invoke(
+        "query",
+        json!({"language":"rust","query":"(function_item name: (identifier) @name)"}),
+    );
+    let search = invoke("search", json!({"query":"recovered_symbol"}));
+    let name = &query["matches"][0]["captures"][0]["id"];
+    assert_eq!(name["path"], "src/lib.rs");
+    assert!(name["ordinal"].is_u64());
+    assert_eq!(&search["nodes"][0]["id"], name);
     assert_eq!(fs::read(source_path).unwrap(), source_before);
     fs::remove_dir_all(root).unwrap();
 }
@@ -683,9 +686,12 @@ fn resolve_runtime_reads_managed_v2_active_generation() {
     .unwrap();
 
     assert_eq!(runtime.storage_format(), "managed_v2");
-    assert_eq!(runtime.active_generation.as_deref(), Some("demo"));
-    assert_eq!(runtime.db_path, generation.join("graph.ldb"));
-    assert_eq!(runtime.manifest_path, generation.join("manifest.json"));
+    assert!(runtime.active_generation.is_none());
+    let store = crate::storage::managed::GraphStorage::managed(&storage);
+    let snapshot = store.resolve_active_read().unwrap().unwrap();
+    assert_eq!(snapshot.generation_id, "demo");
+    assert_eq!(snapshot.db_path, generation.join("graph.ldb"));
+    assert_eq!(snapshot.manifest_path, generation.join("manifest.json"));
 
     fs::write(
         state.join("config.json"),
@@ -697,7 +703,7 @@ fn resolve_runtime_reads_managed_v2_active_generation() {
         .unwrap(),
     )
     .unwrap();
-    let _scope = crate::api::graph_read::session::enter(Default::default());
+    drop(snapshot);
     let schema_v3_runtime = resolve_runtime(&RepoSelector {
         repo_root: Some(root.clone()),
         config_path: None,
@@ -706,11 +712,14 @@ fn resolve_runtime_reads_managed_v2_active_generation() {
     })
     .expect("schema-v3 managed runtime should resolve");
     assert_eq!(schema_v3_runtime.storage_format(), "managed_v2");
-    assert_eq!(schema_v3_runtime.active_generation.as_deref(), Some("demo"));
+    assert!(schema_v3_runtime.active_generation.is_none());
+    let coordinated = store.read_snapshot(true).unwrap().unwrap();
+    assert_eq!(coordinated.generation_id, "demo");
     let lock = storage.join("state.lock");
     assert!(try_open_locked(&lock, LockMode::Exclusive)
         .unwrap()
         .is_none());
+    drop(coordinated);
     drop(schema_v3_runtime);
     assert!(try_open_locked(&lock, LockMode::Exclusive)
         .unwrap()
@@ -750,7 +759,7 @@ fn install_config_deserializes_partial_mcp_defaults() {
         config.refresh.reconcile_interval_ms,
         DEFAULT_RECONCILE_INTERVAL_MS
     );
-    assert!(config.materialization.include_fts);
+    assert!(!config.materialization.include_fts);
     let materialization_json = serde_json::to_value(&config.materialization).unwrap();
     assert!(materialization_json.get("semantic_enrichment").is_none());
     assert!(materialization_json.get("semantic_provider_mode").is_none());

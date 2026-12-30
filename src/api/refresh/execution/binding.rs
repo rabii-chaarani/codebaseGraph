@@ -36,8 +36,4 @@ impl RefreshExecutionPlan {
         options.storage_root = runtime.storage_root;
         Ok(options)
     }
-
-    pub(in crate::api::refresh) fn identity(&self) -> &RepositoryIdentity {
-        &self.identity
-    }
 }

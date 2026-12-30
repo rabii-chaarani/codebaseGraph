@@ -6,10 +6,12 @@ use crate::storage::locks::{try_open_locked_in_existing_parent, LockMode};
 use super::super::{absolute, directory_identity};
 use super::ArtifactUseLease;
 
+#[cfg(test)]
 mod existing;
 
 impl ArtifactUseLease {
     /// Observe an existing shared use guard without starting producer activity.
+    #[cfg(test)]
     pub(crate) fn try_existing_shared_read(path: &Path) -> Result<Option<Self>, NativeError> {
         let root = absolute(path)?;
         let Some(identity) = existing::directory(&root)? else {

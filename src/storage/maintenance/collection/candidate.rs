@@ -13,6 +13,7 @@ mod preparation;
 mod report;
 mod terminal;
 mod work;
+mod worker;
 
 use terminal::output::prepare::prepare_terminal_output;
 #[cfg(test)]

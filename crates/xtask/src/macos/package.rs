@@ -1,11 +1,14 @@
 mod executables;
+use super::{audit::audit_macho, signing, verify_signature};
 pub(super) use executables::executable_paths;
-mod payload;
-use super::{
-    audit::{audit_macho, MachOKind},
-    verify_signature, PAYLOAD_FILES,
-};
 use std::{env, path::Path};
+
+pub fn sign_package(package: &Path) -> Result<(), String> {
+    let (graph, wiki) = executable_paths(package)?;
+    signing::finish(&graph, &wiki)?;
+    validate_package(package)
+}
+
 /// Audit a final package on the matching native macOS ARM64 build host.
 pub fn validate_package(package: &Path) -> Result<(), String> {
     if (env::consts::OS, env::consts::ARCH) != ("macos", "aarch64") {
@@ -16,15 +19,9 @@ pub fn validate_package(package: &Path) -> Result<(), String> {
         ));
     }
     let (graph, wiki) = executable_paths(package)?;
-    let ssl = package.join(PAYLOAD_FILES[0]);
-    let crypto = package.join(PAYLOAD_FILES[1]);
-    payload::check(package)?;
-    for path in [&crypto, &ssl, &graph, &wiki] {
+    for path in [&graph, &wiki] {
         verify_signature(path)?;
+        audit_macho(path)?;
     }
-    audit_macho(&crypto, MachOKind::Crypto)?;
-    audit_macho(&ssl, MachOKind::Ssl)?;
-    audit_macho(&graph, MachOKind::Executable)?;
-    audit_macho(&wiki, MachOKind::Executable)?;
     Ok(())
 }

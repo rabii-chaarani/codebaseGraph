@@ -8,8 +8,9 @@ pub(super) fn verify(
     domain: &ReferenceDomain,
     owner: &LockedFile,
     mutation: &ReferenceMutation<'_>,
+    kind: u8,
 ) -> Result<(), NativeError> {
-    if registration.startup.scope.kind != 1
+    if registration.startup.scope.kind != kind
         || !domain.revalidate()?
         || path_identity(&registration.startup.gate)? != registration.startup.scope.startup_gate
     {

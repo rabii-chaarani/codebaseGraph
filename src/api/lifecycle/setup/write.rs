@@ -11,12 +11,8 @@ impl SetupPlan<'_> {
             &self.paths.config_path,
         )?;
         let mode = &self.materialize_options.mode;
-        let materialization = if self.graph_state_existed {
-            existing_graph_materialization_payload(mode, &self.paths)
-        } else {
-            let (_, response) = execute_materialization(&self.materialize_options)?;
-            materialization_payload(&response, mode, &self.paths)
-        };
+        let (_, response) = execute_materialization(&self.materialize_options)?;
+        let materialization = materialization_payload(&response, mode, &self.paths);
         let mcp_config = setup_mcp_config(self.options, &self.paths, false)?;
         let agent_hooks = reconcile_agent_hooks_for_lifecycle(self.options, &self.paths, false)?;
         Ok(SetupChanges {

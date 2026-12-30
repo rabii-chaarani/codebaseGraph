@@ -1,4 +1,3 @@
-mod captures;
 mod catalog;
 mod documents;
 mod lookup;
@@ -7,7 +6,7 @@ mod systems;
 mod tests;
 mod web;
 
-use crate::protocol::{CaptureMapping, LanguageProfile};
+use crate::protocol::LanguageProfile;
 use std::collections::BTreeMap;
 
 #[derive(Debug)]
@@ -19,7 +18,6 @@ pub(crate) struct ProfileSet {
 pub(crate) fn built_in_profiles() -> Vec<LanguageProfile> {
     vec![
         documents::python(),
-        documents::markdown(),
         web::css(),
         web::typescript(),
         web::tsx(),
@@ -32,14 +30,4 @@ pub(crate) fn built_in_profiles() -> Vec<LanguageProfile> {
         systems::cpp(),
         systems::fortran(),
     ]
-}
-
-#[cfg(test)]
-pub(crate) fn test_rust_profile(relations: Vec<String>) -> LanguageProfile {
-    let mut mapping = captures::mapping("definition.function", &["function_item"], "Function");
-    mapping.relation_types = relations;
-    LanguageProfile {
-        capture_mappings: vec![mapping],
-        ..systems::rust()
-    }
 }

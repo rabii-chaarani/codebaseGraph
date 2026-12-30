@@ -43,7 +43,6 @@ pub(crate) struct ExecutionDispatcher {
     ready: Condvar,
     active_snapshot: AtomicBool,
     pub(super) limits: QueryExecution,
-    pub(super) pool: Arc<crate::api::graph_read::session::ReadPool>,
 }
 
 mod schedule;

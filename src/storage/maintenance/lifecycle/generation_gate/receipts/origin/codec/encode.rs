@@ -1,3 +1,4 @@
+#[cfg(test)]
 use crate::error::NativeError;
 use crate::storage::maintenance::lifecycle::generation_gate::receipts::origin::format::ORIGIN_BYTES;
 use crate::storage::maintenance::lifecycle::generation_gate::wire::identity::encode::id_put;
@@ -31,6 +32,7 @@ impl Origin {
 }
 
 impl Origin {
+    #[cfg(test)]
     pub(crate) fn checked_image(self) -> Result<[u8; ORIGIN_BYTES], NativeError> {
         let bytes = self.encode();
         if Self::decode(&bytes).is_none() {

@@ -8,6 +8,7 @@ pub(crate) fn try_open_existing_locked(
     try_open_locked_inner(path, mode, OpenPolicy::ExistingReadWrite)
 }
 
+#[cfg(test)]
 pub(crate) fn try_open_existing_shared_coordination(
     path: &Path,
 ) -> Result<Option<LockedFile>, NativeError> {

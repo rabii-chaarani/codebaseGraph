@@ -15,9 +15,9 @@ pub(crate) use creation::{initialize_publication_controls, PublicationFactoryScr
 
 use publication::read_exact_image;
 pub(in crate::storage) use publication::try_begin_publication;
-pub(crate) use publication::{
-    try_begin_root_publication, PrimaryPublicationScratch, RootPublicationLease,
-};
+pub(crate) use publication::PrimaryPublicationScratch;
+#[cfg(test)]
+pub(crate) use publication::{try_begin_root_publication, RootPublicationLease};
 pub(crate) use records::commit::{decode_commit, encode_commit};
 pub(crate) use records::intent::{decode_intent, encode_intent};
 pub(crate) use records::recovery_step;
@@ -31,7 +31,9 @@ pub(crate) use workspace::output::artifacts::WorkspaceCreatedDirectory;
 #[cfg(unix)]
 pub(crate) use workspace::output::artifacts::{workspace_fifo_pin_name, WorkspaceCreatedFifo};
 pub(crate) use workspace::output::binding::WorkspaceOutputBinding;
+#[cfg(test)]
 pub(crate) use workspace::output::completed::WorkspaceCompletedOutput;
+#[cfg(test)]
 pub(crate) use workspace::output::file::WorkspaceOutputFile;
 use workspace::output::lease::WorkspaceOutputLease;
 pub(crate) use workspace::output::metadata::{
@@ -42,7 +44,7 @@ use workspace::output::origin::create_workspace_origin;
 pub(crate) use workspace::output::origin::{workspace_receipt_nonce, WorkspaceOriginFile};
 pub(crate) use workspace::output::scope::WorkspaceOriginScope;
 pub(crate) use workspace::registration::WorkspaceRegistration;
-pub(crate) use workspace::startup::{workspace_retention_required, WorkspaceStartupBinding};
+pub(crate) use workspace::startup::WorkspaceStartupBinding;
 #[cfg(test)]
 pub(crate) use workspace::terminal::prepare_terminal_workspace;
 pub(crate) use workspace::terminal::{

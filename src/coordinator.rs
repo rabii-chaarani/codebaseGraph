@@ -12,7 +12,10 @@ pub(crate) use dispatch::ExecutionDispatcher;
 
 use std::time::Duration;
 
-const COORDINATOR_PROTOCOL_VERSION: u64 = 1;
+const COORDINATOR_PROTOCOL_VERSION: u64 = 2;
+fn protocol_version() -> u64 {
+    COORDINATOR_PROTOCOL_VERSION
+}
 const COORDINATOR_AUTHENTICATION_FAILED: &str = "coordinator_authentication_failed";
 const COORDINATOR_REQUEST_RECEIVE_FAILED: &str = "coordinator_request_receive_failed";
 const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;

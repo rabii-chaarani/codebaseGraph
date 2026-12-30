@@ -3,18 +3,20 @@ mod receipt;
 
 pub(crate) use control::record_created_workspace_control;
 use receipt::write_bound;
+#[cfg(test)]
 pub(super) use receipt::write_synced;
 
 use super::WorkspaceOriginFacts;
 use crate::error::NativeError;
+use crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedDirectory;
 #[cfg(unix)]
 use crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedFifo;
-use {
-    crate::storage::maintenance::lifecycle::controls::WorkspaceCreatedDirectory,
-    crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile,
-};
+
+#[cfg(test)]
+use crate::storage::maintenance::lifecycle::controls::WorkspaceOutputFile;
 
 /// Record a real exclusive creation before any payload bytes are written.
+#[cfg(test)]
 pub(crate) fn record_created_workspace_output(
     output: &WorkspaceOutputFile,
 ) -> Result<(), NativeError> {

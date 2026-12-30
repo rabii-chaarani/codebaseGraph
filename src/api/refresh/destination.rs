@@ -10,6 +10,9 @@ use crate::storage::layout::managed::ManagedLayout;
 use std::path::PathBuf;
 
 pub(super) fn resolve_refresh_runtime(selector: &RepoSelector) -> Result<RepoRuntime, String> {
+    {
+        crate::api::syntax::check_selector(selector).map_err(|e| e.message)?;
+    }
     let mut runtime = resolve_runtime(selector)?;
     runtime.release_read_leases();
     Ok(runtime)

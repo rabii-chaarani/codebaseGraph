@@ -24,18 +24,21 @@ fn execute_operation_delegates_exactly_once() {
             calls: Cell::new(0),
         },
     };
-    let request = OperationRequest::Catalog {
-        kind: "schema".to_string(),
-        group: None,
+    let request = OperationRequest::Refresh(crate::api::RefreshRequest {
+        repo: RepoSelector::default(),
+        paths: vec![],
+        mode: "changed".into(),
+        include_fts: false,
+        parallel: true,
+        progress: false,
         output_format: OutputFormat::Typed,
-    };
-
+    });
     let response = api
         .execute_operation(&request)
         .expect("spy operation should succeed");
 
     assert_eq!(api.core.calls.get(), 1);
-    assert_eq!(response.operation, "schema");
+    assert_eq!(response.operation, "refresh");
 }
 
 #[test]

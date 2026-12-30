@@ -5,17 +5,13 @@ pub(super) fn resolve_direct_runtime(
     config_path: PathBuf,
     config: Option<&GraphInstallConfig>,
     selector: &RepoSelector,
-    explicit_rebuild: bool,
+    _explicit_rebuild: bool,
 ) -> Result<RepoRuntime, String> {
     let (db_path, manifest_path) = locations(selector, config, &config_path, &paths);
-    let direct_read = (!explicit_rebuild)
-        .then(|| resolve_direct_read(&db_path, &manifest_path))
-        .transpose()?
-        .flatten();
+    let direct_read = None;
     let (cleanup_pending, pending_runs) = pending(&paths.state_dir, &db_path, &manifest_path);
     Ok(RepoRuntime {
         repo_root,
-        state_dir: paths.state_dir,
         db_path,
         manifest_path,
         config_path: config_path.exists().then_some(config_path),

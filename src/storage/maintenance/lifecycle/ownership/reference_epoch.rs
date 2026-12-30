@@ -11,3 +11,4 @@ pub(super) use root::epoch_root_matches;
 
 pub(super) use birth::initialize;
 pub(crate) use observe::observe_reference_epoch;
+pub(super) use observe::observe_with_root_use;

@@ -224,6 +224,7 @@ fn seed_cached_context(repo: &TempRepo, session_id: &str, marker: &str) -> (Path
         .join(format!("{}.json", cache_hash(session_id)));
     fs::create_dir_all(path.parent().unwrap()).expect("create cache directory");
     let value = json!({
+        "format": "syntax-v6",
         "prompt_hash": cache_hash("seeded prompt"),
         "bounded_graph_result": format!("[codebaseGraph advisory]\n{marker}"),
         "delivered": false,
@@ -587,7 +588,7 @@ fn prompt_hook_uses_repository_graph_without_a_daemon() {
     let repo = TempRepo::new("coordinator-search");
     fs::write(
         repo.path.join("search.py"),
-        "def semantic_hook_result():\n    return 1\n",
+        "def syntax_hook_result():\n    return 1\n",
     )
     .unwrap();
     let build = run(&repo, &["build", "--repo-root", ".", "--mode", "full"]);
@@ -604,13 +605,13 @@ fn prompt_hook_uses_repository_graph_without_a_daemon() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"hook_event_name":"UserPromptSubmit","session_id":"loopback","cwd":".","prompt":"semantic_hook_result"}"#,
+        br#"{"hook_event_name":"UserPromptSubmit","session_id":"loopback","cwd":".","prompt":"syntax_hook_result"}"#,
     );
     let payload = json_stdout(&output);
     assert!(payload["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap()
-        .contains("semantic_hook_result"));
+        .contains("syntax_hook_result"));
     assert!(payload["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap()
@@ -668,7 +669,7 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_graph_inputs() {
         .unwrap()
         .contains("1 MiB bound"));
 
-    let missing_daemon = run_with_stdin(
+    let missing_graph = run_with_stdin(
         &repo,
         &[
             "agent-hooks",
@@ -680,9 +681,9 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_graph_inputs() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"hook_event_name":"UserPromptSubmit","prompt":"semantic_hook_result","session_id":"runner-test"}"#,
+        br#"{"hook_event_name":"UserPromptSubmit","prompt":"syntax_hook_result","session_id":"runner-test"}"#,
     );
-    let missing_json = json_stdout(&missing_daemon);
+    let missing_json = json_stdout(&missing_graph);
     assert_eq!(missing_json["advisory"], true);
     assert!(missing_json["hookSpecificOutput"]["additionalContext"]
         .as_str()
@@ -701,7 +702,7 @@ fn runner_fail_open_handles_malformed_oversized_and_missing_graph_inputs() {
             "--managed-id",
             MANAGED_ID,
         ],
-        br#"{"sessionId":"copilot-native","cwd":".","prompt":"semantic_hook_result"}"#,
+        br#"{"sessionId":"copilot-native","cwd":".","prompt":"syntax_hook_result"}"#,
     );
     let copilot_json = json_stdout(&copilot_native);
     assert_eq!(copilot_json["advisory"], true);
@@ -744,4 +745,51 @@ fn copilot_cloud_environment_is_an_explicit_noop() {
     let payload = json_stdout(&output);
     assert_eq!(payload, json!({}));
     assert!(!repo.hook(".codebaseGraph/agent-hooks/sessions").exists());
+}
+
+#[test]
+fn vscode_pre_tool_rejects_legacy_advice() {
+    assert_advisory_version(
+        "pre",
+        json!({"hook_event_name":"PreToolUse","tool_name":"read_file","session_id":"pre"}),
+    );
+}
+
+#[test]
+fn native_post_tool_rejects_legacy_advice() {
+    assert_advisory_version(
+        "post",
+        serde_json::from_slice(&hook_payload("post")).unwrap(),
+    );
+}
+
+fn assert_advisory_version(session: &str, payload: Value) {
+    let repo = TempRepo::new(session);
+    for version in [
+        None,
+        Some(json!("legacy")),
+        Some(json!(6)),
+        Some(json!("syntax-v6")),
+    ] {
+        let marker = if version.as_ref().and_then(Value::as_str) == Some("syntax-v6") {
+            "current syntax"
+        } else {
+            "call graph_change_impact"
+        };
+        let (path, mut cache) = seed_cached_context(&repo, session, marker);
+        cache.as_object_mut().unwrap().remove("format");
+        if let Some(value) = version {
+            cache["format"] = value;
+        }
+        fs::write(path, serde_json::to_vec(&cache).unwrap()).unwrap();
+        let (child, mut input) = spawn_copilot_hook(&repo);
+        serde_json::to_writer(&mut input, &payload).unwrap();
+        drop(input);
+        let reply = json_stdout(&child.wait_with_timeout(Duration::from_secs(10)));
+        if cache["format"] == "syntax-v6" {
+            assert_eq!(reply["advisory"], true);
+        } else {
+            assert_eq!(reply, json!({}));
+        }
+    }
 }

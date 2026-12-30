@@ -9,13 +9,16 @@ use windows_sys::{
 };
 
 pub(super) fn open(parent: &File, name: &[u8], options: RelativeOpen) -> io::Result<File> {
+    let name = std::str::from_utf8(name).map_err(|_| io::ErrorKind::InvalidInput)?;
     let mut native = [0u16; 256];
-    for (out, byte) in native.iter_mut().zip(name) {
-        *out = u16::from(*byte);
+    let mut length = 0;
+    for (out, unit) in native.iter_mut().zip(name.encode_utf16()) {
+        *out = unit;
+        length += 2;
     }
     let mut unicode = UNICODE_STRING {
-        Length: (name.len() * 2) as u16,
-        MaximumLength: (name.len() * 2) as u16,
+        Length: length,
+        MaximumLength: length,
         Buffer: native.as_mut_ptr(),
     };
     let attributes = relative_attributes(parent, &mut unicode);

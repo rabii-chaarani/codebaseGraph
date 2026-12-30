@@ -1,17 +1,9 @@
 use super::options::{
     capture_materialization_identity, validate_configured_storage_root,
-    validate_native_request_identity, MaterializationIntent, MaterializeOptions,
+    validate_native_request_identity, MaterializeOptions,
 };
-use super::publication::finalize_materialization;
-use super::request::{build_request, read_request};
-use super::storage::{prepare_storage_execution, StorageExecution};
-use crate::api::context::RepositoryIdentity;
-use crate::protocol::{
-    NativeSyntaxMaterializationRequest, NativeSyntaxMaterializationResponse,
-    MATERIALIZATION_MANIFEST_SCHEMA_VERSION,
-};
-use std::time::Instant;
-
+use super::request::build_request;
+use crate::protocol::{NativeSyntaxMaterializationRequest, NativeSyntaxMaterializationResponse};
 pub(crate) fn execute_materialization(
     options: &MaterializeOptions,
 ) -> Result<
@@ -21,10 +13,7 @@ pub(crate) fn execute_materialization(
     ),
     String,
 > {
-    let request = match options.native_request.as_ref() {
-        Some(request_path) => read_request(request_path)?,
-        None => build_request(options)?,
-    };
+    let request = build_request(options)?;
     execute_materialization_request(options, request)
 }
 
@@ -50,12 +39,5 @@ type Outcome = Result<
     ),
     String,
 >;
-mod bind;
 mod dispatch;
-mod pipeline;
-mod refresh;
 pub(crate) use dispatch::execute_materialization_request;
-pub(super) use refresh::{acknowledge_refresh_noop, refresh_plan_is_current};
-
-#[cfg(test)]
-mod tests;

@@ -15,7 +15,7 @@ impl MaintenanceProjection {
         let mut summary = MaintenanceSummary::default();
         summary
             .reasons
-            .push("maintenance_initialization_failed".into());
+            .insert(0, "maintenance_initialization_failed".into());
         summary
             .errors
             .push(format!("maintenance unavailable: {error:?}"));

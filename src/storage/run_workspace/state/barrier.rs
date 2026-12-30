@@ -4,9 +4,11 @@ pub(in crate::storage) use self::persisted::ensure_persisted_cleanup_allowed;
 
 use crate::error::NativeError;
 use crate::storage::run_workspace::RunWorkspace;
+#[cfg(test)]
 use std::path::PathBuf;
 
 impl RunWorkspace {
+    #[cfg(test)]
     pub(crate) fn set_cleanup_barrier(&mut self, root: PathBuf) -> Result<(), NativeError> {
         // Keep the in-memory guard even if persistence fails: Drop must retain
         // this run while its unknown phase can still own candidate files.

@@ -11,25 +11,10 @@ pub struct RepoSelector {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NodeRef {
-    pub id: String,
-    pub kind: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "operation", content = "request")]
 pub enum OperationRequest {
-    Health(HealthRequest),
-    Search(SearchRequest),
-    Context(ContextRequest),
-    Query(QueryRequest),
     Materialize(MaterializationRequest),
     Plan(MaterializationRequest),
-    Catalog {
-        kind: String,
-        group: Option<String>,
-        output_format: OutputFormat,
-    },
     Setup(RepositoryLifecycleRequest),
     Reinstall(RepositoryLifecycleRequest),
     Uninstall(RepositoryLifecycleRequest),
@@ -55,60 +40,7 @@ pub enum OutputFormat {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HealthRequest {
-    pub repo: RepoSelector,
-    #[serde(default)]
-    pub confirm_legacy_quiescence: bool,
-    pub refresh_status: Option<serde_json::Value>,
-    pub output_format: OutputFormat,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SearchRequest {
-    pub repo: RepoSelector,
-    pub query: String,
-    #[serde(default = "default_graph_layer")]
-    pub layer: String,
-    pub profile: String,
-    pub limit: usize,
-    pub budget: usize,
-    pub context_limit: usize,
-    pub max_depth: Option<usize>,
-    pub detail: String,
-    pub output_format: OutputFormat,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ContextRequest {
-    pub repo: RepoSelector,
-    pub query: Option<String>,
-    #[serde(default = "default_graph_layer")]
-    pub layer: String,
-    pub profile: String,
-    pub limit: usize,
-    pub budget: usize,
-    pub context_limit: usize,
-    pub max_depth: Option<usize>,
-    pub detail: String,
-    pub node_id: Option<String>,
-    pub node_type: Option<String>,
-    pub output_format: OutputFormat,
-}
-
-fn default_graph_layer() -> String {
-    "semantic".to_string()
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct QueryRequest {
-    pub repo: RepoSelector,
-    pub statement: String,
-    pub parameters: serde_json::Value,
-    pub limit: usize,
-    pub output_format: OutputFormat,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MaterializationRequest {
     pub repo: RepoSelector,
     pub native_request_path: Option<PathBuf>,
@@ -131,6 +63,7 @@ pub struct MaterializationRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RepositoryLifecycleRequest {
     pub repo: RepoSelector,
     pub action: String,
@@ -167,6 +100,7 @@ fn default_agent_hooks_selection() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RefreshRequest {
     pub repo: RepoSelector,
     pub paths: Vec<String>,
