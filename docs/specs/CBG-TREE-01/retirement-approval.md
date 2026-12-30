@@ -93,3 +93,10 @@ and tests/agent_hooks_process.rs. Require an exact syntax-v6 private cache
 marker before serving advice. Preserve claim locking, prompt hashing, purge
 and single delivery. Reject unmarked, wrong or mistyped versions for native
 post-tool and eligible VS Code pre-tool calls.
+
+Engineering Decisions authorized the coordinator at 7615d31992dbe5714c46651e9a1070ea614993d5
+to remove the redundant one-shot Completion request from migration/retirement.rs.
+The scheduler already queues Startup. Keep the full wait, stop and join,
+live watcher requests, budgets, admission and actual pending projection.
+Stress the settled publication in lifecycle/syntax_retirement/tests.rs.
+The staging-only metrics exception requires no new findings and green checks.
