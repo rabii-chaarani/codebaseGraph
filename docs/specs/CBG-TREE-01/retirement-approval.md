@@ -33,3 +33,12 @@ coordinator_process,copy_phase_process,generation_storage,native_request_identit
 refresh_recovery_process,watch_storage}.rs and tests/support except
 storage_maintenance and rmcp subtrees. Coordinator retains all other tests.
 Preserve six process faults, shared helper consumers and coverage conditions.
+
+Engineering Decisions approved the collector owner replacing the completed
+read assignment for tests/storage_maintenance.rs and tests/support/storage_maintenance/*.rs.
+Use real registrations, publications and lifecycle proofs, historical file
+fixtures and equivalent syntax checks. No fabricated ownership or revived
+producer. Owner startup may run bounded maintenance only on revalidated
+identity and verified durable, owned, journal-free publication with frame
+receipts, under independent locks. Defer on uncertainty. No automatic
+quiescence or syntax collection.
