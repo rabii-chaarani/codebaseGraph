@@ -52,6 +52,25 @@ impl Inventory {
         codec.decode(&files.frame(frame)?, entry.source, frame.digest)
     }
 
+    fn index(&mut self, input: &SyntaxInput, key: String, source: Hash, kinds: &BTreeSet<&str>) {
+        for kind in kinds.iter() {
+            self.kinds
+                .entry((*kind).into())
+                .or_default()
+                .push(self.files.len());
+        }
+        let mut profile = input.profile.clone();
+        profile.capture_mappings.clear();
+        profile.root_node_types.clear();
+        profile.suffixes.clear();
+        self.files.push(Entry {
+            path: input.path.clone(),
+            key,
+            source,
+            profile,
+            fingerprint: input.fingerprint,
+        });
+    }
     pub fn prepare(
         files: &Files,
         old: Option<&Self>,
@@ -98,24 +117,7 @@ impl Inventory {
                     )
                 }
             };
-            for kind in kinds.iter() {
-                inventory
-                    .kinds
-                    .entry((*kind).into())
-                    .or_default()
-                    .push(inventory.files.len());
-            }
-            let mut profile = profile.clone();
-            profile.capture_mappings.clear();
-            profile.root_node_types.clear();
-            profile.suffixes.clear();
-            inventory.files.push(Entry {
-                path: input.path.clone(),
-                key,
-                source,
-                profile,
-                fingerprint: input.fingerprint,
-            });
+            inventory.index(input, key, source, kinds);
         }
         Ok((inventory, parsed))
     }
@@ -143,5 +145,5 @@ fn materialize(
     let built = codec.build(text)?;
     *parsed += 1;
     let tree = codec.decode(&built.bytes, source, built.checksum)?;
-    Ok((files.install("tree", &built.bytes)?, tree))
+    Ok((files.install("tree", &built.bytes, previous)?, tree))
 }

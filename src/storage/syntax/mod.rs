@@ -114,7 +114,7 @@ impl<'a> Writer<'a> {
     }
 
     fn commit(&self, active: Option<Reference>, bytes: &[u8]) -> Result<()> {
-        let next = self.files.install("generation", bytes)?;
+        let next = self.files.install("generation", bytes, active)?;
         atomic::sync_dir(self.root)?;
         require(self.files.active()? == active)?;
         atomic::write_bytes_atomically(&self.root.join("active"), &next.bytes())
@@ -128,10 +128,7 @@ impl<'a> Writer<'a> {
         let bytes = serde_json::to_vec(&inventory)?;
         require(bytes.len() <= files::LIMIT)?;
         let generation = hash(&bytes);
-        // Repair of a missing frame may reconstruct the exact old manifest.
-        // Commit it again so its restored directory entry is durable too.
-        let published =
-            parsed != 0 || old.is_none() || active.map(|id| id.digest) != Some(generation);
+        let published = active.map(|id| id.digest) != Some(generation) || old.is_none();
         if published {
             self.commit(active, &bytes)?;
         }

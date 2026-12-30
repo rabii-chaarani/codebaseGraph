@@ -63,10 +63,16 @@ impl Files {
     }
 
     // Never overwrite an orphan or conflicting object, even after an interrupted write.
-    pub fn install(&self, prefix: &str, bytes: &[u8]) -> Result<Reference> {
+    pub fn install(
+        &self,
+        prefix: &str,
+        bytes: &[u8],
+        reserved: Option<Reference>,
+    ) -> Result<Reference> {
         let digest = hash(bytes);
-        for slot in 0..1024 {
-            let id = Reference { digest, slot };
+        // A missing active name must remain unreachable even on a failed repair.
+        let candidates = (0..1024).map(|slot| Reference { digest, slot });
+        for id in candidates.filter(|id| Some(*id) != reserved) {
             let name = id.name(prefix);
             match self.0.create_new(name.as_bytes()) {
                 Ok(mut file) => {

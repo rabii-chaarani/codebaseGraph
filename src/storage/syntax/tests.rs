@@ -104,18 +104,7 @@ fn damaged_frame_fails_closed_and_rebuild_preserves_bytes() {
     let a = input("a.rs", "fn a(){}");
     check(&dir, vec![a.clone()], 1, true);
     let reader = SyntaxSnapshot::open(&dir).unwrap();
-    let tree = fs::read_dir(&dir)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| {
-            p.file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .starts_with("tree-")
-        })
-        .unwrap();
+    let tree = object(&dir, "tree-");
     fs::write(&tree, b"corrupt").unwrap();
     assert!(reader.tree("a.rs").is_err());
     let report = refresh_syntax(&dir, || Ok(vec![a])).unwrap();
@@ -147,18 +136,7 @@ fn missing_frame_republishes_and_revalidates() {
     let dir = root();
     let a = input("a.rs", "fn a(){}");
     check(&dir, vec![a.clone()], 1, true);
-    let frame = fs::read_dir(&dir)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| {
-            p.file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .starts_with("tree-")
-        })
-        .unwrap();
+    let frame = object(&dir, "tree-");
     fs::remove_file(frame).unwrap();
     assert!(SyntaxSnapshot::open(&dir).unwrap().tree("a.rs").is_err());
     let report = refresh_syntax(&dir, || Ok(vec![a])).unwrap();
@@ -195,4 +173,43 @@ fn rejects_out_of_range_and_unsorted_kind_postings() {
         snapshot.inventory.kinds.insert("function_item".into(), ids);
         assert!(snapshot.inventory.validate().is_err());
     }
+}
+
+fn object(dir: &Path, prefix: &str) -> PathBuf {
+    fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.file_name().unwrap().to_str().unwrap().starts_with(prefix))
+        .unwrap()
+}
+
+#[test]
+fn failed_repair_does_not_make_an_unsynced_frame_reusable() {
+    let dir = root();
+    let a = input("a.rs", "fn a(){}");
+    check(&dir, vec![a.clone()], 1, true);
+    let path = object(&dir, "tree-");
+    fs::remove_file(&path).unwrap();
+    let mut bad = input("z.rs", "");
+    bad.profile.language = "markdown".into();
+    assert!(refresh_syntax(&dir, || Ok(vec![a.clone(), bad])).is_err());
+    assert!(!path.exists());
+    let report = refresh_syntax(&dir, || Ok(vec![a.clone()])).unwrap();
+    assert!(report.published);
+    assert!(SyntaxSnapshot::open(&dir).unwrap().tree("a.rs").is_ok());
+    assert!(!refresh_syntax(&dir, || Ok(vec![a])).unwrap().published);
+}
+
+#[test]
+fn missing_inventory_recovery_reserves_the_previous_reference() {
+    let dir = root();
+    let a = input("a.rs", "fn a(){}");
+    check(&dir, vec![a.clone()], 1, true);
+    let path = object(&dir, "generation-");
+    fs::remove_file(&path).unwrap();
+    assert!(SyntaxSnapshot::open(&dir).is_err());
+    check(&dir, vec![a], 1, true);
+    assert!(!path.exists());
+    assert!(SyntaxSnapshot::open(&dir).unwrap().tree("a.rs").is_ok());
 }
