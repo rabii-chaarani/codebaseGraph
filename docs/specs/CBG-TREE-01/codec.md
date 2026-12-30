@@ -95,3 +95,20 @@ used by module children. No other upstream change, lint exception, behavior
 or format change. Recheck strict Clippy including -D unused, package,
 codec, parser and vendor tests, independent evidence and integrated gates.
 The coordinator owns these two paths and the D03 approval and evidence records.
+
+## Main revision 2.2 · proposed compression terminology clarification
+
+[CodeQL on 0a641da](https://github.com/rabii-chaarani/codebaseGraph/runs/162936447425)
+flagged two zero values in the row match finder as cryptographic salts.
+The dictionary table uses an unmodified hash, while a reused table mixes
+previous row hashes into the next lookup. Both select compression matches.
+Keep the upstream zero initializers and bit operations byte-for-byte.
+Use row_hash_seed and row_hash_accumulator for the two private fields,
+advance_row_seed and clear_row_seed for their methods, seeded_hash and
+seeded_hash_at for the lookup functions and seed for local values and
+arguments. The coordinator owns identifier-only changes in
+vendor/zstd-native-0.1.2/src/enc/{fast,lazy,compress,cdict,row}.rs
+and attribution in UPSTREAM.md, plus D03 approval and evidence.
+Preserve upstream comments and verify reversible renaming against 0a641da,
+byte-identical frames, tests, package, independent review and hosted CodeQL.
+No waiver, suppression, workflow or algorithm change.
