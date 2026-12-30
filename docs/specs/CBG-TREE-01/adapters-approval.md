@@ -18,3 +18,9 @@ Permit import-only cleanup in src/coordinator/{server,transport}.rs.
 Preserve framing, admission, retries, shared lock and lifecycle. Verify with
 tests/syntax_api.rs that a conflicting client fails without takeover or
 downgrade and the original owner stays usable with unchanged state.
+
+Engineering Decisions also approved src/api/graph_read/session/{watch.rs,watch/native.rs}
+and src/api/graph_read/offline/search.rs to reuse the worker peer and deadline
+budget for syntax cancellation, including between files. Preserve scoped
+poller lifetime, restore the token, retain legacy timeouts and verify
+in-flight cancellation and subsequent request isolation.
