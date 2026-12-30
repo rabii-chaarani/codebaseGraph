@@ -42,7 +42,8 @@ impl Files {
         let bytes = read(&file, LIMIT)?;
         require(hash(&bytes) == id.digest)?;
         let inventory: Inventory = serde_json::from_slice(&bytes)?;
-        require(inventory.version == 1 && serde_json::to_vec(&inventory)? == bytes)?;
+        inventory.validate()?;
+        require(serde_json::to_vec(&inventory)? == bytes)?;
         Ok((file, inventory))
     }
     pub fn frame(&self, id: Reference) -> Result<Vec<u8>> {
@@ -51,6 +52,16 @@ impl Files {
             crate::tree_codec::COMPRESSED,
         )
     }
+    fn matches_existing(&self, name: &str, bytes: &[u8]) -> Result<bool> {
+        let file = self.0.open_existing(name.as_bytes())?;
+        if file.metadata()?.len() != bytes.len() as u64 || read(&file, bytes.len())? != bytes {
+            return Ok(false);
+        }
+        // An identical orphan may have been left before the original sync.
+        file.sync_all()?;
+        Ok(true)
+    }
+
     // Never overwrite an orphan or conflicting object, even after an interrupted write.
     pub fn install(&self, prefix: &str, bytes: &[u8]) -> Result<Reference> {
         let digest = hash(bytes);
@@ -64,11 +75,7 @@ impl Files {
                     return Ok(id);
                 }
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                    let file = self.0.open_existing(name.as_bytes())?;
-                    if file.metadata()?.len() == bytes.len() as u64
-                        && read(&file, bytes.len())? == bytes
-                    {
-                        file.sync_all()?;
+                    if self.matches_existing(&name, bytes)? {
                         return Ok(id);
                     }
                 }

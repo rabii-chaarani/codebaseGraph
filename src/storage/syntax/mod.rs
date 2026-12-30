@@ -75,10 +75,16 @@ impl SyntaxSnapshot {
         self.generation
     }
     pub fn paths(&self) -> impl Iterator<Item = &str> {
-        self.inventory.files.keys().map(String::as_str)
+        self.inventory.files.iter().map(|e| e.path.as_str())
     }
-    pub fn paths_for_kind(&self, kind: &str) -> &[String] {
-        self.inventory.kinds.get(kind).map_or(&[], Vec::as_slice)
+    pub fn paths_for_kind(&self, kind: &str) -> Vec<&str> {
+        self.inventory
+            .kinds
+            .get(kind)
+            .into_iter()
+            .flatten()
+            .map(|&i| self.inventory.files[i].path.as_str())
+            .collect()
     }
     pub fn tree(&self, path: &str) -> Result<DecodedTree> {
         self.inventory.tree(&self.files, path)
@@ -100,24 +106,34 @@ impl<'a> Writer<'a> {
             _lease,
         })
     }
+    fn previous(&self, active: Option<Reference>) -> Result<Option<(File, Inventory)>> {
+        match active.map(|id| self.files.manifest(id)).transpose() {
+            Err(e) if recoverable(&e) => Ok(None),
+            result => result,
+        }
+    }
+
+    fn commit(&self, active: Option<Reference>, bytes: &[u8]) -> Result<()> {
+        let next = self.files.install("generation", bytes)?;
+        atomic::sync_dir(self.root)?;
+        require(self.files.active()? == active)?;
+        atomic::write_bytes_atomically(&self.root.join("active"), &next.bytes())
+    }
+
     pub(crate) fn publish(self, inputs: Vec<SyntaxInput>) -> Result<SyntaxRefresh> {
         let active = self.files.active()?;
-        let old = match active.map(|id| self.files.manifest(id)).transpose() {
-            Ok(value) => value,
-            Err(e) if recoverable(&e) => None,
-            Err(e) => return Err(e),
-        };
+        let old = self.previous(active)?;
         let (inventory, parsed) =
             Inventory::prepare(&self.files, old.as_ref().map(|(_, i)| i), inputs)?;
         let bytes = serde_json::to_vec(&inventory)?;
         require(bytes.len() <= files::LIMIT)?;
         let generation = hash(&bytes);
-        let published = old.is_none() || !active.is_some_and(|id| id.digest == generation);
+        // Repair of a missing frame may reconstruct the exact old manifest.
+        // Commit it again so its restored directory entry is durable too.
+        let published =
+            parsed != 0 || old.is_none() || active.map(|id| id.digest) != Some(generation);
         if published {
-            let next = self.files.install("generation", &bytes)?;
-            atomic::sync_dir(self.root)?;
-            require(self.files.active()? == active)?;
-            atomic::write_bytes_atomically(&self.root.join("active"), &next.bytes())?;
+            self.commit(active, &bytes)?;
         }
         Ok(SyntaxRefresh {
             generation,

@@ -4,12 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Serialize, Deserialize)]
 pub(super) struct Inventory {
     pub version: u8,
-    pub files: BTreeMap<String, Entry>,
-    pub kinds: BTreeMap<String, Vec<String>>,
+    pub files: Vec<Entry>,
+    pub kinds: BTreeMap<String, Vec<usize>>,
     frames: BTreeMap<String, Reference>,
 }
 #[derive(Serialize, Deserialize)]
 pub(super) struct Entry {
+    pub path: String,
     pub key: String,
     pub source: Hash,
     pub profile: LanguageProfile,
@@ -19,9 +20,32 @@ pub(super) struct Entry {
 fn valid(path: &str) -> bool {
     !path.contains(['\\', ':', '\0']) && path.split('/').all(|s| !matches!(s, "" | "." | ".."))
 }
+fn validate_paths(inputs: &[SyntaxInput]) -> Result<()> {
+    require(
+        inputs.iter().all(|i| valid(&i.path)) && inputs.windows(2).all(|w| w[0].path < w[1].path),
+    )
+}
+
 impl Inventory {
+    pub fn validate(&self) -> Result<()> {
+        require(self.version == 1 && self.files.windows(2).all(|p| p[0].path < p[1].path))?;
+        for entry in &self.files {
+            require(valid(&entry.path) && self.frames.contains_key(&entry.key))?;
+        }
+        for ids in self.kinds.values() {
+            require(
+                ids.last().is_some_and(|&last| last < self.files.len())
+                    && ids.windows(2).all(|p| p[0] < p[1]),
+            )?;
+        }
+        Ok(())
+    }
     pub fn tree(&self, files: &Files, path: &str) -> Result<DecodedTree> {
-        let entry = self.files.get(path).ok_or_else(invalid)?;
+        let index = self
+            .files
+            .binary_search_by(|e| e.path.as_str().cmp(path))
+            .map_err(|_| invalid())?;
+        let entry = &self.files[index];
         let codec = TreeCodec::new(&entry.profile, entry.fingerprint)?;
         require(hex_lower(&codec.key(entry.source)) == entry.key)?;
         let frame = *self.frames.get(&entry.key).ok_or_else(invalid)?;
@@ -33,13 +57,10 @@ impl Inventory {
         old: Option<&Self>,
         inputs: Vec<SyntaxInput>,
     ) -> Result<(Self, usize)> {
-        require(
-            inputs.iter().all(|i| valid(&i.path))
-                && inputs.windows(2).all(|w| w[0].path < w[1].path),
-        )?;
+        validate_paths(&inputs)?;
         let mut inventory = Self {
             version: 1,
-            files: BTreeMap::new(),
+            files: Vec::with_capacity(inputs.len()),
             kinds: BTreeMap::new(),
             frames: BTreeMap::new(),
         };
@@ -82,21 +103,19 @@ impl Inventory {
                     .kinds
                     .entry((*kind).into())
                     .or_default()
-                    .push(input.path.clone());
+                    .push(inventory.files.len());
             }
             let mut profile = profile.clone();
             profile.capture_mappings.clear();
             profile.root_node_types.clear();
             profile.suffixes.clear();
-            inventory.files.insert(
-                input.path.clone(),
-                Entry {
-                    key,
-                    source,
-                    profile,
-                    fingerprint: input.fingerprint,
-                },
-            );
+            inventory.files.push(Entry {
+                path: input.path.clone(),
+                key,
+                source,
+                profile,
+                fingerprint: input.fingerprint,
+            });
         }
         Ok((inventory, parsed))
     }

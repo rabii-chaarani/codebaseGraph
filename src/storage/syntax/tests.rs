@@ -33,6 +33,18 @@ fn check(path: &Path, files: Vec<SyntaxInput>, parses: usize, published: bool) {
     assert_eq!(clean.generation, report.generation);
     fs::remove_dir_all(control).unwrap();
 }
+fn check_noop(dir: &Path, files: Vec<SyntaxInput>) {
+    let modified = || {
+        fs::metadata(dir.join("active"))
+            .unwrap()
+            .modified()
+            .unwrap()
+    };
+    let stamp = modified();
+    check(dir, files, 0, false);
+    assert_eq!(stamp, modified());
+}
+
 #[test]
 fn incremental_matches_clean_and_pins_old_reader() {
     let dir = root();
@@ -40,18 +52,7 @@ fn incremental_matches_clean_and_pins_old_reader() {
     let b = input("b.rs", &a.source);
     check(&dir, vec![a.clone(), b.clone()], 1, true);
     let old = SyntaxSnapshot::open(&dir).unwrap();
-    let stamp = fs::metadata(dir.join("active"))
-        .unwrap()
-        .modified()
-        .unwrap();
-    check(&dir, vec![b.clone(), a], 0, false);
-    assert_eq!(
-        stamp,
-        fs::metadata(dir.join("active"))
-            .unwrap()
-            .modified()
-            .unwrap()
-    );
+    check_noop(&dir, vec![b.clone(), a]);
     let mut c = input("c.rs", &b.source);
     check(&dir, vec![c.clone(), b], 0, true);
     check(&dir, vec![c.clone()], 0, true);
@@ -140,4 +141,58 @@ fn concurrent_identical_writers_publish_once() {
     assert_eq!(results.iter().filter(|r| r.published).count(), 1);
     assert_eq!(results.iter().map(|r| r.parsed).sum::<usize>(), 1);
     check(&dir, vec![input("a.rs", "fn a(){}")], 0, false);
+}
+#[test]
+fn missing_frame_republishes_and_revalidates() {
+    let dir = root();
+    let a = input("a.rs", "fn a(){}");
+    check(&dir, vec![a.clone()], 1, true);
+    let frame = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("tree-")
+        })
+        .unwrap();
+    fs::remove_file(frame).unwrap();
+    assert!(SyntaxSnapshot::open(&dir).unwrap().tree("a.rs").is_err());
+    let report = refresh_syntax(&dir, || Ok(vec![a])).unwrap();
+    assert_eq!(report.parsed, 1);
+    assert!(report.published);
+    SyntaxSnapshot::open(&dir).unwrap().tree("a.rs").unwrap();
+}
+
+#[test]
+fn failure_after_staging_preserves_previous_generation() {
+    let dir = root();
+    check(&dir, vec![input("old.rs", "fn old(){}")], 1, true);
+    let prior = SyntaxSnapshot::open(&dir).unwrap();
+    let mut bad = input("z.rs", "");
+    bad.profile.language = "markdown".into();
+    assert!(refresh_syntax(&dir, || Ok(vec![input("a.rs", "struct A;"), bad])).is_err());
+    let reopened = SyntaxSnapshot::open(&dir).unwrap();
+    assert_eq!(reopened.generation(), prior.generation());
+    assert!(reopened.tree("old.rs").is_ok());
+    check(&dir, vec![input("a.rs", "struct A;")], 1, true);
+}
+
+#[test]
+fn rejects_out_of_range_and_unsorted_kind_postings() {
+    let dir = root();
+    check(
+        &dir,
+        vec![input("a.rs", "fn a(){}"), input("b.rs", "fn b(){}")],
+        2,
+        true,
+    );
+    let mut snapshot = SyntaxSnapshot::open(&dir).unwrap();
+    for ids in [vec![2], vec![1, 0], vec![0, 0], vec![]] {
+        snapshot.inventory.kinds.insert("function_item".into(), ids);
+        assert!(snapshot.inventory.validate().is_err());
+    }
 }
