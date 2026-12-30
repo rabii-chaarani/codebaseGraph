@@ -70,21 +70,25 @@ fn returns_grouped_native_captures_and_offline_ids() {
     let hit = syntax_context(&s, id, SyntaxRelation::Current, 1).unwrap();
     assert_eq!(hit.nodes[0].preview.as_deref(), Some("abc"));
 }
+fn with_pair(check: impl FnOnce(PathBuf, &SyntaxSnapshot, SyntaxQuerySession<'_>, AtomicBool)) {
+    let (root, s) = fixture(&["a.rs", "b.rs"]);
+    let session = SyntaxQuerySession::new(&s, &root, 1 << 20).unwrap();
+    check(root, &s, session, AtomicBool::new(false))
+}
 #[test]
 fn cache_cannot_mask_changed_or_missing_source() {
-    let (root, s) = fixture(&["a.rs", "b.rs"]);
-    let mut session = SyntaxQuerySession::new(&s, &root, 1 << 20).unwrap();
-    let flag = AtomicBool::new(false);
-    let req = request(PATTERN, &flag);
-    assert!(session.execute(req).unwrap().complete);
-    assert!(session.cache_stats().hits >= 1);
-    fs::write(root.join("a.rs"), "fn stale(){}").unwrap();
-    fs::remove_file(root.join("b.rs")).unwrap();
-    let result = session.execute(req).unwrap();
-    assert!(!result.complete);
-    assert!(result.matches.is_empty());
-    assert_eq!(result.issues["a.rs"], QueryIssue::Changed);
-    assert_eq!(result.issues["b.rs"], QueryIssue::Unavailable);
+    with_pair(|root, _, mut session, flag| {
+        let req = request(PATTERN, &flag);
+        assert!(session.execute(req).unwrap().complete);
+        assert!(session.cache_stats().hits >= 1);
+        fs::write(root.join("a.rs"), "fn stale(){}").unwrap();
+        fs::remove_file(root.join("b.rs")).unwrap();
+        let result = session.execute(req).unwrap();
+        assert!(!result.complete);
+        assert!(result.matches.is_empty());
+        assert_eq!(result.issues["a.rs"], QueryIssue::Changed);
+        assert_eq!(result.issues["b.rs"], QueryIssue::Unavailable);
+    });
 }
 #[test]
 fn validates_limits_grammar_and_interrupts() {
@@ -148,43 +152,41 @@ fn refuses_redirected_parent_even_when_content_matches() {
 
 #[test]
 fn repeated_captures_and_exact_limit_preserve_native_order() {
-    let (root, s) = fixture(&["a.rs", "b.rs"]);
-    let mut session = SyntaxQuerySession::new(&s, &root, 1 << 20).unwrap();
-    let flag = AtomicBool::new(false);
-    let query = "(function_item name: (identifier) @id @id)";
-    let result = session
-        .execute(SyntaxQuery {
-            path: Some("b.rs"),
-            limit: 2,
-            ..request(query, &flag)
-        })
-        .unwrap();
-    assert!(result.complete && !result.truncated);
-    assert_eq!(result.matches.len(), 2);
-    for group in result.matches {
-        assert_eq!(group.path, "b.rs");
-        assert_eq!(group.captures.len(), 2);
-        assert_eq!(group.captures[0].id, group.captures[1].id);
-    }
+    with_pair(|_, _, mut session, flag| {
+        let query = "(function_item name: (identifier) @id @id)";
+        let result = session
+            .execute(SyntaxQuery {
+                path: Some("b.rs"),
+                limit: 2,
+                ..request(query, &flag)
+            })
+            .unwrap();
+        assert!(result.complete && !result.truncated);
+        assert_eq!(result.matches.len(), 2);
+        for group in result.matches {
+            assert_eq!(group.path, "b.rs");
+            assert_eq!(group.captures.len(), 2);
+            assert_eq!(group.captures[0].id, group.captures[1].id);
+        }
+    });
 }
 
 #[test]
 // Integration with the internal execution phases tests the recheck without timing races.
 fn edit_after_cursor_discards_only_the_changed_file() {
-    let (root, s) = fixture(&["a.rs", "b.rs"]);
-    let mut session = SyntaxQuerySession::new(&s, &root, 1 << 20).unwrap();
-    let flag = AtomicBool::new(false);
-    let req = request(PATTERN, &flag);
-    let control = super::Control::new(req.deadline, &flag);
-    let pattern = super::Pattern::compile(req.language, req.query).unwrap();
-    let mut run = super::execute::Run::new(req, control, pattern);
-    for file in s.indexed_files() {
-        run.visit(&mut session, file).unwrap();
-    }
-    fs::write(root.join("a.rs"), "fn changed(){}").unwrap();
-    let result = run.finish(&session.sources).unwrap();
-    assert!(!result.complete);
-    assert_eq!(result.issues["a.rs"], QueryIssue::Changed);
-    assert_eq!(result.matches.len(), 2);
-    assert!(result.matches.iter().all(|m| m.path == "b.rs"));
+    with_pair(|root, s, mut session, flag| {
+        let req = request(PATTERN, &flag);
+        let control = super::Control::new(req.deadline, &flag);
+        let pattern = super::Pattern::compile(req.language, req.query).unwrap();
+        let mut run = super::execute::Run::new(req, control, pattern);
+        for file in s.indexed_files() {
+            run.visit(&mut session, file).unwrap();
+        }
+        fs::write(root.join("a.rs"), "fn changed(){}").unwrap();
+        let result = run.finish(&session.sources).unwrap();
+        assert!(!result.complete);
+        assert_eq!(result.issues["a.rs"], QueryIssue::Changed);
+        assert_eq!(result.matches.len(), 2);
+        assert!(result.matches.iter().all(|m| m.path == "b.rs"));
+    });
 }
