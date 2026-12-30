@@ -42,3 +42,11 @@ producer. Owner startup may run bounded maintenance only on revalidated
 identity and verified durable, owned, journal-free publication with frame
 receipts, under independent locks. Defer on uncertainty. No automatic
 quiescence or syntax collection.
+
+Engineering Decisions approved coordinator integration fixes after the read,
+process and packaging owners returned their files. The original path lists
+and test obligations remain in force. Collector and storage assignments stay
+exclusive. Interrupted worker cleanup requires exclusive authority, verified
+empty containment and original domain, workspace, registration and ownership
+proof. Reuse terminal receipt gates. Preserve ambiguous bytes and block on
+uncertain teardown. No orphan discovery, inferred quiescence or new trust.
