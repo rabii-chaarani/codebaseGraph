@@ -381,6 +381,7 @@ fn dc_legacy_cache_projection_rejects_a_duplicate_entry() {
     };
     assert!(project(&original).is_ok());
 
+    let original = crate::artifact_store::tests::frames::unpack(&original);
     let marker = b"\"entry\":";
     let start = original
         .windows(marker.len())
@@ -395,7 +396,10 @@ fn dc_legacy_cache_projection_rejects_a_duplicate_entry() {
     duplicate.push(b',');
     duplicate.extend_from_slice(&original[start..]);
     assert!(
-        matches!(project(&duplicate), Err(LegacyIssue::Unknown)),
+        matches!(
+            project(&crate::artifact_store::tests::frames::pack(&duplicate)),
+            Err(LegacyIssue::Unknown)
+        ),
         "a duplicate cache entry must be rejected before it can replace the first"
     );
 }

@@ -5,6 +5,15 @@ impl ArtifactStore {
         artifact_key: &str,
         expected: &ArtifactExpectations<'_>,
     ) -> Result<Option<GraphPartition>, NativeError> {
+        self.load_version(artifact_key, expected, super::super::Format::Current)
+    }
+
+    pub(crate) fn load_version(
+        &self,
+        artifact_key: &str,
+        expected: &ArtifactExpectations<'_>,
+        format: super::super::Format,
+    ) -> Result<Option<GraphPartition>, NativeError> {
         if validate_artifact_key(artifact_key).is_err() {
             return Ok(None);
         }
@@ -26,6 +35,6 @@ impl ArtifactStore {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
-        load_partition_file(file, artifact_key, expected)
+        load_partition_file(file, artifact_key, expected, format)
     }
 }

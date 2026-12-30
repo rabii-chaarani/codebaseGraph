@@ -7,7 +7,7 @@ use crate::storage::maintenance::inspection::validation::ArtifactFacts;
 pub(super) fn certificate(
     key: [u8; 32],
     stamp: FixedFileStamp,
-    raw: ArtifactFacts,
+    (raw, logical_len): (ArtifactFacts, Option<u64>),
     (digest, facts): ([u8; 32], [LegacyProjectedFact; 5]),
 ) -> Result<LegacyCacheCertificate, LegacyIssue> {
     let rows = raw
@@ -16,6 +16,7 @@ pub(super) fn certificate(
         .ok_or(LegacyIssue::Unknown)?;
     let loader_usable = raw.typed_numbers && raw.stable_numbers && raw.metadata_keys_sorted;
     Ok(LegacyCacheCertificate {
+        logical_len,
         key,
         stamp,
         digest,

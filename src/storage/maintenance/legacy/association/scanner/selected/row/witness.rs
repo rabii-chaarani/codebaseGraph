@@ -15,6 +15,7 @@ pub(super) fn emit(
         fields: projected.map(|span| {
             Some(WitnessKey::Cache {
                 key: scope.record.key,
+                logical_len: None,
                 stamp: scope.binding.stamp,
                 span,
             })

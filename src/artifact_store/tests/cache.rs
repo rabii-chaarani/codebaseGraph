@@ -100,9 +100,13 @@ fn artifact_store_rejects_prior_format_envelopes() {
 
     let payload_path = root.join(&key[..2]).join(&key).join(ENVELOPE_FILE_NAME);
     let mut envelope: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&payload_path).unwrap()).unwrap();
+        serde_json::from_slice(&super::frames::unpack(&fs::read(&payload_path).unwrap())).unwrap();
     envelope["format_version"] = serde_json::Value::from(ARTIFACT_FORMAT_VERSION - 1);
-    fs::write(&payload_path, serde_json::to_vec(&envelope).unwrap()).unwrap();
+    fs::write(
+        &payload_path,
+        super::frames::pack(&serde_json::to_vec(&envelope).unwrap()),
+    )
+    .unwrap();
 
     assert_cache_miss(&store, &key);
 
@@ -195,11 +199,11 @@ fn corrupt_existing_artifact_is_preserved_on_prepublication_failure() {
 
     let payload_path = root.join(&key[..2]).join(&key).join(ENVELOPE_FILE_NAME);
     let mut corrupted: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&payload_path).unwrap()).unwrap();
+        serde_json::from_slice(&super::frames::unpack(&fs::read(&payload_path).unwrap())).unwrap();
     corrupted["partition_payload_sha256"] = serde_json::Value::String("deadbeef".to_string());
     fs::write(
         &payload_path,
-        serde_json::to_vec_pretty(&corrupted).unwrap(),
+        super::frames::pack(&serde_json::to_vec_pretty(&corrupted).unwrap()),
     )
     .unwrap();
 

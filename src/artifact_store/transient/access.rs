@@ -20,8 +20,9 @@ impl TransientPartition {
         expected: &ArtifactExpectations<'_>,
     ) -> Result<GraphPartition, NativeError> {
         let file = self.open_created()?;
-        let partition = load_partition_file(file, &self.key, expected)?
-            .ok_or_else(|| NativeError::InvalidInput("transient_artifact_invalid".into()))?;
+        let partition =
+            load_partition_file(file, &self.key, expected, super::super::Format::Current)?
+                .ok_or_else(|| NativeError::InvalidInput("transient_artifact_invalid".into()))?;
         drop(self.open_created()?);
         Ok(partition)
     }

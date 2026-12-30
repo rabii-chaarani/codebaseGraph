@@ -11,7 +11,7 @@ pub(super) fn object<'a>(
 ) -> Result<MaintenanceJsonReader<Window<'a>>, LegacyIssue> {
     let mut reader = MaintenanceJsonReader::new(
         Window {
-            file,
+            source: crate::storage::maintenance::legacy::association::WindowSource::File(file),
             at,
             end,
             prefix,

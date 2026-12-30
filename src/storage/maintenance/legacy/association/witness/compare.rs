@@ -19,6 +19,30 @@ impl Witnesses<'_> {
         right: WitnessKey,
         memory: &CleanupMemory,
     ) -> Result<Ordering, ValidationIssue> {
+        // Initialize the compressed stream before the native DATA scratch
+        // occupies the cleanup stack, including in unoptimized embedding apps.
+        if matches!(left, WitnessKey::Native { .. })
+            && matches!(
+                right,
+                WitnessKey::Cache {
+                    logical_len: Some(_),
+                    ..
+                }
+            )
+        {
+            return self
+                .compare_in_order(right, left, memory)
+                .map(Ordering::reverse);
+        }
+        self.compare_in_order(left, right, memory)
+    }
+
+    fn compare_in_order(
+        &self,
+        left: WitnessKey,
+        right: WitnessKey,
+        memory: &CleanupMemory,
+    ) -> Result<Ordering, ValidationIssue> {
         self.with_key(left, memory, |source, span, encoding| {
             let left = Key {
                 source,

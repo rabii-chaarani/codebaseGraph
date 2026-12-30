@@ -44,6 +44,7 @@ use std::io;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ValidationIssue {
+    Cancelled,
     Resource(ResourceLimit),
     Json(JsonFailure),
     InvalidSpan,
@@ -72,6 +73,9 @@ impl Span {
 /// Read-only random access. Any backing buffers are the caller's responsibility
 /// in the SAME account; this interface never owns/copies a whole source.
 pub(crate) trait ByteSource {
+    fn artifact_version(&self) -> u64 {
+        2
+    }
     fn len(&self) -> u64;
     fn read_at(&self, offset: u64, output: &mut [u8]) -> Result<usize, ValidationIssue>;
 }

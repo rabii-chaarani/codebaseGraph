@@ -47,6 +47,8 @@ default = ["bundled-windows-extensions"]
 bundled-windows-extensions = []
 
 [dependencies]
+zstd-native = "=0.1.2"
+tempfile = "=3.23.0"
 rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "io-std", "io-util", "process"] }
 fs2 = "0.4.3"
