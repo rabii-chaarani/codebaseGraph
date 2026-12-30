@@ -30,14 +30,7 @@ fn phase_fixture(request: &Path) -> Result<(), String> {
     };
     let exe = Path::new(&exe).canonicalize().map_err(|e| e.to_string())?;
     let worker = std::env::current_exe().map_err(|e| e.to_string())?;
-    let deps = worker.parent().ok_or("worker directory")?.join("deps");
-    if exe.parent() != Some(deps.as_path())
-        || !exe.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-            n.starts_with("refresh_recovery_process-") || n.starts_with("storage_maintenance-")
-        })
-    {
-        return Err("unexpected lifecycle fixture".into());
-    }
+    check_fixture(&worker, &exe)?;
     let mut command = phase_command(&exe)?;
     command
         .args(["--exact", "test_phase_barrier", "--nocapture"])
@@ -69,4 +62,37 @@ fn phase_command(exe: &Path) -> Result<std::process::Command, String> {
     #[cfg(not(target_os = "macos"))]
     let command = Command::new(exe);
     Ok(command)
+}
+
+#[cfg(debug_assertions)]
+fn check_fixture(worker: &Path, exe: &Path) -> Result<(), String> {
+    let worker = worker.canonicalize().map_err(|e| e.to_string())?;
+    let deps = worker.parent().ok_or("worker directory")?.join("deps");
+    if exe.parent() != Some(deps.as_path())
+        || !exe.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+            n.starts_with("refresh_recovery_process-") || n.starts_with("storage_maintenance-")
+        })
+    {
+        return Err("unexpected lifecycle fixture".into());
+    }
+    Ok(())
+}
+
+#[cfg(all(test, debug_assertions))]
+#[test]
+fn fixture_requires_actual_worker_sibling_and_allowed_name() {
+    let root = crate::test_paths::unique_temp_dir("phase-path");
+    let deps = root.join("deps");
+    fs::create_dir_all(&deps).unwrap();
+    let worker = root.join("worker.exe");
+    fs::write(&worker, b"").unwrap();
+    let alias = deps.join("..").join("worker.exe");
+    let name = "refresh_recovery_process-123.exe";
+    let fixture = deps.join(name);
+    fs::write(&fixture, b"").unwrap();
+    let fixture = fixture.canonicalize().unwrap();
+    assert!(check_fixture(&alias, &fixture).is_ok());
+    assert!(check_fixture(&worker, &root.join(name)).is_err());
+    assert!(check_fixture(&worker, &fixture.with_file_name("other.exe")).is_err());
+    fs::remove_dir_all(root).unwrap();
 }
