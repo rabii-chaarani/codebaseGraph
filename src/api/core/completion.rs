@@ -5,21 +5,7 @@ impl ApiCore {
         request: &OperationRequest,
         handled_confirmation: Option<bool>,
     ) -> Result<OperationResponse, ApiError> {
-        if crate::api::syntax_v6()
-            && matches!(
-                request,
-                OperationRequest::Health(_)
-                    | OperationRequest::Search(_)
-                    | OperationRequest::Context(_)
-                    | OperationRequest::Query(_)
-                    | OperationRequest::Catalog { .. }
-            )
-        {
-            return Err(ApiError::new(
-                "unsupported_operation",
-                "use syntax OperationInvocation for graph reads",
-            ));
-        }
+        check_typed_request(request)?;
         let confirmation =
             matches!(request, OperationRequest::Health(health) if health.confirm_legacy_quiescence);
         let confirmation_unbound = self.unbound(request, confirmation, handled_confirmation);
@@ -51,4 +37,23 @@ pub(super) fn projects(request: &OperationRequest) -> bool {
             | OperationRequest::Materialize(_)
             | OperationRequest::Refresh(_)
     )
+}
+
+fn check_typed_request(request: &OperationRequest) -> Result<(), ApiError> {
+    if crate::api::syntax_v6()
+        && matches!(
+            request,
+            OperationRequest::Health(_)
+                | OperationRequest::Search(_)
+                | OperationRequest::Context(_)
+                | OperationRequest::Query(_)
+                | OperationRequest::Catalog { .. }
+        )
+    {
+        return Err(ApiError::new(
+            "unsupported_operation",
+            "use syntax OperationInvocation for graph reads",
+        ));
+    }
+    Ok(())
 }
