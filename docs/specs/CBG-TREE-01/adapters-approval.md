@@ -24,3 +24,10 @@ and src/api/graph_read/offline/search.rs to reuse the worker peer and deadline
 budget for syntax cancellation, including between files. Preserve scoped
 poller lifetime, restore the token, retain legacy timeouts and verify
 in-flight cancellation and subsequent request isolation.
+
+Both reviewers confirmed that legal results can exceed the coordinator
+frame. Engineering Decisions approved a 4 MiB inclusive compact structured
+payload cap, response_too_large on overflow and compact block output in
+src/api/syntax.rs. Preserve framing. Reject legacy typed health before any
+confirmation or maintenance in src/api/core/completion.rs. Validate explicit
+database and manifest overrides even for repository-independent catalogs.
