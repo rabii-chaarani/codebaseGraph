@@ -41,11 +41,16 @@ fn fixture(name: &str, check: impl FnOnce(&Path)) {
 }
 
 fn fixture_in(parent: &Path, name: &str, check: impl FnOnce(&Path)) {
+    let root = create_fixture(parent, name);
+    check(&root);
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn create_fixture(parent: &Path, name: &str) -> std::path::PathBuf {
     let root = parent.join(format!("syntax-{name}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     fs::write(root.join("a.rs"), "fn hello() {}").unwrap();
-    check(&root);
-    fs::remove_dir_all(root).unwrap();
+    root
 }
 #[test]
 fn install_refresh_and_held_reader() {
@@ -360,34 +365,14 @@ fn write_anchor(path: &Path) -> std::io::Result<fs::File> {
 }
 
 #[cfg(windows)]
-fn disable_reader_privileges() {
-    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use std::ptr::{null, null_mut};
-    use windows_sys::Win32::Security::{
-        AdjustTokenPrivileges, GetTokenInformation, TokenPrivileges, SE_PRIVILEGE_ENABLED,
-        TOKEN_ADJUST_PRIVILEGES, TOKEN_QUERY,
+fn enabled_privileges(
+    token: &std::os::windows::io::OwnedHandle,
+) -> Vec<windows_sys::Win32::Foundation::LUID> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::{
+        Foundation::LUID,
+        Security::{GetTokenInformation, TokenPrivileges, SE_PRIVILEGE_ENABLED},
     };
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-
-    let mut raw = null_mut();
-    // SAFETY: only this dedicated child's process token is opened and owned.
-    let token = unsafe {
-        assert_ne!(
-            OpenProcessToken(
-                GetCurrentProcess(),
-                TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
-                &mut raw
-            ),
-            0
-        );
-        OwnedHandle::from_raw_handle(raw)
-    };
-    // SAFETY: DisableAllPrivileges ignores NewState. No previous state requested.
-    let disabled = unsafe {
-        AdjustTokenPrivileges(token.as_raw_handle(), 1, null(), 0, null_mut(), null_mut())
-    };
-    assert_ne!(disabled, 0, "{}", std::io::Error::last_os_error());
-
     // TOKEN_PRIVILEGES contains a DWORD count and one (LUID, DWORD) per entry.
     let mut words = [0u32; 1024];
     let mut bytes = 0;
@@ -404,9 +389,81 @@ fn disable_reader_privileges() {
     assert_ne!(read, 0, "{}", std::io::Error::last_os_error());
     let end = 1 + 3 * words[0] as usize;
     assert_eq!(end * 4, bytes as usize);
-    assert!(words[1..end]
+    words[1..end]
         .chunks_exact(3)
-        .all(|p| p[2] & SE_PRIVILEGE_ENABLED == 0));
+        .filter(|p| p[2] & SE_PRIVILEGE_ENABLED != 0)
+        .map(|p| LUID {
+            LowPart: p[0],
+            HighPart: p[1] as i32,
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn disable_reader_privileges(keep_traversal: bool) {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Foundation::LUID;
+    use windows_sys::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_CHANGE_NOTIFY_NAME,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let mut raw = null_mut();
+    // SAFETY: only this dedicated child's process token is opened and owned.
+    let token = unsafe {
+        assert_ne!(
+            OpenProcessToken(
+                GetCurrentProcess(),
+                TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+                &mut raw
+            ),
+            0
+        );
+        OwnedHandle::from_raw_handle(raw)
+    };
+
+    let mut traversal = LUID::default();
+    // SAFETY: constant terminated name, local system and valid output.
+    assert_ne!(
+        unsafe { LookupPrivilegeValueW(null(), SE_CHANGE_NOTIFY_NAME, &mut traversal) },
+        0
+    );
+    let retain = |id: &LUID| {
+        keep_traversal && id.LowPart == traversal.LowPart && id.HighPart == traversal.HighPart
+    };
+    for id in enabled_privileges(&token) {
+        if retain(&id) {
+            continue;
+        }
+        let state = TOKEN_PRIVILEGES {
+            PrivilegeCount: 1,
+            Privileges: [LUID_AND_ATTRIBUTES {
+                Luid: id,
+                Attributes: 0,
+            }],
+        };
+        // SAFETY: one initialized entry, only disabling, no previous state requested.
+        let disabled = unsafe {
+            AdjustTokenPrivileges(token.as_raw_handle(), 0, &state, 0, null_mut(), null_mut())
+        };
+        assert_ne!(disabled, 0, "{}", std::io::Error::last_os_error());
+    }
+    assert!(enabled_privileges(&token).iter().all(retain));
+}
+
+#[cfg(windows)]
+fn assert_store_denies_writes(store: &Path) {
+    let anchor = write_anchor(store);
+    let denied = fs::create_dir(store.join("write-probe"));
+    assert_eq!(
+        anchor.unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    assert_eq!(
+        denied.unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
 }
 
 #[test]
@@ -419,66 +476,69 @@ fn search_and_health_accept_a_read_only_store() {
         "--test-threads=1",
     ];
     #[cfg(windows)]
-    if !std::env::args().skip(1).eq(ISOLATED) {
-        let child = Command::new(std::env::current_exe().unwrap())
-            .args(ISOLATED)
-            .output()
-            .unwrap();
-        assert!(child.status.success(), "{child:?}");
-        assert!(String::from_utf8_lossy(&child.stdout).contains("restricted reads verified"));
-        return;
-    }
-    #[cfg(windows)]
-    let parent = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Temp");
-    #[cfg(not(windows))]
-    let parent = std::env::temp_dir();
-    fixture_in(&parent, "readonly", |root| {
-        let generation = run(root, "build", &["--no-git"])["active_generation"].clone();
-        let store = root.join(".codebaseGraph").join("syntax-v6");
-        #[cfg(unix)]
-        let original = {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = store.metadata().unwrap().permissions();
-            fs::set_permissions(&store, fs::Permissions::from_mode(0o555)).unwrap();
-            mode
-        };
-        #[cfg(windows)]
-        let mut guard = restrict_store(&store);
-        #[cfg(windows)]
-        disable_reader_privileges();
-        #[cfg(windows)]
-        let anchor = write_anchor(&store);
-
-        #[cfg(windows)]
-        let denied = fs::create_dir(store.join("write-probe"));
-        let search = invoke(root, "codebase-search", &["hello"]);
-        let health = invoke(root, "check-health", &[]);
-
-        #[cfg(unix)]
-        fs::set_permissions(&store, original).unwrap();
-        #[cfg(windows)]
-        {
-            use std::io::Write;
-            let release = guard.stdin.take().unwrap().write_all(b"!");
-            assert!(guard.wait().unwrap().success());
-            release.unwrap();
-            assert_eq!(
-                anchor.unwrap_err().kind(),
-                std::io::ErrorKind::PermissionDenied
-            );
-            assert_eq!(
-                denied.unwrap_err().kind(),
-                std::io::ErrorKind::PermissionDenied
-            );
+    {
+        let parent =
+            std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Temp");
+        if std::env::args().skip(1).eq(ISOLATED) {
+            if let Ok(pid) = std::env::var("CBG_READER_PARENT_PID") {
+                let base = parent.join(format!("syntax-readonly-{}", pid.parse::<u32>().unwrap()));
+                let root = create_fixture(&base, "reader");
+                check_read_only_store(&root);
+                println!("restricted reads verified");
+                return;
+            }
         }
-        assert!(search.status.success(), "{search:?}");
-        assert!(health.status.success(), "{health:?}");
-        let nodes: Value = serde_json::from_slice(&search.stdout).unwrap();
-        let status: Value = serde_json::from_slice(&health.stdout).unwrap();
-        assert_eq!(nodes["nodes"][0]["id"]["path"], "a.rs");
-        assert!(generation.is_string());
-        assert_eq!(status["generation"], generation);
-        #[cfg(windows)]
-        println!("restricted reads verified");
-    });
+        // The parent owns cleanup because the reader finally loses traversal too.
+        fixture_in(&parent, "readonly", |_| {
+            let child = Command::new(std::env::current_exe().unwrap())
+                .args(ISOLATED)
+                .env("CBG_READER_PARENT_PID", std::process::id().to_string())
+                .output()
+                .unwrap();
+            assert!(child.status.success(), "{child:?}");
+            assert!(String::from_utf8_lossy(&child.stdout).contains("restricted reads verified"));
+        });
+    }
+    #[cfg(not(windows))]
+    fixture("readonly", check_read_only_store);
+}
+
+fn check_read_only_store(root: &Path) {
+    let generation = run(root, "build", &["--no-git"])["active_generation"].clone();
+    let store = root.join(".codebaseGraph").join("syntax-v6");
+    #[cfg(unix)]
+    let original = {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = store.metadata().unwrap().permissions();
+        fs::set_permissions(&store, fs::Permissions::from_mode(0o555)).unwrap();
+        mode
+    };
+    #[cfg(windows)]
+    let mut guard = restrict_store(&store);
+    #[cfg(windows)]
+    {
+        disable_reader_privileges(true);
+        assert_store_denies_writes(&store);
+    }
+    let search = invoke(root, "codebase-search", &["hello"]);
+    let health = invoke(root, "check-health", &[]);
+
+    #[cfg(unix)]
+    fs::set_permissions(&store, original).unwrap();
+    #[cfg(windows)]
+    {
+        use std::io::Write;
+        disable_reader_privileges(false);
+        assert_store_denies_writes(&store);
+        let release = guard.stdin.take().unwrap().write_all(b"!");
+        assert!(guard.wait().unwrap().success());
+        release.unwrap();
+    }
+    assert!(search.status.success(), "{search:?}");
+    assert!(health.status.success(), "{health:?}");
+    let nodes: Value = serde_json::from_slice(&search.stdout).unwrap();
+    let status: Value = serde_json::from_slice(&health.stdout).unwrap();
+    assert_eq!(nodes["nodes"][0]["id"]["path"], "a.rs");
+    assert!(generation.is_string());
+    assert_eq!(status["generation"], generation);
 }
