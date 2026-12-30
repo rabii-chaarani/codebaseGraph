@@ -66,8 +66,7 @@ def verify(data, indexed, nav, query):
             raise ValueError('capture differs from frozen source or offline index')
 
 
-def trial(cli, root, cohort):
-    fixture(root, cohort)
+def offline(cli, root):
     path = 'src/unit0.rs'
     source = root / path
     def call(*args):
@@ -81,6 +80,13 @@ def trial(cli, root, cohort):
     if indexed != search() or len(indexed['nodes']) != 16:
         raise ValueError('disconnected results changed or incomplete')
     (root / 'disconnected').rename(source)
+    return source, indexed
+
+
+def trial(cli, root, cohort):
+    fixture(root, cohort)
+    source, indexed = offline(cli, root)
+    path = str(source.relative_to(root))
     before = digest(source)
     command = [cli, 'mcp', 'start', '--refresh-policy', 'off', '--repo-root', str(root)]
     with subprocess.Popen(command, cwd=root, stdin=subprocess.PIPE,

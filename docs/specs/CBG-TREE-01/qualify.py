@@ -43,22 +43,26 @@ def allocated(root, pids, gaps=None):
             except FileNotFoundError:
                 pass
     for pid in pids:
-        directory = Path(f'/proc/{pid}/fd')
-        try:
-            for fd in directory.iterdir():
-                try:
-                    target = os.readlink(fd)
-                    if target.startswith(str(root) + '/') and target.endswith(' (deleted)'):
-                        add(fd.stat())
-                except FileNotFoundError:
-                    pass
-        except PermissionError:
-            if gaps is None:
-                raise
-            gaps.append(pid)
-        except (FileNotFoundError, ProcessLookupError):
-            pass
+        deleted_files(pid, root, gaps, add)
     return sum(seen.values())
+
+
+def deleted_files(pid, root, gaps, add):
+    directory = Path(f'/proc/{pid}/fd')
+    try:
+        for fd in directory.iterdir():
+            try:
+                target = os.readlink(fd)
+                if target.startswith(str(root) + '/') and target.endswith(' (deleted)'):
+                    add(fd.stat())
+            except FileNotFoundError:
+                pass
+    except PermissionError:
+        if gaps is None:
+            raise
+        gaps.append(pid)
+    except (FileNotFoundError, ProcessLookupError):
+        pass
 
 
 def processes(pid, gaps):
@@ -79,37 +83,43 @@ def processes(pid, gaps):
     return seen
 
 
+def sample(child, store, start, peak):
+    last = start
+    gaps = []
+    gap = count = 0
+    try:
+        while True:
+            pid, status, usage = os.wait4(child.pid, os.WNOHANG)
+            now = time.monotonic()
+            gap = max(gap, now-last)
+            last = now
+            if pid:
+                child.returncode = os.waitstatus_to_exitcode(status)
+                break
+            if now-start > 300:
+                os.killpg(child.pid, signal.SIGKILL)
+            peak = max(peak, allocated(store, processes(child.pid, gaps), gaps))
+            count += 1
+            time.sleep(.05)
+    finally:
+        if child.returncode is None:
+            child.kill()
+            child.wait()
+    return usage, now-start, peak, count, gap, gaps
+
+
 def measure(root, command):
     store = root / '.codebaseGraph'
     initial = peak = allocated(store, [])
-    gaps = []
-    gap = count = 0
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        start = last = time.monotonic()
+        start = time.monotonic()
         child = subprocess.Popen(command, cwd=root, stdout=out, stderr=err,
                                  start_new_session=True)
-        try:
-            while True:
-                pid, status, usage = os.wait4(child.pid, os.WNOHANG)
-                now = time.monotonic()
-                gap = max(gap, now-last)
-                last = now
-                if pid:
-                    child.returncode = os.waitstatus_to_exitcode(status)
-                    break
-                if now-start > 300:
-                    os.killpg(child.pid, signal.SIGKILL)
-                peak = max(peak, allocated(store, processes(child.pid, gaps), gaps))
-                count += 1
-                time.sleep(.05)
-        finally:
-            if child.returncode is None:
-                child.kill()
-                child.wait()
+        usage, elapsed, peak, count, gap, gaps = sample(child, store, start, peak)
         final = allocated(store, [])
         out.seek(0)
         err.seek(0)
-        return dict(command=command, exit=child.returncode, seconds=now-start,
+        return dict(command=command, exit=child.returncode, seconds=elapsed,
                     cpu=usage.ru_utime+usage.ru_stime, rss_kib=usage.ru_maxrss,
                     written_bytes=usage.ru_oublock*512, samples=count, max_gap=gap, inaccessible=gaps,
                     initial=initial, peak=max(peak, final), final=final,
