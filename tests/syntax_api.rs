@@ -20,8 +20,9 @@ fn syntax_contract() {
             "graph_syntax"
         ]
     );
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let dir = std::env::temp_dir().join(format!("syntax-api-{nonce}"));
@@ -37,7 +38,8 @@ fn syntax_contract() {
         "migration_required"
     );
     assert!(!root.join(".codebaseGraph").exists());
-    seed(&root);
+    rejected_overrides(&root);
+    seed(&root, "fn sample() {}");
     parity(&root, query.clone());
     errors(&root);
     fs::write(root.join("file.rs"), "fn changed() {}").unwrap();
@@ -74,10 +76,10 @@ fn call(root: &Path, id: &str, arguments: Value) -> Result<Value, ApiError> {
         )
         .map(|r| r.payload)
 }
-fn seed(root: &Path) {
+fn seed(root: &Path, source: &str) {
     let store = root.join(".codebaseGraph/syntax-v6");
     fs::create_dir_all(&store).unwrap();
-    let source = "fn sample() {}";
+
     fs::write(root.join("file.rs"), source).unwrap();
     let input = SyntaxInput {
         path: "file.rs".into(),
@@ -105,6 +107,10 @@ fn cli(root: &Path, args: &[&str]) -> Result<Value, String> {
     Ok(serde_json::from_slice(&bytes).unwrap())
 }
 fn parity(root: &Path, query: Value) {
+    assert_eq!(
+        cli(root, &["codebase-search", "--label=--brand"]).unwrap(),
+        call(root, "search", json!({"label":"--brand"})).unwrap()
+    );
     let found = call(root, "search", json!({"query":"sample"})).unwrap();
     assert_eq!(found, cli(root, &["codebase-search", "sample"]).unwrap());
     let id = &found["nodes"][0]["id"];
@@ -201,6 +207,22 @@ fn mcp(root: &Path, mut args: Value, expected: &Value) {
         json!({"name":"graph_query","arguments":{"statement":"RETURN 1"}}),
     );
     assert_eq!(error["isError"], true);
+    let large = oversized(root);
+    let failure = send(
+        5,
+        "tools/call",
+        json!({"name":"graph_query","arguments":large}),
+    );
+    assert_eq!(
+        failure["structuredContent"]["error"]["code"], "response_too_large",
+        "{failure}"
+    );
+    let next = send(
+        6,
+        "tools/call",
+        json!({"name":"graph_search","arguments":{"query":"sample"}}),
+    );
+    assert_eq!(next["isError"], false);
     drop(input);
     assert!(child.wait().unwrap().success());
 }
@@ -238,4 +260,49 @@ fn reject_legacy_follower(root: &Path) {
     let output = other.wait_with_output().unwrap();
     assert!(!output.status.success() && output.stdout.is_empty());
     assert_eq!(fs::read(state).unwrap(), before);
+}
+fn rejected_overrides(root: &Path) {
+    let api = CodebaseGraphApi::new();
+    let repo = RepoSelector {
+        repo_root: Some(root.into()),
+        db_path: Some(root.join("old.ldb")),
+        ..Default::default()
+    };
+    let health = OperationRequest::Health(HealthRequest {
+        repo: repo.clone(),
+        confirm_legacy_quiescence: true,
+        refresh_status: None,
+        output_format: OutputFormat::Typed,
+    });
+    assert_eq!(
+        api.execute_operation(&health).unwrap_err().code,
+        "unsupported_operation"
+    );
+    assert!(!root.join(".codebaseGraph").exists());
+    let inv = OperationInvocation {
+        repo,
+        arguments: json!({}),
+        output_format: OutputFormat::Typed,
+    };
+    assert_eq!(
+        api.execute_invocation("schema", &inv).unwrap_err().code,
+        "invalid_syntax_request"
+    );
+}
+
+fn oversized(root: &Path) -> Value {
+    seed(root, &"fn sample() {}\n".repeat(1400));
+    let pattern = format!("(source_file (function_item)+ @{})", "a".repeat(3200));
+    let args = json!({"language":"rust","query":pattern,"include_structured_content":true});
+    let error = call(root, "query", args.clone()).unwrap_err();
+    assert_eq!(error.code, "response_too_large");
+    assert_eq!(
+        cli(
+            root,
+            &["graph-query", "--language", "rust", "--query", &pattern]
+        )
+        .unwrap_err(),
+        error.message
+    );
+    args
 }

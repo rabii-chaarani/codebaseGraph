@@ -74,5 +74,5 @@ pub use graph_read::offline::{
     syntax_context, syntax_enclosing, syntax_search, SyntaxHit, SyntaxNodeId, SyntaxRelation,
     SyntaxResults, SyntaxSearch,
 };
-mod syntax;
+pub(crate) mod syntax;
 pub use syntax::{syntax_fingerprint, syntax_v6};

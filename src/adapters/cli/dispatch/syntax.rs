@@ -83,6 +83,7 @@ fn field<'a>(
     let (key, raw) = match (id, arg) {
         ("search", text) if !text.starts_with('-') => ("query", text),
         ("syntax", text) if !text.starts_with('-') => ("language", text),
+        (_, option) if option.contains('=') => literal(id, option)?,
         (_, flag) if supported(id, flag) => (&flag[2..], value(iter, flag)?),
         _ => return Err(format!("unknown {id} option: {arg}")),
     };
@@ -93,6 +94,13 @@ fn field<'a>(
     Ok(())
 }
 
+fn literal<'a>(id: &str, option: &'a str) -> Result<(&'a str, &'a str), String> {
+    option
+        .split_once('=')
+        .filter(|(key, _)| supported(id, key))
+        .map(|(key, text)| (&key[2..], text))
+        .ok_or_else(|| format!("unknown {id} option: {option}"))
+}
 fn typed_value<'a>(key: &'a str, raw: &str) -> Result<(&'a str, Value), String> {
     Ok(match key {
         "node-id" => (

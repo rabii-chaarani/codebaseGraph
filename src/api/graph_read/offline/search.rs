@@ -56,6 +56,7 @@ pub fn syntax_search(
     let mut matched = 0;
     let paths = query.candidates(snapshot);
     for path in paths.filter(|p| query.path.is_none_or(|target| target == *p)) {
+        crate::api::cancel::check().map_err(NativeError::InvalidInput)?;
         let doc = Document::open(snapshot, path)?;
         for (i, node) in doc.tree.tree.nodes.iter().enumerate() {
             if let Some(rank) = query.rank(node.kind, node.preview.as_deref()) {

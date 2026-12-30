@@ -37,32 +37,79 @@ fn string<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
         .as_str()
         .ok_or_else(|| invalid(format!("missing {key}")))
 }
-fn repo(selector: &RepoSelector) -> Result<PathBuf> {
+pub(crate) fn check_selector(selector: &RepoSelector) -> Result<()> {
     if selector.db_path.is_some() || selector.manifest_path.is_some() {
         return Err(invalid(
             "syntax operations require a repository or configuration, not database overrides",
         ));
     }
+    Ok(())
+}
+fn repo(selector: &RepoSelector) -> Result<PathBuf> {
     context::bind_repo_selector(selector)
         .map_err(invalid)?
         .repo_root
         .ok_or_else(|| invalid("missing repository"))
 }
 pub(crate) fn execute(id: &str, inv: &OperationInvocation) -> Result<OperationResponse> {
+    check_selector(&inv.repo)?;
+    validate::request(id, &inv.arguments)?;
+    graph_read::session::watch::syntax(|| dispatch(id, inv))
+}
+fn dispatch(id: &str, inv: &OperationInvocation) -> Result<OperationResponse> {
     let args = &inv.arguments;
-    validate::request(id, args)?;
+
     cancel::check().map_err(invalid)?;
     let payload = match id {
         "schema" | "syntax" | "query-helpers" => catalog::catalog(id, args)?,
         _ => read::run(id, args, &repo(&inv.repo)?)?,
     };
     cancel::check().map_err(invalid)?;
-    Ok(present(id, inv.output_format, payload))
+    present(id, inv.output_format, payload)
 }
-fn present(id: &str, format: OutputFormat, payload: Value) -> OperationResponse {
+
+// Allow an escaped block copy plus coordinator metadata within the 16 MiB frame.
+const MAX_RESPONSE: usize = 4 << 20;
+fn present(id: &str, format: OutputFormat, payload: Value) -> Result<OperationResponse> {
+    let mut bytes = Vec::new();
+    let mut writer = Bounded(&mut bytes);
+    serde_json::to_writer(&mut writer, &payload).map_err(|_| {
+        ApiError::new(
+            "response_too_large",
+            "syntax result exceeds 4 MiB, narrow the request",
+        )
+    })?;
     let payload = match format {
         OutputFormat::Typed => payload,
-        OutputFormat::Block => json!({"text":format!("{id}\n{payload:#}\n"),"structured":payload}),
+        OutputFormat::Block => {
+            let text = String::from_utf8(bytes).map_err(invalid)?;
+            json!({"text":format!("{id}\n{text}\n"),"structured":payload})
+        }
     };
-    OperationResponse::from_payload(id, format, payload)
+    Ok(OperationResponse::from_payload(id, format, payload))
+}
+struct Bounded<'a>(&'a mut Vec<u8>);
+impl std::io::Write for Bounded<'_> {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        if data.len() > MAX_RESPONSE - self.0.len() {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(data);
+        Ok(data.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn bounded_even_when_block_text_needs_escaping() {
+    let text = "\\".repeat(MAX_RESPONSE / 2 - 1);
+    let result = present("query", OutputFormat::Block, json!(text)).unwrap();
+    assert!(serde_json::to_vec(&result).unwrap().len() < 16 << 20);
+    for format in [OutputFormat::Typed, OutputFormat::Block] {
+        let err = present("query", format, json!(format!("{text}x"))).unwrap_err();
+        assert_eq!(err.code, "response_too_large");
+    }
 }

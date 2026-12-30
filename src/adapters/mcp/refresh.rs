@@ -5,6 +5,9 @@ use crate::api::{CoordinatorCodebaseGraphApi, RefreshServiceConfig};
 pub(in crate::adapters) fn start_configured_api(
     options: &McpServeOptions,
 ) -> Result<CoordinatorCodebaseGraphApi, String> {
+    if crate::api::syntax_v6() {
+        crate::api::syntax::check_selector(&options.repo_selector()).map_err(|e| e.message)?;
+    }
     let settings = options.runtime_settings()?;
     let refresh = match settings.refresh_policy {
         GraphRefreshPolicy::Off => None,
