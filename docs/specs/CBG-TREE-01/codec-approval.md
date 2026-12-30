@@ -1,0 +1,13 @@
+# COD-155 · D03 main approval
+
+Under the maintainer's delegation to Engineering Decisions for sequential
+reviewed PRs to main, engineering_decisions_d03_main (gpt-6.3-astra/high)
+[approved R3/A3](https://linear.app/codebasegraph/issue/COD-155#comment-3b892479-da5f-461f-9fd6-adf0c5d92db4)
+in [docs/specs/CBG-TREE-01/codec.md at f470427628b4ef0f0d0a68c12c13f1e421157401](https://github.com/rabii-chaarani/codebaseGraph/blob/f470427628b4ef0f0d0a68c12c13f1e421157401/docs/specs/CBG-TREE-01/codec.md)
+against main cbf92991364f710e8d06c2a94a0ec857ebf15e9e.
+Share D02 validation, preserve legacy lookup, reject conflicting known profiles
+and distinguish alias keys by resolved grammar. Only vendor tree
+77a49aee81a20ab51b24669fbdd932d7d598b191 and the brief's explicit quality
+dispositions are covered. All verification and review gates remain binding.
+This decision covers implementation and PR only. No storage integration,
+dev change, deployment or release.
