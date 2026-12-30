@@ -20,7 +20,7 @@ pub(super) fn desired_access(options: RelativeOpen) -> u32 {
             } else {
                 0
             }
-    } else if options.metadata_only {
+    } else if matches!(options.access, super::super::Access::Metadata) {
         winfs::FILE_READ_ATTRIBUTES
     } else {
         GENERIC_READ | if options.write { GENERIC_WRITE } else { 0 }

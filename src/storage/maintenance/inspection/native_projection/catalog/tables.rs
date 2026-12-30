@@ -7,6 +7,7 @@ pub(super) struct CatalogTableCell {
     pub(super) name: Span,
     pub(super) node: bool,
     pub(super) primary: u32,
+    pub(super) generated_string_id: bool,
     pub(super) index: u64,
 }
 
@@ -25,6 +26,7 @@ impl Tables {
             name: Span::default(),
             node: false,
             primary: u32::MAX,
+            generated_string_id: false,
             index: u64::MAX,
         };
         Self {
@@ -32,5 +34,13 @@ impl Tables {
             nodes: 0,
             indexes: 0,
         }
+    }
+}
+
+impl CatalogTableCell {
+    pub(super) fn record_id(&mut self, id: u32, logical: u8, physical: u8) {
+        // The generated id is the unique STRING property numbered zero.
+        self.generated_string_id = (self.primary, id, logical, physical) == (u32::MAX, 0, 50, 20);
+        self.primary = id;
     }
 }

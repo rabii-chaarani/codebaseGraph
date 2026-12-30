@@ -19,7 +19,11 @@ pub(super) fn schema(
     checkpoint(connection, "schema creation")
 }
 
-pub(super) fn index(connection: &Connection<'_>, table: &str) -> Result<(), NativeError> {
-    super::super::statements::create_hash_index(connection, table)?;
+pub(super) fn index(
+    connection: &Connection<'_>,
+    table: &str,
+    kind: super::super::statements::IndexKind,
+) -> Result<(), NativeError> {
+    super::super::statements::create_primary_index(connection, table, kind)?;
     checkpoint(connection, &format!("primary-key index for {table}"))
 }

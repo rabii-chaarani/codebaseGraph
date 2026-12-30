@@ -15,6 +15,9 @@ pub(super) fn read<S: ByteSource + ?Sized>(
     let definition = definition::read(reader, memory)?;
     let table = tables[owner.slot];
     binding::validate(reader, &entry, &definition, table, tables)?;
+    if !table.generated_string_id && reader.matches(owner.kind, b"ART")? {
+        return Err(reader.fail(42));
+    }
     tables[owner.slot].index = entry.id;
     Ok(NativeCatalogEvent::Index {
         entry: entry.id,

@@ -4,7 +4,7 @@ impl LadybugWritePhase {
         let label = match self {
             Self::Schema { .. } => "schema",
             Self::Copy { statement, .. } => copy_target(statement),
-            Self::Index { table } => table,
+            Self::Index { table } | Self::ArtIndex { table } => table,
             Self::PostCopy { .. } => "post-copy",
         };
         label

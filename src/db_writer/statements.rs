@@ -19,12 +19,23 @@ pub(super) fn copy_target(statement: &str) -> &str {
         .unwrap_or("unknown target")
 }
 
-pub(super) fn create_hash_index(
+#[derive(Clone, Copy)]
+pub(super) enum IndexKind {
+    Hash,
+    Art,
+}
+
+pub(super) fn create_primary_index(
     connection: &Connection<'_>,
     table: &str,
+    kind: IndexKind,
 ) -> Result<(), NativeError> {
+    let kind = match kind {
+        IndexKind::Hash => "HASH",
+        IndexKind::Art => "ART",
+    };
     let statement = format!(
-        "CREATE HASH INDEX `pk_{table}_id` IF NOT EXISTS FOR (node:`{table}`) ON (node.id)"
+        "CREATE {kind} INDEX `pk_{table}_id` IF NOT EXISTS FOR (node:`{table}`) ON (node.id)"
     );
     connection.query(&statement).map_err(|error| {
         NativeError::Database(format!(

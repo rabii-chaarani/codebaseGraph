@@ -19,7 +19,7 @@ pub(super) fn trace<S: ByteSource + ?Sized>(
     }
     let field = fields::read(reader, memory)?;
     if reader.matches(field.name, b"id")? {
-        table.primary = id;
+        table.record_id(id, field.logical, field.physical);
     }
     emit(NativeCatalogEvent::Property {
         table: table.id,

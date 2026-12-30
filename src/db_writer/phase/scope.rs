@@ -23,9 +23,10 @@ impl Drop for PhaseParentScope {
 pub(crate) fn with_phase_workspace_scope<T>(
     root: PathBuf,
     parent: Option<crate::storage::run_workspace::ParentRunScope>,
+    candidate: Option<std::sync::Arc<crate::storage::direct::CandidateReservation>>,
     execute: impl FnOnce() -> T,
 ) -> T {
     let previous = PHASE_PARENT_RUN.with(|slot| slot.replace(parent));
     let _parent = PhaseParentScope(previous);
-    with_phase_workspace_root(root, execute)
+    reservation::scoped(candidate, || with_phase_workspace_root(root, execute))
 }

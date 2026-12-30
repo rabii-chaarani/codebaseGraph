@@ -1,3 +1,4 @@
+use super::super::statements::IndexKind;
 use super::*;
 pub(super) fn execute_phase(request: &LadybugWritePhaseRequest) -> Result<(), NativeError> {
     let database =
@@ -14,7 +15,8 @@ pub(super) fn execute_phase(request: &LadybugWritePhaseRequest) -> Result<(), Na
             statement,
             runtime_loads,
         } => copy::copy(&connection, *index, *total, statement, runtime_loads),
-        LadybugWritePhase::Index { table } => ddl::index(&connection, table),
+        LadybugWritePhase::Index { table } => ddl::index(&connection, table, IndexKind::Hash),
+        LadybugWritePhase::ArtIndex { table } => ddl::index(&connection, table, IndexKind::Art),
         LadybugWritePhase::PostCopy {
             statement,
             runtime_loads,
