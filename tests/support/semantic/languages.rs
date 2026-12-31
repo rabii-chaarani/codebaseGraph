@@ -390,3 +390,50 @@ fn function_expression_from_a_fortran_program() {
         },
     );
 }
+
+#[test]
+fn explicit_intrinsic_cannot_be_the_external_function() {
+    let src="integer function abs(x)\ninteger :: x\nabs=42\nend function abs\nprogram main\nintrinsic :: abs\ninteger :: y\ny=abs(-1)\nend program main\n";
+    with_files("intrinsic", vec![input("fortran", "a.f90", src)], |root| {
+        let read = resolve(root, "a.f90", src.find("abs(-1)").unwrap());
+        let out = call(
+            root,
+            "calls",
+            json!({"path":"a.f90","byte":src.find("main").unwrap()}),
+        )
+        .unwrap();
+        let impact = call(
+            root,
+            "impact",
+            json!({"path":"a.f90","byte":src.find("abs(").unwrap(),"scope":"."}),
+        )
+        .unwrap();
+        assert!(read["definition"].is_null(), "{read}");
+        for r in [out, impact] {
+            assert_eq!(r["edges"], json!([]), "{r}");
+            assert_eq!(r["complete"], false);
+        }
+    });
+}
+
+#[test]
+fn wat_trivia_is_not_an_operand() {
+    for src in [
+        "(module (func $f) (func $run call (; target ;) $f))",
+        "(module (func (; declaration ;) $f) (func $run (call ;; target\n $f)))",
+    ] {
+        with_files(
+            "wat-comment",
+            vec![input("webassembly", "a.wat", src)],
+            |root| {
+                edges(
+                    root,
+                    "a.wat",
+                    src.find("$f").unwrap(),
+                    "a.wat",
+                    src.find("$run").unwrap(),
+                );
+            },
+        );
+    }
+}

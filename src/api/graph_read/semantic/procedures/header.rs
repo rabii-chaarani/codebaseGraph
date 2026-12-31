@@ -22,7 +22,7 @@ impl File<'_> {
         )
     }
     pub(in super::super) fn procedure_name(&self, f: usize) -> Option<usize> {
-        let head = self.children(f).next()?;
+        let head = self.operands(f).next()?;
         if self.language == "webassembly" {
             return binding::name(&self.nodes[head]).map(|_| head);
         }

@@ -4,12 +4,12 @@ impl File<'_> {
         if self.opcode(i) != Some("call") {
             return None;
         }
-        self.children(i)
+        self.operands(i)
             .nth(1)
             .filter(|&n| self.nodes[n].kind == "identifier")
     }
     pub(super) fn opcode(&self, i: usize) -> Option<&str> {
-        let node = &self.nodes[self.children(i).next()?];
+        let node = &self.nodes[self.operands(i).next()?];
         let op = node.preview.as_deref()?;
         (node.kind == "instr_name" && op.len() == node.bytes.len()).then_some(op)
     }

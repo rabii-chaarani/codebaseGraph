@@ -29,3 +29,15 @@ impl File<'_> {
         (name.len() == node.bytes.len() && name.is_ascii()).then_some((name, self.nodes[p].kind))
     }
 }
+
+impl File<'_> {
+    // Comments are named siblings in both folded and flat WAT.
+    pub(super) fn operands(&self, p: usize) -> impl Iterator<Item = usize> + '_ {
+        self.children(p).filter(|&i| {
+            !matches!(
+                self.nodes[i].kind,
+                "line_comment" | "block_comment" | "comment"
+            )
+        })
+    }
+}
