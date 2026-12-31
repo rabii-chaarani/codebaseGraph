@@ -17,11 +17,15 @@ impl Reverse<'_> {
 impl Reverse<'_> {
     pub fn is_usage(&self, file: &File<'_>, i: usize) -> bool {
         if self.calls {
-            return file.parent_kind(i) == "call" && file.nodes[i].field == Some("function");
+            return matches!(file.parent_kind(i), "call" | "call_expression")
+                && file.nodes[i].field == Some("function");
         }
-        !file
-            .ancestors(i)
-            .any(|p| file.nodes[p].kind == "import_from_statement")
+        !file.ancestors(i).any(|p| {
+            matches!(
+                file.nodes[p].kind,
+                "import_from_statement" | "import_statement"
+            )
+        })
     }
 }
 impl Reverse<'_> {

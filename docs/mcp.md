@@ -141,9 +141,15 @@ Complex scopes, dynamic dispatch, competing declarations and incomplete names ma
 resolution. Uncertain answers have no confirmed definition. The resolver never executes
 project code or saves semantic results.
 
+TypeScript supports function declarations, simple parameters, block locals and
+a single named value per relative import, including an alias. For example,
+`import { run as start } from "./task"` requires a unique indexed sibling
+`task.ts` or `task/index.ts` with a direct named function export. Type-only
+imports, default exports and ambiguous modifier spacing are unsupported.
+
 ### Following function calls
 
-For a Python function declaration, use graph_calls with `direction` set to
+For a supported function declaration, use graph_calls with `direction` set to
 `outgoing` (default). Supply `depth` from 1 to 5 (default 1), `max_files` from
 1 to 50 (default 50) and `limit` from 1 to 1000 (default 50). Each edge
 identifies a caller, a call site, a callee, evidence and the traversal depth.
@@ -170,7 +176,7 @@ the same file cap. Outgoing calls do not accept a scope.
 
 References return verified bare uses under `references`. Declaration and import
 clauses are excluded. Incoming edges require a direct call in a proven enclosing
-function. Results describe the supported static Python subset. Use the reported
+function. Results describe the supported static language subsets. Use the reported
 issues, truncated flag and completeness when coverage is partial. No reverse index is saved.
 
 ## Agent-loop hooks

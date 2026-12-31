@@ -20,7 +20,10 @@ impl File<'_> {
             Some(i)
         })
     }
-    fn is_body(&self, i: usize) -> bool {
-        self.nodes[i].field == Some("body") && self.parent_kind(i) == "function_definition"
+    pub(super) fn is_body(&self, i: usize) -> bool {
+        self.nodes[i].field == Some("body")
+            && self.nodes[i]
+                .parent
+                .is_some_and(|f| self.function(f) == Some(f))
     }
 }
