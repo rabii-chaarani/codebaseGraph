@@ -85,7 +85,12 @@ mod imports;
 mod lexical;
 mod lookup;
 mod module;
+mod module_path;
 mod python;
+mod rust;
+mod rust_import;
+mod rust_proof;
+mod rust_scope;
 mod scan;
 mod scope;
 mod sibling;
@@ -109,3 +114,5 @@ mod public_function;
 mod simple;
 mod ts_export;
 mod ts_path;
+
+mod external_mod;

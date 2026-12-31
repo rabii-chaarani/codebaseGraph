@@ -147,6 +147,12 @@ a single named value per relative import, including an alias. For example,
 `task.ts` or `task/index.ts` with a direct named function export. Type-only
 imports, default exports and ambiguous modifier spacing are unsupported.
 
+Rust supports free functions, simple parameters and `let` names after their
+initializer. In `src/lib.rs` or `src/main.rs`, `mod auth;` and
+`use crate::auth::validate as check;` can reach a direct public function
+in either `src/auth.rs` or `src/auth/mod.rs` when exactly one is indexed.
+The resolver does not expand macros, evaluate attributes or consult Cargo.
+
 ### Following function calls
 
 For a supported function declaration, use graph_calls with `direction` set to
