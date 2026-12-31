@@ -116,3 +116,56 @@ fn uncertain_rust_bindings() {
         });
     }
 }
+
+#[test]
+fn deferred_calls_are_unproven() {
+    let src = "fn f() {} fn run() { let _later = async { f(); }; }";
+    with_files("rust-deferred", vec![rs("x.rs", src)], |root| {
+        let outgoing = call(
+            root,
+            "calls",
+            json!({"path":"x.rs","byte":src.find("run").unwrap()}),
+        )
+        .unwrap();
+        let impact = call(root, "impact", json!({"path":"x.rs","byte":0,"scope":"."})).unwrap();
+        for r in [outgoing, impact] {
+            assert_eq!(r["edges"], json!([]));
+            assert_eq!(r["complete"], false);
+        }
+    });
+}
+
+#[test]
+fn uninitialized_is_unproven() {
+    let src = "fn f() {} fn run() { let f; f(); }";
+    with_files("rust-no-init", vec![rs("x.rs", src)], |root| {
+        let r = call(
+            root,
+            "resolve",
+            json!({"path":"x.rs","byte":src.rfind("f()").unwrap()}),
+        )
+        .unwrap();
+        assert!(r["definition"].is_null(), "{r}");
+    });
+}
+
+#[test]
+fn variants_are_not_references() {
+    let src = "fn f() {} enum E { f } fn run() { f(); }";
+    with_files("rust-variant", vec![rs("x.rs", src)], |root| {
+        let r = call(
+            root,
+            "references",
+            json!({"path":"x.rs","byte":3,"scope":"."}),
+        )
+        .unwrap();
+        assert_eq!(r["references"].as_array().unwrap().len(), 1, "{r}");
+        let r = call(
+            root,
+            "resolve",
+            json!({"path":"x.rs","byte":src.find("f }").unwrap()}),
+        )
+        .unwrap();
+        assert!(r["definition"].is_null());
+    });
+}

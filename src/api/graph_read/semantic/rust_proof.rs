@@ -7,7 +7,15 @@ impl File<'_> {
         if site != i + 1 && site < self.nodes[i].subtree_end {
             return Ok(None);
         }
-        self.simple(i, "pattern", text, "local")
+        let found = self.simple(i, "pattern", text, "local")?;
+        if found.is_some()
+            && !self.nodes[i + 1..self.nodes[i].subtree_end]
+                .iter()
+                .any(|n| n.parent == Some(i) && n.field == Some("value"))
+        {
+            return Err(Unsupported);
+        }
+        Ok(found)
     }
     pub(super) fn public_rust(&self, n: usize) -> bool {
         let v = &self.nodes[n - 1];

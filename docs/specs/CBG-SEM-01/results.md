@@ -43,3 +43,5 @@ COD-230 follow-up. Reproduced false parameter resolution across sibling arrow, e
 ## A9 · COD-231
 
 Against 5415d82a5e51a7b87e5e12f0abe909d9b67e74ac. R7/A7b. Red unbound parameters, missing let and module ambiguity, then raw shadow false edge. Green 46 units, 8 semantic and 18 API tests including initializer visibility, closure and pattern exclusions, private and conditional exports, alias calls, reverse and MCP parity. Strict workspace Clippy, fmt, diff and zero scoped AST violations. Root 469 existing. Reviewed scope ownership, paths and absence of new storage.
+
+COD-231 follow-up. Red reproduced confirmed deferred calls, uninitialized let and enum variant false references. Green after excluding deferred scopes in lookup, requiring let value and excluding enum declarations from usages. Final 46 units, 8 semantic and 21 API tests, strict workspace Clippy, fmt, diff, scoped zero and root 469. Early aggregate run interrupted on superseded code. Full reconciliation at A8.
