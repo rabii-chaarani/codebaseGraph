@@ -12,7 +12,7 @@ impl Walk {
                 if !self.proceed(request, &file, i)? {
                     return Ok(());
                 }
-                if matches!(file.nodes[i].kind, "call" | "call_expression") {
+                if file.is_call(i) {
                     self.visit(request, &file, i, &caller, level)?;
                 }
             }
