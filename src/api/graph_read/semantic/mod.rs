@@ -59,6 +59,7 @@ mod caller;
 mod candidates;
 mod coverage;
 mod discovery;
+mod documents;
 mod impact;
 mod incoming;
 mod inspect;

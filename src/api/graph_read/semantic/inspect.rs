@@ -8,6 +8,9 @@ impl Reverse<'_> {
         hit: &SyntaxHit,
         level: usize,
     ) -> Result<bool> {
+        if documents::local(file.language) {
+            return self.document_references(r, file, hit);
+        }
         let Some(names) = self.covered(r, file, hit)? else {
             return Ok(true);
         };

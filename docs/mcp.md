@@ -174,6 +174,16 @@ WebAssembly text supports named module functions and named parameter and local
 operands. Both folded and flat `call` instructions can identify a target.
 Numeric indices and indirect calls produce partial results.
 
+HTML resolves literal IDs within one document. Supported uses include local
+fragments on links and areas, single IDs in label and output `for`, input
+`list`, and `aria-labelledby`, `aria-describedby`, `aria-controls` or
+`aria-activedescendant`. CSS links the first custom property in `var()` to
+a declaration in the same file, including nested uses in fallbacks. Names
+are case-sensitive and must have complete ASCII previews. CSS supports
+letters, digits, underscores and hyphens after `--`. Duplicate targets are
+ambiguous. These are static references only. They do not model the live
+DOM or CSS cascade and do not create calls or impact edges.
+
 ### Following function calls
 
 For a supported function declaration, use graph_calls with `direction` set to
