@@ -40,6 +40,6 @@ fn operation_spec_from_descriptor(descriptor: OperationDescriptor) -> Option<ser
 fn sdk_preserves_tool_catalog() {
     let catalog = generate_mcp_specs().unwrap();
     let sdk: rmcp::model::ListToolsResult = serde_json::from_value(catalog.clone()).unwrap();
-    assert_eq!(sdk.tools.len(), 8);
+    assert_eq!(sdk.tools.len(), 9);
     assert_eq!(serde_json::to_value(sdk).unwrap(), catalog);
 }

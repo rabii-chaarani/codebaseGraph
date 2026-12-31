@@ -19,3 +19,7 @@ Against 6a13c17740dd6eb42eb08d7fc498c6a53b8f76fd. A3 in graph_read/semantic hand
 ## A4 · COD-226
 
 Against 49e31b4eec0aae26a3be7044d506e7c7b84623de. A4a. Red exact catalog expected graph_resolve but received seven tools. Added resolve via syntax/catalog, validate and read with one generation and shared read routing. Additive fixture and installer checks. All 46 affected library tests (graph_read::semantic, MCP, install verification, API core, syntax, coordinator dispatch), 8 semantic integration and 1 syntax API/real stdio parity tests passed. Reject invalid and mixed selectors. Unchanged strict Clippy, formatting and scoped lint passed. Full lint drops from 472 to 469 with no new findings. No CLI command, build or storage change.
+
+## A5 · COD-227
+
+Against b696470617b4ba3595410b89cd7474aa19b2d4cb. R4/A4b. Missing calls operation and catalog failed 3 tests initially. Fixed a separate red regression where a file budget cutoff looked like an unknown call. On the final tree 46 affected units, 8 semantic and 3 syntax API/stdio integration tests passed. Covers alias calls, cycles, multiple sites, depth and limits, unknown calls, nested body isolation, one decoded copy per request and selector validation. Strict Clippy, fmt and scoped lint clean. Root lint 469 unchanged. Implementation in graph_read/semantic, catalog and read/traversal. No incoming support yet.

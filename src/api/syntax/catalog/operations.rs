@@ -16,7 +16,10 @@ fn descriptor(
     }
 }
 pub(crate) fn descriptors() -> impl Iterator<Item = OperationDescriptor> {
-    metadata().into_iter().chain(reads()).chain([resolve()])
+    metadata()
+        .into_iter()
+        .chain(reads())
+        .chain([calls(), resolve()])
 }
 fn metadata() -> [OperationDescriptor; 4] {
     [
@@ -75,6 +78,25 @@ fn resolve() -> OperationDescriptor {
         "graph_resolve",
         "Resolve an indexed lexical binding by node_id or path and byte",
         target,
+    );
+    op.surfaces = &["api", "mcp"];
+    op
+}
+
+fn calls() -> OperationDescriptor {
+    let mut op = descriptor(
+        "calls",
+        "graph_calls",
+        "Trace direct function calls in an indexed snapshot",
+        || {
+            let mut fields = target();
+            let options = json!({"limit":{"type":"integer","minimum":1,"maximum":1000},"max_files":{"type":"integer","minimum":1,"maximum":50},"depth":{"type":"integer","minimum":1,"maximum":5},"direction":{"type":"string","enum":["outgoing"]}});
+            fields
+                .as_object_mut()
+                .unwrap()
+                .extend(options.as_object().unwrap().clone());
+            fields
+        },
     );
     op.surfaces = &["api", "mcp"];
     op

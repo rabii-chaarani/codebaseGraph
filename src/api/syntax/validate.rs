@@ -27,7 +27,7 @@ pub(super) fn request(id: &str, args: &Value) -> Result<()> {
         {
             Err(invalid("provide at least one syntax filter"))
         }
-        "resolve" | "context" => context(args),
+        "calls" | "resolve" | "context" => context(args),
         _ => Ok(()),
     }
 }

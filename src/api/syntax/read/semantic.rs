@@ -1,5 +1,5 @@
 use super::*;
-pub(super) fn resolve(s: &SyntaxSnapshot, args: &Value) -> Result<Value> {
+pub(super) fn run(s: &SyntaxSnapshot, args: &Value, operation: &str) -> Result<Value> {
     let id;
     let target = if let Some(value) = args.get("node_id") {
         id = serde_json::from_value(value.clone()).map_err(invalid)?;
@@ -13,7 +13,10 @@ pub(super) fn resolve(s: &SyntaxSnapshot, args: &Value) -> Result<Value> {
             byte: usize::try_from(byte).map_err(invalid)?,
         }
     };
-    let mut response = json!(resolve_symbol(s, target).map_err(failure)?);
+    let mut response = match operation {
+        "calls" => super::traversal::run(s, target, args)?,
+        _ => json!(resolve_symbol(s, target).map_err(failure)?),
+    };
     response["generation"] = json!(crate::hash::hex_lower(&s.generation()));
     Ok(response)
 }
