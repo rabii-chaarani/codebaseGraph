@@ -72,4 +72,5 @@ pub use graph_read::offline::{
     SyntaxResults, SyntaxSearch,
 };
 pub(crate) mod syntax;
+pub use graph_read::semantic::{resolve_symbol, Resolution, ResolutionStatus, SemanticTarget};
 pub use syntax::syntax_fingerprint;

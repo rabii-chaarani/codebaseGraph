@@ -95,10 +95,14 @@ fn graph_operations_retain_tool_names() {
     assert_eq!(
         tools,
         [
+            "graph_calls",
             "graph_context",
             "graph_health",
+            "graph_impact",
             "graph_query",
             "graph_query_helpers",
+            "graph_references",
+            "graph_resolve",
             "graph_schema",
             "graph_search",
             "graph_syntax"
