@@ -55,6 +55,14 @@ fn uncertainty_never_invents_a_definition() {
     let cases = [
         ("x=1\nx=2\nx", Ambiguous),
         ("x", Unresolved),
+        (
+            "x=0\ndef f():\n    def g(a=(x := 1)):\n        pass\n    return x",
+            Unsupported,
+        ),
+        (
+            "x=0\ndef f():\n    def g():\n        x = 1\n    return x",
+            Resolved,
+        ),
         ("x=1\nobj.x", Unsupported),
         ("x=1\ndef f():\n    global x\n    return x", Unsupported),
         ("x=1\ndef f():\n    x,y = pair\n    return x", Unsupported),

@@ -37,6 +37,7 @@ impl File<'_> {
             return Err(Unsupported);
         }
         match node.kind {
+            "function_definition" if self.binds_in_header(i) => Err(Unsupported),
             "function_definition" => self.test_name(i + 1, wanted, "function"),
             "assignment" => self.test_name(i + 1, wanted, "assignment"),
             _ if self.parent_kind(i) == "parameters" => self.test_name(i, wanted, "parameter"),
