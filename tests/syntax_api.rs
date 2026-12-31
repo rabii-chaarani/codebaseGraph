@@ -623,3 +623,6 @@ mod typescript;
 
 #[path = "support/semantic/rust.rs"]
 mod rust;
+
+#[path = "support/semantic/qualification.rs"]
+mod qualification;
