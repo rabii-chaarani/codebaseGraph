@@ -10,15 +10,6 @@ pub(super) struct File<'a> {
     pub(super) nodes: Vec<NamedNode>,
 }
 
-impl<'a> SemanticTarget<'a> {
-    pub(super) fn path(self) -> &'a str {
-        match self {
-            Self::Byte { path, .. } => path,
-            Self::Node(id) => &id.path,
-        }
-    }
-}
-
 impl<'a> File<'a> {
     pub(super) fn open(snapshot: &'a SyntaxSnapshot, path: &'a str) -> Result<Self> {
         // Use inventory identity and payload from the same lease.
@@ -44,5 +35,28 @@ impl<'a> File<'a> {
         };
         i.filter(|&i| i < self.nodes.len())
             .ok_or_else(|| NativeError::InvalidInput("invalid or stale semantic target".into()))
+    }
+}
+
+use imports::Import;
+
+impl Import<'_> {
+    // Both lookup candidates are inventory probes. Only a unique file is
+    // decoded, and a corrupt file cannot trigger fallback to its alternative.
+    pub(super) fn path(
+        &self,
+        snapshot: &SyntaxSnapshot,
+    ) -> std::result::Result<String, ResolutionStatus> {
+        let file = format!("{}.py", self.module);
+        let package = format!("{}/__init__.py", self.module);
+        match (
+            snapshot.identity(&file).is_ok(),
+            snapshot.identity(&package).is_ok(),
+        ) {
+            (true, false) => Ok(file),
+            (false, true) => Ok(package),
+            (true, true) => Err(Ambiguous),
+            _ => Err(Unresolved),
+        }
     }
 }

@@ -48,7 +48,7 @@ pub fn resolve_symbol(snapshot: &SyntaxSnapshot, target: SemanticTarget<'_>) -> 
     check_cancel()?;
     let file = File::open(snapshot, target.path())?;
     let index = file.select(target)?;
-    let result = file.lookup(index, &mut budget)?;
+    let result = file.lookup(snapshot, index, &mut budget)?;
     check_cancel()?;
     Ok(result)
 }
@@ -57,7 +57,10 @@ mod anchor;
 mod binding;
 mod budget;
 mod eligibility;
+mod export;
+mod imports;
 mod lookup;
+mod module;
 mod python;
 mod scan;
 mod scope;
@@ -66,3 +69,11 @@ mod tests;
 use anchor::File;
 use budget::{check_cancel, Budget};
 use ResolutionStatus::*;
+impl<'a> SemanticTarget<'a> {
+    pub(super) fn path(self) -> &'a str {
+        match self {
+            Self::Byte { path, .. } => path,
+            Self::Node(id) => &id.path,
+        }
+    }
+}
