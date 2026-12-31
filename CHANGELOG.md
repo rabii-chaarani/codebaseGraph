@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.0.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.2.1...v6.0.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* use syntax snapshots exclusively for codebase search (CBG-TREE-01) ([#824](https://github.com/rabii-chaarani/codebaseGraph/issues/824))
+
+### Features
+
+* **parser:** expose lossless named tree projection (COD-154) ([#814](https://github.com/rabii-chaarani/codebaseGraph/issues/814)) ([cbf9299](https://github.com/rabii-chaarani/codebaseGraph/commit/cbf92991364f710e8d06c2a94a0ec857ebf15e9e))
+* use syntax snapshots exclusively for codebase search (CBG-TREE-01) ([#824](https://github.com/rabii-chaarani/codebaseGraph/issues/824)) ([1623dc5](https://github.com/rabii-chaarani/codebaseGraph/commit/1623dc5dc310930dca4278580f18b72210de73ba))
+
 ## [5.2.1](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.2.0...v5.2.1) (2026-12-26)
 
 
