@@ -1,0 +1,13 @@
+# CBG-SEM-01 · verification
+
+## A2 · COD-224
+
+Linux x86_64 at 506147ae2f372a6fa14c413861e18bee82eceaaa with unchanged product bytes from staging 1623dc5d. Before coding, CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_PROFILE_TEST_DEBUG=0 cargo test --offline --locked --workspace --no-fail-fast passed 1,873 tests in 34 harnesses with four existing ignores (two external producer fixtures, two subprocess helpers).
+
+At c552987e38f2272f92c4c1f05d94f37555320d45, src/api/graph_read/semantic supplies resolve_symbol on the leased generation. Tests in tests/semantic.rs first failed to compile for the absent API. Against an unresolved-only response all three tests failed for missing definitions, completeness and ambiguity. After the lexical walk they passed. A further red test reproduced a false parameter match in a return annotation. Type syntax now returns unsupported.
+
+Final checks with the same Cargo settings passed cargo test --offline --locked --lib graph_read::semantic (2), cargo test --offline --locked --test semantic --test syntax_api (4 plus 1), strict workspace all-targets all-features Clippy, formatting and diff checks. Fixtures compare all stored file paths and contents before and after lookup. Cancellation and budget tests check the local guards. The 32 MiB accounting covers retained nodes and preview buffers after the independently bounded v6 decode. No peak RSS or end-to-end deadline guarantee. Unsupported constructs in the same scope can conservatively suppress answers.
+
+AST Metrics 0.44.0 reported zero on ast-metrics lint src/api/graph_read/semantic src/api/mod.rs src/api/graph_read.rs tests/semantic.rs tests/support/semantic. Repository-wide ast-metrics lint returned 1 with exactly the same 472 findings, identical output apart from timestamp. Sole coordinator reviewed the diff against the scope and checked request lifetime, path and key validation, lexical boundaries, cancellation and conservative fallbacks. Hosted checks and platform qualification remain separate.
+
+The initial approval hold on #838 identified a nested default expression binding in the enclosing function. The regression at d4446bd9e9e13077b0b9d1437fed9ceb859b8f78 returned Resolved for a module name shadowed by a walrus in the nested header. eligibility.rs now rejects this header while skipping nested bodies as before. The same suite passed including the new regression and sibling isolation control, with strict Clippy, formatting, scoped zero violations and identical root lint results.
