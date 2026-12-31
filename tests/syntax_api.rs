@@ -13,6 +13,7 @@ fn syntax_contract() {
             "graph_calls",
             "graph_context",
             "graph_health",
+            "graph_impact",
             "graph_query",
             "graph_query_helpers",
             "graph_references",
@@ -194,7 +195,7 @@ fn mcp(root: &Path, mut args: Value, expected: &Value) {
     send(0, "notifications/initialized", json!({}));
     reject_legacy_follower(root);
     let list = send(2, "tools/list", json!({}));
-    assert_eq!(list["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(list["tools"].as_array().unwrap().len(), 11);
     args["include_structured_content"] = json!(true);
     let result = send(
         3,
@@ -349,6 +350,7 @@ fn semantic_parity(root: &Path, send: &mut impl FnMut(u8, &str, Value) -> Value)
     assert_eq!(reply["structuredContent"], out);
     for (op, extra) in [
         ("references", json!({})),
+        ("impact", json!({})),
         ("calls", json!({"direction":"incoming"})),
     ] {
         let mut arg =
@@ -587,5 +589,31 @@ fn coverage_failures_stop_before_another_decode() {
         assert_eq!(result["complete"], false);
         assert_eq!(result["issues"].as_array().unwrap().len(), 1);
         assert_eq!(result["files_examined"], 2);
+    });
+}
+
+#[test]
+fn impact_deduplicates_shortest_paths_and_excludes_origin() {
+    let code = "def a(): c()\ndef b(): a(); a()\ndef c(): b()\ndef hidden(a): a()";
+    with_files("impact", vec![python_input("cycle.py", code)], |root| {
+        let mut args = json!({"path":"cycle.py","byte":0,"scope":"."});
+        let r = call(root, "impact", args.clone()).unwrap();
+        assert_eq!(r["affected"].as_array().unwrap().len(), 1);
+        args["depth"] = json!(5);
+        let r = call(root, "impact", args.clone()).unwrap();
+        assert_eq!(r["complete"], true, "{r}");
+        assert_eq!(r["edges"].as_array().unwrap().len(), 4);
+        assert_eq!(r["affected"].as_array().unwrap().len(), 2);
+        assert_eq!(r["affected"][0]["definition"]["preview"], "b");
+        assert_eq!(r["affected"][1]["definition"]["preview"], "c");
+        assert_eq!(r["affected"][1]["distance"], 2);
+        assert_eq!(r["files_examined"], 1);
+        args["limit"] = json!(1);
+        let r = call(root, "impact", args.clone()).unwrap();
+        assert_eq!(r["complete"], false);
+        assert_eq!(r["truncated"], true);
+        args["direction"] = json!("incoming");
+        assert!(call(root, "impact", args).is_err());
+        assert!(call(root, "impact", json!({"path":"cycle.py","byte":0})).is_err());
     });
 }

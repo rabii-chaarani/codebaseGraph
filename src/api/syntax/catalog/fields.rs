@@ -27,9 +27,13 @@ pub(super) fn references() -> Value {
     fields["max_files"] = json!({"type":"integer","minimum":1,"maximum":50});
     fields
 }
-pub(super) fn calls() -> Value {
+pub(super) fn impact() -> Value {
     let mut fields = references();
     fields["depth"] = json!({"type":"integer","minimum":1,"maximum":5});
+    fields
+}
+pub(super) fn calls() -> Value {
+    let mut fields = impact();
     fields["direction"] = json!({"type":"string","enum":["outgoing","incoming"]});
     fields
 }

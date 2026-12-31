@@ -14,7 +14,7 @@ pub(super) fn run(s: &SyntaxSnapshot, args: &Value, operation: &str) -> Result<V
         }
     };
     let mut response = match operation {
-        "references" | "calls" => super::traversal::run(s, target, args, operation)?,
+        "impact" | "references" | "calls" => super::traversal::run(s, target, args, operation)?,
         _ => json!(resolve_symbol(s, target).map_err(failure)?),
     };
     response["generation"] = json!(crate::hash::hex_lower(&s.generation()));

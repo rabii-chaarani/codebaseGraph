@@ -29,7 +29,7 @@ pub(super) fn request(id: &str, args: &Value) -> Result<()> {
         {
             Err(invalid("provide at least one syntax filter"))
         }
-        "calls" | "references" | "resolve" | "context" => context(args),
+        "calls" | "impact" | "references" | "resolve" | "context" => context(args),
         _ => Ok(()),
     }
 }

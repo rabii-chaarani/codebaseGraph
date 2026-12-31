@@ -175,6 +175,80 @@
     "name": "graph_health"
   },
   {
+    "description": "Summarize potential impact through verified incoming calls",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "byte": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "depth": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "limit": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_files": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "node_id": {
+          "additionalProperties": false,
+          "properties": {
+            "ordinal": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "tree_key": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "tree_key",
+            "ordinal"
+          ],
+          "type": "object"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_impact"
+  },
+  {
     "description": "Run a native Tree-sitter pattern on verified source",
     "inputSchema": {
       "additionalProperties": false,

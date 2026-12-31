@@ -14,7 +14,7 @@ pub(super) fn run(
         option("max_files", 50),
     );
     match args["scope"].as_str() {
-        Some(scope) => semantic::reverse(s, target, scope, id == "calls", depth, limit, max),
+        Some(scope) => semantic::reverse(s, target, scope, id, depth, limit, max),
         None => semantic::calls(s, target, depth, limit, max),
     }
     .map_err(failure)

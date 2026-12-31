@@ -12,3 +12,5 @@ and exercise each tool. Verify that a write query returns a tool error
 and the session still answers a ping.
 The graph_calls entry covers CBG-SEM-01 A4b.
 The graph_references entry and incoming calls cover CBG-SEM-01 A5.
+
+The catalog includes graph_impact for scoped reverse call traversal.
