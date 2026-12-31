@@ -38,6 +38,7 @@ pub(super) fn scope_kind(kind: &str) -> bool {
         "program"
             | "function_declaration"
             | "statement_block"
+            | "switch_body"
             | "source_file"
             | "block"
             | "function_item"

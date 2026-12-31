@@ -23,7 +23,12 @@ impl File<'_> {
         if self.language == "rust" {
             (format!("{stem}.rs"), format!("{stem}/mod.rs"))
         } else {
-            (format!("{stem}.ts"), format!("{stem}/index.ts"))
+            let ext = match self.language {
+                "javascript" => "js",
+                "tsx" => "tsx",
+                _ => "ts",
+            };
+            (format!("{stem}.{ext}"), format!("{stem}/index.{ext}"))
         }
     }
 }
