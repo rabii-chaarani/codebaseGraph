@@ -33,6 +33,9 @@ pub(super) fn complex(kind: &str) -> bool {
 impl File<'_> {
     pub(super) fn candidate(&self, i: usize, wanted: &str) -> Candidate {
         let node = &self.nodes[i];
+        if node.kind == "import_from_statement" {
+            return self.import_binding(i, wanted);
+        }
         if complex(node.kind) {
             return Err(Unsupported);
         }

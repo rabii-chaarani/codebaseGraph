@@ -97,3 +97,6 @@ fn annotations_do_not_resolve_against_body_parameters() {
         assert!(r.definition.is_none());
     });
 }
+
+#[path = "support/semantic/imports.rs"]
+mod imports;
