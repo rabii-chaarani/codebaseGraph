@@ -9,15 +9,14 @@ impl Reverse<'_> {
         file: &File<'_>,
         hit: &SyntaxHit,
     ) -> Result<bool> {
+        let status = file.fragment_status(r)?;
         for i in 0..file.nodes.len() {
             if !self.available(r, file, i)? {
                 return Ok(false);
             }
-            if let Some(Role::Reference(name)) = file.role(i) {
-                if Some(name) == hit.preview.as_deref() {
-                    self.references
-                        .push(serde_json::json!({"site":file.site(i),"evidence":file.evidence()}));
-                }
+            if self.document_use(file, i, hit.preview.as_deref(), status) {
+                self.references
+                    .push(serde_json::json!({"site":file.site(i),"evidence":file.evidence()}));
             }
         }
         Ok(true)

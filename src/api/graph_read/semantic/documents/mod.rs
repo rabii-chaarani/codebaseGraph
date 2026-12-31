@@ -1,6 +1,8 @@
 use super::*;
 mod attribute;
+mod base;
 mod css;
+mod fragment;
 mod html;
 mod links;
 mod operand;
@@ -14,6 +16,7 @@ pub(super) fn local(language: &str) -> bool {
 enum Role<'a> {
     Declaration(&'a str),
     Reference(&'a str),
+    Fragment(&'a str),
 }
 
 impl File<'_> {
@@ -37,8 +40,9 @@ impl File<'_> {
             return Ok(Resolution::missing(Unsupported));
         }
         let name = match self.role(i) {
+            Some(Role::Fragment(name)) => return self.fragment_lookup(name, r),
             Some(Role::Declaration(text) | Role::Reference(text)) => text,
-            None => return Ok(Resolution::missing(Unsupported)),
+            _ => return Ok(Resolution::missing(Unsupported)),
         };
         self.unique_declaration(name, r)
     }

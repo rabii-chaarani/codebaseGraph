@@ -175,7 +175,7 @@ operands. Both folded and flat `call` instructions can identify a target.
 Numeric indices and indirect calls produce partial results.
 
 HTML resolves literal IDs within one document. Supported uses include local
-fragments on links and areas, single IDs in label and output `for`, input
+fragments on links and areas when no `base href` is present, single IDs in label and output `for`, input
 `list`, and `aria-labelledby`, `aria-describedby`, `aria-controls` or
 `aria-activedescendant`. CSS links the first custom property in `var()` to
 a declaration in the same file, including nested uses in fallbacks. Names

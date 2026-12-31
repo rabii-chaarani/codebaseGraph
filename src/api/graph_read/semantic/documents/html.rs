@@ -8,7 +8,7 @@ impl File<'_> {
         let value = self.literal(i)?;
         match (tag.as_str(), name.as_str()) {
             (_, "id") => tokens::valid(value).map(Role::Declaration),
-            ("a" | "area", "href") => tokens::valid(value.strip_prefix('#')?).map(Role::Reference),
+            ("a" | "area", "href") => tokens::valid(value.strip_prefix('#')?).map(Role::Fragment),
             ("label" | "output", "for")
             | ("input", "list")
             | (

@@ -565,3 +565,21 @@ fn catalog_navigation() {
         });
     }
 }
+
+#[test]
+fn html_base_changes_fragment_targets() {
+    let src = r##"<!doctype html><html><head><base href="other.html"></head><body><p id="x">x</p><a href="#x">go</a><label for="x"></label><div aria-labelledby="x"></div></body></html>"##;
+    with_files("base", vec![input("html", "a.html", src)], |root| {
+        let at = src.find("id=\"x").unwrap() + 4;
+        let link = resolve(root, "a.html", src.find("#x").unwrap());
+        assert_eq!(link["status"], "unsupported", "{link}");
+        let refs = call(
+            root,
+            "references",
+            json!({"path":"a.html","byte":at,"scope":"."}),
+        )
+        .unwrap();
+        assert_eq!(refs["references"].as_array().unwrap().len(), 2, "{refs}");
+        assert_eq!(refs["complete"], false, "{refs}");
+    });
+}
