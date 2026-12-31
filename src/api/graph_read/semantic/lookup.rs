@@ -4,6 +4,9 @@ use binding::name;
 // must stop the walk before an outer declaration can be returned.
 impl File<'_> {
     pub(super) fn lookup(&self, index: usize, request: &mut Request) -> Result<Resolution> {
+        if self.language == "typescript" {
+            return self.lexical(index, request);
+        }
         if self.unsupported(index) {
             return Ok(Resolution::missing(Unsupported));
         }

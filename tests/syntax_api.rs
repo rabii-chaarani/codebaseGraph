@@ -617,3 +617,6 @@ fn impact_deduplicates_shortest_paths_and_excludes_origin() {
         assert!(call(root, "impact", json!({"path":"cycle.py","byte":0})).is_err());
     });
 }
+
+#[path = "support/semantic/typescript.rs"]
+mod typescript;

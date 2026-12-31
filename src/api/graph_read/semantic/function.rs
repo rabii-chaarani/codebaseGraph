@@ -5,8 +5,10 @@ impl File<'_> {
     pub(super) fn function(&self, i: usize) -> Option<usize> {
         let node = self.nodes.get(i)?;
         match (node.kind, node.field, self.parent_kind(i)) {
-            ("function_definition", _, _) => Some(i),
-            ("identifier", Some("name"), "function_definition") => node.parent,
+            ("function_definition" | "function_declaration", _, _) => Some(i),
+            ("identifier", Some("name"), "function_definition" | "function_declaration") => {
+                node.parent
+            }
             _ => None,
         }
     }

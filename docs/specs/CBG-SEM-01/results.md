@@ -33,3 +33,9 @@ A5 review regressions on #842. With a two-file cap an unrelated Rust file consum
 ## A7 · COD-229
 
 Against a84d6a27db999a35fe269be4c4ddea2f604a7ebd. R6/A6. Red missing impact operation. Green 46 targeted units, 8 semantic and 9 API tests including live MCP parity, cycles, repeats, depth, limits and required scope. Strict workspace Clippy, formatting, diff and zero scoped AST violations. Root 469 vs 472 baseline. Reviewed BFS ordering and origin exclusion.
+
+## A8 · COD-230
+
+Against 65c033e7c6f5dd2c04cac970c9fe289947835446. R7/A7a. Red missing parameter and competing module results, then false call through nested var. Green 46 units, 8 semantic and 12 API tests including alias, shadow, span exclusions and MCP parity. Strict workspace Clippy, fmt, diff and zero scoped AST violations. Root 469 pre-existing. Reviewed scope and snapshot-only proof.
+
+COD-230 follow-up. Reproduced false parameter resolution across sibling arrow, expression and signature boundaries and false edges for nested default arguments. Direct parameter ownership and separate TS header handling pass 46 units, 8 semantic and 14 API tests. Strict Clippy, fmt, diff and scoped lint green. Full lint 469.

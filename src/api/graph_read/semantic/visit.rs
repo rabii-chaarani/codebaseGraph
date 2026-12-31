@@ -32,7 +32,9 @@ impl edges::Walk {
             self.issue(file.site(i), "budget");
             return Ok(false);
         }
-        if file.nodes[i].kind == "call" && self.edges.len() + self.issues.len() >= self.limit {
+        if matches!(file.nodes[i].kind, "call" | "call_expression")
+            && self.edges.len() + self.issues.len() >= self.limit
+        {
             self.issue(file.site(i), "limit");
             return Ok(false);
         }

@@ -17,17 +17,15 @@ impl File<'_> {
                     return Ok(None);
                 }
             }
-            match node.kind {
-                "import_from_statement" => {
-                    let Some(import) = self.import(i) else {
-                        return Ok(None);
-                    };
-                    if import.original == original {
-                        names.insert(import.local);
-                    }
-                }
+            let entry = match node.kind {
+                "import_from_statement" => self.import(i),
+                "import_statement" if self.language == "typescript" => self.ts_import(i),
                 "import_statement" => return Ok(None),
-                _ => (),
+                _ => continue,
+            };
+            let Some(import) = entry else { return Ok(None) };
+            if import.original == original {
+                names.insert(import.local);
             }
         }
         Ok(Some(names))

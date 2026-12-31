@@ -78,16 +78,20 @@ pub(crate) use calls::calls;
 mod anchor;
 mod binding;
 mod budget;
+mod declarations;
 mod eligibility;
 mod export;
 mod imports;
+mod lexical;
 mod lookup;
 mod module;
 mod python;
 mod scan;
 mod scope;
+mod sibling;
 #[cfg(test)]
 mod tests;
+mod typescript;
 use anchor::File;
 use budget::{check_cancel, Budget};
 use ResolutionStatus::*;
@@ -99,3 +103,9 @@ impl<'a> SemanticTarget<'a> {
         }
     }
 }
+
+mod lex_scan;
+mod public_function;
+mod simple;
+mod ts_export;
+mod ts_path;
