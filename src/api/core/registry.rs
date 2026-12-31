@@ -100,6 +100,7 @@ fn graph_operations_retain_tool_names() {
             "graph_health",
             "graph_query",
             "graph_query_helpers",
+            "graph_references",
             "graph_resolve",
             "graph_schema",
             "graph_search",

@@ -19,3 +19,17 @@ pub(super) fn context() -> Value {
         json!({"type":"string","enum":["current","parent","ancestors","children","siblings"]});
     fields
 }
+
+pub(super) fn references() -> Value {
+    let mut fields = target();
+    fields["scope"] = text();
+    fields["limit"] = limit();
+    fields["max_files"] = json!({"type":"integer","minimum":1,"maximum":50});
+    fields
+}
+pub(super) fn calls() -> Value {
+    let mut fields = references();
+    fields["depth"] = json!({"type":"integer","minimum":1,"maximum":5});
+    fields["direction"] = json!({"type":"string","enum":["outgoing","incoming"]});
+    fields
+}

@@ -53,6 +53,7 @@ fn has_tools(response: Option<&serde_json::Value>) -> bool {
         "graph_calls",
         "graph_context",
         "graph_query",
+        "graph_references",
         "graph_resolve",
         "graph_schema",
         "graph_query_helpers",

@@ -112,8 +112,9 @@ format on the invocation.
 | `graph_query_helpers` | `query-helpers` | No arguments. Get an example and pattern size limit. |
 | `graph_search` | `search` | Supply at least one of `query`, `label`, `kind`, `path`. Search is literal and case-sensitive. The last three filters are exact. |
 | `graph_context` | `context` | Supply `path` and `byte`, or a `node_id` with optional `relation` of `current`, `parent`, `ancestors`, `children` or `siblings`. |
+| `graph_references` | `references` | Find bare uses of a selected declaration within an explicit `scope`. |
 | `graph_resolve` | `resolve` | Supply `node_id` or `path` and `byte` to locate an indexed lexical definition. |
-| `graph_calls` | `calls` | Select a function declaration or its name with `node_id` or `path` and `byte`. Follow direct outgoing calls. |
+| `graph_calls` | `calls` | Select a function declaration or its name with `node_id` or `path` and `byte`. Follow direct outgoing or scoped incoming calls. |
 | `graph_query` | `query` | Supply `language` and a native Tree-sitter `query`. Optionally restrict to a repository-relative `path`. |
 
 Search, context and query accept `limit` from 1 to 1000. Search and context
@@ -149,6 +150,20 @@ Multiple sites may reach the same function. Each function expands at most once.
 Check `complete` and `issues` for unsupported calls and resource limits.
 Completeness applies only to the requested depth and the indexed generation.
 Decoded files are reused during this request and released afterwards.
+
+### Finding references and callers
+
+Select the declaration with a node ID or path and byte. Pass `scope` to
+graph_references or set `direction` to `incoming` on graph_calls and supply
+the same scope. Use a repository-relative indexed file or directory such as
+`src`, or `.` for the repository. Scope restricts reported uses. The selected
+declaration and explicit import targets can be outside it and count against
+the same file cap. Outgoing calls do not accept a scope.
+
+References return verified bare uses under `references`. Declaration and import
+clauses are excluded. Incoming edges require a direct call in a proven enclosing
+function. Results describe the supported static Python subset. Use the reported
+issues and completeness when coverage is partial. No reverse index is saved.
 
 ## Agent-loop hooks
 

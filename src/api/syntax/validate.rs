@@ -1,3 +1,4 @@
+mod semantic;
 use super::*;
 mod fields;
 mod target;
@@ -19,6 +20,7 @@ pub(super) fn request(id: &str, args: &Value) -> Result<()> {
     for key in op.required_fields() {
         string(args, key)?;
     }
+    semantic::check(id, args)?;
     match id {
         "search"
             if ["query", "label", "path", "kind"]
@@ -27,7 +29,7 @@ pub(super) fn request(id: &str, args: &Value) -> Result<()> {
         {
             Err(invalid("provide at least one syntax filter"))
         }
-        "calls" | "resolve" | "context" => context(args),
+        "calls" | "references" | "resolve" | "context" => context(args),
         _ => Ok(()),
     }
 }
