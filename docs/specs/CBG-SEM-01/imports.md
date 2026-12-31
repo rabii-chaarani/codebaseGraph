@@ -1,0 +1,7 @@
+# A3 · [COD-225](https://linear.app/codebasegraph/issue/COD-225) · Resolve direct Python imports and aliases
+
+[Contract](spec.md) 63326baa9ec195c0ee34986ec60310e0476ee9f1. Staging base 6a13c17740dd6eb42eb08d7fc498c6a53b8f76fd. Coordinator owns work and review. Engineering Decisions approves scope and staging. No changes to persistent storage or build.
+
+Extend src/api/graph_read/semantic/{mod,python,lookup,scan,binding,eligibility,imports,module,export,budget,anchor}.rs and tests/semantic.rs or tests/support/semantic/{mod,imports}.rs. No transport or dependency changes. Support bare references to a single explicit from module import name with optional alias. Require a simple ASCII module at repository root as module.py or module/__init__.py. Refuse ambiguity, wildcards, relative imports, dynamic targets, partial labels, unavailable modules and re-exports. Scope lookup precedes imports, including local shadowing. Imported definitions must have one matching top-level binding. Only the selected file and explicit target can be decoded, once each. Use existing 500 ms and 32 MiB request accounting across files. Preserve cancellation, return incomplete on budget and never write. Test plain imports, aliases, competing paths, missing modules, shadowing, cycles and bounded reads.
+
+Record approvals and results here or in approval.md and results.md. Red/green tests, syntax parity, strict Clippy and unchanged AST Metrics policy. Prior verified staging tests are the baseline. Full workspace reconciliation at A8.

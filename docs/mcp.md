@@ -99,7 +99,7 @@ Building from source requires Rust 1.90 or newer and the committed lockfile.
 
 ## Available graph tools
 
-Version 6 exposes seven read tools. For Rust, pass the operation ID to
+The seven v6 syntax tools remain available alongside request-scoped semantic reads. For Rust, pass the operation ID to
 `CodebaseGraphApi::execute_invocation` and supply the same argument object
 in `OperationInvocation.arguments`. Set the repository selector and output
 format on the invocation.
@@ -112,6 +112,10 @@ format on the invocation.
 | `graph_query_helpers` | `query-helpers` | No arguments. Get an example and pattern size limit. |
 | `graph_search` | `search` | Supply at least one of `query`, `label`, `kind`, `path`. Search is literal and case-sensitive. The last three filters are exact. |
 | `graph_context` | `context` | Supply `path` and `byte`, or a `node_id` with optional `relation` of `current`, `parent`, `ancestors`, `children` or `siblings`. |
+| `graph_references` | `references` | Find bare uses of a selected declaration within an explicit `scope`. |
+| `graph_resolve` | `resolve` | Supply `node_id` or `path` and `byte` to locate an indexed lexical definition. |
+| `graph_calls` | `calls` | Select a function declaration or its name with `node_id` or `path` and `byte`. Follow direct outgoing or scoped incoming calls. |
+| `graph_impact` | `impact` | Follow incoming calls within `scope` and list each potential caller once at its shortest observed distance. |
 | `graph_query` | `query` | Supply `language` and a native Tree-sitter `query`. Optionally restrict to a repository-relative `path`. |
 
 Search, context and query accept `limit` from 1 to 1000. Search and context
@@ -122,6 +126,64 @@ unavailable or changed files in `issues` with `complete: false`.
 Remove calls to `graph_change_impact` and `graph_architecture_queries`.
 Remove `layer`, `profile`, `node_type` and Cypher `statement` arguments from
 clients. These requests fail in v6. Reload tool schemas after upgrading.
+
+### Resolving a binding
+
+Pass the ID of a bare identifier from graph_search or locate a use directly, for example
+`{"path":"app.py","byte":42}`. The byte offset counts UTF-8 bytes starting at zero.
+Inspect `status`, `complete`, `generation`, `files_examined` and `evidence`. A resolved
+`definition` includes the path, tree key, ordinal and location. Use that ID with graph_context.
+The answer describes the indexed generation. Check graph_health separately for freshness.
+
+Python handles plain function names, parameters, simple assignments and a single explicit
+module-level import from a repository-root module or package, including an alias.
+Complex scopes, dynamic dispatch, competing declarations and incomplete names may prevent
+resolution. Uncertain answers have no confirmed definition. The resolver never executes
+project code or saves semantic results.
+
+TypeScript supports function declarations, simple parameters, block locals and
+a single named value per relative import, including an alias. For example,
+`import { run as start } from "./task"` requires a unique indexed sibling
+`task.ts` or `task/index.ts` with a direct named function export. Type-only
+imports, default exports and ambiguous modifier spacing are unsupported.
+
+Rust supports free functions, simple parameters and `let` names after their
+initializer. In `src/lib.rs` or `src/main.rs`, `mod auth;` and
+`use crate::auth::validate as check;` can reach a direct public function
+in either `src/auth.rs` or `src/auth/mod.rs` when exactly one is indexed.
+The resolver does not expand macros, evaluate attributes or consult Cargo.
+
+### Following function calls
+
+For a supported function declaration, use graph_calls with `direction` set to
+`outgoing` (default). Supply `depth` from 1 to 5 (default 1), `max_files` from
+1 to 50 (default 50) and `limit` from 1 to 1000 (default 50). Each edge
+identifies a caller, a call site, a callee, evidence and the traversal depth.
+Multiple sites may reach the same function. Each function expands at most once.
+Check `complete` and `issues` for unsupported calls and resource limits.
+Completeness applies only to the requested depth and the indexed generation.
+Decoded files are reused during this request and released afterwards.
+
+### Estimating impact
+
+Pass the same target, scope and limits as incoming calls and omit direction.
+`affected` excludes the selected function even in a cycle. Check `edges` for
+individual call sites and `complete` for gaps. A caller may be affected by
+a change. The result cannot predict whether the change will break it.
+
+### Finding references and callers
+
+Select the declaration with a node ID or path and byte. Pass `scope` to
+graph_references or set `direction` to `incoming` on graph_calls and supply
+the same scope. Use a repository-relative indexed file or directory such as
+`src`, or `.` for the repository. Scope restricts reported uses. The selected
+declaration and explicit import targets can be outside it and count against
+the same file cap. Outgoing calls do not accept a scope.
+
+References return verified bare uses under `references`. Declaration and import
+clauses are excluded. Incoming edges require a direct call in a proven enclosing
+function. Results describe the supported static language subsets. Use the reported
+issues, truncated flag and completeness when coverage is partial. No reverse index is saved.
 
 ## Agent-loop hooks
 

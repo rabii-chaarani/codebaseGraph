@@ -1,0 +1,9 @@
+# A6 · [COD-229](https://linear.app/codebasegraph/issue/COD-229) · Report potential impact through scoped incoming call edges
+
+[Contract](spec.md) 63326baa9ec195c0ee34986ec60310e0476ee9f1. Staging base a84d6a27db999a35fe269be4c4ddea2f604a7ebd. Coordinator owns work and review. Engineering Decisions approves scope and staging. No changes to persistent storage or build.
+
+Contract R6/A6. graph_impact (API impact) takes a function declaration by node_id or path and byte. Require scope. Use the same budgets, single leased generation, depth and direct incoming traversal as graph_calls. Return the reachable caller definitions once each at shortest observed distance, excluding the origin even on cycles. Keep each confirmed call site as supporting evidence, preserve issues, truncation and generation. Identify potential impact only. Reject direction and invalid scope. Test cycles, duplicates, depth, shadowing and capped traversal. No persistent edges.
+
+Writable paths for this slice are src/api/graph_read/semantic/*.rs, src/api/syntax/catalog/{operations,fields,semantic}.rs, src/api/syntax/validate.rs, src/api/syntax/validate/{target,semantic}.rs, src/api/syntax/read.rs, src/api/syntax/read/{semantic,traversal}.rs, src/api/execution_context.rs, src/api/core/registry.rs, src/adapters/mcp/tools/{spec,tests/mod}.rs, src/adapters/cli/install/verify/checks.rs, tests/{syntax_api,semantic}.rs, tests/support/semantic/*.rs, tests/support/{rmcp/tools.json,rmcp/README.md,mcp_client_fixture.rs}, docs/mcp.md. Additive catalog and actual stdio parity, reject invalid requests. No extra CLI command or dependencies. Keep single lease, cancellation, existing bounded response, no writes and zero implementation lint.
+
+Record approvals and results here or in approval.md and results.md. Red/green tests, syntax parity, strict Clippy and unchanged AST Metrics policy. Prior verified staging tests are the baseline. Full workspace reconciliation at A8.

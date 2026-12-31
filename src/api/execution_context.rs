@@ -35,6 +35,14 @@ pub(crate) fn peer_disconnected(peer: &std::net::TcpStream) -> bool {
 pub(crate) fn shared_read(id: &str) -> bool {
     matches!(
         id,
-        "query" | "search" | "context" | "change_impact" | "health"
+        "calls"
+            | "references"
+            | "impact"
+            | "resolve"
+            | "query"
+            | "search"
+            | "context"
+            | "change_impact"
+            | "health"
     )
 }
