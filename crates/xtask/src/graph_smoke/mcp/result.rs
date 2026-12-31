@@ -20,16 +20,20 @@ fn initialize(message: &Value, result: &Object) -> Result<(), String> {
     }
     Ok(())
 }
+const EXPECTED: [&str; 11] = [
+    "graph_calls",
+    "graph_context",
+    "graph_health",
+    "graph_impact",
+    "graph_query",
+    "graph_query_helpers",
+    "graph_references",
+    "graph_resolve",
+    "graph_schema",
+    "graph_search",
+    "graph_syntax",
+];
 fn tools(message: &Value, result: &Object) -> Result<(), String> {
-    let expected = [
-        "graph_context",
-        "graph_health",
-        "graph_query",
-        "graph_query_helpers",
-        "graph_schema",
-        "graph_search",
-        "graph_syntax",
-    ];
     let mut names = result
         .get("tools")
         .and_then(Value::as_array)
@@ -41,9 +45,9 @@ fn tools(message: &Value, result: &Object) -> Result<(), String> {
         })
         .ok_or_else(|| format!("invalid MCP tools/list response: {message}"))?;
     names.sort_unstable();
-    if names != expected {
+    if names != EXPECTED {
         return Err(format!(
-            "expected the seven syntax tools {expected:?}, got {names:?}"
+            "expected the MCP tool catalog {EXPECTED:?}, got {names:?}"
         ));
     }
     Ok(())
