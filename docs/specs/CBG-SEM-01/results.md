@@ -88,3 +88,7 @@ Sole coordinator reviewed catalog, snapshot ownership, bounded traversal, conser
 ## Delivery 10 · COD-232
 
 Against 8f9ae32d923d98327e2355fe562c13e5091fe71b. R8/A8. Tested d14932c5d1604e56f2c21b439112f8e97531efb1. Full Linux workspace 1,904 passed, zero failed, four existing ignores. Actual MCP parity, strict workspace Clippy, fmt and diff passed. Changed Rust paths zero AST Metrics violations. Root still 469 vs 472 baseline. All 105 fixture reads complete, same generation and unchanged files. No warm objective misses on the three-file fixture. Verification and evidence only.
+
+## Promotion follow-up · COD-222 R5/R7
+
+Engineering Decisions approved the bounded #847 shorthand correction on 3dbe1d50638d8a68bd27cb872aa2a47bf1b2bf4a under typescript.md at 4d7a46f5327af2cffb068203e9c5c2b15fe446e7. The original Linux workspace baseline is above. The new shorthand_property_reads_follow_the_value_binding test returned zero references with complete=true instead of two. Sharing the identifier predicate between inspect.rs and binding.rs admits shorthand value uses to lexical verification. The test now verifies exact direct and aliased sites while excluding shadowed names and explicit keys. Green on Linux with 11 targeted units, 8 semantic tests, 23 syntax API tests including stdio parity, strict workspace Clippy, formatting, diff checks and zero scoped AST Metrics findings. Hosted main checks apply to the updated promotion.

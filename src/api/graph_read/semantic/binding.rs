@@ -33,9 +33,12 @@ impl File<'_> {
 
 pub(super) fn name(node: &NamedNode) -> Option<&str> {
     let text = node.preview.as_deref()?;
-    (node.kind == "identifier"
-        && text.len() == node.bytes.len()
-        && text.is_ascii()
-        && !text.contains('#'))
-    .then_some(text)
+    (identifier(node) && text.len() == node.bytes.len() && text.is_ascii() && !text.contains('#'))
+        .then_some(text)
+}
+
+// In a TypeScript object literal, { f } reads f. A property key in
+// { f: value } and a destructuring pattern have different node kinds.
+pub(super) fn identifier(node: &NamedNode) -> bool {
+    matches!(node.kind, "identifier" | "shorthand_property_identifier")
 }

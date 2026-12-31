@@ -142,3 +142,47 @@ fn default_arguments_belong_to_nested_callee() {
         assert_eq!(r["edges"], json!([]));
     });
 }
+
+#[test]
+fn shorthand_property_reads_follow_the_value_binding() {
+    let lib = "export function f() {} const obj = { f }; const keyed = { f: 1 };";
+    let app = r#"import { f as g } from "./lib";
+const obj = { g };
+function hidden(g: number) { return { g }; }
+const keyed = { g: 2 };"#;
+    with_files(
+        "ts-shorthand",
+        vec![ts("lib.ts", lib), ts("app.ts", app)],
+        |root| {
+            let byte = lib.find("f()").unwrap();
+            let r = call(
+                root,
+                "references",
+                json!({"path":"lib.ts","byte":byte,"scope":"."}),
+            )
+            .unwrap();
+            assert_eq!(r["complete"], true, "{r}");
+            let refs = r["references"].as_array().unwrap();
+            assert_eq!(refs.len(), 2, "{r}");
+            for (path, src, token) in [("lib.ts", lib, "f }"), ("app.ts", app, "g };\nfunction")] {
+                let resolved = call(
+                    root,
+                    "resolve",
+                    json!({"path":path,"byte":src.find(token).unwrap()}),
+                )
+                .unwrap();
+                assert_eq!(resolved["definition"]["id"]["path"], "lib.ts");
+                assert_eq!(resolved["definition"]["bytes"]["start"], byte);
+                let hit = call(
+                    root,
+                    "context",
+                    json!({"path":path,"byte":src.find(token).unwrap()}),
+                )
+                .unwrap();
+                assert!(refs
+                    .iter()
+                    .any(|entry| entry["site"] == hit["nodes"][0]["id"]));
+            }
+        },
+    );
+}
