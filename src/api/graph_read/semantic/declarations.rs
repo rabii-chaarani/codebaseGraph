@@ -7,7 +7,7 @@ impl File<'_> {
             return self.js_parameter(i, text);
         }
         match self.nodes[i].kind {
-            "statement_block" if self.hoists_var(i) => Err(Unsupported),
+            "statement_block" | "switch_body" if self.hoists_var(i) => Err(Unsupported),
             "function_declaration" => self.simple(i, "name", text, "function"),
             "required_parameter" if self.owns_parameter(i, scope) => {
                 self.simple(i, "pattern", text, "parameter")

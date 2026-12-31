@@ -99,3 +99,75 @@ fn web_patterns_cannot_fall_through() {
         });
     }
 }
+
+#[test]
+fn jsx_name_descendants_are_not_reads() {
+    for lang in ["javascript", "tsx"] {
+        let src = "function ns(){} function run(){return <ns:tag value={ns()}/>;}";
+        with_files("jsx-name", vec![input(lang, "app", src)], |root| {
+            assert!(resolve(root, "app", src.find("ns:").unwrap())["definition"].is_null());
+            edges(
+                root,
+                "app",
+                src.find("ns()").unwrap(),
+                "app",
+                src.find("run").unwrap(),
+            );
+        });
+    }
+}
+#[test]
+fn switch_names_stay_inside_the_switch() {
+    for lang in ["javascript", "tsx"] {
+        let src="function f(){} function run(n){switch(n){case 1: let f=other; f(); break;} return f();}";
+        with_files("switch-name", vec![input(lang, "app", src)], |root| {
+            let outside = resolve(root, "app", src.rfind("f()").unwrap());
+            assert_eq!(outside["evidence"], "function", "{outside}");
+            assert_eq!(
+                resolve(root, "app", src.find("f(); break").unwrap())["evidence"],
+                "local"
+            );
+        });
+    }
+}
+
+#[test]
+fn dynamic_scope_has_no_confirmed_edge() {
+    let src = "function f(){} function run(obj){with(obj){f();}}";
+    with_files(
+        "dynamic-js",
+        vec![input("javascript", "app.js", src)],
+        |root| {
+            let outgoing = call(
+                root,
+                "calls",
+                json!({"path":"app.js","byte":src.find("run").unwrap()}),
+            )
+            .unwrap();
+            let impact = call(
+                root,
+                "impact",
+                json!({"path":"app.js","byte":src.find("f()").unwrap(),"scope":"."}),
+            )
+            .unwrap();
+            for r in [outgoing, impact] {
+                assert_eq!(r["edges"], json!([]));
+                assert_eq!(r["complete"], false);
+            }
+        },
+    );
+}
+#[test]
+fn jsx_member_tag_is_markup() {
+    let src = "function UI(){} function run(){return <UI.Button value={UI()}/>;}";
+    with_files("tsx-member", vec![input("tsx", "app.tsx", src)], |root| {
+        assert!(resolve(root, "app.tsx", src.find("UI.").unwrap())["definition"].is_null());
+        edges(
+            root,
+            "app.tsx",
+            src.find("UI()").unwrap(),
+            "app.tsx",
+            src.find("run").unwrap(),
+        );
+    });
+}

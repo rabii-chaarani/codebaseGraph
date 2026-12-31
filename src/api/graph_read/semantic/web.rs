@@ -11,13 +11,20 @@ impl File<'_> {
     // JSX tag spellings are not bare value reads. Expression containers
     // still use the enclosing scope, including inside JSX attributes.
     pub(super) fn markup(&self, i: usize) -> bool {
-        matches!(
-            self.parent_kind(i),
-            "jsx_opening_element"
-                | "jsx_closing_element"
-                | "jsx_self_closing_element"
-                | "jsx_attribute"
-        )
+        self.web_language()
+            && self
+                .ancestors(i)
+                .map(|p| self.nodes[p].kind)
+                .take_while(|kind| *kind != "jsx_expression")
+                .any(|kind| {
+                    matches!(
+                        kind,
+                        "jsx_opening_element"
+                            | "jsx_closing_element"
+                            | "jsx_self_closing_element"
+                            | "jsx_attribute"
+                    )
+                })
     }
 
     // The JS grammar puts plain identifiers directly in formal_parameters.
