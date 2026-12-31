@@ -1,4 +1,5 @@
 use super::*;
+mod intrinsic;
 impl File<'_> {
     pub(super) fn fortran_binding(
         &self,
@@ -12,6 +13,9 @@ impl File<'_> {
         }
         if !self.direct_operand(i) {
             return Ok(Resolution::missing(Unresolved));
+        }
+        if intrinsic::intrinsic(name) {
+            return Ok(Resolution::missing(Unsupported));
         }
         let kind = if self.parent_kind(i) == "subroutine_call" {
             "subroutine"

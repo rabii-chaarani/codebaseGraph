@@ -437,3 +437,20 @@ fn wat_trivia_is_not_an_operand() {
         );
     }
 }
+
+#[test]
+fn implicit_intrinsics_are_not_external_calls() {
+    for (name,src) in [
+("abs","integer function abs(x)\ninteger :: x\nabs=42\nend function abs\nprogram main\ninteger :: y\ny=ABS(-1)\nend program main\n"),
+("random_number","subroutine random_number(x)\nreal :: x\nend subroutine\nprogram main\nreal :: y\ncall RANDOM_NUMBER(y)\nend program\n")
+]{
+with_files("implicit-intrinsic",vec![input("fortran","a.f90",src)],|root|{
+let r=resolve(root,"a.f90",src.find(&name.to_ascii_uppercase()).unwrap());
+assert!(r["definition"].is_null(),"{r}");
+for (op,args) in [("calls",json!({"path":"a.f90","byte":src.find("main").unwrap()})),("impact",json!({"path":"a.f90","byte":src.find(name).unwrap(),"scope":"."}))]{
+let r=call(root,op,args).unwrap();
+assert_eq!(r["edges"],json!([]));assert_eq!(r["complete"],false);
+}
+});
+}
+}

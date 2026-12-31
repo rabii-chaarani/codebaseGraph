@@ -22,3 +22,5 @@ R3/A3 under [CBG-SEM-02](https://github.com/rabii-chaarani/codebaseGraph/blob/4e
 R3/A3. Red no procedure selection or parameter binding. Green 58 tests (11 units, 8 semantic, 39 API) including mixed-case Fortran subroutine and expression calls, array exclusion, WAT local and function namespaces, folded and flat calls, partial numeric and indirect results, transitive impact and live stdio. Strict Clippy, fmt, diff and scoped zero passed. Reused shared traversal with grammar-specific operand selection.
 
 R3 follow-up. Reproduced an explicit intrinsic incorrectly resolving to an external procedure and a WAT comment hiding a call target. Conservative modifier handling and comment-aware operand selection pass all 60 targeted tests including lookup, both traversal directions, folded and flat WAT and impact. Strict checks passed.
+
+R3 follow-up. Red implicit ABS incorrectly linked to same-file external function. Green 61 targeted tests including ABS and RANDOM_NUMBER, reverse lookup and impact. Strict Clippy, fmt, diff and scoped AST lint passed.

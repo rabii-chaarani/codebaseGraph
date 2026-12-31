@@ -168,7 +168,7 @@ results. The resolver does not process includes or load other packages.
 Fortran follows top-level functions, subroutines and named programs within
 one source file. Names compare without ASCII case distinctions. Simple dummy
 arguments and local declarations take precedence over calls. Array syntax,
-module association and internal procedures can prevent proof.
+implicit intrinsics, module association and internal procedures can prevent proof.
 
 WebAssembly text supports named module functions and named parameter and local
 operands. Both folded and flat `call` instructions can identify a target.
