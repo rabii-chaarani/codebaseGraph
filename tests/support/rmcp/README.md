@@ -10,3 +10,4 @@ a Python function named `calculate_invoice_total`. Launch the server with
 `mcp start --repo-root PATH --refresh-policy off`, initialize, list tools,
 and exercise each tool. Verify that a write query returns a tool error
 and the session still answers a ping.
+The graph_calls entry covers CBG-SEM-01 A4b.

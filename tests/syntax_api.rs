@@ -10,6 +10,7 @@ fn syntax_contract() {
     assert_eq!(
         tools,
         [
+            "graph_calls",
             "graph_context",
             "graph_health",
             "graph_query",
@@ -192,7 +193,7 @@ fn mcp(root: &Path, mut args: Value, expected: &Value) {
     send(0, "notifications/initialized", json!({}));
     reject_legacy_follower(root);
     let list = send(2, "tools/list", json!({}));
-    assert_eq!(list["tools"].as_array().unwrap().len(), 8);
+    assert_eq!(list["tools"].as_array().unwrap().len(), 9);
     args["include_structured_content"] = json!(true);
     let result = send(
         3,
@@ -335,6 +336,16 @@ fn semantic_parity(root: &Path, send: &mut impl FnMut(u8, &str, Value) -> Value)
         json!({"name":"graph_resolve","arguments":{"node_id":id,"include_structured_content":true}}),
     );
     assert_eq!(result["structuredContent"], expected, "{result}");
+    let arg =
+        json!({"path":"app.py","byte":4,"direction":"outgoing","include_structured_content":true});
+    let out = call(root, "calls", arg.clone()).unwrap();
+    assert_eq!(out["edges"], json!([]));
+    let reply = send(
+        9,
+        "tools/call",
+        json!({"name":"graph_calls","arguments":arg}),
+    );
+    assert_eq!(reply["structuredContent"], out);
     for bad in [
         json!({}),
         json!({"node_id":id,"byte":0}),
@@ -351,4 +362,81 @@ fn semantic_parity(root: &Path, send: &mut impl FnMut(u8, &str, Value) -> Value)
         );
         assert_eq!(err["isError"], true, "{err}");
     }
+}
+
+fn python_input(path: &str, source: &str) -> SyntaxInput {
+    SyntaxInput {
+        source: source.into(),
+        path: path.into(),
+        fingerprint: syntax_fingerprint("python").unwrap(),
+        profile: codebase_graph::protocol::LanguageProfile {
+            language: "python".into(),
+            grammar_package: "tree_sitter_python".into(),
+            grammar_version: "tree_sitter_python@0.25.0".into(),
+            suffixes: vec![],
+            root_node_types: vec![],
+        },
+    }
+}
+fn with_files(case: &str, files: Vec<SyntaxInput>, check: impl FnOnce(&Path)) {
+    let root = std::env::temp_dir().join(format!("sem-{case}-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let store = root.join(".codebaseGraph/syntax-v6");
+    fs::create_dir_all(&store).unwrap();
+    refresh_syntax(&store, || Ok(files)).unwrap();
+    check(&root);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn outgoing_calls() {
+    let source="from lib import go as start\ndef run():\n    start()\n    start()\n    def nested():\n        missing()\n";
+    let lib = "def go():\n    go()\n";
+    with_files(
+        "calls",
+        vec![python_input("app.py", source), python_input("lib.py", lib)],
+        |root| {
+            let mut args = json!({"path":"app.py","byte":source.find("run").unwrap(),"depth":5});
+            let r = call(root, "calls", args.clone()).unwrap();
+            assert_eq!(r["files_examined"], 2);
+            assert_eq!(r["complete"], true, "{r}");
+            assert_eq!(r["edges"].as_array().unwrap().len(), 3);
+            assert_eq!(r["edges"][2]["depth"], 2);
+            assert_eq!(r["edges"][0]["callee"]["id"]["path"], "lib.py");
+            args["depth"] = json!(1);
+            assert_eq!(
+                call(root, "calls", args.clone()).unwrap()["edges"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            );
+            for (k, v) in [("limit", 1), ("max_files", 1)] {
+                let mut small = args.clone();
+                small[k] = json!(v);
+                let r = call(root, "calls", small).unwrap();
+                assert_eq!(r["complete"], false);
+                assert!(!r["issues"].as_array().unwrap().is_empty());
+                assert_eq!(
+                    r["issues"][0]["reason"],
+                    if k == "limit" { "limit" } else { "budget" }
+                );
+            }
+            for (k, v) in [("depth", 6), ("limit", 0), ("max_files", 51)] {
+                let mut bad = args.clone();
+                bad[k] = json!(v);
+                assert!(call(root, "calls", bad).is_err());
+            }
+        },
+    );
+}
+#[test]
+fn dynamic_calls_are_partial() {
+    let source = "def f():\n    def g(x=init()): pass\n    obj.method()\n    unknown()";
+    with_files("dynamic", vec![python_input("app.py", source)], |root| {
+        let r = call(root, "calls", json!({"path":"app.py","byte":0})).unwrap();
+        assert_eq!(r["complete"], false);
+        assert_eq!(r["edges"], json!([]));
+        assert!(r["issues"].as_array().unwrap().len() >= 2);
+    });
 }

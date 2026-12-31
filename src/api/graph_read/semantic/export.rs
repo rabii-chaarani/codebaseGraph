@@ -3,9 +3,6 @@ impl File<'_> {
     // Only a directly declared module binding qualifies. Never recursively
     // resolve another import, including a re-export back to the origin.
     pub(super) fn export(&self, text: &str, budget: &mut Budget) -> Result<Resolution> {
-        if !budget.accepts(&self.nodes)? {
-            return Ok(Resolution::missing(Incomplete));
-        }
         if self.language != "python" || self.nodes[0].has_error {
             return Ok(Resolution::missing(Unsupported));
         }

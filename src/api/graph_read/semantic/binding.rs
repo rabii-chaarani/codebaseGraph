@@ -4,7 +4,7 @@ impl File<'_> {
     pub(super) fn binding(&self, ordinal: usize, kind: &'static str) -> Resolution {
         let node = &self.nodes[ordinal];
         let id = SyntaxNodeId {
-            path: self.path.into(),
+            path: self.path.clone(),
             tree_key: self.key.into(),
             ordinal,
         };

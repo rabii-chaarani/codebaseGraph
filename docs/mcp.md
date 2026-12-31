@@ -113,6 +113,7 @@ format on the invocation.
 | `graph_search` | `search` | Supply at least one of `query`, `label`, `kind`, `path`. Search is literal and case-sensitive. The last three filters are exact. |
 | `graph_context` | `context` | Supply `path` and `byte`, or a `node_id` with optional `relation` of `current`, `parent`, `ancestors`, `children` or `siblings`. |
 | `graph_resolve` | `resolve` | Supply `node_id` or `path` and `byte` to locate an indexed lexical definition. |
+| `graph_calls` | `calls` | Select a function declaration or its name with `node_id` or `path` and `byte`. Follow direct outgoing calls. |
 | `graph_query` | `query` | Supply `language` and a native Tree-sitter `query`. Optionally restrict to a repository-relative `path`. |
 
 Search, context and query accept `limit` from 1 to 1000. Search and context
@@ -137,6 +138,17 @@ module-level import from a repository-root module or package, including an alias
 Complex scopes, dynamic dispatch, competing declarations and incomplete names may prevent
 resolution. Uncertain answers have no confirmed definition. The resolver never executes
 project code or saves semantic results.
+
+### Following function calls
+
+For a Python function declaration, use graph_calls with `direction` set to
+`outgoing` (default). Supply `depth` from 1 to 5 (default 1), `max_files` from
+1 to 50 (default 50) and `limit` from 1 to 1000 (default 50). Each edge
+identifies a caller, a call site, a callee, evidence and the traversal depth.
+Multiple sites may reach the same function. Each function expands at most once.
+Check `complete` and `issues` for unsupported calls and resource limits.
+Completeness applies only to the requested depth and the indexed generation.
+Decoded files are reused during this request and released afterwards.
 
 ## Agent-loop hooks
 

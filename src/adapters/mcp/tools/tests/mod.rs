@@ -27,6 +27,7 @@ fn mcp_specs_are_generated_from_registered_operation_metadata() {
     assert_eq!(
         names,
         vec![
+            "graph_calls",
             "graph_context",
             "graph_health",
             "graph_query",

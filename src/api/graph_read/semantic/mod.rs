@@ -44,15 +44,26 @@ impl Resolution {
 
 /// Resolve one indexed lexical binding, independent of runtime initialization.
 pub fn resolve_symbol(snapshot: &SyntaxSnapshot, target: SemanticTarget<'_>) -> Result<Resolution> {
-    let mut budget = Budget::new();
-    check_cancel()?;
-    let file = File::open(snapshot, target.path())?;
+    let mut request = Request::new(snapshot, 2);
+    let Some(file) = request.load(target.path())? else {
+        return Ok(Resolution::missing(Incomplete));
+    };
     let index = file.select(target)?;
-    let result = file.lookup(snapshot, index, &mut budget)?;
+    let mut result = file.lookup(index, &mut request)?;
+    result.files_examined = request.examined;
     check_cancel()?;
     Ok(result)
 }
 
+mod request;
+use request::Request;
+mod body;
+mod calls;
+mod edges;
+mod function;
+mod outgoing;
+mod visit;
+pub(crate) use calls::calls;
 mod anchor;
 mod binding;
 mod budget;
