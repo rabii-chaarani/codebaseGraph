@@ -101,3 +101,44 @@ fn nested_var_blocks_false_edge() {
         assert_eq!(r["complete"], false);
     });
 }
+
+#[test]
+fn unrelated_parameters_stay_in_their_scope() {
+    for prefix in [
+        "const callback = (x: number) => 0;",
+        "const callback = function(x: number){return x;};",
+        "type Callback = (x: number) => number;",
+    ] {
+        let src = format!("{prefix} function run(){{ return x; }}");
+        with_files("ts-sibling", vec![ts("app.ts", &src)], |root| {
+            let r = call(
+                root,
+                "resolve",
+                json!({"path":"app.ts","byte":src.rfind('x').unwrap()}),
+            )
+            .unwrap();
+            assert_eq!(r["status"], "unresolved", "{r}");
+        });
+    }
+}
+
+#[test]
+fn default_arguments_belong_to_nested_callee() {
+    let src = "function f() {} function outer() { function inner(x = f()) {} }";
+    with_files("ts-default", vec![ts("app.ts", src)], |root| {
+        let r = call(
+            root,
+            "calls",
+            json!({"path":"app.ts","byte":src.find("outer").unwrap()}),
+        )
+        .unwrap();
+        assert_eq!(r["edges"], json!([]));
+        let r = call(
+            root,
+            "impact",
+            json!({"path":"app.ts","byte":src.find("f()").unwrap(),"scope":"."}),
+        )
+        .unwrap();
+        assert_eq!(r["edges"], json!([]));
+    });
+}

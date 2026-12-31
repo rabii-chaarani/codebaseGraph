@@ -19,7 +19,7 @@ impl File<'_> {
             .filter(|&p| scope_kind(self.nodes[p].kind))
             .filter(|&p| self.function(i) != Some(p))
         {
-            match self.lex_scan(scope, text, i, &mut r.budget)? {
+            match self.lex_scan(scope, text, &mut r.budget)? {
                 Err(reason) => return Ok(Resolution::missing(reason)),
                 Ok(Some((n, "import"))) => return self.sibling(n, r),
                 Ok(Some((n, kind))) => return Ok(self.binding(n, kind)),
@@ -33,6 +33,11 @@ fn excluded(kind: &str) -> bool {
     matches!(
         kind,
         "arrow_function"
+            | "function_type"
+            | "constructor_type"
+            | "method_signature"
+            | "type_alias_declaration"
+            | "interface_declaration"
             | "function_expression"
             | "method_definition"
             | "class_declaration"

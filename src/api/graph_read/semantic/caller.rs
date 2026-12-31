@@ -13,7 +13,10 @@ impl Reverse<'_> {
         level: usize,
     ) -> Result<()> {
         let site = file.site(file.nodes[i].parent.unwrap());
-        let owner = file.ancestors(i).find(|&p| file.is_body(p));
+        let owner = file
+            .ancestors(i)
+            .take_while(|&p| file.nodes[p].kind != "function_declaration")
+            .find(|&p| file.is_body(p));
         let Some(owner) = owner else {
             self.walk.issue(site, "no_function_owner");
             return Ok(());

@@ -9,7 +9,7 @@ impl File<'_> {
         if self.language != lang || self.nodes[0].has_error {
             return Ok(Resolution::missing(Unsupported));
         }
-        Ok(match self.lex_scan(0, text, 0, b)? {
+        Ok(match self.lex_scan(0, text, b)? {
             Ok(Some((n, "function"))) if self.named_export(n) => self.binding(n, "explicit_import"),
             Ok(None) => Resolution::missing(Unresolved),
             Err(reason) => Resolution::missing(reason),

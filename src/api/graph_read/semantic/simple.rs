@@ -16,3 +16,16 @@ impl File<'_> {
         Ok((binding::name(node).ok_or(Unsupported)? == text).then_some((i + 1, kind)))
     }
 }
+
+impl File<'_> {
+    // The intervening formal_parameters node must be the actual function
+    // parameter list, never a descendant type signature or callback.
+    pub(super) fn owns_parameter(&self, i: usize, scope: usize) -> bool {
+        let Some(list) = self.nodes[i].parent else {
+            return false;
+        };
+        self.nodes[list].parent == Some(scope)
+            && self.nodes[list].field == Some("parameters")
+            && self.function(scope) == Some(scope)
+    }
+}

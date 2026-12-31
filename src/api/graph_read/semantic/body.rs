@@ -1,7 +1,7 @@
 use super::*;
 
 impl File<'_> {
-    // Traverse only the selected body. A nested function's header executes
+    // Traverse only the selected body. Only Python evaluates a nested header
     // here but its body belongs to a different invocation.
     pub(super) fn body_calls(&self, f: usize) -> impl Iterator<Item = usize> + '_ {
         let end = self.nodes[f].subtree_end;
@@ -12,7 +12,9 @@ impl File<'_> {
                 return None;
             }
             let i = cursor;
-            cursor = if i != start && self.is_body(i) {
+            cursor = if self.nodes[i].kind == "function_declaration"
+                || (i != start && self.is_body(i))
+            {
                 self.nodes[i].subtree_end
             } else {
                 i + 1
