@@ -20,8 +20,7 @@ impl Reverse<'_> {
             return false;
         }
         if self.calls {
-            return matches!(file.parent_kind(i), "call" | "call_expression")
-                && file.nodes[i].field == Some("function");
+            return file.direct_operand(i);
         }
         !file.ancestors(i).any(|p| {
             matches!(

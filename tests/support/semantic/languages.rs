@@ -7,6 +7,8 @@ fn input(language: &str, path: &str, src: &str) -> SyntaxInput {
         "go" => ("go", "0.25.0"),
         "c" => ("c", "0.24.2"),
         "cpp" => ("cpp", "0.23.4"),
+        "fortran" => ("fortran", "0.6.0"),
+        "webassembly" => ("wat", "0.1.0+e3769473"),
         _ => panic!("unknown test language {language}"),
     };
     let grammar_package = format!("tree_sitter_{package}");
@@ -280,4 +282,175 @@ fn prototype_parameters_never_escape_their_type() {
             );
         });
     }
+}
+
+#[test]
+fn fortran_names() {
+    let src="subroutine Foo(x)\ninteger :: x, y\ny = X\nend subroutine Foo\nsubroutine run()\ncall foo(1)\nend subroutine run\nsubroutine top()\ncall RUN()\nend subroutine\n";
+    with_files("fortran", vec![input("fortran", "a.f90", src)], |root| {
+        let pos = |s: &str| src.find(s).unwrap();
+        assert_eq!(resolve(root, "a.f90", pos("X"))["evidence"], "parameter");
+        assert_eq!(resolve(root, "a.f90", pos("y ="))["evidence"], "local");
+        assert_eq!(
+            resolve(root, "a.f90", pos("foo("))["definition"]["preview"],
+            "Foo"
+        );
+        edges(root, "a.f90", pos("Foo("), "a.f90", pos("run("));
+        let r = call(
+            root,
+            "impact",
+            json!({"path":"a.f90","byte":0,"scope":".","depth":3}),
+        )
+        .unwrap();
+        assert_eq!(r["affected"][1]["definition"]["preview"], "top", "{r}");
+    });
+}
+
+#[test]
+fn fortran_array_is_not_a_call() {
+    let src="integer function f(x)\ninteger :: x\nf=x\nend function\nsubroutine run()\ninteger :: f(3), y\ny=f(2)\nend subroutine\n";
+    with_files("array", vec![input("fortran", "a.f90", src)], |root| {
+        let r = call(
+            root,
+            "calls",
+            json!({"path":"a.f90","byte":src.find("run").unwrap()}),
+        )
+        .unwrap();
+        assert_eq!(r["edges"], json!([]));
+        assert_eq!(r["complete"], false);
+    });
+}
+
+#[test]
+fn wat_names() {
+    let src="(module (func $f (param $x i32) (local $f i32) local.get $x local.set $f) (func $run (call $f (i32.const 0))) (func $top call $run))";
+    with_files("wat", vec![input("webassembly", "a.wat", src)], |root| {
+        let pos = |s: &str| src.find(s).unwrap();
+        assert_eq!(
+            resolve(root, "a.wat", pos("$x local"))["evidence"],
+            "parameter"
+        );
+        assert_eq!(resolve(root, "a.wat", pos("$f)"))["evidence"], "local");
+        assert_eq!(
+            resolve(root, "a.wat", pos("$f (i32"))["definition"]["bytes"]["start"],
+            pos("$f")
+        );
+        edges(root, "a.wat", pos("$f"), "a.wat", pos("$run"));
+        let r = call(
+            root,
+            "impact",
+            json!({"path":"a.wat","byte":pos("$f"),"scope":".","depth":3}),
+        )
+        .unwrap();
+        assert_eq!(r["affected"][1]["definition"]["preview"], "$top", "{r}");
+    });
+}
+#[test]
+fn wat_unproven_targets() {
+    for op in ["call 0", "i32.const 0 call_indirect (type 0)"] {
+        let src = format!("(module (type (func)) (func $f) (func $run {op}))");
+        with_files(
+            "numeric",
+            vec![input("webassembly", "a.wat", &src)],
+            |root| {
+                let r = call(
+                    root,
+                    "calls",
+                    json!({"path":"a.wat","byte":src.find("$run").unwrap()}),
+                )
+                .unwrap();
+                assert_eq!(r["edges"], json!([]));
+                assert_eq!(r["complete"], false, "{r}");
+                let r = call(
+                    root,
+                    "impact",
+                    json!({"path":"a.wat","byte":src.find("$f").unwrap(),"scope":"."}),
+                )
+                .unwrap();
+                assert_eq!(r["complete"], false, "{r}");
+            },
+        );
+    }
+}
+
+#[test]
+fn function_expression_from_a_fortran_program() {
+    let src="integer function inc(x) result(r)\ninteger :: x\nr=x+1\nend function inc\nprogram main\ninteger :: y\ny=INC(1)\nend program main\n";
+    with_files(
+        "fortran-expression",
+        vec![input("fortran", "a.f90", src)],
+        |root| {
+            edges(
+                root,
+                "a.f90",
+                src.find("inc").unwrap(),
+                "a.f90",
+                src.find("main").unwrap(),
+            );
+        },
+    );
+}
+
+#[test]
+fn explicit_intrinsic_cannot_be_the_external_function() {
+    let src="integer function abs(x)\ninteger :: x\nabs=42\nend function abs\nprogram main\nintrinsic :: abs\ninteger :: y\ny=abs(-1)\nend program main\n";
+    with_files("intrinsic", vec![input("fortran", "a.f90", src)], |root| {
+        let read = resolve(root, "a.f90", src.find("abs(-1)").unwrap());
+        let out = call(
+            root,
+            "calls",
+            json!({"path":"a.f90","byte":src.find("main").unwrap()}),
+        )
+        .unwrap();
+        let impact = call(
+            root,
+            "impact",
+            json!({"path":"a.f90","byte":src.find("abs(").unwrap(),"scope":"."}),
+        )
+        .unwrap();
+        assert!(read["definition"].is_null(), "{read}");
+        for r in [out, impact] {
+            assert_eq!(r["edges"], json!([]), "{r}");
+            assert_eq!(r["complete"], false);
+        }
+    });
+}
+
+#[test]
+fn wat_trivia_is_not_an_operand() {
+    for src in [
+        "(module (func $f) (func $run call (; target ;) $f))",
+        "(module (func (; declaration ;) $f) (func $run (call ;; target\n $f)))",
+    ] {
+        with_files(
+            "wat-comment",
+            vec![input("webassembly", "a.wat", src)],
+            |root| {
+                edges(
+                    root,
+                    "a.wat",
+                    src.find("$f").unwrap(),
+                    "a.wat",
+                    src.find("$run").unwrap(),
+                );
+            },
+        );
+    }
+}
+
+#[test]
+fn implicit_intrinsics_are_not_external_calls() {
+    for (name,src) in [
+("abs","integer function abs(x)\ninteger :: x\nabs=42\nend function abs\nprogram main\ninteger :: y\ny=ABS(-1)\nend program main\n"),
+("random_number","subroutine random_number(x)\nreal :: x\nend subroutine\nprogram main\nreal :: y\ncall RANDOM_NUMBER(y)\nend program\n")
+]{
+with_files("implicit-intrinsic",vec![input("fortran","a.f90",src)],|root|{
+let r=resolve(root,"a.f90",src.find(&name.to_ascii_uppercase()).unwrap());
+assert!(r["definition"].is_null(),"{r}");
+for (op,args) in [("calls",json!({"path":"a.f90","byte":src.find("main").unwrap()})),("impact",json!({"path":"a.f90","byte":src.find(name).unwrap(),"scope":"."}))]{
+let r=call(root,op,args).unwrap();
+assert_eq!(r["edges"],json!([]));assert_eq!(r["complete"],false);
+}
+});
+}
 }

@@ -4,6 +4,9 @@ use binding::name;
 // must stop the walk before an outer declaration can be returned.
 impl File<'_> {
     pub(super) fn lookup(&self, index: usize, request: &mut Request) -> Result<Resolution> {
+        if self.procedural() {
+            return self.procedure_lookup(index, request);
+        }
         if self.lexical_profile() {
             return self.lexical(index, request);
         }

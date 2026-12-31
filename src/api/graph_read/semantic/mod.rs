@@ -87,6 +87,7 @@ mod lexical;
 mod lookup;
 mod module;
 mod module_path;
+mod procedures;
 mod python;
 mod rust;
 mod rust_import;
