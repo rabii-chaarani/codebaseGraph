@@ -45,3 +45,46 @@ COD-230 follow-up. Reproduced false parameter resolution across sibling arrow, e
 Against 5415d82a5e51a7b87e5e12f0abe909d9b67e74ac. R7/A7b. Red unbound parameters, missing let and module ambiguity, then raw shadow false edge. Green 46 units, 8 semantic and 18 API tests including initializer visibility, closure and pattern exclusions, private and conditional exports, alias calls, reverse and MCP parity. Strict workspace Clippy, fmt, diff and zero scoped AST violations. Root 469 existing. Reviewed scope ownership, paths and absence of new storage.
 
 COD-231 follow-up. Red reproduced confirmed deferred calls, uninitialized let and enum variant false references. Green after excluding deferred scopes in lookup, requiring let value and excluding enum declarations from usages. Final 46 units, 8 semantic and 21 API tests, strict workspace Clippy, fmt, diff, scoped zero and root 469. Early aggregate run interrupted on superseded code. Full reconciliation at A8.
+
+## Integrated qualification · R8/A8 · COD-232
+
+The contract's acceptance IDs govern. Earlier entries with sequential headings and approval links use the delivery number after A4 was split. This mapping preserves those records.
+
+| Contract | Delivery | Issue | Staging PR | Verified squash |
+|---|---|---|---|---|
+| A1 | D01 | [COD-223](https://linear.app/codebasegraph/issue/COD-223) | [#837](https://github.com/rabii-chaarani/codebaseGraph/pull/837) | `506147ae2f372a6fa14c413861e18bee82eceaaa` |
+| A2 | D02 | [COD-224](https://linear.app/codebasegraph/issue/COD-224) | [#838](https://github.com/rabii-chaarani/codebaseGraph/pull/838) | `6a13c17740dd6eb42eb08d7fc498c6a53b8f76fd` |
+| A3 | D03 | [COD-225](https://linear.app/codebasegraph/issue/COD-225) | [#839](https://github.com/rabii-chaarani/codebaseGraph/pull/839) | `49e31b4eec0aae26a3be7044d506e7c7b84623de` |
+| A4 resolve | D04 | [COD-226](https://linear.app/codebasegraph/issue/COD-226) | [#840](https://github.com/rabii-chaarani/codebaseGraph/pull/840) | `b696470617b4ba3595410b89cd7474aa19b2d4cb` |
+| A4 calls | D05 | [COD-227](https://linear.app/codebasegraph/issue/COD-227) | [#841](https://github.com/rabii-chaarani/codebaseGraph/pull/841) | `086af449a64e149f46bb13bffb6c9e86c93aa877` |
+| A5 | D06 | [COD-228](https://linear.app/codebasegraph/issue/COD-228) | [#842](https://github.com/rabii-chaarani/codebaseGraph/pull/842) | `a84d6a27db999a35fe269be4c4ddea2f604a7ebd` |
+| A6 | D07 | [COD-229](https://linear.app/codebasegraph/issue/COD-229) | [#843](https://github.com/rabii-chaarani/codebaseGraph/pull/843) | `65c033e7c6f5dd2c04cac970c9fe289947835446` |
+| A7 TypeScript | D08 | [COD-230](https://linear.app/codebasegraph/issue/COD-230) | [#844](https://github.com/rabii-chaarani/codebaseGraph/pull/844) | `5415d82a5e51a7b87e5e12f0abe909d9b67e74ac` |
+| A7 Rust | D09 | [COD-231](https://linear.app/codebasegraph/issue/COD-231) | [#845](https://github.com/rabii-chaarani/codebaseGraph/pull/845) | `8f9ae32d923d98327e2355fe562c13e5091fe71b` |
+| A8 | D10 | [COD-232](https://linear.app/codebasegraph/issue/COD-232) | See issue | Verification only |
+
+### Local API measurements
+
+At d14932c5d1604e56f2c21b439112f8e97531efb1, Linux x86_64, Rust 1.98.1, unoptimized test profile. Reproduce with `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_PROFILE_TEST_DEBUG=0 cargo test --offline --locked --test syntax_api transient_operations -- --nocapture`. The fixture seeds three small indexed Python files. No live project code runs. First means first call for that case in the same process after indexing. The OS page cache was not flushed. Each sample includes API dispatch, snapshot acquisition and the typed response. Process startup, indexing, verification and stdio are outside the timer.
+
+| Operation | Files examined | First µs | Warm median µs | Warm p95 µs | Warm max µs | Objective ms | Warm misses |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Local | 1 | 1541 | 824 | 1633 | 1660 | 10 | 0/20 |
+| Import | 2 | 1770 | 1146 | 1802 | 1810 | 30 | 0/20 |
+| Outgoing | 2 | 1562 | 1330 | 2280 | 2795 | 50 | 0/20 |
+| References | 2 | 1073 | 1093 | 1577 | 1691 | 150 | 0/20 |
+| Impact | 2 | 1291 | 1164 | 1609 | 3009 | 500 | 0/20 |
+
+All 105 responses were complete and matched the expected evidence, generation and file count. The fixture compared the full path inventory and file bytes after each case against the initial tree. It found no persistent change. This does not measure transient system calls, peak RSS, cold disk latency or performance on large projects. Reverse queries used a single file as their scope. Larger scopes can hit budgets and return partial results.
+
+### Integrated checks
+
+On d14932c5d1604e56f2c21b439112f8e97531efb1 with the same profile environment as above, `cargo test --offline --locked --workspace --no-fail-fast` passed 1,904 with zero failures in 35 harnesses, including the real stdio syntax_contract test. Four existing ignores remain. Two require separately generated synthetic public-producer fixtures and two are subprocess helpers exercised by their parent tests. The earlier interrupted run on superseded Rust code is excluded. No ignored tests were added.
+
+Passed `cargo fmt --all -- --check`, `git diff 1623dc5d --check` and `cargo clippy --offline --workspace --all-targets --all-features --locked --message-format short -- -D warnings -D unused -D unreachable-code`. The command `git diff --name-only 1623dc5d HEAD -- '*.rs' | xargs ast-metrics lint` returned zero violations on the 75 changed Rust paths under the original repository policy, which exempts tests from requirements. Unscoped `ast-metrics lint` still fails with 469 existing findings. The full report diff removed only the three prior complexity findings in the syntax catalog, read and validate modules. No lint policy or baseline changed.
+
+Sole coordinator reviewed catalog, snapshot ownership, bounded traversal, conservative language exclusions and the regression evidence. Engineering Decisions approved each preceding staging squash. All nine preceding PRs were checked for unresolved threads. Independent human review, hosted main CI and native platforms beyond Linux remain unqualified. No release, migration or semantic index is required for staging verification.
+
+## Delivery 10 · COD-232
+
+Against 8f9ae32d923d98327e2355fe562c13e5091fe71b. R8/A8. Tested d14932c5d1604e56f2c21b439112f8e97531efb1. Full Linux workspace 1,904 passed, zero failed, four existing ignores. Actual MCP parity, strict workspace Clippy, fmt and diff passed. Changed Rust paths zero AST Metrics violations. Root still 469 vs 472 baseline. All 105 fixture reads complete, same generation and unchanged files. No warm objective misses on the three-file fixture. Verification and evidence only.
