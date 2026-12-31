@@ -14,6 +14,7 @@ fn syntax_contract() {
             "graph_health",
             "graph_query",
             "graph_query_helpers",
+            "graph_resolve",
             "graph_schema",
             "graph_search",
             "graph_syntax"
@@ -191,7 +192,7 @@ fn mcp(root: &Path, mut args: Value, expected: &Value) {
     send(0, "notifications/initialized", json!({}));
     reject_legacy_follower(root);
     let list = send(2, "tools/list", json!({}));
-    assert_eq!(list["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(list["tools"].as_array().unwrap().len(), 8);
     args["include_structured_content"] = json!(true);
     let result = send(
         3,
@@ -205,6 +206,7 @@ fn mcp(root: &Path, mut args: Value, expected: &Value) {
         json!({"name":"graph_query","arguments":{"statement":"RETURN 1"}}),
     );
     assert_eq!(error["isError"], true);
+    semantic_parity(root, &mut send);
     let large = oversized(root);
     let failure = send(
         5,
@@ -296,4 +298,57 @@ fn oversized(root: &Path) -> Value {
         error.message
     );
     args
+}
+
+fn semantic_parity(root: &Path, send: &mut impl FnMut(u8, &str, Value) -> Value) {
+    let source = "def run(): pass\nrun()";
+    let input = SyntaxInput {
+        source: source.into(),
+        path: "app.py".into(),
+        fingerprint: syntax_fingerprint("python").unwrap(),
+        profile: codebase_graph::protocol::LanguageProfile {
+            language: "python".into(),
+            grammar_package: "tree_sitter_python".into(),
+            grammar_version: "tree_sitter_python@0.25.0".into(),
+            suffixes: vec![],
+            root_node_types: vec![],
+        },
+    };
+    refresh_syntax(&root.join(".codebaseGraph/syntax-v6"), || Ok(vec![input])).unwrap();
+    let args = json!({"path":"app.py","byte":source.rfind("run").unwrap()});
+    let expected = call(root, "resolve", args.clone()).unwrap();
+    assert_eq!(
+        expected["generation"],
+        call(root, "health", json!({})).unwrap()["generation"]
+    );
+    assert!(expected["generation"].is_string());
+    assert_eq!(expected["definition"]["bytes"]["start"], 4);
+    let hit = call(root, "context", args.clone()).unwrap();
+    let id = &hit["nodes"][0]["id"];
+    assert_eq!(
+        call(root, "resolve", json!({"node_id":id})).unwrap(),
+        expected
+    );
+    let result = send(
+        7,
+        "tools/call",
+        json!({"name":"graph_resolve","arguments":{"node_id":id,"include_structured_content":true}}),
+    );
+    assert_eq!(result["structuredContent"], expected, "{result}");
+    for bad in [
+        json!({}),
+        json!({"node_id":id,"byte":0}),
+        json!({"path":"app.py","byte":-1}),
+        json!({"node_id":id,"relation":"parent"}),
+        json!({"node_id":{"path":"app.py"}}),
+        json!({"path":"app.py","byte":u64::MAX}),
+    ] {
+        assert!(call(root, "resolve", bad.clone()).is_err());
+        let err = send(
+            8,
+            "tools/call",
+            json!({"name":"graph_resolve","arguments":bad}),
+        );
+        assert_eq!(err["isError"], true, "{err}");
+    }
 }
