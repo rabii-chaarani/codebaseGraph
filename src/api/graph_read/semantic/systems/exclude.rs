@@ -65,6 +65,8 @@ fn foreign_scope(kind: &str) -> bool {
             | "class_specifier"
             | "struct_specifier"
             | "qualified_identifier"
+            | "abstract_function_declarator"
+            | "type_descriptor"
             | "template_function"
     )
 }

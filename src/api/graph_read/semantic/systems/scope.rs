@@ -15,7 +15,9 @@ impl File<'_> {
                 }
                 self.named(n, text, "function")
             }
-            "parameter_declaration" => self.system_parameter(i, text),
+            "parameter_declaration" if self.signature_parameter(i, scope) => {
+                self.system_parameter(i, text)
+            }
             "declaration" => self.c_local(i, text, site),
             "var_spec" | "short_var_declaration" => self.go_local(i, text, site),
             kind if exclude::uncertain(kind) => Err(Unsupported),

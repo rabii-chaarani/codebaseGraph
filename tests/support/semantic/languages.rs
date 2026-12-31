@@ -262,3 +262,22 @@ fn conditional_initializer_does_not_leak() {
         });
     }
 }
+
+#[test]
+fn prototype_parameters_never_escape_their_type() {
+    for lang in ["c", "cpp"] {
+        let src =
+            "int f(void){return 0;} int run(void){ (void)sizeof(int (*)(int f)); return f(); }";
+        with_files("prototype", vec![input(lang, "unit", src)], |root| {
+            let r = resolve(root, "unit", src.rfind("f()").unwrap());
+            assert_eq!(r["evidence"], "function", "{r}");
+            edges(
+                root,
+                "unit",
+                src.find("f(").unwrap(),
+                "unit",
+                src.find("run").unwrap(),
+            );
+        });
+    }
+}

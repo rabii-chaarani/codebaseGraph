@@ -4,6 +4,7 @@ mod c;
 mod children;
 mod exclude;
 mod go;
+mod parameter;
 mod scope;
 impl File<'_> {
     pub(super) fn systems_language(&self) -> bool {
