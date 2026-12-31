@@ -37,6 +37,7 @@ pub(crate) fn shared_read(id: &str) -> bool {
         id,
         "calls"
             | "references"
+            | "impact"
             | "resolve"
             | "query"
             | "search"

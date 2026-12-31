@@ -29,3 +29,7 @@ Against b696470617b4ba3595410b89cd7474aa19b2d4cb. R4/A4b. Missing calls operatio
 Against 086af449a64e149f46bb13bffb6c9e86c93aa877. R5/A5. Added scoped graph_references and incoming graph_calls, verifying full resolved IDs in the same generation. Red missing API, direction and tool catalog. An intermediate missing Rust import was fixed. A separate false positive for incoming calls to an assigned variable was reproduced and corrected. Final Linux 46 affected units, 8 semantic integrations and 6 syntax API integrations including real stdio passed. Strict Clippy, formatting and scoped lint clean. Full tree 469 pre-existing findings. Explicit scope only, supported bare names only, no persistent index.
 
 A5 review regressions on #842. With a two-file cap an unrelated Rust file consumed a decode and blocked the only Python caller. With a one-item limit two unsupported imports yielded three issues. Both tests failed first. Filter by indexed profile before loading, stop before further coverage work and indicate truncation separately. Final checks passed 46 affected unit, 8 semantic and 8 API tests including real stdio. Formatting, strict Clippy and scoped lint passed. Root lint 469.
+
+## A7 · COD-229
+
+Against a84d6a27db999a35fe269be4c4ddea2f604a7ebd. R6/A6. Red missing impact operation. Green 46 targeted units, 8 semantic and 9 API tests including live MCP parity, cycles, repeats, depth, limits and required scope. Strict workspace Clippy, formatting, diff and zero scoped AST violations. Root 469 vs 472 baseline. Reviewed BFS ordering and origin exclusion.

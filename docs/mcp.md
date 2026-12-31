@@ -115,6 +115,7 @@ format on the invocation.
 | `graph_references` | `references` | Find bare uses of a selected declaration within an explicit `scope`. |
 | `graph_resolve` | `resolve` | Supply `node_id` or `path` and `byte` to locate an indexed lexical definition. |
 | `graph_calls` | `calls` | Select a function declaration or its name with `node_id` or `path` and `byte`. Follow direct outgoing or scoped incoming calls. |
+| `graph_impact` | `impact` | Follow incoming calls within `scope` and list each potential caller once at its shortest observed distance. |
 | `graph_query` | `query` | Supply `language` and a native Tree-sitter `query`. Optionally restrict to a repository-relative `path`. |
 
 Search, context and query accept `limit` from 1 to 1000. Search and context
@@ -150,6 +151,13 @@ Multiple sites may reach the same function. Each function expands at most once.
 Check `complete` and `issues` for unsupported calls and resource limits.
 Completeness applies only to the requested depth and the indexed generation.
 Decoded files are reused during this request and released afterwards.
+
+### Estimating impact
+
+Pass the same target, scope and limits as incoming calls and omit direction.
+`affected` excludes the selected function even in a cycle. Check `edges` for
+individual call sites and `complete` for gaps. A caller may be affected by
+a change. The result cannot predict whether the change will break it.
 
 ### Finding references and callers
 

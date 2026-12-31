@@ -17,7 +17,7 @@ pub(crate) fn reverse(
     s: &SyntaxSnapshot,
     target: SemanticTarget<'_>,
     scope: &str,
-    calls: bool,
+    operation: &str,
     depth: usize,
     limit: usize,
     max: usize,
@@ -30,7 +30,7 @@ pub(crate) fn reverse(
     };
     let mut query = Reverse {
         scope,
-        calls,
+        calls: operation != "references",
         walk,
         ..Reverse::default()
     };
@@ -41,10 +41,10 @@ pub(crate) fn reverse(
     } else {
         query.walk.issues.push(json!({"reason":"budget"}));
     }
-    Ok(query.finish(request.examined))
+    Ok(query.summary(request.examined, operation))
 }
 impl Reverse<'_> {
-    fn finish(self, count: usize) -> Value {
+    pub(super) fn finish(self, count: usize) -> Value {
         // References and call edges share coverage metadata but use distinct payloads.
         let mut result = self.walk.finish(count);
         // Truncation and uncertain bindings are independent coverage gaps.

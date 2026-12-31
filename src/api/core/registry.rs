@@ -98,6 +98,7 @@ fn graph_operations_retain_tool_names() {
             "graph_calls",
             "graph_context",
             "graph_health",
+            "graph_impact",
             "graph_query",
             "graph_query_helpers",
             "graph_references",

@@ -19,7 +19,7 @@ pub(crate) fn descriptors() -> impl Iterator<Item = OperationDescriptor> {
     metadata()
         .into_iter()
         .chain(reads())
-        .chain([calls(), references(), resolve()])
+        .chain([calls(), impact(), references(), resolve()])
 }
 fn metadata() -> [OperationDescriptor; 4] {
     [
@@ -104,5 +104,14 @@ fn references() -> OperationDescriptor {
         "graph_references",
         "Find scoped references to an indexed declaration",
         super::fields::references,
+    )
+}
+
+fn impact() -> OperationDescriptor {
+    semantic(
+        "impact",
+        "graph_impact",
+        "Summarize potential impact through verified incoming calls",
+        super::fields::impact,
     )
 }
