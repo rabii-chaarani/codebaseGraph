@@ -15,7 +15,7 @@ impl Reverse<'_> {
             if !self.available(r, file, i)? {
                 return Ok(false);
             }
-            if node.kind != "identifier" {
+            if !binding::identifier(node) {
                 continue;
             }
             let Some(name) = binding::name(node) else {
