@@ -23,7 +23,7 @@ impl Reverse<'_> {
         !file.ancestors(i).any(|p| {
             matches!(
                 file.nodes[p].kind,
-                "import_from_statement" | "import_statement"
+                "import_from_statement" | "import_statement" | "use_declaration" | "enum_variant"
             )
         })
     }

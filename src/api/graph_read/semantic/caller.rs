@@ -17,12 +17,14 @@ impl Reverse<'_> {
             .ancestors(i)
             .take_while(|&p| file.nodes[p].kind != "function_declaration")
             .find(|&p| file.is_body(p));
-        let Some(owner) = owner else {
-            self.walk.issue(site, "no_function_owner");
+        let Some(name) = owner
+            .and_then(|p| file.nodes[p].parent)
+            .and_then(|f| file.function_name(f))
+        else {
+            self.walk.issue(site, "unproven_caller");
             return Ok(());
         };
-        let f = file.nodes[owner].parent.unwrap();
-        let result = file.lookup(f + 1, r)?;
+        let result = file.lookup(name, r)?;
         if let Some(caller) = result.definition {
             self.walk.edges.push(json!({"caller":caller,"site":site,"callee":hit,"depth":level,"evidence":"direct_call"}));
             self.walk.enqueue(caller, level + 1);

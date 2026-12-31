@@ -620,3 +620,6 @@ fn impact_deduplicates_shortest_paths_and_excludes_origin() {
 
 #[path = "support/semantic/typescript.rs"]
 mod typescript;
+
+#[path = "support/semantic/rust.rs"]
+mod rust;

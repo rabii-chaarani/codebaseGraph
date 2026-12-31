@@ -33,5 +33,9 @@ impl File<'_> {
 
 pub(super) fn name(node: &NamedNode) -> Option<&str> {
     let text = node.preview.as_deref()?;
-    (node.kind == "identifier" && text.len() == node.bytes.len() && text.is_ascii()).then_some(text)
+    (node.kind == "identifier"
+        && text.len() == node.bytes.len()
+        && text.is_ascii()
+        && !text.contains('#'))
+    .then_some(text)
 }
