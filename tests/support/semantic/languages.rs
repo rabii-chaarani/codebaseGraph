@@ -3,12 +3,16 @@ use super::*;
 fn input(language: &str, path: &str, src: &str) -> SyntaxInput {
     let (package, version) = match language {
         "javascript" => ("javascript", "0.25.0"),
-        "tsx" => ("typescript", "0.23.2"),
+        "tsx" | "typescript" => ("typescript", "0.23.2"),
         "go" => ("go", "0.25.0"),
         "c" => ("c", "0.24.2"),
         "cpp" => ("cpp", "0.23.4"),
         "fortran" => ("fortran", "0.6.0"),
         "webassembly" => ("wat", "0.1.0+e3769473"),
+        "css" => ("css", "0.25.0"),
+        "html" => ("html", "0.23.2"),
+        "rust" => ("rust", "0.24.2"),
+        "python" => ("python", "0.25.0"),
         _ => panic!("unknown test language {language}"),
     };
     let grammar_package = format!("tree_sitter_{package}");
@@ -453,4 +457,129 @@ assert_eq!(r["edges"],json!([]));assert_eq!(r["complete"],false);
 }
 });
 }
+}
+
+#[test]
+fn document_links() {
+    for (lang,path,other,src,name) in [
+        ("html","a.html","b.html",r##"<input ID=User><label for="User"></label><a href="#User">go</a><div class="User"></div><a href="else#User"></a>"##,"User"),
+        ("css","a.css","b.css",":root{--User:red} a{color:var(--User);color:var(--x, var(--User));color:var(--x, --User)}","--User"),
+    ] {
+        with_files("local",vec![input(lang,path,src),input(lang,other,src)],|root|{
+            let at=src.find(name).unwrap();
+            let target=json!({"path":path,"byte":at,"scope":".","max_files":1});
+            let refs=call(root,"references",target.clone()).unwrap();
+            assert_eq!(refs["complete"],true,"{refs}");
+            assert_eq!(refs["references"].as_array().unwrap().len(),2,"{refs}");
+            for (i,(byte,_)) in src.match_indices(name).enumerate() {
+                let result=resolve(root,path,byte);
+                if i<=2 {
+                    assert_eq!(result["definition"]["bytes"]["start"],at,"{result}");
+                    assert_eq!(result["definition"]["id"]["path"],path);
+                } else { assert!(result["definition"].is_null(),"{result}"); }
+            }
+            let impact=call(root,"impact",target).unwrap();
+            assert_eq!(impact["complete"],false);
+            assert_eq!(impact["affected"],json!([]));
+            assert_eq!(impact["edges"],json!([]));
+            assert!(call(root,"calls",json!({"path":path,"byte":at})).is_err());
+        });
+    }
+}
+
+#[test]
+fn document_duplicates_and_case() {
+    for (lang, path, src) in [
+        (
+            "html",
+            "a.html",
+            r##"<p id=x></p><i id=x></i><a href="#x"></a><label for=X></label>"##,
+        ),
+        (
+            "css",
+            "a.css",
+            "a{--x:red} b{--x:blue;color:var(--x);color:var(--X)}",
+        ),
+    ] {
+        with_files("duplicates", vec![input(lang, path, src)], |root| {
+            for (byte, _) in src.match_indices('x') {
+                assert_eq!(resolve(root, path, byte)["status"], "ambiguous");
+            }
+            assert_eq!(
+                resolve(root, path, src.find('X').unwrap())["status"],
+                "unresolved"
+            );
+        });
+    }
+}
+
+#[test]
+fn catalog_navigation() {
+    let js = "function f(){} function run(){f();}";
+    let c = "int f(){return 1;} int run(){return f();}";
+    let cases = [
+        ("c", c, "f("),
+        ("cpp", c, "f("),
+        ("css", "a{--f:red;color:var(--f)}", "--f"),
+        (
+            "fortran",
+            "subroutine f()\nend subroutine\nsubroutine run()\ncall f()\nend subroutine\n",
+            "f(",
+        ),
+        ("go", "package p\nfunc f(){}\nfunc run(){f()}\n", "f("),
+        ("html", "<input id=f><label for=f></label>", "=f"),
+        ("javascript", js, "f("),
+        ("python", "def f(): pass\ndef run(): f()\n", "f("),
+        ("rust", "fn f(){} fn run(){f();}", "f("),
+        ("tsx", js, "f("),
+        ("typescript", js, "f("),
+        (
+            "webassembly",
+            "(module (func $f) (func $run call $f))",
+            "$f",
+        ),
+    ];
+    for (lang, src, token) in cases {
+        let path = format!("example.{lang}");
+        with_files(lang, vec![input(lang, &path, src)], |root| {
+            let schema = call(root, "schema", json!({})).unwrap();
+            assert_eq!(schema["languages"], json!(cases.map(|c| c.0)));
+            let offset = usize::from(lang == "html");
+            let at = src.find(token).unwrap() + offset;
+            let result = resolve(root, &path, src.rfind(token).unwrap() + offset);
+            assert_eq!(
+                result["definition"]["bytes"]["start"], at,
+                "{lang} {result}"
+            );
+            let refs = call(
+                root,
+                "references",
+                json!({"path":path,"byte":at,"scope":"."}),
+            )
+            .unwrap();
+            assert_eq!(
+                refs["references"].as_array().unwrap().len(),
+                1,
+                "{lang} {refs}"
+            );
+        });
+    }
+}
+
+#[test]
+fn html_base_changes_fragment_targets() {
+    let src = r##"<!doctype html><html><head><base href="other.html"></head><body><p id="x">x</p><a href="#x">go</a><label for="x"></label><div aria-labelledby="x"></div></body></html>"##;
+    with_files("base", vec![input("html", "a.html", src)], |root| {
+        let at = src.find("id=\"x").unwrap() + 4;
+        let link = resolve(root, "a.html", src.find("#x").unwrap());
+        assert_eq!(link["status"], "unsupported", "{link}");
+        let refs = call(
+            root,
+            "references",
+            json!({"path":"a.html","byte":at,"scope":"."}),
+        )
+        .unwrap();
+        assert_eq!(refs["references"].as_array().unwrap().len(), 2, "{refs}");
+        assert_eq!(refs["complete"], false, "{refs}");
+    });
 }
