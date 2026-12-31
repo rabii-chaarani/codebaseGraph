@@ -15,3 +15,7 @@ The initial approval hold on #838 identified a nested default expression binding
 ## A3 · COD-225
 
 Against 6a13c17740dd6eb42eb08d7fc498c6a53b8f76fd. A3 in graph_read/semantic handles one unconditional module-level import, optional alias and one direct binding. Two red tests returned Unsupported for plain imports and missing modules. A later regression reproduced a false positive for a conditional import. All eight integration tests, syntax API parity and both budget and cancellation tests passed after the fixes using A2 commands. Includes ambiguity, package, cycle, shadowing, unchanged bytes and two-file checks. Strict Clippy, formatting and scoped lint passed, full lint identical 472. No support for re-exports or dynamic search paths.
+
+## A4 · COD-226
+
+Against 49e31b4eec0aae26a3be7044d506e7c7b84623de. A4a. Red exact catalog expected graph_resolve but received seven tools. Added resolve via syntax/catalog, validate and read with one generation and shared read routing. Additive fixture and installer checks. All 46 affected library tests (graph_read::semantic, MCP, install verification, API core, syntax, coordinator dispatch), 8 semantic integration and 1 syntax API/real stdio parity tests passed. Reject invalid and mixed selectors. Unchanged strict Clippy, formatting and scoped lint passed. Full lint drops from 472 to 469 with no new findings. No CLI command, build or storage change.

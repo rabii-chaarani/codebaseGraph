@@ -31,6 +31,7 @@ fn mcp_specs_are_generated_from_registered_operation_metadata() {
             "graph_health",
             "graph_query",
             "graph_query_helpers",
+            "graph_resolve",
             "graph_schema",
             "graph_search",
             "graph_syntax",

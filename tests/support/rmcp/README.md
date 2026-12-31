@@ -1,6 +1,7 @@
 ## Stdio compatibility check
 
 The seven AST tools in `tools.json` were captured with `tools/list` over stdio for CBG-TREE-01 D09.
+The graph_resolve entry adds the CBG-SEM-01 A4a contract alongside those schemas.
 Run `cargo test --locked --lib mcp_stdio_serves_tools_and_tool_errors`
 to compare the SDK response to the full catalog, including input schemas.
 

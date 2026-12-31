@@ -99,7 +99,7 @@ Building from source requires Rust 1.90 or newer and the committed lockfile.
 
 ## Available graph tools
 
-Version 6 exposes seven read tools. For Rust, pass the operation ID to
+The seven v6 syntax tools remain available alongside request-scoped semantic reads. For Rust, pass the operation ID to
 `CodebaseGraphApi::execute_invocation` and supply the same argument object
 in `OperationInvocation.arguments`. Set the repository selector and output
 format on the invocation.
@@ -112,6 +112,7 @@ format on the invocation.
 | `graph_query_helpers` | `query-helpers` | No arguments. Get an example and pattern size limit. |
 | `graph_search` | `search` | Supply at least one of `query`, `label`, `kind`, `path`. Search is literal and case-sensitive. The last three filters are exact. |
 | `graph_context` | `context` | Supply `path` and `byte`, or a `node_id` with optional `relation` of `current`, `parent`, `ancestors`, `children` or `siblings`. |
+| `graph_resolve` | `resolve` | Supply `node_id` or `path` and `byte` to locate an indexed lexical definition. |
 | `graph_query` | `query` | Supply `language` and a native Tree-sitter `query`. Optionally restrict to a repository-relative `path`. |
 
 Search, context and query accept `limit` from 1 to 1000. Search and context
@@ -122,6 +123,20 @@ unavailable or changed files in `issues` with `complete: false`.
 Remove calls to `graph_change_impact` and `graph_architecture_queries`.
 Remove `layer`, `profile`, `node_type` and Cypher `statement` arguments from
 clients. These requests fail in v6. Reload tool schemas after upgrading.
+
+### Resolving a binding
+
+Pass the ID of a bare identifier from graph_search or locate a use directly, for example
+`{"path":"app.py","byte":42}`. The byte offset counts UTF-8 bytes starting at zero.
+Inspect `status`, `complete`, `generation`, `files_examined` and `evidence`. A resolved
+`definition` includes the path, tree key, ordinal and location. Use that ID with graph_context.
+The answer describes the indexed generation. Check graph_health separately for freshness.
+
+Python handles plain function names, parameters, simple assignments and a single explicit
+module-level import from a repository-root module or package, including an alias.
+Complex scopes, dynamic dispatch, competing declarations and incomplete names may prevent
+resolution. Uncertain answers have no confirmed definition. The resolver never executes
+project code or saves semantic results.
 
 ## Agent-loop hooks
 

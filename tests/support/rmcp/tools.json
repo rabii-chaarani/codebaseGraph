@@ -175,6 +175,61 @@
     "name": "graph_query_helpers"
   },
   {
+    "description": "Resolve an indexed lexical binding by node_id or path and byte",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "byte": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "node_id": {
+          "additionalProperties": false,
+          "properties": {
+            "ordinal": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "tree_key": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "tree_key",
+            "ordinal"
+          ],
+          "type": "object"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_resolve"
+  },
+  {
     "description": "List available grammars and syntax identity fields",
     "inputSchema": {
       "additionalProperties": false,
