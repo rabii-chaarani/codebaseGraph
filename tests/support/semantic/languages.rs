@@ -4,6 +4,9 @@ fn input(language: &str, path: &str, src: &str) -> SyntaxInput {
     let (package, version) = match language {
         "javascript" => ("javascript", "0.25.0"),
         "tsx" => ("typescript", "0.23.2"),
+        "go" => ("go", "0.25.0"),
+        "c" => ("c", "0.24.2"),
+        "cpp" => ("cpp", "0.23.4"),
         _ => panic!("unknown test language {language}"),
     };
     let grammar_package = format!("tree_sitter_{package}");
@@ -170,4 +173,111 @@ fn jsx_member_tag_is_markup() {
             src.find("run").unwrap(),
         );
     });
+}
+
+#[test]
+fn systems_bindings() {
+    for lang in ["go", "c", "cpp"] {
+        let src = if lang == "go" {
+            "package p\nfunc f(x int) int { y:=x; return y }\nfunc run() int {return f(1)}\nfunc top(){run()}"
+        } else {
+            "int f(int x) { int y=x; return y; } int run(){return f(1);} int top(){return run();}"
+        };
+        with_files(lang, vec![input(lang, "unit", src)], |root| {
+            let pos = |s: &str| src.find(s).unwrap();
+            let x = resolve(root, "unit", pos("x;"));
+            assert_eq!(x["evidence"], "parameter", "{x}");
+            let y = resolve(root, "unit", pos("return y") + 7);
+            assert_eq!(y["evidence"], "local", "{y}");
+            let hit = resolve(root, "unit", pos("f(1)"));
+            assert_eq!(hit["definition"]["bytes"]["start"], pos("f("), "{hit}");
+            edges(root, "unit", pos("f("), "unit", pos("run("));
+            let r = call(
+                root,
+                "impact",
+                json!({"path":"unit","byte":pos("f("),"depth":3,"scope":"."}),
+            )
+            .unwrap();
+            assert_eq!(r["affected"][1]["definition"]["preview"], "top", "{r}");
+        });
+    }
+}
+#[test]
+fn systems_indirect_calls() {
+    for (lang, src) in [
+        ("go", "package p\nfunc f(){}\nfunc run(f func()){ f() }"),
+        (
+            "c",
+            "int f(int x){return x;} int run(int (*f)(int)){return f(0);}",
+        ),
+        (
+            "cpp",
+            "int f(){return 1;} int run(){auto f=[](){return 0;}; return f();}",
+        ),
+    ] {
+        with_files("indirect", vec![input(lang, "unit", src)], |root| {
+            let r = call(
+                root,
+                "calls",
+                json!({"path":"unit","byte":src.find("run").unwrap()}),
+            )
+            .unwrap();
+            assert_eq!(r["edges"], json!([]), "{r}");
+            assert_eq!(r["complete"], false);
+        });
+    }
+}
+#[test]
+fn systems_unproven_names() {
+    for (lang, src) in [
+        ("go", "package p\nfunc f(){}\nfunc run(){f:=func(){}; f()}"),
+        ("c", "int run(){return f();} int f(){return 1;}"),
+        (
+            "cpp",
+            "int f(int x){return x;} int f(){return 1;} int run(){return f();}",
+        ),
+    ] {
+        with_files("uncertain", vec![input(lang, "unit", src)], |root| {
+            let r = resolve(
+                root,
+                "unit",
+                src.find("f();").or_else(|| src.rfind("f()")).unwrap(),
+            );
+            assert_ne!(r["evidence"], "function", "{r}");
+        });
+    }
+}
+
+#[test]
+fn conditional_initializer_does_not_leak() {
+    for statement in [
+        "if f:=1; f>0 {}",
+        "for f:=1; f>0; f-- {}",
+        "switch f:=1; f {case 1:}",
+    ] {
+        let src = format!("package p\nfunc f(){{}}\nfunc run(){{ {statement} ; f() }}");
+        with_files("go-init", vec![input("go", "app.go", &src)], |root| {
+            let r = resolve(root, "app.go", src.rfind("f()").unwrap());
+            assert_eq!(r["evidence"], "function", "{r}");
+        });
+    }
+}
+
+#[test]
+fn prototype_parameters_never_escape_their_type() {
+    for lang in ["c", "cpp"] {
+        let src =
+            "int f(void){return 0;} int run(void){ (void)sizeof(int (*)(int f)); return f(); }";
+        with_files("prototype", vec![input(lang, "unit", src)], |root| {
+            let r = resolve(root, "unit", src.rfind("f()").unwrap());
+            assert_eq!(r["evidence"], "function", "{r}");
+            edges(
+                root,
+                "unit",
+                src.find("f(").unwrap(),
+                "unit",
+                src.find("run").unwrap(),
+            );
+        });
+    }
 }

@@ -23,7 +23,7 @@ impl File<'_> {
                 _ => (),
             }
             let node = &self.nodes[i];
-            i = if rust_scope::isolated(node.kind) {
+            i = if self.isolated(node.kind) {
                 node.subtree_end
             } else {
                 i + 1
@@ -42,5 +42,8 @@ pub(super) fn scope_kind(kind: &str) -> bool {
             | "source_file"
             | "block"
             | "function_item"
+            | "translation_unit"
+            | "function_definition"
+            | "compound_statement"
     )
 }

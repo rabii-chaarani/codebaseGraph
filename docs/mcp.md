@@ -159,6 +159,12 @@ initializer. In `src/lib.rs` or `src/main.rs`, `mod auth;` and
 in either `src/auth.rs` or `src/auth/mod.rs` when exactly one is indexed.
 The resolver does not expand macros, evaluate attributes or consult Cargo.
 
+Go, C and C++ resolve simple parameters and local declarations and trace
+direct calls to free functions defined in the same file. C and C++ require
+a visible definition before the call. Complex declarators, overloads,
+methods, conditional scopes and function literals can produce partial
+results. The resolver does not process includes or load other packages.
+
 ### Following function calls
 
 For a supported function declaration, use graph_calls with `direction` set to

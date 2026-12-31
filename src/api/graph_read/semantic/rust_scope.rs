@@ -1,9 +1,11 @@
 use super::*;
-use python::Candidate;
 
 impl File<'_> {
     pub(super) fn excluded_scope(&self, p: usize) -> bool {
         let node = &self.nodes[p];
+        if self.systems_language() {
+            return self.excluded_system(p);
+        }
         if self.language != "rust" {
             return lexical::excluded(node.kind);
         }
@@ -17,18 +19,6 @@ impl File<'_> {
             kind => is_non_value(kind),
         }
     }
-    pub(super) fn scoped_candidate(
-        &self,
-        i: usize,
-        text: &str,
-        scope: usize,
-        site: usize,
-    ) -> Candidate {
-        if self.language != "rust" {
-            return self.declaration(i, text, scope);
-        }
-        self.rust_candidate(i, text, scope, site)
-    }
 }
 // Parameters of expressions and signatures are private to their owner.
 pub(super) fn isolated(kind: &str) -> bool {
@@ -36,6 +26,11 @@ pub(super) fn isolated(kind: &str) -> bool {
         || matches!(
             kind,
             "closure_expression"
+                | "func_literal"
+                | "lambda_expression"
+                | "method_declaration"
+                | "struct_specifier"
+                | "class_specifier"
                 | "impl_item"
                 | "trait_item"
                 | "mod_item"
