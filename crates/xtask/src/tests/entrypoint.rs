@@ -225,7 +225,7 @@ fn valid_mcp_smoke_stdout() -> String {
     concat!(
         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{},"serverInfo":{"name":"codebase-graph","version":"4.0.3"}}}"#,
         "\n",
-        r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_search"},{"name":"graph_health"},{"name":"graph_query"},{"name":"graph_syntax"},{"name":"graph_schema"},{"name":"graph_context"},{"name":"graph_query_helpers"}]}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"graph_search"},{"name":"graph_health"},{"name":"graph_query"},{"name":"graph_syntax"},{"name":"graph_schema"},{"name":"graph_context"},{"name":"graph_query_helpers"},{"name":"graph_calls"},{"name":"graph_impact"},{"name":"graph_references"},{"name":"graph_resolve"}]}}"#,
     )
     .to_string()
 }
@@ -256,6 +256,9 @@ fn mcp_smoke_rejects_errors_missing_malformed_duplicate_and_decoy_responses() {
     let tools = valid.lines().nth(1).unwrap();
     let cases = [
         ("zero-status JSON-RPC error", format!("{initialize}\n{{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{{\"message\":\"graph_search failed\"}}}}")),
+        ("legacy seven tools", valid.replace(r#",{"name":"graph_calls"},{"name":"graph_impact"},{"name":"graph_references"},{"name":"graph_resolve"}"#,"")),
+        ("missing semantic tool", valid.replace(r#",{"name":"graph_impact"}"#,"")),
+        ("unexpected tool", valid.replace(r#"{"name":"graph_calls"}"#,r#"{"name":"graph_calls"},{"name":"graph_extra"}"#)),
         ("retired tool", valid.replace("graph_query_helpers", "graph_change_impact")),
         ("duplicate tool", valid.replace("graph_query_helpers", "graph_query")),
         ("missing initialize", tools.to_string()),
