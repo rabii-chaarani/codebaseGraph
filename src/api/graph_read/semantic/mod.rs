@@ -74,6 +74,7 @@ mod edges;
 mod function;
 mod outgoing;
 mod visit;
+mod web;
 pub(crate) use calls::calls;
 mod anchor;
 mod binding;

@@ -147,6 +147,12 @@ a single named value per relative import, including an alias. For example,
 `task.ts` or `task/index.ts` with a direct named function export. Type-only
 imports, default exports and ambiguous modifier spacing are unsupported.
 
+JavaScript and TSX support simple function declarations, parameters, lexical
+locals and relative named imports such as `import { run as start } from "./task"`.
+The extensionless path must identify one sibling or directory index with the
+same profile (`.js` or `.tsx`). JSX expression containers are searched. Tag names
+are excluded. Destructured parameters cannot prove a direct call.
+
 Rust supports free functions, simple parameters and `let` names after their
 initializer. In `src/lib.rs` or `src/main.rs`, `mod auth;` and
 `use crate::auth::validate as check;` can reach a direct public function

@@ -16,6 +16,9 @@ impl Reverse<'_> {
 }
 impl Reverse<'_> {
     pub fn is_usage(&self, file: &File<'_>, i: usize) -> bool {
+        if file.markup(i) {
+            return false;
+        }
         if self.calls {
             return matches!(file.parent_kind(i), "call" | "call_expression")
                 && file.nodes[i].field == Some("function");

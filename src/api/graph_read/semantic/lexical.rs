@@ -5,7 +5,7 @@ impl File<'_> {
     // A lexical declaration belongs to its enclosing block. Parameters
     // belong to the function, whose own name lives in the outer scope.
     pub(super) fn lexical(&self, i: usize, r: &mut Request) -> Result<Resolution> {
-        let Some(text) = binding::name(&self.nodes[i]) else {
+        let Some(text) = binding::name(&self.nodes[i]).filter(|_| !self.markup(i)) else {
             return Ok(Resolution::missing(Unsupported));
         };
         if self

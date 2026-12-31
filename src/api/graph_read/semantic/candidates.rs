@@ -20,7 +20,7 @@ impl File<'_> {
             let entry = match node.kind {
                 "use_declaration" if self.language == "rust" => self.rust_import(i),
                 "import_from_statement" => self.import(i),
-                "import_statement" if self.language == "typescript" => self.ts_import(i),
+                "import_statement" if self.web_language() => self.ts_import(i),
                 "import_statement" => return Ok(None),
                 _ => continue,
             };
