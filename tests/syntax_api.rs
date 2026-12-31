@@ -534,3 +534,58 @@ fn indirect_call_binding_cannot_prove_incoming_edge() {
         },
     );
 }
+
+#[test]
+fn discovery_ignores_other_languages_before_charging_files() {
+    let rust = SyntaxInput {
+        path: "a.rs".into(),
+        source: "fn f() {}".into(),
+        fingerprint: syntax_fingerprint("rust").unwrap(),
+        profile: codebase_graph::protocol::LanguageProfile {
+            language: "rust".into(),
+            grammar_package: "tree_sitter_rust".into(),
+            grammar_version: "tree_sitter_rust@0.24.2".into(),
+            suffixes: vec![],
+            root_node_types: vec![],
+        },
+    };
+    with_files(
+        "mixed",
+        vec![
+            rust,
+            python_input("lib.py", "def validate(): pass"),
+            python_input("client.py", "from lib import validate\nvalidate()"),
+        ],
+        |root| {
+            let result = call(
+                root,
+                "references",
+                json!({"path":"lib.py","byte":4,"scope":".","max_files":2}),
+            )
+            .unwrap();
+            assert_eq!(result["complete"], true, "{result}");
+            assert_eq!(result["references"].as_array().unwrap().len(), 1);
+            assert_eq!(result["files_examined"], 2);
+        },
+    );
+}
+
+#[test]
+fn coverage_failures_stop_before_another_decode() {
+    let files = vec![
+        python_input("lib.py", "def run(): pass"),
+        python_input("a.py", "from m import *"),
+        python_input("b.py", "from n import *"),
+    ];
+    with_files("coverage", files, |root| {
+        let result = call(
+            root,
+            "references",
+            json!({"path":"lib.py","byte":4,"scope":".","limit":1}),
+        )
+        .unwrap();
+        assert_eq!(result["complete"], false);
+        assert_eq!(result["issues"].as_array().unwrap().len(), 1);
+        assert_eq!(result["files_examined"], 2);
+    });
+}

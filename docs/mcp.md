@@ -163,7 +163,7 @@ the same file cap. Outgoing calls do not accept a scope.
 References return verified bare uses under `references`. Declaration and import
 clauses are excluded. Incoming edges require a direct call in a proven enclosing
 function. Results describe the supported static Python subset. Use the reported
-issues and completeness when coverage is partial. No reverse index is saved.
+issues, truncated flag and completeness when coverage is partial. No reverse index is saved.
 
 ## Agent-loop hooks
 

@@ -2,7 +2,9 @@ use super::*;
 use edges::Walk;
 use serde_json::{json, Value};
 
+#[derive(Default)]
 pub(super) struct Reverse<'a> {
+    pub(super) truncated: bool,
     pub scope: &'a str,
     pub calls: bool,
     pub walk: Walk,
@@ -30,7 +32,7 @@ pub(crate) fn reverse(
         scope,
         calls,
         walk,
-        references: vec![],
+        ..Reverse::default()
     };
     if let Some(file) = request.load(target.path())? {
         let i = file.select(target)?;
@@ -45,6 +47,12 @@ impl Reverse<'_> {
     fn finish(self, count: usize) -> Value {
         // References and call edges share coverage metadata but use distinct payloads.
         let mut result = self.walk.finish(count);
+        // Truncation and uncertain bindings are independent coverage gaps.
+        // Preserve every actual issue inside the same combined output cap.
+        result["truncated"] = json!(self.truncated);
+        if self.truncated {
+            result["complete"] = json!(false);
+        }
         if !self.calls {
             result.as_object_mut().unwrap().remove("edges");
             result["references"] = Value::Array(self.references);

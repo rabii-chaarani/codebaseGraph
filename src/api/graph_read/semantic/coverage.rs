@@ -8,9 +8,6 @@ impl Reverse<'_> {
         file: &'a File<'_>,
         hit: &'a SyntaxHit,
     ) -> Result<Option<BTreeSet<&'a str>>> {
-        if file.language != "python" {
-            return Ok(None);
-        }
         if file.nodes[0].has_error {
             self.walk.issue(file.site(0), "parse_error");
             return Ok(None);

@@ -21,9 +21,7 @@ impl Reverse<'_> {
 impl Reverse<'_> {
     pub fn available(&mut self, r: &mut Request, file: &File<'_>, i: usize) -> Result<bool> {
         check_cancel()?;
-        let n = self.walk.edges.len() + self.references.len() + self.walk.issues.len();
-        if n >= self.walk.limit {
-            self.walk.issue(file.site(i), "limit");
+        if self.full() {
             return Ok(false);
         }
         if !r.budget.charge(0) {

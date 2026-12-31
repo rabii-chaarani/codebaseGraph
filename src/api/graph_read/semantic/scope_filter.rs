@@ -3,7 +3,10 @@ use reverse::Reverse;
 impl Reverse<'_> {
     // Inventory paths use repository separators. Compare entire components
     // so a request for src never includes a sibling named src2.
-    pub fn includes(&self, path: &str) -> bool {
+    pub fn includes(&self, path: &str, language: &str, expected: &str) -> bool {
+        if language != expected {
+            return false;
+        }
         self.scope == "."
             || path == self.scope
             || path
@@ -19,5 +22,14 @@ impl Reverse<'_> {
         !file
             .ancestors(i)
             .any(|p| file.nodes[p].kind == "import_from_statement")
+    }
+}
+impl Reverse<'_> {
+    // Stop before another issue or match is emitted. A truncation flag
+    // reports the cutoff without spending a slot on a synthetic issue.
+    pub fn full(&mut self) -> bool {
+        self.truncated = self.walk.edges.len() + self.references.len() + self.walk.issues.len()
+            >= self.walk.limit;
+        self.truncated
     }
 }
