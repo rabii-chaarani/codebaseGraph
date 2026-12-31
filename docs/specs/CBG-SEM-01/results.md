@@ -23,3 +23,9 @@ Against 49e31b4eec0aae26a3be7044d506e7c7b84623de. A4a. Red exact catalog expecte
 ## A5 · COD-227
 
 Against b696470617b4ba3595410b89cd7474aa19b2d4cb. R4/A4b. Missing calls operation and catalog failed 3 tests initially. Fixed a separate red regression where a file budget cutoff looked like an unknown call. On the final tree 46 affected units, 8 semantic and 3 syntax API/stdio integration tests passed. Covers alias calls, cycles, multiple sites, depth and limits, unknown calls, nested body isolation, one decoded copy per request and selector validation. Strict Clippy, fmt and scoped lint clean. Root lint 469 unchanged. Implementation in graph_read/semantic, catalog and read/traversal. No incoming support yet.
+
+## A6 · COD-228
+
+Against 086af449a64e149f46bb13bffb6c9e86c93aa877. R5/A5. Added scoped graph_references and incoming graph_calls, verifying full resolved IDs in the same generation. Red missing API, direction and tool catalog. An intermediate missing Rust import was fixed. A separate false positive for incoming calls to an assigned variable was reproduced and corrected. Final Linux 46 affected units, 8 semantic integrations and 6 syntax API integrations including real stdio passed. Strict Clippy, formatting and scoped lint clean. Full tree 469 pre-existing findings. Explicit scope only, supported bare names only, no persistent index.
+
+A5 review regressions on #842. With a two-file cap an unrelated Rust file consumed a decode and blocked the only Python caller. With a one-item limit two unsupported imports yielded three issues. Both tests failed first. Filter by indexed profile before loading, stop before further coverage work and indicate truncation separately. Final checks passed 46 affected unit, 8 semantic and 8 API tests including real stdio. Formatting, strict Clippy and scoped lint passed. Root lint 469.

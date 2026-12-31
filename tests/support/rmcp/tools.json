@@ -15,7 +15,8 @@
         },
         "direction": {
           "enum": [
-            "outgoing"
+            "outgoing",
+            "incoming"
           ],
           "type": "string"
         },
@@ -66,6 +67,10 @@
           "type": "string"
         },
         "path": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
           "minLength": 1,
           "type": "string"
         }
@@ -249,6 +254,75 @@
       "type": "object"
     },
     "name": "graph_query_helpers"
+  },
+  {
+    "description": "Find scoped references to an indexed declaration",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "byte": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "include_structured_content": {
+          "default": false,
+          "description": "Include the MCP structuredContent payload alongside the text result.",
+          "type": "boolean"
+        },
+        "limit": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_files": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "node_id": {
+          "additionalProperties": false,
+          "properties": {
+            "ordinal": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "tree_key": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "tree_key",
+            "ordinal"
+          ],
+          "type": "object"
+        },
+        "output_format": {
+          "default": "block",
+          "enum": [
+            "json",
+            "block"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "graph_references"
   },
   {
     "description": "Resolve an indexed lexical binding by node_id or path and byte",

@@ -5,7 +5,7 @@ use python::Candidate;
 pub(super) struct Import<'a> {
     pub(super) module: &'a str,
     pub(super) original: &'a str,
-    local: &'a str,
+    pub(super) local: &'a str,
 }
 
 impl File<'_> {

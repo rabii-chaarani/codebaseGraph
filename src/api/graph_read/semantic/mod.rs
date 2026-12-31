@@ -55,8 +55,18 @@ pub fn resolve_symbol(snapshot: &SyntaxSnapshot, target: SemanticTarget<'_>) -> 
     Ok(result)
 }
 
+mod caller;
+mod candidates;
+mod coverage;
+mod discovery;
+mod incoming;
+mod inspect;
 mod request;
+mod reverse;
+mod scope_filter;
+mod verify;
 use request::Request;
+pub(crate) use reverse::reverse;
 mod body;
 mod calls;
 mod edges;

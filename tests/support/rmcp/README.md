@@ -11,3 +11,4 @@ a Python function named `calculate_invoice_total`. Launch the server with
 and exercise each tool. Verify that a write query returns a tool error
 and the session still answers a ping.
 The graph_calls entry covers CBG-SEM-01 A4b.
+The graph_references entry and incoming calls cover CBG-SEM-01 A5.

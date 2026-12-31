@@ -18,7 +18,7 @@ pub(super) fn run(id: &str, args: &Value, root: &Path) -> Result<Value> {
     let snap = SyntaxSnapshot::open(&dir).map_err(failure)?;
     let limit = args["limit"].as_u64().map(|n| n as usize);
     match id {
-        "resolve" | "calls" => semantic::run(&snap, args, id),
+        "references" | "resolve" | "calls" => semantic::run(&snap, args, id),
         "health" => health::health(&snap, root),
         "query" => query::query(&snap, root, args, limit.unwrap_or(100)),
         "context" => offline::context(&snap, args, limit.unwrap_or(3)),
