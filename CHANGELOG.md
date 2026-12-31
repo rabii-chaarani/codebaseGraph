@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v6.0.0...v6.1.0) (2026-12-31)
+
+
+### Features
+
+* resolve symbols, references, calls and impact on demand (COD-222) ([#847](https://github.com/rabii-chaarani/codebaseGraph/issues/847)) ([7c98f4b](https://github.com/rabii-chaarani/codebaseGraph/commit/7c98f4b457344f9cec0e76a8ad6a74db1205b0b7))
+
 ## [6.0.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v5.2.1...v6.0.0) (2026-12-31)
 
 
