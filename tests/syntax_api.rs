@@ -626,3 +626,6 @@ mod rust;
 
 #[path = "support/semantic/qualification.rs"]
 mod qualification;
+
+#[path = "support/semantic/languages.rs"]
+mod languages;

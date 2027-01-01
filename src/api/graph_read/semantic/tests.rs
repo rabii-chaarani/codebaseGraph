@@ -17,3 +17,14 @@ fn cancellation_is_an_error() {
     ));
     assert!(check_cancel().is_err());
 }
+
+#[test]
+fn every_builtin_has_a_registered_syntax_grammar() {
+    for profile in crate::profiles::built_in_profiles() {
+        assert!(
+            crate::api::syntax_fingerprint(&profile.language).is_ok(),
+            "{}",
+            profile.language
+        );
+    }
+}

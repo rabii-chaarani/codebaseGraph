@@ -13,14 +13,7 @@ impl Reverse<'_> {
         level: usize,
     ) -> Result<()> {
         let site = file.site(file.nodes[i].parent.unwrap());
-        let owner = file
-            .ancestors(i)
-            .take_while(|&p| file.nodes[p].kind != "function_declaration")
-            .find(|&p| file.is_body(p));
-        let Some(name) = owner
-            .and_then(|p| file.nodes[p].parent)
-            .and_then(|f| file.function_name(f))
-        else {
+        let Some(name) = file.caller_name(i) else {
             self.walk.issue(site, "unproven_caller");
             return Ok(());
         };

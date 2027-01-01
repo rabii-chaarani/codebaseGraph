@@ -147,11 +147,42 @@ a single named value per relative import, including an alias. For example,
 `task.ts` or `task/index.ts` with a direct named function export. Type-only
 imports, default exports and ambiguous modifier spacing are unsupported.
 
+JavaScript and TSX support simple function declarations, parameters, lexical
+locals and relative named imports such as `import { run as start } from "./task"`.
+The extensionless path must identify one sibling or directory index with the
+same profile (`.js` or `.tsx`). JSX expression containers are searched. Tag names
+are excluded. Destructured parameters cannot prove a direct call.
+
 Rust supports free functions, simple parameters and `let` names after their
 initializer. In `src/lib.rs` or `src/main.rs`, `mod auth;` and
 `use crate::auth::validate as check;` can reach a direct public function
 in either `src/auth.rs` or `src/auth/mod.rs` when exactly one is indexed.
 The resolver does not expand macros, evaluate attributes or consult Cargo.
+
+Go, C and C++ resolve simple parameters and local declarations and trace
+direct calls to free functions defined in the same file. C and C++ require
+a visible definition before the call. Complex declarators, overloads,
+methods, conditional scopes and function literals can produce partial
+results. The resolver does not process includes or load other packages.
+
+Fortran follows top-level functions, subroutines and named programs within
+one source file. Names compare without ASCII case distinctions. Simple dummy
+arguments and local declarations take precedence over calls. Array syntax,
+implicit intrinsics, module association and internal procedures can prevent proof.
+
+WebAssembly text supports named module functions and named parameter and local
+operands. Both folded and flat `call` instructions can identify a target.
+Numeric indices and indirect calls produce partial results.
+
+HTML resolves literal IDs within one document. Supported uses include local
+fragments on links and areas when no `base href` is present, single IDs in label and output `for`, input
+`list`, and `aria-labelledby`, `aria-describedby`, `aria-controls` or
+`aria-activedescendant`. CSS links the first custom property in `var()` to
+a declaration in the same file, including nested uses in fallbacks. Names
+are case-sensitive and must have complete ASCII previews. CSS supports
+letters, digits, underscores and hyphens after `--`. Duplicate targets are
+ambiguous. These are static references only. They do not model the live
+DOM or CSS cascade and do not create calls or impact edges.
 
 ### Following function calls
 

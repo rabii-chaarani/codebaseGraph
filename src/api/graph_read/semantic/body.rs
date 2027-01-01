@@ -5,7 +5,11 @@ impl File<'_> {
     // here but its body belongs to a different invocation.
     pub(super) fn body_calls(&self, f: usize) -> impl Iterator<Item = usize> + '_ {
         let end = self.nodes[f].subtree_end;
-        let mut cursor = (f + 1..end).find(|&i| self.is_body(i)).unwrap_or(end);
+        let mut cursor = if self.procedural() {
+            f + 1
+        } else {
+            (f + 1..end).find(|&i| self.is_body(i)).unwrap_or(end)
+        };
         let start = cursor;
         std::iter::from_fn(move || {
             if cursor >= end {
