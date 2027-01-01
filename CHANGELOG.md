@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.2.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v6.1.0...v6.2.0) (2027-01-01)
+
+
+### Features
+
+* extend on-demand semantic navigation to every built-in language ([#855](https://github.com/rabii-chaarani/codebaseGraph/issues/855)) ([9c33fe7](https://github.com/rabii-chaarani/codebaseGraph/commit/9c33fe7101737d3a52641036141f3e56d1fd7066))
+
 ## [6.1.0](https://github.com/rabii-chaarani/codebaseGraph/compare/v6.0.0...v6.1.0) (2026-12-31)
 
 
