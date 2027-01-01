@@ -11,7 +11,11 @@ impl edges::Walk {
         level: usize,
     ) -> Result<()> {
         let site = file.site(i);
-        let resolution = file.lookup(i + 1, r)?;
+        let Some(target_index) = file.call_target(i) else {
+            self.issue(site, "unproven_call");
+            return Ok(());
+        };
+        let resolution = file.lookup(target_index, r)?;
         let Some(callee) = resolution.definition else {
             self.issue(site, resolution.reason("unproven_call"));
             return Ok(());
@@ -32,9 +36,7 @@ impl edges::Walk {
             self.issue(file.site(i), "budget");
             return Ok(false);
         }
-        if matches!(file.nodes[i].kind, "call" | "call_expression")
-            && self.edges.len() + self.issues.len() >= self.limit
-        {
+        if file.is_call(i) && self.edges.len() + self.issues.len() >= self.limit {
             self.issue(file.site(i), "limit");
             return Ok(false);
         }

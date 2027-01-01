@@ -1,0 +1,3 @@
+# Scope approval
+
+Engineering Decisions approved [docs/specs/CBG-SEM-02/spec.md](https://github.com/rabii-chaarani/codebaseGraph/blob/4e887cbb594ab5071ebe19001def563e9a6be74b/docs/specs/CBG-SEM-02/spec.md) revision 1 at 4e887cbb594ab5071ebe19001def563e9a6be74b over staging 643f7c27d4b958050a539ac77e9add77fc7425ff. [Decision record](https://linear.app/codebasegraph/issue/COD-233#comment-bdd66afc-f6b2-48da-9bed-0d0eb24344d8). The maintainer requested semantic support for all supported languages and delegated approvals to Engineering Decisions. R1 through R4 cover the nine remaining profiles in separate staging PRs. Snapshot evidence and honest unsupported cases are required. No main promotion or publication.

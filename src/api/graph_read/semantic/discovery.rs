@@ -12,7 +12,7 @@ impl Reverse<'_> {
                     self.walk.issue(hit.id, "budget");
                     return Ok(());
                 }
-                if !self.includes(entry.path, &entry.profile.language, &hit.language) {
+                if !self.includes_target(entry.path, &entry.profile.language, &hit) {
                     continue;
                 }
                 let Some(file) = r.load(entry.path)? else {
